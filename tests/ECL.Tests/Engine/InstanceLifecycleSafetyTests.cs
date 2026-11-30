@@ -16,6 +16,17 @@ namespace Ecl.Tests.Engine;
 /// </summary>
 public sealed class InstanceLifecycleSafetyTests
 {
+    [WindowsFact]
+    public void PathPolicyRejectsWindowsVolumeRoot()
+    {
+        using var environment = new TestEnvironment();
+        using var provider = environment.CreateServices();
+        var policy = provider.GetRequiredService<IInstancePathPolicy>();
+
+        // 卷根只存在于 Windows 盘符路径；Linux 上 @"C:\" 不是卷根。
+        Assert.Equal("instance.path.volume_root", policy.CheckTarget(@"C:\", allowMissing: true).ErrorCode);
+    }
+
     [Fact]
     public void PathPolicyRejectsProtectedTargetsAndOverlaps()
     {
@@ -23,7 +34,6 @@ public sealed class InstanceLifecycleSafetyTests
         using var provider = environment.CreateServices();
         var policy = provider.GetRequiredService<IInstancePathPolicy>();
 
-        Assert.Equal("instance.path.volume_root", policy.CheckTarget(@"C:\", allowMissing: true).ErrorCode);
         Assert.Equal(
             "instance.path.protected_root",
             policy.CheckTarget(Path.Combine(environment.Root, "instances", "x"), allowMissing: true).ErrorCode);

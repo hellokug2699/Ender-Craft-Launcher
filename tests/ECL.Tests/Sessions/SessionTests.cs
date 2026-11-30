@@ -332,8 +332,9 @@ public sealed class SessionTests : IDisposable
     /// <summary>
     /// F-09 S7：导出副本把本地绝对路径替换为占位符；原始 manifest/日志文件保持原样，
     /// 这样用户仍能在本机看到真实路径，而分享出去的诊断包不含本机目录。
+    /// 断言依赖 Windows 盘符/UNC 路径被脱敏；Linux 临时目录是 POSIX 路径，不在脱敏规则范围内。
     /// </summary>
-    [Fact]
+    [WindowsFact]
     public async Task ExportRedactsLocalAbsolutePathsOnlyInTheArchiveCopy()
     {
         var service = CreateService();

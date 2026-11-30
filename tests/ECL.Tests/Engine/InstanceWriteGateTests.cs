@@ -89,7 +89,11 @@ public sealed class InstanceWriteGateTests
         await after.Value!.DisposeAsync();
     }
 
-    [Fact]
+    /// <summary>
+    /// 跨进程锁文件使用 <see cref="OperatingSystem.IsWindows"/> 门控（Linux 上产品明确
+    /// 只保证进程内串行化并记录平台警告），因此该断言只在 Windows Release 作业运行。
+    /// </summary>
+    [WindowsFact]
     public async Task ExternalLockFileBlocksCrossProcessWriter()
     {
         using var environment = new TestEnvironment();

@@ -167,11 +167,14 @@ public sealed class AutoStartRegistrationTests
     [Fact]
     public void InstallLocatorPrefersBootstrapperInInstallRootAndRejectsDotnetHost()
     {
-        var baseDirectory = Path.Combine(Path.GetTempPath(), "ecl-install", "versions", "0.9.1");
-        var bootstrapper = Path.Combine(Path.GetTempPath(), "ecl-install", "ECL.Bootstrapper.exe");
+        // 用临时目录拼接路径，让同一组断言在 Windows 与 Linux 前置验证中都成立；
+        // 是否 dotnet 宿主只取决于文件名，与目录分隔符无关。
+        var installRoot = Path.Combine(Path.GetTempPath(), "ecl-install");
+        var baseDirectory = Path.Combine(installRoot, "versions", "0.9.1");
+        var bootstrapper = Path.Combine(installRoot, "ECL.Bootstrapper.exe");
         var locator = new InstallExecutableLocator(
             baseDirectory: baseDirectory,
-            processPath: @"C:\ECL\versions\0.9.1\ECL.exe",
+            processPath: Path.Combine(installRoot, "versions", "0.9.1", "ECL.exe"),
             fileExists: path => string.Equals(path, bootstrapper, StringComparison.OrdinalIgnoreCase));
 
         Assert.Equal(bootstrapper, locator.ResolveStartupExecutable());
@@ -179,18 +182,19 @@ public sealed class AutoStartRegistrationTests
 
         var hosted = new InstallExecutableLocator(
             baseDirectory: baseDirectory,
-            processPath: @"C:\Program Files\dotnet\dotnet.exe",
+            processPath: Path.Combine(Path.GetTempPath(), "dotnet", "dotnet.exe"),
             fileExists: _ => false);
 
         Assert.True(hosted.IsDotnetHosted);
         Assert.Null(hosted.ResolveStartupExecutable());
 
+        var portableExecutable = Path.Combine(Path.GetTempPath(), "ecl-tools", "ECL.exe");
         var portable = new InstallExecutableLocator(
             baseDirectory: Path.Combine(Path.GetTempPath(), "ecl-portable"),
-            processPath: @"C:\Tools\ECL\ECL.exe",
+            processPath: portableExecutable,
             fileExists: _ => false);
 
         // 没有安装布局时回退到当前进程可执行文件，而不是返回 null。
-        Assert.Equal(@"C:\Tools\ECL\ECL.exe", portable.ResolveStartupExecutable());
+        Assert.Equal(portableExecutable, portable.ResolveStartupExecutable());
     }
 }

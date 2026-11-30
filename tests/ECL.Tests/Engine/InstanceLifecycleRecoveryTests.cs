@@ -17,7 +17,11 @@ namespace Ecl.Tests.Engine;
 /// </summary>
 public sealed class InstanceLifecycleRecoveryTests
 {
-    [Fact]
+    /// <summary>
+    /// 用只读文件制造隔离区清理失败；只有 Windows 的只读属性会阻止删除，
+    /// Unix 删除权限取决于父目录，因此该场景只在 Windows Release 作业运行。
+    /// </summary>
+    [WindowsFact]
     public async Task QuarantineCleanupFailureIsResumable()
     {
         using var environment = new TestEnvironment();
