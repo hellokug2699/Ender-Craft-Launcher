@@ -208,7 +208,7 @@ public sealed class ThemeServiceTests
     }
 
     [Fact]
-    public void SharedStylesDoNotDefineColorsAndUseDynamicBrushes()
+    public void SharedStylesDoNotDefineColorsAndUsePaletteBindings()
     {
         var theme = ReadSource("src/ECL.App/Themes/Theme.xaml");
 

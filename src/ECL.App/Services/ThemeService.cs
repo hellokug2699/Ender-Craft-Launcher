@@ -357,10 +357,29 @@ public static class ThemeBootstrap
         }
         catch (Exception exception)
         {
-            // 初始主题失败时保留 App.xaml 已合并的 Dark；不阻断启动。
+            // 初始主题失败时保留 App.xaml 已合并的 Dark；同时必须把调色板填上，
+            // 否则共享画刷的 binding 会一直保持透明，界面呈空白。
             System.Diagnostics.Trace.WriteLine($"应用初始主题失败，保留默认 Dark：{exception.Message}");
+            ApplyFallbackPalette();
         }
 
         return variant;
+    }
+
+    private static void ApplyFallbackPalette()
+    {
+        try
+        {
+            var dark = Application.Current?.Resources.MergedDictionaries
+                .FirstOrDefault(dictionary => dictionary.Contains(WpfThemeResourceApplier.MarkerKey));
+            if (dark is not null)
+            {
+                ThemePalette.Current.Apply(dark);
+            }
+        }
+        catch (Exception exception)
+        {
+            System.Diagnostics.Trace.WriteLine($"应用默认 Dark 调色板失败：{exception.Message}");
+        }
     }
 }
