@@ -651,8 +651,9 @@ ADR 0050 §2/§5/§6（字体、排版与 DPI）、ADR 0073（Light/Dark/System 
   系统偏好无法读取时回退 Dark。显式 Light/Dark 不跟随系统变化，切换立即生效，不重启、不导航、
   不重载数据；主题只改变颜色令牌，字体、缩放、语言与动效保持独立。
 - **主题资源层**：`Themes/ThemeColors.Dark.xaml` 与 `Themes/ThemeColors.Light.xaml` 定义键名一致的
-  语义颜色、阴影色与变体标记；`Themes/Theme.xaml` 只保留共享画刷与控件样式，画刷通过
-  `DynamicResource` 引用颜色并显式保持实例稳定，使转换器与 `StaticResource` 消费者也能随主题更新。
+  语义颜色、阴影色与变体标记；`Themes/Theme.xaml` 只保留共享画刷与控件样式，画刷与阴影绑定到
+  `ThemePalette` 的语义颜色索引器。样式密封不会冻结带 binding 的画刷，因此转换器、
+  `StaticResource` 消费者与自绘控件都能随主题实时更新。
 - **启动顺序**：`ThemeBootstrap` 在显示 Splash 前读取持久化模式与 Windows 应用主题并应用颜色字典，
   DI 容器建立后再由 `ThemeService` 接管设置变更与系统主题监听；Splash、独立窗口、弹窗与页面统一使用
   语义画刷，不再写死深色色值。
