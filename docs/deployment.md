@@ -308,6 +308,9 @@ git checkout <commit-or-tag>
 - 未完成：全新 Windows 无 .NET SDK、无 .NET 运行时的安装验收；Authenticode 签名；GUI 自动化（当前 GUI 仅人工冒烟）。
 - 2026-11-15，ADR 0071 分发重构：官方构建切换为自包含单文件 Installer，完整部署介质嵌入 Installer；Bootstrapper 统一为单文件自包含构建，独立下载与 Installer 内嵌副本共用同一二进制。该项需等待 PR CI 与干净 Windows 实机验收后才能标记 Verified。
 - 2026-11-15，ADR 0072 决定将人工 Release 与自动更新 Feed 分离：Cloudflare Pages Direct Upload 托管 Manifest/Signature，同一公有仓库的 `packages` 分支以 append-only 方式托管不可变 Package，Package URL 固定到 Git commit SHA。当前 PR 已实现发布脚本、三频道迁移、客户端绝对 Package URL 支持、无重定向请求及对同一 Release 已同时存在的对应版本 Installer / Bootstrapper EXE 进行资产规范化；缺少任一 EXE 的历史 Release 保留原样，不会从旧 ZIP 生成或伪装二进制。首次生产部署、匿名下载和真实安装器验收仍待完成。旧 GitHub Release Feed 资产在新 Feed 端到端验证成功前不得清理。
+- 2026-11-30，发布前置测试平台分类修复：Release 与 CI 的 Linux 前置作业此前有 5 项平台相关失败（`PathPolicyRejectsProtectedTargetsAndOverlaps`、`InstallLocatorPrefersBootstrapperInInstallRootAndRejectsDotnetHost`、`ExportRedactsLocalAbsolutePathsOnlyInTheArchiveCopy`、`ExternalLockFileBlocksCrossProcessWriter`、`QuarantineCleanupFailureIsResumable`），阻塞 nightly 发布。逐项核对 CI 失败信息与实现后确认均为 Windows 文件系统/路径语义，而非产品缺陷；`InstanceWriteGate` 本身以 `OperatingSystem.IsWindows()` 明确关闭非 Windows 的跨进程锁。修复保留全部断言：新增 `WindowsFact`（Linux 以原因跳过，Windows Release 作业照常执行）、把卷根断言拆为独立 Windows-only 测试、把安装定位器测试改用 `Path.Combine` 从而两平台都运行；同时对既有 `dotnet format` 漂移做纯格式修正（空白/换行/导入顺序），解除 Windows Release 的格式门禁。
+  - 本地验证（Windows 11 10.0.26300，.NET SDK 10.0.404）：Release 构建 0 警告 0 错误；`ECL.Tests` 1455/1455、`ECL.App.Tests` 678/678（Windows 上 0 跳过）；`dotnet format ECL.sln --verify-no-changes` 通过；`validate-release-workflow.ps1`、Package URL 策略、`check-commit-hygiene.ps1 -All` 与 `validate-installer.ps1`（自包含 Installer、内嵌介质、静默安装/卸载、篡改拒绝）通过。
+  - 未运行：Linux 实际测试（本机无 WSL 发行版或 Docker），需由推送后的 CI 复核；生产 Feed 发布、匿名下载、签名/哈希与源提交验证同样未运行。上一份 Feed/Release 仍为回滚点。对应 Public 提交：`956a7d3`（格式）、`3ff12e6`（平台分类）。
 
 ## 9. 用户数据与卸载边界
 
