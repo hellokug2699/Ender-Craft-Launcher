@@ -179,7 +179,7 @@ artifacts/release/1.0.1/
 | 推送 `vMAJOR.MINOR.PATCH` | Actions Artifact，保留 14 天 | 创建不可变版本 Release，并更新 `release-main` 滚动 Release；均仅两个 EXE | 更新 `main` Feed | 追加到 `packages/main/...` |
 | 手动运行（仅 dev/nightly） | Actions Artifact，保留 14 天 | 更新对应 `release-<channel>` 滚动 Release | 更新对应频道 Feed | 追加到所选频道目录（须通过发布资格检查） |
 
-发布实现已提交到当前 PR：客户端支持严格限定的 commit-pinned GitHub Raw Package URL、频道绑定和无自动重定向的更新 HTTP 客户端；发布脚本会迁移或验证其他频道的现有 Feed，将新 Package 追加到 `packages` 分支，签名并部署完整 Pages 站点。Feed 成功后再规范化符合条件的历史版本 Release，并只更新本次触发频道的滚动 Release；其他频道的滚动 Release 会在其各自分支/正式 Tag 下一次发布时更新。正式版不可变 Release 会先以“Feed 待发布”状态创建，Feed 验证成功后才更新为“已发布”。Cloudflare Pages 项目与自定义域名已由 API 确认存在且域名状态为 active；目前尚无 Production Deployment。**尚未完成首次生产运行**：需要 CI 通过并在 nightly 上首次触发发布，验证匿名下载、签名、三频道 Feed 和 Release 资产后，才能认定迁移完成。
+发布实现已提交到当前 PR：客户端支持严格限定的 commit-pinned GitHub Raw Package URL、频道绑定和无自动重定向的更新 HTTP 客户端；发布脚本会迁移或验证其他频道的现有 Feed，将新 Package 追加到 `packages` 分支，签名并部署完整 Pages 站点。Feed 成功后再规范化符合条件的历史版本 Release，并只更新本次触发频道的滚动 Release；其他频道的滚动 Release 会在其各自分支/正式 Tag 下一次发布时更新。正式版不可变 Release 会先以“Feed 待发布”状态创建，Feed 验证成功后才更新为“已发布”。Cloudflare Pages 项目与自定义域名已由 API 确认存在且域名状态为 active。2026-11-30，nightly 频道已通过 Release 作业完成首次生产发布（`0.9.1-nightly.20261130.543.1`，源提交 `9012b9c`）：Linux 前置验证、Windows 构建/签名/测试、Pages Production 部署、匿名 Manifest/Signature/Package 下载与签名/哈希校验均通过；`release-nightly` 恰有两个 EXE，`dev` Feed 与旧 Package 保留，`main` 仍无 Feed。`main` 与 `dev` 的滚动 Release 仍待各自分支下一次发布更新。
 
 - Nightly 每次成功构建都会产生独立的 Actions Artifact，便于高级用户追溯特定构建；Artifact 保留 14 天，过期后不保证可取回。
 - 普通用户下载 `ECL.Installer-<version>-win-x64.exe` 并直接运行；不需要下载 ZIP 或手工解压。
@@ -311,6 +311,11 @@ git checkout <commit-or-tag>
 - 2026-11-30，发布前置测试平台分类修复：Release 与 CI 的 Linux 前置作业此前有 5 项平台相关失败（`PathPolicyRejectsProtectedTargetsAndOverlaps`、`InstallLocatorPrefersBootstrapperInInstallRootAndRejectsDotnetHost`、`ExportRedactsLocalAbsolutePathsOnlyInTheArchiveCopy`、`ExternalLockFileBlocksCrossProcessWriter`、`QuarantineCleanupFailureIsResumable`），阻塞 nightly 发布。逐项核对 CI 失败信息与实现后确认均为 Windows 文件系统/路径语义，而非产品缺陷；`InstanceWriteGate` 本身以 `OperatingSystem.IsWindows()` 明确关闭非 Windows 的跨进程锁。修复保留全部断言：新增 `WindowsFact`（Linux 以原因跳过，Windows Release 作业照常执行）、把卷根断言拆为独立 Windows-only 测试、把安装定位器测试改用 `Path.Combine` 从而两平台都运行；同时对既有 `dotnet format` 漂移做纯格式修正（空白/换行/导入顺序），解除 Windows Release 的格式门禁。
   - 本地验证（Windows 11 10.0.26300，.NET SDK 10.0.404）：Release 构建 0 警告 0 错误；`ECL.Tests` 1455/1455、`ECL.App.Tests` 678/678（Windows 上 0 跳过）；`dotnet format ECL.sln --verify-no-changes` 通过；`validate-release-workflow.ps1`、Package URL 策略、`check-commit-hygiene.ps1 -All` 与 `validate-installer.ps1`（自包含 Installer、内嵌介质、静默安装/卸载、篡改拒绝）通过。
   - 未运行：Linux 实际测试（本机无 WSL 发行版或 Docker），需由推送后的 CI 复核；生产 Feed 发布、匿名下载、签名/哈希与源提交验证同样未运行。上一份 Feed/Release 仍为回滚点。对应 Public 提交：`956a7d3`（格式）、`3ff12e6`（平台分类）。
+- 2026-11-30，nightly 首次生产发布完成（Release 运行 `46353974397`）：Linux 前置验证与 Windows 构建/签名/测试通过后，Pages Production 部署成功，`release-nightly` 与 `nightly` Feed 更新到 `0.9.1-nightly.20261130.543.1`，源提交 `9012b9c`。发布前两次重试各自暴露并修复了一个既有缺陷：实例修改页在成功刷新期间可能被迟到的 Progress 回调重新点亮执行阶段（`5cb17c6`，含确定性回归测试）；`publish-channel-feed.ps1` 在 `-OutFile` 模式下误把 `StatusCode 0` 当成请求失败，导致存在 Production Deployment 时每次发布在频道保留步骤中止（`9012b9c`）。
+  - Feed 匿名验证：`/nightly/update-manifest.json` HTTP 200 且 `Cache-Control: no-store`；version `0.9.1-nightly.20261130.543.1`、channel `nightly`、platform `windows`、architecture `x64` 正确；RSA-PSS 签名用 `build/update-trust.json` 验签通过；Package 大小 `130663332`、SHA-256 `f1e6255399d373ef44987823ea8580890dc83dd1084e047fb1badc06e1071e27` 与 Manifest 及 GitHub 资产 digest 一致；旧 `0.9.1-nightly.20261115.494.1` Package 仍保留。
+  - 人工 Release：`release-nightly`（prerelease）恰有 Installer 与 Bootstrapper 两个 EXE，资产 digest 与 Release 说明中的 SHA-256 一致；tag 指向 `9012b9c`；Feed 状态标记为“已发布”。
+  - 频道隔离：`dev` 仍为 `0.9.1-dev.20261115.456.1`，`main` 仍 HTTP 404；两者未被本次 nightly 发布改写。
+  - 未做：真实干净 Windows 实机安装/卸载/升级矩阵、Authenticode 校验与 GUI 自动化仍不在本次证据范围。
 
 ## 9. 用户数据与卸载边界
 
