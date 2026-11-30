@@ -219,5 +219,5 @@ ADR 将**决策生命周期**与**实施生命周期**分开记录。批准一�
 | [0070 Account Appearance and Appearance Enhance Addition Architecture](0070-account-appearance-and-appearance-enhance-addition-architecture.md) | Accepted | Not Started | Core 基础外观读取与 2D 展示、Appearance Enhance Addition、衣柜及账户类型能力边界 |
 | [0071 Self-Contained Installer Executable and Embedded Deployment Media](0071-self-contained-installer-and-embedded-deployment-media.md) | Accepted | Implemented | Installer 单文件分发、嵌入完整介质、自包含 Bootstrapper 与无运行时安装 |
 | [0072 Separation of Human-Facing Releases and Channel Update Feeds](0072-separation-of-human-facing-releases-and-channel-update-feeds.md) | Accepted | In Progress | 人工 Release 仅两个 EXE、Cloudflare Pages 静态频道 Feed、三个机器专用 GitHub Package Releases、三频道隔离发布、首次迁移及不可变 Package URL 安全校验 |
-| [0073 Adaptive Light and Dark Theme Architecture](0073-adaptive-light-and-dark-theme-architecture.md) | Accepted | Not Started | ECL Light/Dark/System 主题模式、语义色板、运行时资源切换、窗口与控件主题适配及可访问性验收 |
+| [0073 Adaptive Light and Dark Theme Architecture](0073-adaptive-light-and-dark-theme-architecture.md) | Accepted | In Progress | ECL Light/Dark/System 主题模式、语义色板、运行时资源切换、窗口与控件主题适配及可访问性验收 |
 | [0074 ECL Browser Platform and Protection Architecture](0074-ecl-browser-platform-and-protection-architecture.md) | Proposed | Not Started | 通用浏览器、Chromium 宿主隔离、Profile、内容过滤、威胁情报与下载安全 |

@@ -38,6 +38,8 @@ internal sealed class FakeSettingsService : ISettingsService
         // ADR 0056：Rail 默认折叠、默认 Inspector。
         ["shell.auxiliaryRail.expanded"] = "false",
         ["shell.auxiliaryRail.mode"] = "inspector",
+        // ADR 0073：主题模式默认跟随系统。
+        ["launcher.themeMode"] = "system",
     };
 
     public IReadOnlyList<OptionDefinition> GetDefinitions(OptionScope? scope = null) => [];
@@ -97,9 +99,9 @@ internal sealed class FakeSettingsService : ISettingsService
         return true;
     }
 
-    public event EventHandler<SettingsChangedEventArgs>? Changed
-    {
-        add { }
-        remove { }
-    }
+    public event EventHandler<SettingsChangedEventArgs>? Changed;
+
+    /// <summary>模拟设置服务在写入成功后触发的变更通知。</summary>
+    public void RaiseChanged(string key, string? instanceId = null) =>
+        Changed?.Invoke(this, new SettingsChangedEventArgs(key, instanceId));
 }

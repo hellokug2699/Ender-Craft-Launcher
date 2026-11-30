@@ -374,7 +374,7 @@
 
         <!-- 页面内大图预览覆盖层（不跳转到独立页面）。 -->
         <Grid x:Name="PreviewOverlay"
-              Background="#D9101012"
+              Background="{DynamicResource PreviewOverlayBrush}"
               Focusable="True"
               IsVisibleChanged="PreviewOverlay_IsVisibleChanged"
               Visibility="{Binding IsPreviewOpen, Converter={StaticResource BoolToVisibility}}">

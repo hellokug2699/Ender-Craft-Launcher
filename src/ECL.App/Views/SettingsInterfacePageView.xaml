@@ -5,8 +5,8 @@
              xmlns:behaviors="clr-namespace:Ecl.App.Behaviors">
     <!--
         设置中心「界面偏好」页（settings-interface-preferences.md）：
-        字体与文字、界面缩放、语言、动效四组偏好，加一组“固定边界”说明。
-        字体族 / 字号档位 / 语言 / 动效复用元数据设置行；界面缩放需要滑块，
+        主题、字体与文字、界面缩放、语言、动效五组偏好，加一组“固定边界”说明。
+        主题模式 / 字体族 / 字号档位 / 语言 / 动效复用元数据设置行；界面缩放需要滑块，
         因此单独成块，但保存仍走同一个配置服务，页面不直接读写配置文件。
     -->
     <UserControl.Resources>
@@ -39,6 +39,9 @@
                       HorizontalScrollBarVisibility="Disabled"
                       behaviors:WheelScroll.IsEnabled="True">
             <StackPanel>
+                <!-- 主题：ADR 0073 的 System/Light/Dark；切换由应用级主题服务立即应用。 -->
+                <ContentControl Content="{Binding ThemeGroup}" Margin="0,0,0,14" />
+
                 <!-- 字体与文字：界面字体（只列随包且已验证的字体族）与字号档位。 -->
                 <ContentControl Content="{Binding FontGroup}" Margin="0,0,0,14" />
 
@@ -118,7 +121,7 @@
                            Margin="2,0,0,14"
                            Visibility="{Binding HasSystemMotionLimit, Converter={StaticResource BoolToVisibility}}" />
 
-                <!-- 固定边界：主题色、逐控件字号、字体导入等能力不在本页提供。 -->
+                <!-- 固定边界：逐控件字号、字体导入等能力不在本页提供。 -->
                 <ContentControl Content="{Binding Boundaries}" />
             </StackPanel>
         </ScrollViewer>

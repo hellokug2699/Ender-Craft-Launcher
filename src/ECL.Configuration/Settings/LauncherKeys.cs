@@ -72,6 +72,9 @@ public static class LauncherKeys
     /// <summary>Right Auxiliary Rail 的活动模式（ADR 0056 §4；Shell 布局偏好）。</summary>
     public const string AuxiliaryRailMode = "shell.auxiliaryRail.mode";
 
+    /// <summary>主题模式（ADR 0073 §2）；持久化 System/Light/Dark，不保存解析结果。</summary>
+    public const string ThemeMode = "launcher.themeMode";
+
     /// <summary>关闭按钮行为的规范值。</summary>
     public static class CloseButtonActions
     {
@@ -100,5 +103,13 @@ public static class LauncherKeys
     {
         public const string Inspector = "inspector";
         public const string Tools = "tools";
+    }
+
+    /// <summary>主题模式的规范值（ADR 0073）；解析失败按 System 处理。</summary>
+    public static class ThemeModes
+    {
+        public const string System = "system";
+        public const string Light = "light";
+        public const string Dark = "dark";
     }
 }

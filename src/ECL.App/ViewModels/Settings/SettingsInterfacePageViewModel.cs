@@ -14,11 +14,11 @@ namespace Ecl.App.ViewModels.Settings;
 /// <summary>
 /// 设置中心「界面偏好」页（页面规格 <c>settings-interface-preferences.md</c>）。
 ///
-/// 页面只有四组偏好：字体与文字、界面缩放、语言、动效。
-/// - 字体族 / 字号档位 / 语言 / 动效是元数据驱动的普通设置项（ADR 0002），
-///   Boolean/Select 修改后即时保存；
+/// 页面有五组偏好：主题、字体与文字、界面缩放、语言、动效。
+/// - 主题模式 / 字体族 / 字号档位 / 语言 / 动效是元数据驱动的普通设置项（ADR 0002），
+///   Boolean/Select 修改后即时保存；主题由应用级主题服务消费（ADR 0073）。
 /// - 界面缩放需要滑块，保存后再由 <see cref="IUserInterfacePreferences"/> 应用到窗口；
-/// - 不提供主题色、主题包、浅色模式或逐控件字号/动画参数编辑（规格 §2/§8），
+/// - 不提供主题包、自定义强调色或逐控件字号/动画参数编辑（规格 §2/§8），
 ///   这些边界作为「固定边界」分组如实列出，不放不生效的控件。
 ///
 /// 保存失败时回到最后一次有效值并显示真实原因，不把未落盘的状态留在界面上。
@@ -29,6 +29,7 @@ public sealed partial class SettingsInterfacePageViewModel : ObservableObject, I
     private readonly ILocalizer _localizer;
     private readonly IDialogService _dialogs;
 
+    private readonly OptionEditorViewModel _themeOption;
     private readonly OptionEditorViewModel _fontOption;
     private readonly OptionEditorViewModel _fontSizeOption;
     private readonly OptionEditorViewModel _scaleOption;
@@ -50,14 +51,19 @@ public sealed partial class SettingsInterfacePageViewModel : ObservableObject, I
         _localizer = localizer;
         _dialogs = dialogs;
 
+        _themeOption = CreateOption(LauncherKeys.ThemeMode);
         _fontOption = CreateOption(UiTypography.FontFamilyKey);
         _fontSizeOption = CreateOption(UiTypography.FontSizeKey);
         _scaleOption = CreateOption(UiTypography.UiScaleKey);
         _languageOption = CreateOption("launcher.language");
         _motionOption = CreateOption(UiTypography.MotionKey);
 
-        Options = [_fontOption, _fontSizeOption, _scaleOption, _languageOption, _motionOption];
+        Options = [_themeOption, _fontOption, _fontSizeOption, _scaleOption, _languageOption, _motionOption];
 
+        ThemeGroup = new SettingsOptionGroupViewModel(
+            localizer.Get("settings.page.interface.group.theme"),
+            [_themeOption],
+            localizer.Get("settings.page.interface.theme.note"));
         FontGroup = new SettingsOptionGroupViewModel(
             localizer.Get("settings.page.interface.group.font"),
             [_fontOption, _fontSizeOption],
@@ -74,7 +80,6 @@ public sealed partial class SettingsInterfacePageViewModel : ObservableObject, I
         Boundaries = new SettingsUnavailableSectionViewModel(
             localizer.Get("settings.page.interface.boundaries.title"),
             [
-                Boundary("theme"),
                 Boundary("fontSizePerControl"),
                 Boundary("fontFile"),
                 Boundary("displaySettings"),
@@ -113,13 +118,15 @@ public sealed partial class SettingsInterfacePageViewModel : ObservableObject, I
     /// <summary>页面真实渲染的设置项；界面缩放的控件是滑块，但仍由同一元数据驱动。</summary>
     public IReadOnlyList<OptionEditorViewModel> Options { get; }
 
+    public SettingsOptionGroupViewModel ThemeGroup { get; }
+
     public SettingsOptionGroupViewModel FontGroup { get; }
 
     public SettingsOptionGroupViewModel LanguageGroup { get; }
 
     public SettingsOptionGroupViewModel MotionGroup { get; }
 
-    /// <summary>规格明确不提供的界面能力（主题色、逐控件字号、字体导入等）。</summary>
+    /// <summary>规格明确不提供的界面能力（逐控件字号、字体导入等）。</summary>
     public SettingsUnavailableSectionViewModel Boundaries { get; }
 
     public IReadOnlyList<SettingsSearchEntry> SearchEntries { get; }
@@ -169,6 +176,7 @@ public sealed partial class SettingsInterfacePageViewModel : ObservableObject, I
     /// <summary>进入页面时同步持久化值；不触发扫描或写入。</summary>
     public void Activate()
     {
+        _themeOption.Reload();
         _languageOption.Reload();
         SetUiScale(ReadUiScale());
         OnPropertyChanged(nameof(EffectiveLanguageText));

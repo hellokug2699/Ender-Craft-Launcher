@@ -14,6 +14,9 @@
     <Application.Resources>
         <ResourceDictionary>
             <ResourceDictionary.MergedDictionaries>
+                <!-- ADR 0073：先合并默认 Dark 语义色，再合并共享样式与品牌资源；
+                     运行时由主题服务替换索引 0 的颜色字典。 -->
+                <ResourceDictionary Source="Themes/ThemeColors.Dark.xaml" />
                 <ResourceDictionary Source="Themes/Theme.xaml" />
                 <ResourceDictionary Source="Themes/Brand.xaml" />
             </ResourceDictionary.MergedDictionaries>

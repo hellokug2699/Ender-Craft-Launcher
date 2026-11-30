@@ -1,0 +1,353 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+using System.IO;
+using System.Windows;
+using System.Windows.Media;
+using System.Xml.Linq;
+using Ecl.App.Services;
+using Ecl.App.Tests.Support;
+using Ecl.Configuration.Settings;
+using Xunit;
+
+namespace Ecl.App.Tests.Themes;
+
+/// <summary>
+/// ADR 0073 主题层契约：模式解析与回退、系统跟随、显式模式不跟随系统、
+/// 解析结果不写回偏好、两套颜色字典键名一致，以及替换颜色字典后既有画刷同步更新。
+/// </summary>
+public sealed class ThemeServiceTests
+{
+    private const string ThemeKey = "launcher.themeMode";
+
+    [Theory]
+    [InlineData(null, EclThemeMode.System)]
+    [InlineData("", EclThemeMode.System)]
+    [InlineData("system", EclThemeMode.System)]
+    [InlineData("LIGHT", EclThemeMode.Light)]
+    [InlineData(" dark ", EclThemeMode.Dark)]
+    [InlineData("sepia", EclThemeMode.System)]
+    public void ModeParserFallsBackToSystemForUnknownValues(string? raw, EclThemeMode expected)
+    {
+        Assert.Equal(expected, ThemeModeParser.Parse(raw));
+    }
+
+    [Theory]
+    [InlineData(EclThemeMode.Light, null, ThemeVariant.Light)]
+    [InlineData(EclThemeMode.Dark, true, ThemeVariant.Dark)]
+    [InlineData(EclThemeMode.System, true, ThemeVariant.Light)]
+    [InlineData(EclThemeMode.System, false, ThemeVariant.Dark)]
+    [InlineData(EclThemeMode.System, null, ThemeVariant.Dark)]
+    public void ResolverFollowsExplicitModesAndFallsBackToDark(
+        EclThemeMode mode,
+        bool? systemIsLight,
+        ThemeVariant expected)
+    {
+        Assert.Equal(expected, ThemeResolver.Resolve(mode, systemIsLight));
+    }
+
+    [Fact]
+    public void ConstructionAppliesPersistedExplicitMode()
+    {
+        var settings = new FakeSettingsService();
+        settings.Values[ThemeKey] = "light";
+        var system = new FakeSystemThemeSource { IsLightTheme = false };
+        var applier = new FakeThemeApplier();
+        using var service = new ThemeService(settings, system, applier);
+
+        Assert.Equal(EclThemeMode.Light, service.Mode);
+        Assert.Equal(ThemeVariant.Light, service.EffectiveVariant);
+        Assert.Equal(ThemeVariant.Light, applier.AppliedVariant);
+    }
+
+    [Fact]
+    public void SystemModeFollowsTheSystemPreference()
+    {
+        var settings = new FakeSettingsService();
+        var system = new FakeSystemThemeSource { IsLightTheme = true };
+        var applier = new FakeThemeApplier();
+        using var service = new ThemeService(settings, system, applier);
+
+        Assert.Equal(ThemeVariant.Light, service.EffectiveVariant);
+    }
+
+    [Fact]
+    public void UnreadableSystemPreferenceFallsBackToDark()
+    {
+        var settings = new FakeSettingsService();
+        var system = new FakeSystemThemeSource { IsLightTheme = null };
+        var applier = new FakeThemeApplier();
+        using var service = new ThemeService(settings, system, applier);
+
+        Assert.Equal(ThemeVariant.Dark, service.EffectiveVariant);
+    }
+
+    [Fact]
+    public void SystemModeAppliesSystemThemeChanges()
+    {
+        var settings = new FakeSettingsService();
+        var system = new FakeSystemThemeSource { IsLightTheme = false };
+        var applier = new FakeThemeApplier();
+        using var service = new ThemeService(settings, system, applier);
+
+        system.Set(true);
+        Assert.Equal(ThemeVariant.Light, service.EffectiveVariant);
+        Assert.Equal(ThemeVariant.Light, applier.AppliedVariant);
+
+        system.Set(false);
+        Assert.Equal(ThemeVariant.Dark, service.EffectiveVariant);
+    }
+
+    [Fact]
+    public void ExplicitModeIgnoresSystemThemeChanges()
+    {
+        var settings = new FakeSettingsService();
+        settings.Values[ThemeKey] = "dark";
+        var system = new FakeSystemThemeSource { IsLightTheme = false };
+        var applier = new FakeThemeApplier();
+        using var service = new ThemeService(settings, system, applier);
+
+        system.Set(true);
+
+        Assert.Equal(ThemeVariant.Dark, service.EffectiveVariant);
+        Assert.Single(applier.Applied);
+    }
+
+    [Fact]
+    public void ChangingTheSettingAppliesTheNewModeImmediately()
+    {
+        var settings = new FakeSettingsService();
+        var system = new FakeSystemThemeSource { IsLightTheme = false };
+        var applier = new FakeThemeApplier();
+        using var service = new ThemeService(settings, system, applier);
+
+        settings.Values[ThemeKey] = "light";
+        settings.RaiseChanged(ThemeKey);
+
+        Assert.Equal(EclThemeMode.Light, service.Mode);
+        Assert.Equal(ThemeVariant.Light, service.EffectiveVariant);
+    }
+
+    [Fact]
+    public void OtherSettingChangesAndInstanceScopedWritesAreIgnored()
+    {
+        var settings = new FakeSettingsService();
+        var system = new FakeSystemThemeSource { IsLightTheme = false };
+        var applier = new FakeThemeApplier();
+        using var service = new ThemeService(settings, system, applier);
+
+        settings.RaiseChanged("launcher.fontSize");
+        settings.RaiseChanged(ThemeKey, instanceId: "instance-1");
+
+        Assert.Single(applier.Applied);
+    }
+
+    [Fact]
+    public void ResolvedVariantIsNeverWrittenBackAsAMode()
+    {
+        var settings = new FakeSettingsService();
+        var system = new FakeSystemThemeSource { IsLightTheme = true };
+        using var service = new ThemeService(settings, system, new FakeThemeApplier());
+
+        system.Set(true);
+        system.Set(false);
+
+        // 只持久化模式；解析结果不写回。
+        Assert.False(settings.Values.ContainsKey(ThemeKey));
+    }
+
+    [Fact]
+    public void DisposeStopsListening()
+    {
+        var settings = new FakeSettingsService();
+        var system = new FakeSystemThemeSource { IsLightTheme = false };
+        var applier = new FakeThemeApplier();
+        var service = new ThemeService(settings, system, applier);
+        service.Dispose();
+
+        system.Set(true);
+        settings.RaiseChanged(ThemeKey);
+
+        Assert.Single(applier.Applied);
+    }
+
+    [Fact]
+    public void ThemeDictionariesDefineTheSameSemanticKeys()
+    {
+        var dark = ReadThemeKeys("src/ECL.App/Themes/ThemeColors.Dark.xaml");
+        var light = ReadThemeKeys("src/ECL.App/Themes/ThemeColors.Light.xaml");
+
+        Assert.Equal(dark.Keys.OrderBy(key => key, StringComparer.Ordinal), light.Keys.OrderBy(key => key, StringComparer.Ordinal));
+        Assert.Equal("dark", ReadThemeMarker("src/ECL.App/Themes/ThemeColors.Dark.xaml"));
+        Assert.Equal("light", ReadThemeMarker("src/ECL.App/Themes/ThemeColors.Light.xaml"));
+
+        string[] requiredColors =
+        [
+            "BackgroundColor", "SidebarColor", "SurfaceColor", "SurfaceAltColor", "InputColor",
+            "SurfaceHoverColor", "SurfacePressedColor", "BorderColor", "BorderSoftColor", "BorderStrongColor",
+            "TextPrimaryColor", "TextSecondaryColor", "TextMutedColor", "AccentColor", "AccentHoverColor",
+            "AccentPressedColor", "AccentSoftColor", "AccentGlowColor", "AccentBorderColor", "AccentTextColor",
+            "SuccessColor", "WarningColor", "DangerColor", "ScrimColor", "PreviewOverlayColor",
+            "ShadowColor", "DialogShadowColor", "StatusCircleFillColor",
+        ];
+        foreach (var key in requiredColors)
+        {
+            Assert.True(dark.ContainsKey(key), $"Dark 缺少 {key}");
+            Assert.True(light.ContainsKey(key), $"Light 缺少 {key}");
+        }
+
+        Assert.All(
+            dark.Where(pair => pair.Key.EndsWith("Color", StringComparison.Ordinal)),
+            pair => Assert.Equal("Color", pair.Value));
+        Assert.All(
+            light.Where(pair => pair.Key.EndsWith("Color", StringComparison.Ordinal)),
+            pair => Assert.Equal("Color", pair.Value));
+        Assert.Equal("Double", dark["ShadowOpacity"]);
+        Assert.Equal("Double", dark["DialogShadowOpacity"]);
+        Assert.Equal("Double", light["ShadowOpacity"]);
+        Assert.Equal("Double", light["DialogShadowOpacity"]);
+    }
+
+    [Fact]
+    public void SharedStylesDoNotDefineColorsAndUseDynamicBrushes()
+    {
+        var theme = ReadSource("src/ECL.App/Themes/Theme.xaml");
+
+        Assert.DoesNotContain("<Color x:Key=", theme, StringComparison.Ordinal);
+        Assert.DoesNotContain("Color=\"{StaticResource", theme, StringComparison.Ordinal);
+        Assert.Contains("Color=\"{DynamicResource BackgroundColor}\"", theme, StringComparison.Ordinal);
+        Assert.Contains("PreviewOverlayBrush", theme, StringComparison.Ordinal);
+        Assert.Contains("StatusCircleFillBrush", theme, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SplashAndStatusCircleUseSemanticResourcesOnly()
+    {
+        var splash = ReadSource("src/ECL.App/SplashWindow.xaml");
+        Assert.DoesNotContain("#", splash, StringComparison.Ordinal);
+        Assert.Contains("{DynamicResource BackgroundBrush}", splash, StringComparison.Ordinal);
+
+        var circle = ReadSource("src/ECL.App/Controls/SecurityStatusCircle.xaml");
+        Assert.DoesNotContain("=\"White\"", circle, StringComparison.Ordinal);
+        Assert.Contains("StatusCircleFillBrush", circle, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ApplierFindsTheMarkedThemeDictionary()
+    {
+        var dictionaries = new List<ResourceDictionary>
+        {
+            new(),
+            new() { [WpfThemeResourceApplier.MarkerKey] = "dark" },
+            new(),
+        };
+
+        Assert.Equal(1, WpfThemeResourceApplier.FindThemeDictionary(dictionaries));
+        Assert.Equal(-1, WpfThemeResourceApplier.FindThemeDictionary([new ResourceDictionary()]));
+    }
+
+    [Fact]
+    public void SwitchingTheColorDictionaryUpdatesExistingBrushes()
+    {
+        using var ui = new UiThread();
+        var result = ui.Invoke(() =>
+        {
+            // 初始化 WPF 的 pack:// 解析（共享 Application 的画刷在 TestApplication 中冻结，
+            // 本测试只使用独立资源树，不改变它们的线程归属）。
+            TestApplication.Ensure();
+            var resources = new ResourceDictionary();
+            resources.MergedDictionaries.Add(new ResourceDictionary
+            {
+                Source = new Uri(WpfThemeResourceApplier.DarkSource, UriKind.Absolute),
+            });
+            resources.MergedDictionaries.Add(new ResourceDictionary
+            {
+                Source = new Uri("pack://application:,,,/ECL;component/Themes/Theme.xaml", UriKind.Absolute),
+            });
+
+            var applier = new WpfThemeResourceApplier(resources);
+            applier.Apply(ThemeVariant.Dark);
+            var brush = resources["BackgroundBrush"] as SolidColorBrush;
+            var darkResource = resources["BackgroundColor"] is Color darkValue ? darkValue : default;
+            var darkColor = brush?.Color ?? default;
+
+            applier.Apply(ThemeVariant.Light);
+            var lightResource = resources["BackgroundColor"] is Color lightValue ? lightValue : default;
+            var lightColor = brush?.Color ?? default;
+            var sameBrush = brush is not null && ReferenceEquals(brush, resources["BackgroundBrush"]);
+
+            return (HasBrush: brush is not null, IsFrozen: brush?.IsFrozen ?? true, darkResource, darkColor, lightResource, lightColor, sameBrush);
+        });
+
+        Assert.True(result.HasBrush);
+        Assert.False(result.IsFrozen, "主题画刷不应被冻结，否则切换后无法更新。");
+        Assert.NotEqual(result.darkResource, result.lightResource);
+        Assert.NotEqual(result.darkColor, result.lightColor);
+        Assert.Equal(Color.FromRgb(0xF5, 0xF4, 0xF8), result.lightColor);
+        Assert.True(result.sameBrush);
+    }
+
+    private static string ReadThemeMarker(string relativePath)
+    {
+        var document = XDocument.Load(ReadSourceFile(relativePath));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        return document.Root!.Elements()
+            .Single(element => element.Attribute(x + "Key")?.Value == "ThemeVariantMarker")
+            .Value;
+    }
+
+    private static Dictionary<string, string> ReadThemeKeys(string relativePath)
+    {
+        var document = XDocument.Load(ReadSourceFile(relativePath));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        return document.Root!.Elements()
+            .Select(element => new
+            {
+                Key = element.Attribute(x + "Key")?.Value,
+                Element = element.Name.LocalName,
+            })
+            .Where(item => item.Key is not null)
+            .ToDictionary(item => item.Key!, item => item.Element, StringComparer.Ordinal);
+    }
+
+    private static string ReadSource(string relativePath) => File.ReadAllText(ReadSourceFile(relativePath));
+
+    private static string ReadSourceFile(string relativePath)
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "ECL.sln")))
+        {
+            root = root.Parent;
+        }
+
+        Assert.NotNull(root);
+        var path = Path.Combine(root!.FullName, relativePath.Replace('/', Path.DirectorySeparatorChar));
+        Assert.True(File.Exists(path), $"找不到源文件：{path}");
+        return path;
+    }
+
+    private sealed class FakeThemeApplier : IThemeResourceApplier
+    {
+        public ThemeVariant? AppliedVariant { get; private set; }
+
+        public List<ThemeVariant> Applied { get; } = [];
+
+        public void Apply(ThemeVariant variant)
+        {
+            AppliedVariant = variant;
+            Applied.Add(variant);
+        }
+    }
+
+    private sealed class FakeSystemThemeSource : ISystemThemeSource
+    {
+        public bool? IsLightTheme { get; set; }
+
+        public event EventHandler? Changed;
+
+        public void Set(bool? isLightTheme)
+        {
+            IsLightTheme = isLightTheme;
+            Changed?.Invoke(this, EventArgs.Empty);
+        }
+    }
+}

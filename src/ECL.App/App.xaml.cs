@@ -51,12 +51,18 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
-        var splash = new SplashWindow();
-        splash.Show();
+        SplashWindow? splash = null;
 
         try
         {
             var paths = AppPaths.Create();
+
+            // ADR 0073：Splash 在 DI 容器建立前显示，必须先按持久化模式与系统偏好
+            // 选择颜色字典，避免启动窗口先以默认主题出现再切换。
+            ThemeBootstrap.ApplyInitial(SettingsBootstrap.ReadGlobalString(paths, LauncherKeys.ThemeMode));
+
+            splash = new SplashWindow();
+            splash.Show();
 
             // 工作区在建立 DI 容器之前装配：主工作区来自 config/workspace.json，
             // 旧版 launcher.minecraftDirectory 只作为一次性迁移输入。
@@ -138,6 +144,15 @@ public partial class App : Application
             services.AddSingleton<IScreenshotImageLoader, ScreenshotImageLoader>();
             // 界面偏好（字体/字号档位/缩放/动效）在窗口显示前应用，避免首帧抖动。
             services.AddSingleton<IUserInterfacePreferences, UserInterfacePreferences>();
+            // ADR 0073：主题服务负责解析 System/Light/Dark、监听系统主题并替换颜色字典。
+            services.AddSingleton<ISystemThemeSource, WindowsSystemThemeSource>();
+            services.AddSingleton<IThemeResourceApplier, WpfThemeResourceApplier>();
+            services.AddSingleton<IThemeService>(provider => new ThemeService(
+                provider.GetRequiredService<ISettingsService>(),
+                provider.GetRequiredService<ISystemThemeSource>(),
+                provider.GetRequiredService<IThemeResourceApplier>(),
+                provider.GetRequiredService<Dispatcher>(),
+                provider.GetService<ILogger<ThemeService>>()));
             services.AddSingleton(new Ecl.Deployment.CodeSigningTrustService());
             services.AddSingleton<InstancesViewModel>();
             services.AddSingleton<StorageViewModel>();
@@ -228,6 +243,9 @@ public partial class App : Application
             _logger = _services.GetRequiredService<ILogger<App>>();
             DispatcherUnhandledException += OnDispatcherUnhandledException;
 
+            // ADR 0073：在创建主窗口前开始监听设置变更与系统主题变化。
+            _services.GetRequiredService<IThemeService>();
+
             // 显式需求：ECL 中途结束/重启后，启动时扫描仍在运行的 Minecraft 进程并恢复会话状态；
             // 侧边栏「运行中的游戏」随后会列出这些进程，可强制终止。恢复幂等，失败不阻断启动。
             try
@@ -287,7 +305,7 @@ public partial class App : Application
             _services.GetRequiredService<IUserInterfacePreferences>().Attach(window);
 
             window.Show();
-            splash.Close();
+            splash?.Close();
 
             // 登录启动项（--autostart）只决定“这次可以最小化”，是否真的隐藏仍由设置决定；
             // 手动启动时即使开着该设置也保持窗口可见，避免双击图标后找不到窗口。
@@ -342,7 +360,7 @@ public partial class App : Application
         }
         catch (Exception exception)
         {
-            splash.Close();
+            splash?.Close();
             _logger?.LogCritical(exception, "启动失败。");
 
             if (_services is not null)

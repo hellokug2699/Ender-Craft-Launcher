@@ -62,7 +62,7 @@
                             <TextBlock Text="X"
                                        FontSize="11"
                                        FontWeight="Bold"
-                                       Foreground="White"
+                                       Foreground="{DynamicResource OnStatusTextBrush}"
                                        HorizontalAlignment="Center"
                                        VerticalAlignment="Center" />
                         </Border>

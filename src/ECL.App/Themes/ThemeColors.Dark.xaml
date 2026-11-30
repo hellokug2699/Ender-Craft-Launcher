@@ -1,0 +1,63 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=System.Runtime">
+    <!--
+        ADR 0073：ECL Dark 语义颜色令牌。
+        本字典只包含颜色、阴影强度与变体标记；共享控件样式与画刷在 Themes/Theme.xaml。
+        ECL Light 必须定义完全相同的键名（见 ThemeColors.Light.xaml）。
+    -->
+    <sys:String x:Key="ThemeVariantMarker">dark</sys:String>
+
+    <Color x:Key="BackgroundColor">#0F0E14</Color>
+    <Color x:Key="SidebarColor">#121019</Color>
+    <Color x:Key="SurfaceColor">#17151F</Color>
+    <Color x:Key="SurfaceAltColor">#1C1926</Color>
+    <Color x:Key="InputColor">#1B1824</Color>
+    <Color x:Key="SurfaceHoverColor">#252131</Color>
+    <Color x:Key="SurfacePressedColor">#2C2639</Color>
+    <Color x:Key="BorderColor">#2B2539</Color>
+    <Color x:Key="BorderSoftColor">#221E2E</Color>
+    <Color x:Key="BorderStrongColor">#3B3352</Color>
+    <Color x:Key="TextPrimaryColor">#F3F2F7</Color>
+    <!-- 白色实心区域（安全状态圆、圆形操作按钮）上的深色文字；两种主题都保持深色。 -->
+    <Color x:Key="OnLightTextColor">#1A1725</Color>
+    <Color x:Key="TextSecondaryColor">#A6A2B5</Color>
+    <Color x:Key="TextMutedColor">#716C82</Color>
+    <Color x:Key="AccentColor">#9A6CFF</Color>
+    <Color x:Key="AccentHoverColor">#B08BFF</Color>
+    <Color x:Key="AccentPressedColor">#8455F0</Color>
+    <Color x:Key="AccentSoftColor">#271E3D</Color>
+    <Color x:Key="AccentGlowColor">#3A2468</Color>
+    <Color x:Key="AccentBorderColor">#3D2C63</Color>
+    <Color x:Key="AccentTextColor">#150B26</Color>
+    <!-- 强状态色填充上的文字：深色主题用深色文字，浅色主题用白色文字。 -->
+    <Color x:Key="OnStatusTextColor">#150B26</Color>
+    <Color x:Key="SuccessColor">#4BDA9F</Color>
+    <Color x:Key="WarningColor">#E9B949</Color>
+    <Color x:Key="WarningSoftColor">#33290F</Color>
+    <Color x:Key="WarningBorderColor">#5C4A1F</Color>
+    <Color x:Key="ModUnknownColor">#E08A3C</Color>
+    <Color x:Key="DangerColor">#F4797F</Color>
+    <Color x:Key="DangerSoftColor">#2E1A21</Color>
+    <Color x:Key="DangerBorderColor">#4E2731</Color>
+    <Color x:Key="DangerHoverColor">#3B2029</Color>
+    <Color x:Key="ScrollThumbColor">#372F49</Color>
+    <Color x:Key="ScrollThumbHoverColor">#4B4262</Color>
+    <Color x:Key="LoaderForgeColor">#F4797F</Color>
+    <Color x:Key="LoaderNeoForgeColor">#E9B949</Color>
+    <Color x:Key="LoaderFabricColor">#5AA9FF</Color>
+    <Color x:Key="LoaderCleanroomColor">#4BDA9F</Color>
+    <Color x:Key="LoaderUnknownColor">#716C82</Color>
+    <Color x:Key="ScrimColor">#B3100D1A</Color>
+    <Color x:Key="StorageMinecraftColor">#5B8DEF</Color>
+    <Color x:Key="StorageEclColor">#9C7BFF</Color>
+    <Color x:Key="StorageAdditionsColor">#4BDA9F</Color>
+    <Color x:Key="StorageBackupsColor">#F0A35E</Color>
+    <Color x:Key="StorageNonEclColor">#3A3F4B</Color>
+    <Color x:Key="PreviewOverlayColor">#D9101012</Color>
+    <Color x:Key="StatusCircleFillColor">#FFFFFF</Color>
+    <Color x:Key="ShadowColor">#000000</Color>
+    <Color x:Key="DialogShadowColor">#05030B</Color>
+    <sys:Double x:Key="ShadowOpacity">0.45</sys:Double>
+    <sys:Double x:Key="DialogShadowOpacity">0.55</sys:Double>
+</ResourceDictionary>

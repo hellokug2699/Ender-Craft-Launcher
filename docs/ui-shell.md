@@ -636,17 +636,29 @@ Java 管理的运行时清单/优先级/验证/卸载已由 §2.12 完成。
   重复提示、验证所选、扫描失败空状态、释放后停止、搜索定位）；
   `SettingsPageTests` 断言设置中心不再在构造时扫描 Java，且 Java 页不是元数据分组页。
 
-### 2.13 界面偏好页（B3 步骤 2）
+### 2.13 界面偏好页（B3 步骤 2；2026-11-30 主题模式接入）
 
-页面规格：`settings-interface-preferences.md` §2–§10；ADR 0002（元数据配置）、ADR 0021（动效）、
-ADR 0050 §2/§5/§6（字体、排版与 DPI）。设置中心「界面偏好」从“语言 + 能力缺口”替换为真实页面，
-字体、字号档位、界面缩放、语言与动效偏好全部接入；品牌主题固定，页面不提供主题色、主题包或浅色模式。
+页面规格：`settings-interface-preferences.md` §2–§11；ADR 0002（元数据配置）、ADR 0021（动效）、
+ADR 0050 §2/§5/§6（字体、排版与 DPI）、ADR 0073（Light/Dark/System 主题模式）。设置中心「界面偏好」
+包含主题、字体与文字、界面缩放、语言、动效五组偏好；主题模式写入 `launcher.themeMode`，由应用级
+`ThemeService` 应用，页面不直接替换资源字典。
 
 - **页面对象**：`SettingsInterfacePageViewModel`（实现 `ISettingsPage`）+ `Views/SettingsInterfacePageView.xaml`
-  （`App.xaml` DataTemplate 注册）。四组偏好：字体与文字、界面缩放、语言、动效；另有一组
-  「界面偏好的固定边界」如实列出不提供的能力（主题色/浅色模式、逐控件字号与间距、字体导入、
+  （`App.xaml` DataTemplate 注册）。五组偏好：主题、字体与文字、界面缩放、语言、动效；另有一组
+  「界面偏好的固定边界」如实列出不提供的能力（自定义主题色/主题包、逐控件字号与间距、字体导入、
   Windows 显示设置、游戏内语言、逐项动画参数）。
+- **主题模式（ADR 0073）**：`launcher.themeMode` 支持 `system` / `light` / `dark`，默认跟随系统；
+  系统偏好无法读取时回退 Dark。显式 Light/Dark 不跟随系统变化，切换立即生效，不重启、不导航、
+  不重载数据；主题只改变颜色令牌，字体、缩放、语言与动效保持独立。
+- **主题资源层**：`Themes/ThemeColors.Dark.xaml` 与 `Themes/ThemeColors.Light.xaml` 定义键名一致的
+  语义颜色、阴影色与变体标记；`Themes/Theme.xaml` 只保留共享画刷与控件样式，画刷通过
+  `DynamicResource` 引用颜色并显式保持实例稳定，使转换器与 `StaticResource` 消费者也能随主题更新。
+- **启动顺序**：`ThemeBootstrap` 在显示 Splash 前读取持久化模式与 Windows 应用主题并应用颜色字典，
+  DI 容器建立后再由 `ThemeService` 接管设置变更与系统主题监听；Splash、独立窗口、弹窗与页面统一使用
+  语义画刷，不再写死深色色值。
 - **新增配置键（ADR 0002，默认与校验都在元数据里）**：
+  - `launcher.themeMode`：主题模式 `system` / `light` / `dark`，默认 `system`；只持久化模式，
+    不写回解析后的主题。
   - `launcher.interfaceFont`：字体族，默认 `harmonyos-sans-sc`；选项表只包含随包且已验证的字体族，
     当前版本只有 HarmonyOS Sans SC（`Fonts/` 下 Regular / Medium / Bold 三个静态字面）。
   - `launcher.fontSize`：字号档位 `standard` / `large` / `xlarge`（1.0 / 1.1 / 1.25）；
@@ -677,10 +689,12 @@ ADR 0050 §2/§5/§6（字体、排版与 DPI）。设置中心「界面偏好�
   `UserInterfacePreferences` 在选择非默认字体族时覆盖应用级资源，默认字体族则移除覆盖；
   当前只有一个随包字体族，因此默认情况下资源保持主题原值，机制已为后续字体扩展就绪。
 - **保存失败与恢复默认**：滑块类设置保存失败时回到最后一次有效值并显示真实原因；
-  「恢复默认」只清除界面缩放键（默认值以后调整仍然生效），「恢复本分类默认值」只清本页五个键。
-- 测试：`tests/ECL.App.Tests/Settings/InterfacePreferencesPageTests.cs`（9 项：四组与随包字体、
-  无主题/逐控件字号设置、字体族与字号档位即时保存、缩放步进与恢复默认、保存失败回退、
+  「恢复默认」只清除界面缩放键（默认值以后调整仍然生效），「恢复本分类默认值」只清本页六个键。
+- 测试：`tests/ECL.App.Tests/Settings/InterfacePreferencesPageTests.cs`（五组与随包字体、
+  主题模式与无自定义主题色、字体族与字号档位即时保存、缩放步进与恢复默认、保存失败回退、
   语言“跟随系统 + 需重启”与实际语言、动效开关驱动策略、按分类恢复默认、搜索定位与高亮）；
+  `tests/ECL.App.Tests/Themes/ThemeServiceTests.cs`（模式解析与回退、系统跟随、显式模式忽略系统变化、
+  解析结果不写回、两套字典键名一致、替换颜色字典后既有画刷同步更新、Splash/状态圆无硬编码颜色）；
   `tests/ECL.App.Tests/Shell/UserInterfacePreferencesTests.cs`（23 项：档位倍率与未知值回退、
   缩放松紧与边界、字号取整、界面树换算/还原/新增元素/数据绑定跳过、窗口与最小尺寸缩放、
   屏幕限制后的往返恢复、字体资源覆盖与移除）；核心 `SettingsServiceTests` 增加默认值、

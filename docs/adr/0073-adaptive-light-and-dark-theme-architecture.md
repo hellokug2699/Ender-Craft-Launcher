@@ -1,7 +1,7 @@
 # ADR 0073: Adaptive Light and Dark Theme Architecture
 
 - Decision: Accepted
-- Implementation: Not Started
+- Implementation: In Progress
 - Date: 2026-11-16
 - Scope: ECL 桌面应用的浅色/深色主题、语义颜色资源、主题运行时切换、系统主题偏好及主题相关窗口与控件适配
 - Related: [ADR 0050: ECL UI Architecture and Design System Overhaul](0050-ecl-ui-architecture-and-design-system-overhaul.md)、[ADR 0021：WPF 交互反馈与轻量动效系统](0021-wpf-interaction-and-motion-system.md)
@@ -212,6 +212,8 @@ WPF 资源切换必须经过实机验证。所有需要随主题变化的消费�
 13. 记录 System 模式下系统主题动态变化、用户显式选择、应用重启、启动窗口首次呈现和运行中切换的验证证据。
 
 ## 修订记录
+
+- 2026-11-30：首个实现批次落地主题资源层与设置入口：新增 `Themes/ThemeColors.Dark.xaml` / `ThemeColors.Light.xaml`（键名一致）、`Theme.xaml` 动态语义画刷、`ThemeService`（System/Light/Dark 解析、系统主题监听、设置变更）、`launcher.themeMode` 隐藏/可见设置、启动前 `ThemeBootstrap`，并语义化 Splash、安全状态圆与大图预览遮罩。构建与自动化测试通过；真实控件对比度、全页面视觉回归、多 DPI、屏幕阅读器与第三方控件检查未完成，因此 `Implementation` 记为 `In Progress`，不得标 `Verified`。
 
 - 2026-11-30：维护者裁决本 ADR 由 `Proposed` 转为 `Accepted`。确认的决策范围为 Light/Dark/System 三种主题模式、语义令牌、运行时资源切换、窗口/弹窗/Splash 适配与可访问性验收；仅取代 ADR 0050 中固定深色、禁止浅色模式的主题模式约束。`Implementation` 保持 `Not Started`，必须完成本 ADR 全部验收项后才能标记 `Verified`。
 

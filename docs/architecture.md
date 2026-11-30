@@ -369,7 +369,7 @@ Validate(100) → ResolveVersion(150) → ResolveJava(200) → CheckFiles(350)
 - Microsoft OAuth / Xbox / XSTS / Minecraft Services 与 Authlib-Injector/Yggdrasil 均已实现；Windows DPAPI 凭据保护已实现，跨平台安全凭据存储仍是缺口。账户管理 UI 的注销、凭据清理与失效重认证体验仍待完善。
 - 已实现更新协议核心、独立 Bootstrapper、staging/版本指针/回滚与签名 Release workflow；安装器 UI、卸载、主程序内自动检查/下载与 Authenticode 代码签名仍待后续。详见 [deployment.md](deployment.md)。
 - 未实现下载限速；并发、重试、续传、暂停/恢复已生效。
-- 界面固定为 ECL 深色主题（浅色模式已移除），内嵌 HarmonyOS Sans SC 的 Regular / Medium / Bold 三个静态字面；正文、强调与标题通过共享排版 token 区分，主题刷子统一使用 `DynamicResource`。字体与许可细节见 [typography.md](typography.md)。托盘、完整 i18n 热切换与更细的无障碍仍在路线图中。
+- 界面支持 ECL Dark、ECL Light 与跟随 Windows 应用主题（ADR 0073），主题模式写入 `launcher.themeMode`；`Themes/ThemeColors.Dark.xaml` / `ThemeColors.Light.xaml` 提供键名一致的语义颜色，`Themes/Theme.xaml` 保留共享画刷与控件样式。内嵌 HarmonyOS Sans SC 的 Regular / Medium / Bold 三个静态字面；正文、强调与标题通过共享排版 token 区分，主题刷子统一使用 `DynamicResource`。字体与许可细节见 [typography.md](typography.md)。两套色板仍需真实控件对比度、多 DPI 与完整页面视觉回归；托盘、完整 i18n 热切换与更细的无障碍仍在路线图中。
 - Application Shell / Workspace Host / Inspector / Output / Dialog Engine 第一批基础设施已落地（见 [ui-shell.md](ui-shell.md)）：导航目的地以工作区标签承载，模态弹窗统一暗化并锁定背景。Split 布局、Detached Window、Session Snapshot 恢复和 Addition Runtime 仍未实现；现有页面内部布局尚未按 ADR 0050 逐页重构。
 - 崩溃分析基于日志/崩溃报告文本与 Mod 元数据排序，不是完整的符号化解析；诊断包导出已做脱敏，详见 [diagnostics.md](diagnostics.md)。
 - CurseForge 与 Modrinth 的搜索、一键安装、整合包远程下载与 `.mrpack` 自动建实例导入已完成；不做 Mod 更新检查、可选依赖选择，作者禁止第三方分发或无 CDN 地址的文件无法下载。实例工作区可按 Mod 元数据精确匹配并下载缺失的强制依赖；无法匹配时只提示手动搜索。

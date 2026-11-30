@@ -101,9 +101,26 @@ internal sealed class LauncherOptionsProvider : IOptionProvider
             yield return definition;
         }
 
-        // 界面偏好（settings-interface-preferences.md §3–§6）。ECL 品牌主题固定，
-        // 这里只有字体族、字号档位、界面缩放与动效开关，不存在主题色或浅色模式键。
-        //
+        // 界面偏好（settings-interface-preferences.md §2.1–§6）。ADR 0073：主题模式只选择
+        // System/Light/Dark，持久化的是模式字符串而非解析后的主题；不提供主题包或自定义强调色。
+        yield return new OptionDefinition<string>
+        {
+            Key = LauncherKeys.ThemeMode,
+            Kind = OptionKind.Select,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.launcher",
+            DisplayNameKey = "option.launcher.themeMode.name",
+            DescriptionKey = "option.launcher.themeMode.desc",
+            Default = LauncherKeys.ThemeModes.System,
+            Order = 48,
+            Choices =
+            [
+                new OptionChoice(LauncherKeys.ThemeModes.System, "option.launcher.themeMode.system"),
+                new OptionChoice(LauncherKeys.ThemeModes.Light, "option.launcher.themeMode.light"),
+                new OptionChoice(LauncherKeys.ThemeModes.Dark, "option.launcher.themeMode.dark"),
+            ],
+        };
+
         // 字体族只允许随包提供且已完成内部家族名/字面验证的资源；当前版本只随包提供
         // HarmonyOS Sans SC（Regular / Medium / Bold），因此选项表只有这一项。
         // 新增字体必须先随包资源与验证一起提交，不能只在这里加一个字符串。

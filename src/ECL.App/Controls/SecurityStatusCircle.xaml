@@ -8,7 +8,7 @@
         <!-- 圆内操作按钮：白色实心 + 状态色边框，保证在白色圆内可读且两侧页面样式一致。 -->
         <Style x:Key="CircleActionButton" TargetType="Button">
             <Setter Property="Height" Value="32" />
-            <Setter Property="Background" Value="White" />
+            <Setter Property="Background" Value="{DynamicResource StatusCircleFillBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource OnLightTextBrush}" />
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
             <Setter Property="BorderThickness" Value="1.4" />
@@ -54,7 +54,7 @@
     <Grid>
         <Ellipse Width="240"
                  Height="240"
-                 Fill="White"
+                 Fill="{DynamicResource StatusCircleFillBrush}"
                  Stroke="{Binding StatusBrush, ElementName=Root}"
                  StrokeThickness="3" />
 
@@ -87,7 +87,7 @@
             <Button Command="{Binding SecondaryCommand, ElementName=Root}"
                     Visibility="{Binding SecondaryVisibility, ElementName=Root}"
                     Style="{StaticResource CircleActionButton}"
-                    Background="White"
+                    Background="{DynamicResource StatusCircleFillBrush}"
                     AutomationProperties.Name="{Binding SecondaryText, ElementName=Root}"
                     Margin="0,10,0,0">
                 <TextBlock Text="{Binding SecondaryText, ElementName=Root}"
@@ -101,7 +101,7 @@
                     IsEnabled="{Binding PrimaryEnabled, ElementName=Root}"
                     Visibility="{Binding PrimaryVisibility, ElementName=Root}"
                     Style="{StaticResource CircleActionButton}"
-                    Background="White"
+                    Background="{DynamicResource StatusCircleFillBrush}"
                     AutomationProperties.Name="{Binding PrimaryText, ElementName=Root}"
                     Margin="0,8,0,0">
                 <TextBlock Text="{Binding PrimaryText, ElementName=Root}"
