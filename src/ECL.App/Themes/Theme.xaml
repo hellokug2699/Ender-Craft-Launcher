@@ -77,6 +77,10 @@
     <Thickness x:Key="PageInset">28,22,28,18</Thickness>
     <sys:Double x:Key="SidebarWidth">248</sys:Double>
     <sys:Double x:Key="InspectorWidth">296</sys:Double>
+    <!-- ADR 0056：Right Auxiliary Rail 折叠态图标栏宽度，以及中央 Workspace 需要保留的
+         最小可用宽度；窗口不足时优先隐藏 Rail 展开面板，而不是继续挤压中央内容。 -->
+    <sys:Double x:Key="RailIconWidth">48</sys:Double>
+    <sys:Double x:Key="MinimumWorkspaceWidth">520</sys:Double>
     <sys:Double x:Key="PageMaxContentWidth">960</sys:Double>
     <Thickness x:Key="SectionSpacing">0,0,0,16</Thickness>
 
@@ -1288,6 +1292,7 @@
     -->
     <PathGeometry x:Key="IconNavigation" Figures="M 3,5 L 17,5 M 3,10 L 17,10 M 3,15 L 17,15" />
     <PathGeometry x:Key="IconInspector" Figures="M 3,4 L 17,4 L 17,16 L 3,16 Z M 12,4 L 12,16" />
+    <PathGeometry x:Key="IconTools" Figures="M 3,6 L 17,6 M 3,14 L 17,14 M 7,3 L 7,9 M 13,11 L 13,17" />
     <PathGeometry x:Key="IconOutput" Figures="M 3,4 L 17,4 L 17,16 L 3,16 Z M 3,11.5 L 17,11.5" />
     <PathGeometry x:Key="IconClose" Figures="M 4,4 L 12,12 M 12,4 L 4,12" />
     <PathGeometry x:Key="IconFilter" Figures="M 2,4 L 18,4 L 11.5,11 L 11.5,17 L 8.5,15.5 L 8.5,11 Z" />
@@ -1336,6 +1341,64 @@
                 </ControlTemplate>
             </Setter.Value>
         </Setter>
+    </Style>
+
+    <!--
+        ADR 0056：Right Auxiliary Rail 的模式入口。Rail 折叠时只保留图标，
+        选中态同时由颜色与边框表达；键盘焦点有独立描边，不依赖悬停 Tooltip。
+    -->
+    <Style x:Key="RailModeButton" TargetType="RadioButton">
+        <Setter Property="Background" Value="Transparent" />
+        <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+        <Setter Property="BorderBrush" Value="Transparent" />
+        <Setter Property="BorderThickness" Value="1" />
+        <Setter Property="Padding" Value="9,7" />
+        <Setter Property="MinWidth" Value="34" />
+        <Setter Property="MinHeight" Value="32" />
+        <Setter Property="Margin" Value="0,0,0,6" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="SnapsToDevicePixels" Value="True" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="RadioButton">
+                    <Border x:Name="Bd"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="10"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SurfaceBrush}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBorderBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource AccentHoverBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.4" />
+                            <Setter Property="Cursor" Value="Arrow" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Rail 的 Tools 快速入口：整行可点击，只负责启动中央 Workspace。 -->
+    <Style x:Key="RailToolButton" TargetType="Button" BasedOn="{StaticResource GhostButton}">
+        <Setter Property="HorizontalAlignment" Value="Stretch" />
+        <Setter Property="HorizontalContentAlignment" Value="Left" />
+        <Setter Property="Padding" Value="10,8" />
+        <Setter Property="Margin" Value="0,0,0,6" />
     </Style>
 
     <!-- 工作区标签上的关闭入口：小尺寸但仍保留键盘焦点与提示。 -->

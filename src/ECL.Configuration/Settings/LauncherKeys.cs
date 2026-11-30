@@ -66,6 +66,12 @@ public static class LauncherKeys
     /// <summary>更新通道（既有键）。</summary>
     public const string UpdateChannel = "launcher.updateChannel";
 
+    /// <summary>Right Auxiliary Rail 是否展开（ADR 0056 §4；Shell 布局偏好）。</summary>
+    public const string AuxiliaryRailExpanded = "shell.auxiliaryRail.expanded";
+
+    /// <summary>Right Auxiliary Rail 的活动模式（ADR 0056 §4；Shell 布局偏好）。</summary>
+    public const string AuxiliaryRailMode = "shell.auxiliaryRail.mode";
+
     /// <summary>关闭按钮行为的规范值。</summary>
     public static class CloseButtonActions
     {
@@ -87,5 +93,12 @@ public static class LauncherKeys
         public const string Startup = "startup";
         public const string Daily = "daily";
         public const string Weekly = "weekly";
+    }
+
+    /// <summary>Right Auxiliary Rail 模式的规范值；解析失败按 Inspector 处理。</summary>
+    public static class AuxiliaryRailModes
+    {
+        public const string Inspector = "inspector";
+        public const string Tools = "tools";
     }
 }

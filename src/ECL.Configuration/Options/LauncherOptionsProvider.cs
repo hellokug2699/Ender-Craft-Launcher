@@ -558,6 +558,55 @@ internal sealed class LauncherOptionsProvider : IOptionProvider
         {
             yield return definition;
         }
+
+        // ADR 0056 §4：Right Auxiliary Rail 的展开状态与模式是 Shell 布局偏好，
+        // 由 Rail 自身切换，故隐藏于通用设置编辑器；不属于 Workspace Snapshot 或业务 Session。
+        foreach (var definition in ShellLayoutOptions())
+        {
+            yield return definition;
+        }
+    }
+
+    /// <summary>
+    /// ADR 0056 §4：Right Auxiliary Rail 的 Shell 布局偏好。
+    /// 只保存“用户上次的展开状态与模式”，不保存工具进程、后台任务或未保存文档。
+    /// </summary>
+    private static IEnumerable<OptionDefinition> ShellLayoutOptions()
+    {
+        yield return new OptionDefinition<bool>
+        {
+            Key = LauncherKeys.AuxiliaryRailExpanded,
+            Kind = OptionKind.Boolean,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.launcher",
+            DisplayNameKey = "option.shell.auxiliaryRail.expanded.name",
+            DescriptionKey = "option.shell.auxiliaryRail.expanded.desc",
+            Default = false,
+            IsHidden = true,
+            Order = 92,
+        };
+
+        yield return new OptionDefinition<string>
+        {
+            Key = LauncherKeys.AuxiliaryRailMode,
+            Kind = OptionKind.Select,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.launcher",
+            DisplayNameKey = "option.shell.auxiliaryRail.mode.name",
+            DescriptionKey = "option.shell.auxiliaryRail.mode.desc",
+            Default = LauncherKeys.AuxiliaryRailModes.Inspector,
+            IsHidden = true,
+            Order = 94,
+            Choices =
+            [
+                new OptionChoice(
+                    LauncherKeys.AuxiliaryRailModes.Inspector,
+                    "option.shell.auxiliaryRail.mode.inspector"),
+                new OptionChoice(
+                    LauncherKeys.AuxiliaryRailModes.Tools,
+                    "option.shell.auxiliaryRail.mode.tools"),
+            ],
+        };
     }
 
     /// <summary>

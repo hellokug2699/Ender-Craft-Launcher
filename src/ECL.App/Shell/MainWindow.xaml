@@ -30,7 +30,7 @@
     </Window.Resources>
     <Window.InputBindings>
         <KeyBinding Key="B" Modifiers="Control" Command="{Binding ToggleNavigationCommand}" />
-        <KeyBinding Key="I" Modifiers="Control+Shift" Command="{Binding ToggleInspectorCommand}" />
+        <KeyBinding Key="I" Modifiers="Control+Shift" Command="{Binding Rail.ToggleCommand}" />
         <KeyBinding Key="O" Modifiers="Control+Shift" Command="{Binding ToggleOutputCommand}" />
         <KeyBinding Key="Tab" Modifiers="Control" Command="{Binding NextWorkspaceCommand}" />
         <KeyBinding Key="Tab" Modifiers="Control+Shift" Command="{Binding PreviousWorkspaceCommand}" />
@@ -107,10 +107,10 @@
                     </StackPanel>
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                        <ToggleButton IsChecked="{Binding IsInspectorOpen, Mode=TwoWay}"
+                        <ToggleButton IsChecked="{Binding Rail.IsExpanded, Mode=TwoWay}"
                                       Style="{StaticResource PanelToggleButton}"
-                                      ToolTip="{loc:Loc Key=shell.toggle.inspector}"
-                                      AutomationProperties.Name="{loc:Loc Key=shell.toggle.inspector}">
+                                      ToolTip="{loc:Loc Key=shell.rail.toggle}"
+                                      AutomationProperties.Name="{loc:Loc Key=shell.rail.toggle}">
                             <Path Data="{StaticResource IconInspector}"
                                   Width="16"
                                   Height="16"
@@ -379,13 +379,128 @@
                     <output:OutputPanelView Grid.Row="2" DataContext="{Binding Output}" />
                 </Grid>
 
-                <!-- 右侧：Inspector -->
+                <!-- 右侧：Right Auxiliary Rail（ADR 0056）。折叠态保留图标入口，展开后在 Inspector/Tools 间切换。 -->
                 <Border Grid.Column="2"
-                        Width="{StaticResource InspectorWidth}"
+                        Background="{DynamicResource SidebarBrush}"
                         BorderBrush="{DynamicResource BorderSoftBrush}"
-                        BorderThickness="1,0,0,0"
-                        Visibility="{Binding IsInspectorOpen, Converter={StaticResource BoolToVisibility}}">
-                    <inspector:InspectorView DataContext="{Binding Inspector}" />
+                        BorderThickness="1,0,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <!-- 窄轨道：折叠时仍可用键盘访问 Inspector 与 Tools 两个入口。 -->
+                        <StackPanel Grid.Column="0"
+                                    Width="{StaticResource RailIconWidth}"
+                                    Margin="0,10"
+                                    KeyboardNavigation.TabNavigation="Cycle">
+                            <RadioButton GroupName="AuxiliaryRailMode"
+                                         Style="{StaticResource RailModeButton}"
+                                         IsChecked="{Binding Rail.IsInspectorSelected, Mode=TwoWay}"
+                                         ToolTip="{loc:Loc Key=shell.rail.inspector}"
+                                         AutomationProperties.Name="{loc:Loc Key=shell.rail.inspector}">
+                                <Path Data="{StaticResource IconInspector}"
+                                      Width="16"
+                                      Height="16"
+                                      Stretch="Uniform"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                                      StrokeThickness="1.4"
+                                      StrokeLineJoin="Round" />
+                            </RadioButton>
+                            <RadioButton GroupName="AuxiliaryRailMode"
+                                         Style="{StaticResource RailModeButton}"
+                                         IsChecked="{Binding Rail.IsToolsSelected, Mode=TwoWay}"
+                                         ToolTip="{loc:Loc Key=shell.rail.tools}"
+                                         AutomationProperties.Name="{loc:Loc Key=shell.rail.tools}">
+                                <Path Data="{StaticResource IconTools}"
+                                      Width="16"
+                                      Height="16"
+                                      Stretch="Uniform"
+                                      Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=RadioButton}}"
+                                      StrokeThickness="1.4"
+                                      StrokeStartLineCap="Round"
+                                      StrokeEndLineCap="Round" />
+                            </RadioButton>
+                        </StackPanel>
+
+                        <!-- 同一列承载两种模式；不创建第二个 Inspector 或独立 Tools 列。 -->
+                        <Border Grid.Column="1"
+                                Width="{StaticResource InspectorWidth}"
+                                BorderBrush="{DynamicResource BorderSoftBrush}"
+                                BorderThickness="1,0,0,0"
+                                Visibility="{Binding Rail.IsPanelVisible, Converter={StaticResource BoolToVisibility}}">
+                            <Grid>
+                                <!-- Inspector 模式：只呈现活动工作区上下文与选择摘要。 -->
+                                <Grid Visibility="{Binding Rail.IsInspectorPanelVisible, Converter={StaticResource BoolToVisibility}}">
+                                    <inspector:InspectorView DataContext="{Binding Inspector}" />
+                                </Grid>
+
+                                <!-- Tools 模式：只发现和启动工具；完整内容在中央 Workspace 打开。 -->
+                                <Grid Visibility="{Binding Rail.IsToolsPanelVisible, Converter={StaticResource BoolToVisibility}}">
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="*" />
+                                    </Grid.RowDefinitions>
+
+                                    <Border BorderBrush="{DynamicResource BorderSoftBrush}"
+                                            BorderThickness="0,0,0,1"
+                                            Padding="16,12">
+                                        <TextBlock Text="{loc:Loc Key=shell.rail.tools}"
+                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                   FontSize="11"
+                                                   Style="{StaticResource EmphasisText}" />
+                                    </Border>
+
+                                    <ScrollViewer Grid.Row="1"
+                                                  VerticalScrollBarVisibility="Auto"
+                                                  HorizontalScrollBarVisibility="Disabled">
+                                        <StackPanel Margin="12,12,12,16">
+                                            <TextBlock Text="{loc:Loc Key=shell.rail.tools.description}"
+                                                       FontSize="11"
+                                                       Foreground="{DynamicResource TextMutedBrush}"
+                                                       TextWrapping="Wrap"
+                                                       Margin="4,0,4,12" />
+
+                                            <ItemsControl ItemsSource="{Binding Rail.Tools}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <Button Style="{StaticResource RailToolButton}"
+                                                                Command="{Binding DataContext.Rail.OpenToolCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                CommandParameter="{Binding}"
+                                                                AutomationProperties.Name="{Binding Title}"
+                                                                AutomationProperties.HelpText="{Binding Description}">
+                                                            <StackPanel>
+                                                                <TextBlock Text="{Binding Title}"
+                                                                           FontSize="12"
+                                                                           Style="{StaticResource EmphasisText}"
+                                                                           TextWrapping="Wrap" />
+                                                                <TextBlock Text="{Binding StatusText}"
+                                                                           FontSize="11"
+                                                                           Foreground="{DynamicResource AccentBrush}"
+                                                                           Margin="0,2,0,0" />
+                                                                <TextBlock Text="{Binding Description}"
+                                                                           FontSize="10"
+                                                                           Foreground="{DynamicResource TextMutedBrush}"
+                                                                           TextWrapping="Wrap"
+                                                                           Margin="0,3,0,0" />
+                                                            </StackPanel>
+                                                        </Button>
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+
+                                            <Button Content="{loc:Loc Key=shell.rail.tools.openCenter}"
+                                                    Command="{Binding Rail.OpenFullToolsCenterCommand}"
+                                                    Style="{StaticResource GhostButton}"
+                                                    HorizontalAlignment="Left"
+                                                    Margin="0,6,0,0" />
+                                        </StackPanel>
+                                    </ScrollViewer>
+                                </Grid>
+                            </Grid>
+                        </Border>
+                    </Grid>
                 </Border>
             </Grid>
         </Grid>

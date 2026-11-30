@@ -35,6 +35,9 @@ internal sealed class FakeSettingsService : ISettingsService
         ["launcher.autoCloseSuccessDialogs"] = "false",
         ["launcher.update.lastCheckedAt"] = string.Empty,
         ["launcher.update.lastCheckedChannel"] = string.Empty,
+        // ADR 0056：Rail 默认折叠、默认 Inspector。
+        ["shell.auxiliaryRail.expanded"] = "false",
+        ["shell.auxiliaryRail.mode"] = "inspector",
     };
 
     public IReadOnlyList<OptionDefinition> GetDefinitions(OptionScope? scope = null) => [];

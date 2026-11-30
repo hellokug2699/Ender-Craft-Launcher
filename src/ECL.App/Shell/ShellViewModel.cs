@@ -83,6 +83,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         Ecl.App.ViewModels.Security.SecurityViewModel security,
         AboutViewModel about,
         InspectorViewModel inspector,
+        AuxiliaryRailViewModel rail,
         OutputPanelViewModel output,
         DialogLayerViewModel dialogLayer,
         NotificationHostViewModel notifications,
@@ -121,6 +122,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _dialogs = dialogs;
 
         Inspector = inspector;
+        Rail = rail;
         Output = output;
         Dialogs = dialogLayer;
         Notifications = notifications;
@@ -149,6 +151,11 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _navigationKeys = NavigationItems.Select(item => item.Key).ToArray();
 
         Inspector.CloseWorkspaceCommand = CloseActiveWorkspaceCommand;
+
+        // ADR 0056 §2/§5：Rail 的 Tools 模式只发现和启动工具，完整内容进入中央 Workspace；
+        // 工具清单本身由 Rail 复用 ToolsViewModel 的同一登记结果。
+        Rail.OpenToolInWorkspace = OpenToolInWorkspaceAsync;
+        Rail.OpenToolsCenter = () => ActivateDestination("tools");
 
         _home.Navigate = key => ActivateDestination(key);
         _home.OpenInstanceWorkspace = instanceId => OpenInstanceWorkspace(instanceId);
@@ -222,6 +229,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     public InspectorViewModel Inspector { get; }
 
+    /// <summary>右侧唯一辅助区域（ADR 0056）：Inspector/Tools 共用同一 Rail。</summary>
+    public AuxiliaryRailViewModel Rail { get; }
+
     public OutputPanelViewModel Output { get; }
 
     /// <summary>弹窗层状态；主窗口用它控制遮罩与背景输入锁。</summary>
@@ -238,9 +248,6 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private bool _isNavigationOpen = true;
-
-    [ObservableProperty]
-    private bool _isInspectorOpen = true;
 
     public bool HasWorkspaces => Workspaces.Count > 0;
 
@@ -280,9 +287,6 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     [RelayCommand]
     private void ToggleNavigation() => IsNavigationOpen = !IsNavigationOpen;
-
-    [RelayCommand]
-    private void ToggleInspector() => IsInspectorOpen = !IsInspectorOpen;
 
     [RelayCommand]
     private void ToggleOutput() => Output.IsOpen = !Output.IsOpen;
@@ -797,6 +801,16 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     {
         _settings.Navigation.TryActivate(SettingsPageKeys.Additions);
         ActivateDestination("settings");
+    }
+
+    /// <summary>
+    /// Rail 的 Tools 模式只启动/激活中央 Workspace（ADR 0056 §2）：先确保工具中心工作区
+    /// 已打开或激活，再由工具条目自己完成激活；Rail 不复制工具主界面。
+    /// </summary>
+    private async Task OpenToolInWorkspaceAsync(ToolsCenterTool tool)
+    {
+        ActivateDestination("tools");
+        await _tools.OpenToolCommand.ExecuteAsync(tool).ConfigureAwait(true);
     }
 
     private async Task ActivateDownloadAsync(DownloadViewModel download)

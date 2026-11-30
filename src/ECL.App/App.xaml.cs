@@ -184,6 +184,8 @@ public partial class App : Application
             services.AddSingleton<IWorkspaceHost>(provider => new WorkspaceHost(
                 logger: provider.GetService<ILogger<WorkspaceHost>>()));
             services.AddSingleton<InspectorViewModel>();
+            // ADR 0056：Right Auxiliary Rail 复用工具中心的同一登记结果与 Inspector。
+            services.AddSingleton<AuxiliaryRailViewModel>();
             services.AddSingleton<OutputPanelViewModel>();
             // 全局运行中实例：扫描会话 manifest 中的存活游戏进程，供侧边栏展示与强制终止。
             services.AddSingleton<Ecl.Sessions.IGameProcessMonitor>(provider =>
