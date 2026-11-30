@@ -2,6 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:sys="clr-namespace:System;assembly=System.Runtime"
                     xmlns:po="http://schemas.microsoft.com/winfx/2006/xaml/presentation/options"
+                    xmlns:services="clr-namespace:Ecl.App.Services"
                     xmlns:behaviors="clr-namespace:Ecl.App.Behaviors">
 
     <!--
@@ -38,57 +39,57 @@
     <sys:Double x:Key="PageMaxContentWidth">960</sys:Double>
     <Thickness x:Key="SectionSpacing">0,0,0,16</Thickness>
 
-    <SolidColorBrush x:Key="BackgroundBrush" po:Freeze="False" Color="{DynamicResource BackgroundColor}" />
-    <SolidColorBrush x:Key="SidebarBrush" po:Freeze="False" Color="{DynamicResource SidebarColor}" />
-    <SolidColorBrush x:Key="SurfaceBrush" po:Freeze="False" Color="{DynamicResource SurfaceColor}" />
-    <SolidColorBrush x:Key="SurfaceAltBrush" po:Freeze="False" Color="{DynamicResource SurfaceAltColor}" />
-    <SolidColorBrush x:Key="InputBrush" po:Freeze="False" Color="{DynamicResource InputColor}" />
-    <SolidColorBrush x:Key="SurfaceHoverBrush" po:Freeze="False" Color="{DynamicResource SurfaceHoverColor}" />
-    <SolidColorBrush x:Key="SurfacePressedBrush" po:Freeze="False" Color="{DynamicResource SurfacePressedColor}" />
-    <SolidColorBrush x:Key="BorderBrush" po:Freeze="False" Color="{DynamicResource BorderColor}" />
-    <SolidColorBrush x:Key="BorderSoftBrush" po:Freeze="False" Color="{DynamicResource BorderSoftColor}" />
-    <SolidColorBrush x:Key="BorderStrongBrush" po:Freeze="False" Color="{DynamicResource BorderStrongColor}" />
-    <SolidColorBrush x:Key="TextPrimaryBrush" po:Freeze="False" Color="{DynamicResource TextPrimaryColor}" />
-    <SolidColorBrush x:Key="OnLightTextBrush" po:Freeze="False" Color="{DynamicResource OnLightTextColor}" />
-    <SolidColorBrush x:Key="TextSecondaryBrush" po:Freeze="False" Color="{DynamicResource TextSecondaryColor}" />
-    <SolidColorBrush x:Key="TextMutedBrush" po:Freeze="False" Color="{DynamicResource TextMutedColor}" />
-    <SolidColorBrush x:Key="AccentBrush" po:Freeze="False" Color="{DynamicResource AccentColor}" />
-    <SolidColorBrush x:Key="AccentHoverBrush" po:Freeze="False" Color="{DynamicResource AccentHoverColor}" />
-    <SolidColorBrush x:Key="AccentPressedBrush" po:Freeze="False" Color="{DynamicResource AccentPressedColor}" />
-    <SolidColorBrush x:Key="AccentSoftBrush" po:Freeze="False" Color="{DynamicResource AccentSoftColor}" />
-    <SolidColorBrush x:Key="AccentGlowBrush" po:Freeze="False" Color="{DynamicResource AccentGlowColor}" />
-    <SolidColorBrush x:Key="AccentBorderBrush" po:Freeze="False" Color="{DynamicResource AccentBorderColor}" />
-    <SolidColorBrush x:Key="AccentTextBrush" po:Freeze="False" Color="{DynamicResource AccentTextColor}" />
-    <SolidColorBrush x:Key="SuccessBrush" po:Freeze="False" Color="{DynamicResource SuccessColor}" />
-    <SolidColorBrush x:Key="WarningBrush" po:Freeze="False" Color="{DynamicResource WarningColor}" />
-    <SolidColorBrush x:Key="WarningSoftBrush" po:Freeze="False" Color="{DynamicResource WarningSoftColor}" />
-    <SolidColorBrush x:Key="WarningBorderBrush" po:Freeze="False" Color="{DynamicResource WarningBorderColor}" />
-    <SolidColorBrush x:Key="ModUnknownBrush" po:Freeze="False" Color="{DynamicResource ModUnknownColor}" />
-    <SolidColorBrush x:Key="DangerBrush" po:Freeze="False" Color="{DynamicResource DangerColor}" />
-    <SolidColorBrush x:Key="DangerSoftBrush" po:Freeze="False" Color="{DynamicResource DangerSoftColor}" />
-    <SolidColorBrush x:Key="DangerBorderBrush" po:Freeze="False" Color="{DynamicResource DangerBorderColor}" />
-    <SolidColorBrush x:Key="DangerHoverBrush" po:Freeze="False" Color="{DynamicResource DangerHoverColor}" />
+    <SolidColorBrush x:Key="BackgroundBrush" po:Freeze="False" Color="{Binding [BackgroundColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="SidebarBrush" po:Freeze="False" Color="{Binding [SidebarColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="SurfaceBrush" po:Freeze="False" Color="{Binding [SurfaceColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="SurfaceAltBrush" po:Freeze="False" Color="{Binding [SurfaceAltColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="InputBrush" po:Freeze="False" Color="{Binding [InputColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="SurfaceHoverBrush" po:Freeze="False" Color="{Binding [SurfaceHoverColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="SurfacePressedBrush" po:Freeze="False" Color="{Binding [SurfacePressedColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="BorderBrush" po:Freeze="False" Color="{Binding [BorderColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="BorderSoftBrush" po:Freeze="False" Color="{Binding [BorderSoftColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="BorderStrongBrush" po:Freeze="False" Color="{Binding [BorderStrongColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="TextPrimaryBrush" po:Freeze="False" Color="{Binding [TextPrimaryColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="OnLightTextBrush" po:Freeze="False" Color="{Binding [OnLightTextColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="TextSecondaryBrush" po:Freeze="False" Color="{Binding [TextSecondaryColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="TextMutedBrush" po:Freeze="False" Color="{Binding [TextMutedColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="AccentBrush" po:Freeze="False" Color="{Binding [AccentColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="AccentHoverBrush" po:Freeze="False" Color="{Binding [AccentHoverColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="AccentPressedBrush" po:Freeze="False" Color="{Binding [AccentPressedColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="AccentSoftBrush" po:Freeze="False" Color="{Binding [AccentSoftColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="AccentGlowBrush" po:Freeze="False" Color="{Binding [AccentGlowColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="AccentBorderBrush" po:Freeze="False" Color="{Binding [AccentBorderColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="AccentTextBrush" po:Freeze="False" Color="{Binding [AccentTextColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="SuccessBrush" po:Freeze="False" Color="{Binding [SuccessColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="WarningBrush" po:Freeze="False" Color="{Binding [WarningColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="WarningSoftBrush" po:Freeze="False" Color="{Binding [WarningSoftColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="WarningBorderBrush" po:Freeze="False" Color="{Binding [WarningBorderColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="ModUnknownBrush" po:Freeze="False" Color="{Binding [ModUnknownColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="DangerBrush" po:Freeze="False" Color="{Binding [DangerColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="DangerSoftBrush" po:Freeze="False" Color="{Binding [DangerSoftColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="DangerBorderBrush" po:Freeze="False" Color="{Binding [DangerBorderColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="DangerHoverBrush" po:Freeze="False" Color="{Binding [DangerHoverColor], Source={x:Static services:ThemePalette.Current}}" />
 
     <!-- 存储分类图例：分布条与图例圆点必须使用同一组画刷。 -->
-    <SolidColorBrush x:Key="StorageMinecraftBrush" po:Freeze="False" Color="{DynamicResource StorageMinecraftColor}" />
-    <SolidColorBrush x:Key="StorageEclBrush" po:Freeze="False" Color="{DynamicResource StorageEclColor}" />
-    <SolidColorBrush x:Key="StorageAdditionsBrush" po:Freeze="False" Color="{DynamicResource StorageAdditionsColor}" />
-    <SolidColorBrush x:Key="StorageBackupsBrush" po:Freeze="False" Color="{DynamicResource StorageBackupsColor}" />
-    <SolidColorBrush x:Key="StorageNonEclBrush" po:Freeze="False" Color="{DynamicResource StorageNonEclColor}" />
+    <SolidColorBrush x:Key="StorageMinecraftBrush" po:Freeze="False" Color="{Binding [StorageMinecraftColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="StorageEclBrush" po:Freeze="False" Color="{Binding [StorageEclColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="StorageAdditionsBrush" po:Freeze="False" Color="{Binding [StorageAdditionsColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="StorageBackupsBrush" po:Freeze="False" Color="{Binding [StorageBackupsColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="StorageNonEclBrush" po:Freeze="False" Color="{Binding [StorageNonEclColor], Source={x:Static services:ThemePalette.Current}}" />
     <!-- 页面内大图预览遮罩：与弹窗 Scrim 分开，避免浅色主题下过暗。 -->
-    <SolidColorBrush x:Key="PreviewOverlayBrush" po:Freeze="False" Color="{DynamicResource PreviewOverlayColor}" />
+    <SolidColorBrush x:Key="PreviewOverlayBrush" po:Freeze="False" Color="{Binding [PreviewOverlayColor], Source={x:Static services:ThemePalette.Current}}" />
     <!-- 安全状态圆的白色实心与状态色描边；白色圆在两种主题下都保留品牌识别。 -->
-    <SolidColorBrush x:Key="StatusCircleFillBrush" po:Freeze="False" Color="{DynamicResource StatusCircleFillColor}" />
+    <SolidColorBrush x:Key="StatusCircleFillBrush" po:Freeze="False" Color="{Binding [StatusCircleFillColor], Source={x:Static services:ThemePalette.Current}}" />
     <!-- 强状态色填充上的文字（深色主题深字、浅色主题白字）。 -->
-    <SolidColorBrush x:Key="OnStatusTextBrush" po:Freeze="False" Color="{DynamicResource OnStatusTextColor}" />
-    <SolidColorBrush x:Key="ScrollThumbBrush" po:Freeze="False" Color="{DynamicResource ScrollThumbColor}" />
-    <SolidColorBrush x:Key="ScrollThumbHoverBrush" po:Freeze="False" Color="{DynamicResource ScrollThumbHoverColor}" />
-    <SolidColorBrush x:Key="LoaderForgeBrush" po:Freeze="False" Color="{DynamicResource LoaderForgeColor}" />
-    <SolidColorBrush x:Key="LoaderNeoForgeBrush" po:Freeze="False" Color="{DynamicResource LoaderNeoForgeColor}" />
-    <SolidColorBrush x:Key="LoaderFabricBrush" po:Freeze="False" Color="{DynamicResource LoaderFabricColor}" />
-    <SolidColorBrush x:Key="LoaderCleanroomBrush" po:Freeze="False" Color="{DynamicResource LoaderCleanroomColor}" />
-    <SolidColorBrush x:Key="LoaderUnknownBrush" po:Freeze="False" Color="{DynamicResource LoaderUnknownColor}" />
-    <SolidColorBrush x:Key="ScrimBrush" po:Freeze="False" Color="{DynamicResource ScrimColor}" />
+    <SolidColorBrush x:Key="OnStatusTextBrush" po:Freeze="False" Color="{Binding [OnStatusTextColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="ScrollThumbBrush" po:Freeze="False" Color="{Binding [ScrollThumbColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="ScrollThumbHoverBrush" po:Freeze="False" Color="{Binding [ScrollThumbHoverColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="LoaderForgeBrush" po:Freeze="False" Color="{Binding [LoaderForgeColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="LoaderNeoForgeBrush" po:Freeze="False" Color="{Binding [LoaderNeoForgeColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="LoaderFabricBrush" po:Freeze="False" Color="{Binding [LoaderFabricColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="LoaderCleanroomBrush" po:Freeze="False" Color="{Binding [LoaderCleanroomColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="LoaderUnknownBrush" po:Freeze="False" Color="{Binding [LoaderUnknownColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="ScrimBrush" po:Freeze="False" Color="{Binding [ScrimColor], Source={x:Static services:ThemePalette.Current}}" />
 
     <!--
         内嵌 UI 字体：HarmonyOS Sans SC（Regular / Medium / Bold 三个静态字面），
@@ -557,7 +558,7 @@
                                     CornerRadius="12"
                                     Padding="6">
                                 <Border.Effect>
-                                    <DropShadowEffect BlurRadius="20" ShadowDepth="7" Opacity="{DynamicResource ShadowOpacity}" Color="{DynamicResource ShadowColor}" />
+                                    <DropShadowEffect BlurRadius="20" ShadowDepth="7" Opacity="{Binding ShadowOpacity, Source={x:Static services:ThemePalette.Current}}" Color="{Binding [ShadowColor], Source={x:Static services:ThemePalette.Current}}" />
                                 </Border.Effect>
                                 <ScrollViewer SnapsToDevicePixels="True"
                                               VerticalScrollBarVisibility="Auto"
@@ -1131,7 +1132,7 @@
                             Padding="10,7"
                             Margin="0,0,6,6">
                         <Border.Effect>
-                            <DropShadowEffect BlurRadius="14" ShadowDepth="4" Opacity="{DynamicResource ShadowOpacity}" Color="{DynamicResource ShadowColor}" />
+                            <DropShadowEffect BlurRadius="14" ShadowDepth="4" Opacity="{Binding ShadowOpacity, Source={x:Static services:ThemePalette.Current}}" Color="{Binding [ShadowColor], Source={x:Static services:ThemePalette.Current}}" />
                         </Border.Effect>
                         <ContentPresenter />
                     </Border>
@@ -1166,7 +1167,7 @@
                             Padding="{TemplateBinding Padding}"
                             Margin="0,0,10,10">
                         <Border.Effect>
-                            <DropShadowEffect BlurRadius="20" ShadowDepth="7" Opacity="{DynamicResource ShadowOpacity}" Color="{DynamicResource ShadowColor}" />
+                            <DropShadowEffect BlurRadius="20" ShadowDepth="7" Opacity="{Binding ShadowOpacity, Source={x:Static services:ThemePalette.Current}}" Color="{Binding [ShadowColor], Source={x:Static services:ThemePalette.Current}}" />
                         </Border.Effect>
                         <ScrollViewer SnapsToDevicePixels="True"
                                       VerticalScrollBarVisibility="Auto"
@@ -1386,8 +1387,8 @@
                 <DropShadowEffect BlurRadius="34"
                                   ShadowDepth="14"
                                   Direction="270"
-                                  Opacity="{DynamicResource DialogShadowOpacity}"
-                                  Color="{DynamicResource DialogShadowColor}" />
+                                  Opacity="{Binding DialogShadowOpacity, Source={x:Static services:ThemePalette.Current}}"
+                                  Color="{Binding [DialogShadowColor], Source={x:Static services:ThemePalette.Current}}" />
             </Setter.Value>
         </Setter>
     </Style>

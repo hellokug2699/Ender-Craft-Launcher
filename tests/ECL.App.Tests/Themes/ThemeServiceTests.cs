@@ -213,8 +213,11 @@ public sealed class ThemeServiceTests
         var theme = ReadSource("src/ECL.App/Themes/Theme.xaml");
 
         Assert.DoesNotContain("<Color x:Key=", theme, StringComparison.Ordinal);
-        Assert.DoesNotContain("Color=\"{StaticResource", theme, StringComparison.Ordinal);
-        Assert.Contains("Color=\"{DynamicResource BackgroundColor}\"", theme, StringComparison.Ordinal);
+        Assert.DoesNotContain("Color=\"{DynamicResource", theme, StringComparison.Ordinal);
+        Assert.Contains(
+            "Color=\"{Binding [BackgroundColor], Source={x:Static services:ThemePalette.Current}}\"",
+            theme,
+            StringComparison.Ordinal);
         Assert.Contains("PreviewOverlayBrush", theme, StringComparison.Ordinal);
         Assert.Contains("StatusCircleFillBrush", theme, StringComparison.Ordinal);
     }
@@ -275,6 +278,8 @@ public sealed class ThemeServiceTests
             var lightColor = brush?.Color ?? default;
             var sameBrush = brush is not null && ReferenceEquals(brush, resources["BackgroundBrush"]);
 
+            // 恢复调色板，避免影响其它测试类（共享 Application 的画刷已冻结，不受影响）。
+            applier.Apply(ThemeVariant.Dark);
             return (HasBrush: brush is not null, IsFrozen: brush?.IsFrozen ?? true, darkResource, darkColor, lightResource, lightColor, sameBrush);
         });
 
@@ -284,6 +289,121 @@ public sealed class ThemeServiceTests
         Assert.NotEqual(result.darkColor, result.lightColor);
         Assert.Equal(Color.FromRgb(0xF5, 0xF4, 0xF8), result.lightColor);
         Assert.True(result.sameBrush);
+    }
+
+    [Fact]
+    public void TextAndIconColorsMeetContrastTargetsInBothThemes()
+    {
+        string[] surfaces =
+        [
+            "BackgroundColor", "SidebarColor", "SurfaceColor", "SurfaceAltColor",
+            "InputColor", "SurfaceHoverColor", "SurfacePressedColor",
+        ];
+        var pairs = new List<(string Text, string Surface)>();
+        foreach (var text in new[] { "TextPrimaryColor", "TextSecondaryColor", "TextMutedColor", "AccentColor" })
+        {
+            foreach (var surface in surfaces)
+            {
+                pairs.Add((text, surface));
+            }
+        }
+
+        pairs.AddRange(
+        [
+            ("AccentTextColor", "AccentColor"),
+            ("AccentTextColor", "AccentHoverColor"),
+            ("AccentTextColor", "AccentPressedColor"),
+            ("OnStatusTextColor", "SuccessColor"),
+            ("OnStatusTextColor", "WarningColor"),
+            ("OnStatusTextColor", "DangerColor"),
+            ("OnStatusTextColor", "ModUnknownColor"),
+            ("OnLightTextColor", "StatusCircleFillColor"),
+        ]);
+        foreach (var status in new[] { "DangerColor", "WarningColor", "SuccessColor", "ModUnknownColor" })
+        {
+            foreach (var surface in new[] { "SurfaceColor", "SurfaceAltColor", "BackgroundColor", "InputColor" })
+            {
+                pairs.Add((status, surface));
+            }
+        }
+
+        foreach (var loader in new[]
+                 {
+                     "LoaderForgeColor", "LoaderNeoForgeColor", "LoaderFabricColor",
+                     "LoaderCleanroomColor", "LoaderUnknownColor",
+                 })
+        {
+            foreach (var surface in new[] { "SurfaceColor", "SurfaceAltColor", "BackgroundColor" })
+            {
+                pairs.Add((loader, surface));
+            }
+        }
+
+        foreach (var text in new[] { "TextPrimaryColor", "TextSecondaryColor" })
+        {
+            foreach (var surface in new[] { "WarningSoftColor", "DangerSoftColor", "AccentSoftColor" })
+            {
+                pairs.Add((text, surface));
+            }
+        }
+
+        foreach (var path in new[]
+                 {
+                     "src/ECL.App/Themes/ThemeColors.Dark.xaml",
+                     "src/ECL.App/Themes/ThemeColors.Light.xaml",
+                 })
+        {
+            var colors = ReadThemeColors(path);
+            foreach (var (text, surface) in pairs)
+            {
+                var ratio = ContrastRatio(colors[text], colors[surface]);
+                Assert.True(
+                    ratio >= 4.5,
+                    $"{path}: {text} on {surface} = {ratio:F2}:1，低于 4.5:1");
+            }
+        }
+    }
+
+    private static double ContrastRatio(string foreground, string background)
+    {
+        var first = Luminance(foreground);
+        var second = Luminance(background);
+        var high = Math.Max(first, second);
+        var low = Math.Min(first, second);
+        return (high + 0.05) / (low + 0.05);
+    }
+
+    private static double Luminance(string hex)
+    {
+        var value = hex.TrimStart('#');
+        if (value.Length == 8)
+        {
+            value = value[2..];
+        }
+
+        var red = Convert.ToInt32(value[..2], 16) / 255.0;
+        var green = Convert.ToInt32(value.Substring(2, 2), 16) / 255.0;
+        var blue = Convert.ToInt32(value.Substring(4, 2), 16) / 255.0;
+
+        static double Channel(double component) =>
+            component <= 0.03928 ? component / 12.92 : Math.Pow((component + 0.055) / 1.055, 2.4);
+
+        return 0.2126 * Channel(red) + 0.7152 * Channel(green) + 0.0722 * Channel(blue);
+    }
+
+    private static Dictionary<string, string> ReadThemeColors(string relativePath)
+    {
+        var document = XDocument.Load(ReadSourceFile(relativePath));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        return document.Root!.Elements()
+            .Where(element => element.Name.LocalName == "Color")
+            .Select(element => new
+            {
+                Key = element.Attribute(x + "Key")?.Value,
+                Value = element.Value.Trim(),
+            })
+            .Where(item => item.Key is not null)
+            .ToDictionary(item => item.Key!, item => item.Value, StringComparer.Ordinal);
     }
 
     private static string ReadThemeMarker(string relativePath)

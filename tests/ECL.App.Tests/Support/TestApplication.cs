@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Media;
 using Ecl.App.Converters;
 using Ecl.App.Localization;
+using Ecl.App.Services;
 using Ecl.Core.Localization;
 
 namespace Ecl.App.Tests.Support;
@@ -44,10 +45,11 @@ internal static class TestApplication
 
             var application = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             // 与 App.xaml 相同的顺序：先颜色字典（默认 Dark），再共享样式与品牌资源。
-            application.Resources.MergedDictionaries.Add(new ResourceDictionary
+            var darkColors = new ResourceDictionary
             {
                 Source = new Uri("pack://application:,,,/ECL;component/Themes/ThemeColors.Dark.xaml", UriKind.Absolute),
-            });
+            };
+            application.Resources.MergedDictionaries.Add(darkColors);
             application.Resources.MergedDictionaries.Add(new ResourceDictionary
             {
                 Source = new Uri("pack://application:,,,/ECL;component/Themes/Theme.xaml", UriKind.Absolute),
@@ -67,9 +69,8 @@ internal static class TestApplication
             application.Resources["LoaderKindBrush"] = new LoaderKindToBrushConverter();
             application.Resources["StorageSegmentBrush"] = new StorageSegmentBrushConverter();
 
-            // 主题画刷保持可更新（动态资源表达式使其无法自动冻结）；测试进程跨越多个
-            // STA UI 线程并共享同一 Application，只有冻结后的画刷才能安全跨线程使用。
-            // 运行时主题切换测试使用独立资源树，不影响这里的冻结。
+            // 共享画刷绑定到 ThemePalette；先填入默认 Dark，再冻结以支持跨 UI 线程访问。
+            ThemePalette.Current.Apply(darkColors);
             FreezeSharedBrushes(application);
         }
     }

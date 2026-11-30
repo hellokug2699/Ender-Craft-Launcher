@@ -20,8 +20,8 @@
     <Color x:Key="TextPrimaryColor">#292536</Color>
     <!-- 白色实心区域（安全状态圆、圆形操作按钮）上的深色文字；两种主题都保持深色。 -->
     <Color x:Key="OnLightTextColor">#1A1725</Color>
-    <Color x:Key="TextSecondaryColor">#696477</Color>
-    <Color x:Key="TextMutedColor">#817B8E</Color>
+    <Color x:Key="TextSecondaryColor">#625C6F</Color>
+    <Color x:Key="TextMutedColor">#665F73</Color>
     <Color x:Key="AccentColor">#7046B8</Color>
     <Color x:Key="AccentHoverColor">#60399F</Color>
     <Color x:Key="AccentPressedColor">#4F2E87</Color>
@@ -31,11 +31,11 @@
     <Color x:Key="AccentTextColor">#FFFFFF</Color>
     <!-- 强状态色填充上的文字：浅色主题用白色文字。 -->
     <Color x:Key="OnStatusTextColor">#FFFFFF</Color>
-    <Color x:Key="SuccessColor">#1F8A5F</Color>
+    <Color x:Key="SuccessColor">#187A55</Color>
     <Color x:Key="WarningColor">#8A5E00</Color>
     <Color x:Key="WarningSoftColor">#FFF6DD</Color>
     <Color x:Key="WarningBorderColor">#E8CD8A</Color>
-    <Color x:Key="ModUnknownColor">#B45F17</Color>
+    <Color x:Key="ModUnknownColor">#9E5212</Color>
     <Color x:Key="DangerColor">#C03A45</Color>
     <Color x:Key="DangerSoftColor">#FDECEE</Color>
     <Color x:Key="DangerBorderColor">#F0C2C6</Color>
@@ -45,8 +45,8 @@
     <Color x:Key="LoaderForgeColor">#C03A45</Color>
     <Color x:Key="LoaderNeoForgeColor">#8A5E00</Color>
     <Color x:Key="LoaderFabricColor">#2C6FBB</Color>
-    <Color x:Key="LoaderCleanroomColor">#1F8A5F</Color>
-    <Color x:Key="LoaderUnknownColor">#817B8E</Color>
+    <Color x:Key="LoaderCleanroomColor">#187A55</Color>
+    <Color x:Key="LoaderUnknownColor">#665F73</Color>
     <Color x:Key="ScrimColor">#8C100D1A</Color>
     <Color x:Key="StorageMinecraftColor">#3D6FC4</Color>
     <Color x:Key="StorageEclColor">#7A55D9</Color>

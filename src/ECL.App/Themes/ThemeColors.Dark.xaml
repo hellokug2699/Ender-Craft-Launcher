@@ -22,14 +22,14 @@
     <!-- 白色实心区域（安全状态圆、圆形操作按钮）上的深色文字；两种主题都保持深色。 -->
     <Color x:Key="OnLightTextColor">#1A1725</Color>
     <Color x:Key="TextSecondaryColor">#A6A2B5</Color>
-    <Color x:Key="TextMutedColor">#716C82</Color>
-    <Color x:Key="AccentColor">#9A6CFF</Color>
+    <Color x:Key="TextMutedColor">#938EA7</Color>
+    <Color x:Key="AccentColor">#A87EFF</Color>
     <Color x:Key="AccentHoverColor">#B08BFF</Color>
     <Color x:Key="AccentPressedColor">#8455F0</Color>
     <Color x:Key="AccentSoftColor">#271E3D</Color>
     <Color x:Key="AccentGlowColor">#3A2468</Color>
     <Color x:Key="AccentBorderColor">#3D2C63</Color>
-    <Color x:Key="AccentTextColor">#150B26</Color>
+    <Color x:Key="AccentTextColor">#000000</Color>
     <!-- 强状态色填充上的文字：深色主题用深色文字，浅色主题用白色文字。 -->
     <Color x:Key="OnStatusTextColor">#150B26</Color>
     <Color x:Key="SuccessColor">#4BDA9F</Color>
@@ -47,7 +47,7 @@
     <Color x:Key="LoaderNeoForgeColor">#E9B949</Color>
     <Color x:Key="LoaderFabricColor">#5AA9FF</Color>
     <Color x:Key="LoaderCleanroomColor">#4BDA9F</Color>
-    <Color x:Key="LoaderUnknownColor">#716C82</Color>
+    <Color x:Key="LoaderUnknownColor">#938EA7</Color>
     <Color x:Key="ScrimColor">#B3100D1A</Color>
     <Color x:Key="StorageMinecraftColor">#5B8DEF</Color>
     <Color x:Key="StorageEclColor">#9C7BFF</Color>

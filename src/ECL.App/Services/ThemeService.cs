@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Security;
 using System.Windows;
-using System.Windows.Media;
 using System.Windows.Threading;
 using Ecl.Configuration.Settings;
 using Microsoft.Extensions.Logging;
@@ -141,46 +140,25 @@ public sealed class WpfThemeResourceApplier : IThemeResourceApplier
             throw new InvalidOperationException("应用资源中缺少主题颜色字典。");
         }
 
-        dictionaries[index] = new ResourceDictionary
+        var source = new ResourceDictionary
         {
             Source = new Uri(
                 variant == ThemeVariant.Light ? LightSource : DarkSource,
                 UriKind.Absolute),
         };
+
+        // 原地更新颜色值，保持字典键稳定，供仍直接引用 Color 的资源使用。
+        var target = dictionaries[index];
+        foreach (var key in source.Keys.Cast<object>().ToList())
+        {
+            target[key] = source[key];
+        }
+
+        // 共享画刷/阴影通过 ThemePalette 的 binding 更新；调色板变化后所有既有
+        // 画刷实例（含转换器返回值与自绘控件）同步刷新，且不会在样式密封时被冻结。
+        ThemePalette.Current.Apply(source);
+
         AppliedVariant = variant;
-
-        // 颜色字典热替换不保证 DynamicResource 立即重新求值；画刷实例又必须保持稳定，
-        // 供 StaticResource、转换器和自绘控件继续使用。因此显式把共享画刷同步到新颜色。
-        SyncBrushColors(resources, dictionaries);
-    }
-
-    private static void SyncBrushColors(
-        ResourceDictionary resources,
-        IList<ResourceDictionary> dictionaries)
-    {
-        var brushes = dictionaries.FirstOrDefault(dictionary => dictionary.Contains("BackgroundBrush"));
-        if (brushes is null)
-        {
-            return;
-        }
-
-        foreach (var key in brushes.Keys
-                     .Cast<object>()
-                     .OfType<string>()
-                     .Where(key => key.EndsWith("Brush", StringComparison.Ordinal))
-                     .ToList())
-        {
-            if (brushes[key] is not SolidColorBrush brush || brush.IsFrozen)
-            {
-                continue;
-            }
-
-            var colorKey = string.Concat(key.AsSpan(0, key.Length - "Brush".Length), "Color");
-            if (resources[colorKey] is Color color)
-            {
-                brush.Color = color;
-            }
-        }
     }
 
     public static int FindThemeDictionary(IList<ResourceDictionary> dictionaries)
