@@ -47,8 +47,8 @@ ECL 同时维护 `main`、`dev`、`nightly` 三条长期分支。此前版本号
 
 - **Build** 是一次 CI 执行及其可追溯产物；**Release** 是面向用户的下载记录；**Channel Feed** 是客户端选择更新源的策略。三者不得混为一谈。
 - `dev` 与 `nightly` 分支的每次推送都执行签名构建，并上传有期限的 Actions Artifact，供高级用户追溯指定构建；Artifact 不作为长期下载源或客户端更新源。
-- `dev` 与 `nightly` 各维护一个滚动人工 Release，固定 Tag 分别为 `dev`、`nightly`；每个 Release 页面只提供 Installer EXE 与 Bootstrapper EXE。
-- `main` 只接受 `vMAJOR.MINOR.PATCH` 标签作为正式版本发布入口；正式版本 Release 不可变，同时维护唯一的 `main` 滚动人工 Release。所有人工 Release 页面均只提供两个 EXE。
+- `dev` 与 `nightly` 各维护一个滚动人工 Release，固定 Tag 分别为 `release/dev`、`release/nightly`；每个 Release 页面只提供 Installer EXE 与 Bootstrapper EXE。
+- `main` 只接受 `vMAJOR.MINOR.PATCH` 标签作为正式版本发布入口；正式版本 Release 不可变，同时维护唯一的 `release/main` 滚动人工 Release。所有人工 Release 页面均只提供两个 EXE。
 - 普通用户下载 Installer；Bootstrapper 仅作为需要独立修复入口时的高级下载。Release Notes 必须解释用途，并列出最终 EXE 的 SHA-256；摘要不作为额外下载附件。
 - 日常 ECL 更新下载的是 Manifest 指定的完整 ECL Package ZIP，不是 Installer 或 Bootstrapper。Manifest、detached Signature 与版本化 Package 由独立的公开 HTTPS Channel Feed 提供，遵循 [ADR 0072](0072-separation-of-human-facing-releases-and-channel-update-feeds.md)。
 - `main`、`dev`、`nightly` Feed 必须分别提供 `update-manifest.json`、`update-manifest.sig` 与 Manifest 指定的完整包；Feed 不是 GitHub Release 附件集合，也不是 Actions Artifact。
@@ -88,3 +88,4 @@ ECL 同时维护 `main`、`dev`、`nightly` 三条长期分支。此前版本号
 ## 修订记录
 - 2026-11-03：实施状态更新为 Implemented。版本/频道解析、滚动 Release、签名资产、过期构建跳过与标签移动已由 release workflow 与 pack-release 脚本实现；当前会话未重新运行 CI，因此不标记 Verified。
 - 2026-11-15：新增人工 Release 与 Channel Feed 分离约束。该分发迁移尚未实施；旧 Release Feed 必须保留至独立 Feed 端到端验证完成。
+- 2026-11-30：将人工滚动 Release 的 tag 从与长期分支同名的 `main`、`dev`、`nightly` 改为独立命名空间 `release/main`、`release/dev`、`release/nightly`。频道 ID 与 Feed 路径不变；迁移避免 `git pull origin nightly` 等命令在分支与 tag 之间产生歧义。

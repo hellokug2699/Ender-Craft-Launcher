@@ -4,6 +4,8 @@ on:
   push:
     branches: [dev, nightly]
     tags: ["v*"]
+    paths-ignore:
+      - "docs/**"
   workflow_dispatch:
 
 permissions:
@@ -368,7 +370,7 @@ jobs:
           $tags = @(gh release list --limit 1000 --json tagName,isDraft --jq '.[] | select(.isDraft == false) | .tagName')
           if ($LASTEXITCODE -ne 0) { throw "Unable to enumerate historical Releases." }
           foreach ($tag in $tags) {
-            if ($tag -in @("main", "dev", "nightly")) { continue }
+            if ($tag -in @("release/main", "release/dev", "release/nightly")) { continue }
             $assets = @(gh release view $tag --json assets --jq '.assets[].name')
             if ($LASTEXITCODE -ne 0) { throw "Unable to inspect Release $tag." }
             $installerName = $assets | Where-Object { $_ -match '^ECL\.Installer-.+-win-x64\.exe$' } | Select-Object -First 1
@@ -433,11 +435,11 @@ jobs:
           $assets = @($installer, $bootstrapper)
 
           if ($env:ECL_CHANNEL -eq "main") {
-            $tag = "main"
+            $tag = "release/main"
             $releaseTitle = "ECL main (latest: $env:ECL_VERSION)"
           }
           else {
-            $tag = $env:ECL_CHANNEL
+            $tag = "release/$env:ECL_CHANNEL"
             $releaseTitle = $env:ECL_RELEASE_TITLE
           }
 

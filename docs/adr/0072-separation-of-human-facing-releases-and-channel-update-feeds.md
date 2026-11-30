@@ -89,6 +89,7 @@ Pages 项目采用 Direct Upload 创建，禁止绑定 Git Integration；项目�
 ### 4. 发布记录与频道更新状态相互独立
 
 - 人工版本 GitHub Release 负责用户下载、版本说明和两个 EXE 的摘要展示；完整 ECL Package 不得作为人工版本 Release 附件。机器专用 Package Releases 仅用于客户端自动更新，必须明确标注 machine-only，不得混入人工版本 Release。
+- 三个频道的滚动人工 Release 使用独立 tag `release/main`、`release/dev`、`release/nightly`；频道 ID 与 Feed 路径仍为 `main`、`dev`、`nightly`。人工 Release tag 不得复用长期分支名。
 - Channel Feed 负责自动更新所需的 Manifest、Signature 和 ECL Package。
 - Actions Artifact 负责短期构建追溯，不作为人工长期下载入口，也不作为客户端更新源。
 - Release tag 与 Feed 的频道指针可以共享同一构建版本元数据，但两者不是同一个存储对象；不得因为 Release 创建成功就认定 Feed 发布成功。
@@ -152,3 +153,4 @@ Pages 项目采用 Direct Upload 创建，禁止绑定 Git Integration；项目�
 - 2026-11-15：因 Package ZIP 超过 Git 普通单文件限制，且 Git LFS 免费额度不适合永久追加存储，改用三个机器专用 GitHub Releases（`main-packages`、`dev-packages`、`nightly-packages`）托管 Package。每个频道独立发布，asset 以版本与 SHA-256 唯一命名并只追加；Manifest 指向对应频道 Release asset。客户端仅允许从官方 GitHub Release URL 开始，并逐跳校验 HTTPS 下载重定向，只允许 GitHub Release asset 分发主机。
 - 2026-11-15：修正首次 Feed 迁移的频道前置假设：尚无正式 Release 的 `main` 可以保持无 Manifest/Signature 的未发布状态；只有明确确认 `main`/`stable` Release tag 不存在时才允许跳过，Release 查询错误或已有 Release 缺少签名资产仍必须失败。`dev` 与 `nightly` 仍要求有效历史签名 Feed。
 - 2026-11-15：补充 Package URL 的规范化校验规则与安全诊断要求：统一 SHA-256 大小写处理，拒绝非标准 URI 组成部分，并在校验失败时输出不含凭据的实际路径与预期模式，便于定位首次迁移中的 URL 不匹配，同时不放宽仓库、频道、架构或摘要白名单。
+- 2026-11-30：人工滚动 Release tag 迁移到独立命名空间 `release/<channel>`，机器专用 Package Release tag、频道 ID 和 Feed URL 不变；发布工作流同时跳过文档-only 推送，避免文档修订触发签名发布。
