@@ -1206,9 +1206,12 @@ public sealed partial class InstanceModifyViewModel : ObservableObject, IDisposa
 
             // 2. 执行：快照 → 文件/共享 JSON 事务 → 元数据最后提交 → 复验。
             //    任务与进度由领域服务的 journal 承载，页面只回写显示状态。
+            var executionSettled = 0;
             var progress = new Progress<InstanceReconfigureProgress>(update =>
             {
-                if (IsDisposed || !IsExecuting)
+                // Progress.Report 可能在本方法恢复后仍排队执行；执行结论一旦确定，
+                // 迟到的阶段更新不得重新点亮“正在执行”状态。
+                if (Volatile.Read(ref executionSettled) != 0 || IsDisposed || !IsExecuting)
                 {
                     return;
                 }
@@ -1221,9 +1224,18 @@ public sealed partial class InstanceModifyViewModel : ObservableObject, IDisposa
                 };
             });
 
-            var outcome = await _reconfigure
-                .ExecuteAsync(plan, progress)
-                .ConfigureAwait(true);
+            Result<InstanceReconfigureResult> outcome;
+            try
+            {
+                outcome = await _reconfigure
+                    .ExecuteAsync(plan, progress)
+                    .ConfigureAwait(true);
+            }
+            finally
+            {
+                Volatile.Write(ref executionSettled, 1);
+            }
+
             if (IsDisposed)
             {
                 return;

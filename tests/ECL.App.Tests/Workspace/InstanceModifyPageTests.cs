@@ -606,6 +606,76 @@ public sealed class InstanceModifyPageTests
     }
 
     [Fact]
+    public async Task LateProgressUpdateDoesNotResurrectExecutionStage()
+    {
+        using var harness = new Harness { HoldRefreshOpen = true };
+        await PrepareExecutablePlanAsync(harness);
+
+        // 用可排空的同步上下文把 Progress 回调排在“刷新仍挂起、PlanState 仍为 Executing”
+        // 的窗口内执行；这是真实调度器上迟到阶段更新复现的条件。
+        var context = new QueuedSynchronizationContext();
+        var previous = SynchronizationContext.Current;
+        Task execution;
+        SynchronizationContext.SetSynchronizationContext(context);
+        try
+        {
+            execution = harness.ViewModel.ExecuteCommand.ExecuteAsync(null);
+            while (!execution.IsCompleted && context.RunPending() > 0)
+            {
+            }
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(previous);
+        }
+
+        Assert.True(execution.IsCompleted, "执行应在手动同步上下文排空后完成。");
+        await execution;
+
+        Assert.Equal(InstanceModifyPlanState.Succeeded, harness.ViewModel.PlanState);
+        Assert.False(harness.ViewModel.HasExecutionStage);
+    }
+
+    /// <summary>
+    /// 仅捕获并排队异步回调，由测试显式排空，用于确定性地控制 Progress 回调的执行时机。
+    /// </summary>
+    private sealed class QueuedSynchronizationContext : SynchronizationContext
+    {
+        private readonly Queue<(SendOrPostCallback Callback, object? State)> _queue = new();
+
+        public override void Post(SendOrPostCallback d, object? state)
+        {
+            lock (_queue)
+            {
+                _queue.Enqueue((d, state));
+            }
+        }
+
+        public int RunPending(int limit = 1000)
+        {
+            var executed = 0;
+            while (executed < limit)
+            {
+                (SendOrPostCallback Callback, object? State) next;
+                lock (_queue)
+                {
+                    if (_queue.Count == 0)
+                    {
+                        break;
+                    }
+
+                    next = _queue.Dequeue();
+                }
+
+                next.Callback(next.State);
+                executed++;
+            }
+
+            return executed;
+        }
+    }
+
+    [Fact]
     public async Task ExecutionFailureWithRolledBackJournalIsNotReportedAsNeedingRecovery()
     {
         using var harness = new Harness();
@@ -953,12 +1023,21 @@ public sealed class InstanceModifyPageTests
                 Snapshots,
                 Dialogs,
                 localizer);
-            ViewModel.WorkspaceRefresh = () =>
+            ViewModel.WorkspaceRefresh = async () =>
             {
                 WorkspaceRefreshes++;
-                return Task.CompletedTask;
+                if (HoldRefreshOpen)
+                {
+                    await Task.Yield();
+                }
             };
         }
+
+        /// <summary>
+        /// 让成功后的工作区刷新跨一个 await，给已排队的 Progress 回调留出执行窗口，
+        /// 用于复现“迟到的阶段更新重新点亮执行状态”的竞态。
+        /// </summary>
+        public bool HoldRefreshOpen { get; set; }
 
         public FakeVersionCatalog Versions { get; } = new();
 
