@@ -223,5 +223,7 @@ Minecraft Wiki、Modrinth、CurseForge、mcmod.cn、视频站、论坛、文档�
 
 ## 修订记录
 
+- 2026-11-30：本 ADR 最初以 ADR 0073 提交到 `nightly`；恢复未合并的自适应主题 ADR 后发现编号冲突。因主题 ADR 创建更早，按编号规则保留其 0073，本 ADR 改号为 0074，并同步更新 ADR 0036、ADR 索引及 `ecl.browser` 登记引用。决策内容不变。
+
 - 2026-11-26：首次提出通用 ECL Browser 与本地优先 Protection 架构，替代 ADR 0036 的固定站点白名单定位。决策保持 Proposed；CEF Sandbox Bootstrap、Browser Host、过滤引擎兼容性和拦截响应仍须通过 PoC 验证。\n- 2026-11-26：补充核对 CEF 156 请求处理 API，确认本地响应可设置状态码，且重定向回调可检查并改写下一跳 URL；仍须通过主文档导航及特殊网络路径实测。确认 Brave 的旧 `adblock-rust-ffi` 仓库已归档，不将其作为集成依赖，改为评估自维护最小 C ABI Adapter。\n- 2026-11-26：补充 WPF 窗口集成风险：HwndHost 存在 Airspace 限制，CEF OSR 需要自行处理渲染缓冲和输入且当前不支持 accelerated compositing；窗口托管方式列入独立 PoC，不提前定案。
 - 2026-11-26：依据 ADR 0054 将 ECL Browser 登记为 `ecl.browser` Feature Addition，状态为 Proposed；补充 Registry 关联。登记不代表实现、权限、兼容性或发布资产已完成。
