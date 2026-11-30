@@ -261,10 +261,27 @@ public sealed class ThemeService : IThemeService, IDisposable
             return;
         }
 
+        // 设置服务与 SystemEvents 可能从非 UI 线程触发；读取、资源替换与画刷更新
+        // 全部保持在 UI 线程，避免跨线程访问资源与 Freezable。
+        if (_dispatcher is { } dispatcher && !dispatcher.CheckAccess())
+        {
+            try
+            {
+                dispatcher.BeginInvoke(new Action(Refresh));
+            }
+            catch (InvalidOperationException exception)
+            {
+                // Dispatcher 已在关闭：不再更新资源，避免退出阶段抛错。
+                _logger?.LogDebug(exception, "主题切换在 Dispatcher 关闭后到达，已忽略。");
+            }
+
+            return;
+        }
+
         var mode = ThemeModeParser.Parse(_settings.Get<string>(LauncherKeys.ThemeMode));
         _mode = mode;
         var variant = ThemeResolver.Resolve(mode, _systemTheme.IsLightTheme);
-        RunOnUi(() => ApplyVariant(variant));
+        ApplyVariant(variant);
     }
 
     public void Dispose()
@@ -290,25 +307,6 @@ public sealed class ThemeService : IThemeService, IDisposable
         _applier.Apply(variant);
         _effective = variant;
         Changed?.Invoke(this, EventArgs.Empty);
-    }
-
-    private void RunOnUi(Action action)
-    {
-        if (_dispatcher is null || _dispatcher.CheckAccess())
-        {
-            action();
-            return;
-        }
-
-        try
-        {
-            _dispatcher.BeginInvoke(action);
-        }
-        catch (InvalidOperationException exception)
-        {
-            // Dispatcher 已在关闭：不再更新资源，避免退出阶段抛错。
-            _logger?.LogDebug(exception, "主题切换在 Dispatcher 关闭后到达，已忽略。");
-        }
     }
 
     private void OnSettingsChanged(object? sender, SettingsChangedEventArgs e)
