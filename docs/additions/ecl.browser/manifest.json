@@ -34,7 +34,7 @@
     "dataSources": []
   },
   "relatedDocuments": [
-    "../../adr/0073-ecl-browser-platform-and-protection-architecture.md",
+    "../../adr/0074-ecl-browser-platform-and-protection-architecture.md",
     "../../adr/0032-native-feature-interfaces-and-optional-additions.md",
     "../../adr/0053-addition-capability-permission-and-user-consent.md",
     "../../adr/0054-addition-registry-and-manifest-governance.md",

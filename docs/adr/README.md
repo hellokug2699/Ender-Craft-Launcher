@@ -182,7 +182,7 @@ ADR 将**决策生命周期**与**实施生命周期**分开记录。批准一�
 | [0033 本地 Minecraft 全面诊断与知识引擎](0033-local-minecraft-diagnostic-and-knowledge-engine.md) | Accepted | In Progress | 本地诊断与知识库 |
 | [0034 ECL 自身完整性与可恢复安装架构](0034-ecl-self-integrity-and-recovery.md) | Superseded | N/A | 历史决策（由 0051 统一取代） |
 | [0035 Offline Minecraft Knowledge Library as an Optional Addition](0035-offline-minecraft-knowledge-library.md) | Superseded | N/A | 离线知识库方向（由 0036 取代主要交付方式） |
-| [0036 Embedded Browser for Minecraft Knowledge Access](0036-embedded-browser-for-minecraft-knowledge.md) | Superseded | N/A | 历史受限知识浏览器决策（由 0073 全面取代） |
+| [0036 Embedded Browser for Minecraft Knowledge Access](0036-embedded-browser-for-minecraft-knowledge.md) | Superseded | N/A | 历史受限知识浏览器决策（由 0074 全面取代） |
 | [0037 Account Appearance and Local Wardrobe Architecture](0037-account-appearance-and-local-wardrobe.md) | Superseded | N/A | 历史决策（由 0070 取代） |
 | [0038 Authlib-Injector Texture Upload Protocol Support](0038-authlib-injector-texture-upload-protocol.md) | Superseded | N/A | 历史协议决策（由 0070 取代；技术记录保留） |
 | [0039 Application Runtime Lifecycle and Graceful Shutdown](0039-application-runtime-lifecycle-and-graceful-shutdown.md) | Accepted | Implemented | 应用运行时生命周期与优雅关闭 |
@@ -201,7 +201,7 @@ ADR 将**决策生命周期**与**实施生命周期**分开记录。批准一�
 | [0052 Unified Dialog Engine and Incremental Migration](0052-unified-dialog-engine-and-incremental-migration.md) | Accepted | In Progress | 统一弹窗引擎、应用内背景暗化、模态交互与旧弹窗渐进迁移 |
 | [0053 Additions 能力权限模型与用户授权流程](0053-addition-capability-permission-and-user-consent.md) | Accepted | Not Started | 扩展权限声明、安装前知情授权、宿主能力执行控制与撤销 |
 | [0054 Addition 注册表、清单与生命周期治理](0054-addition-registry-and-manifest-governance.md) | Accepted | Not Started | 官方 Addition 统一目录、Manifest、登记审核、生命周期与既有扩展 ADR 迁移 |
-| [0055 ECL 混合工作区与原生工具平台架构](0055-ecl-hybrid-workspace-and-native-tool-platform-architecture.md) | Accepted | Not Started | Workspace、Native UI SDK、Addition Runtime、IPC、Event Bus、资源边界与条件式启动恢复 |
+| [0055 ECL 混合工作区与原生工具平台架构](0055-ecl-hybrid-workspace-and-native-tool-platform-architecture.md) | Accepted | In Progress | Workspace Core 已部分实现；Native UI SDK、独立进程 Addition Runtime、IPC、Event Bus、资源边界与完整启动恢复仍待实施 |
 | [0056 Right Auxiliary Rail and Inspector Integration](0056-right-auxiliary-rail-and-inspector-integration.md) | Accepted | Not Started | Right Auxiliary Rail：协调右侧 Tools 与 Inspector 两种模式 |
 | [0057 ECL Multiplayer Session Architecture](0057-ecl-multiplayer-session-architecture.md) | Accepted | Not Started | ECL Multiplayer Addition、私人会话、网络传输适配、环境兼容检查与模组安全边界 |
 | [0058 Resource Pack Studio Architecture](0058-resource-pack-studio-architecture.md) | Accepted | Not Started | Resource Pack Studio Addition、资源发现、状态变体预览、按需渲染与安全能力复用 |
@@ -211,7 +211,7 @@ ADR 将**决策生命周期**与**实施生命周期**分开记录。批准一�
 | [0062 ECL AI Agent Runtime and Orchestration Architecture](0062-ecl-ai-agent-runtime-and-orchestration-architecture.md) | Accepted | Not Started | 独立 Agent Runtime Addition、Target/Plan/Task Scheduler、受控执行、Changes 审查、验证与恢复 |
 | [0063 ECL Player Workspace Architecture](0063-ecl-player-workspace-architecture.md) | Accepted | Not Started | 不限定用途的通用玩家工作空间：表格、目标与任务、项目资料、数据导入导出及玩家数据自主权 |
 | [0064 Map Art Studio Architecture](0064-map-art-studio-architecture.md) | Accepted | Not Started | Map Art Studio Addition、单张/多地图画布、图片与地图数据导入、颜色映射、材料优化及可选投影预览组合 |
-| [0065 OAuth Login Session Termination and Authentication Safety](0065-oauth-login-session-termination-and-authentication-safety.md) | Accepted | Not Started | Microsoft 正版登录 OAuth 会话异常检测与立即终止、回调隔离、令牌兑换中止及安全边界 |
+| [0065 OAuth Login Session Termination and Authentication Safety](0065-oauth-login-session-termination-and-authentication-safety.md) | Accepted | Implemented | Microsoft OAuth 会话终止、回调隔离和并发提交门已实现；真实端到端验证尚未完成 |
 | [0066 Non-Elevated Execution Requirement and Bootstrap Enforcement](0066-non-elevated-execution-requirement-and-bootstrap-enforcement.md) | Accepted | Not Started | ECL 非提权运行原则、Bootstrapper 最早期权限检查、管理员账户与提升令牌区分及拒绝启动 |
 | [0067 ECL Music Player and Minecraft Audio Bridge Architecture](0067-ecl-music-player-and-minecraft-audio-bridge-architecture.md) | Accepted | Not Started | ECL Music Player、Core 托管音频播放、Java Agent 游戏内音量桥接、跨版本/Loader 兼容性与进程修改授权 |
 | [0068 ECL Media Processing and Editing Architecture](0068-ecl-media-engine-and-format-conversion-architecture.md) | Accepted | Not Started | 独立媒体处理 Addition、图片/音频/视频识别转换与基础编辑、预览可视化、临时工作区与源文件安全提交、可替换后端及平台保护措施边界 |
@@ -219,4 +219,4 @@ ADR 将**决策生命周期**与**实施生命周期**分开记录。批准一�
 | [0070 Account Appearance and Appearance Enhance Addition Architecture](0070-account-appearance-and-appearance-enhance-addition-architecture.md) | Accepted | Not Started | Core 基础外观读取与 2D 展示、Appearance Enhance Addition、衣柜及账户类型能力边界 |
 | [0071 Self-Contained Installer Executable and Embedded Deployment Media](0071-self-contained-installer-and-embedded-deployment-media.md) | Accepted | Implemented | Installer 单文件分发、嵌入完整介质、自包含 Bootstrapper 与无运行时安装 |
 | [0072 Separation of Human-Facing Releases and Channel Update Feeds](0072-separation-of-human-facing-releases-and-channel-update-feeds.md) | Accepted | In Progress | 人工 Release 仅两个 EXE、Cloudflare Pages 静态频道 Feed、三个机器专用 GitHub Package Releases、三频道隔离发布、首次迁移及不可变 Package URL 安全校验 |
-| [0073 ECL Browser Platform and Protection Architecture](0073-ecl-browser-platform-and-protection-architecture.md) | Proposed | Not Started | 通用浏览器、Chromium 宿主隔离、Profile、内容过滤、威胁情报与下载安全 |
+| [0074 ECL Browser Platform and Protection Architecture](0074-ecl-browser-platform-and-protection-architecture.md) | Proposed | Not Started | 通用浏览器、Chromium 宿主隔离、Profile、内容过滤、威胁情报与下载安全 |

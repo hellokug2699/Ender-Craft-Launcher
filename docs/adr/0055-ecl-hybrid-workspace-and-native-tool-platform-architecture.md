@@ -1,7 +1,7 @@
 # ADR 0055：ECL 混合工作区与原生工具平台架构
 
 - Decision: Accepted
-- Implementation: Not Started
+- Implementation: In Progress
 - Date: 2026-11-04
 - Scope: ECL 主窗口工作区模型、分割布局、工具与工作区生命周期、Native UI SDK/Host、Addition Runtime 隔离、IPC、Event Bus、资源访问、文档会话及工作区恢复
 - Related: [ADR 0056: Right Auxiliary Rail and Inspector Integration](0056-right-auxiliary-rail-and-inspector-integration.md)、 [ADR 0032：原生功能入口与按需 Additions 扩展体系](0032-native-feature-interfaces-and-optional-additions.md)、[ADR 0045：原生 Instance Engine 架构与能力边界](0045-native-instance-engine-architecture.md)、[ADR 0047：实例变更事务与并发控制](0047-instance-transactions-and-concurrency-control.md)、[ADR 0048：实例快照与恢复架构](0048-instance-snapshots-and-recovery.md)、[ADR 0050：ECL UI Architecture and Design System Overhaul](0050-ecl-ui-architecture-and-design-system-overhaul.md)、[ADR 0052：统一 Dialog Engine 与渐进迁移](0052-unified-dialog-engine-and-incremental-migration.md)、[ADR 0053：Additions 能力权限模型与用户授权流程](0053-addition-capability-permission-and-user-consent.md)、[ADR 0054：Addition 注册表、清单与生命周期治理](0054-addition-registry-and-manifest-governance.md)
@@ -355,3 +355,4 @@ ADR 0053 和 ADR 0054 在本 ADR 撰写时（2026-11-04）为 Proposed；两者�
 - 2026-11-05：根据 Accepted ADR 0056，右侧 Inspector 由统一 Right Auxiliary Rail 承载；本 ADR 对 Inspector 内容语义、工作区上下文隔离、生命周期与权限的规定不变。
 - 2026-11-05：明确启动恢复只在至少存在一个通过预检的可恢复工作区时询问；无有效恢复候选时直接进入默认目的地，避免每次启动无条件弹出恢复询问。
 - 2026-11-15（事实校正，维护者授权）：将“ADR 0053/0054 当前为 Proposed”更正为“撰写时 Proposed，2026-11-07 已 Accepted，Implementation 仍为 Not Started”；不改变本 ADR 的任何决策、职责边界或实施阶段。
+- 2026-11-30（实施状态校正）：Workspace Host、不可变 Split Tree、生命周期/Close Guard、工作区目标身份与最小启动恢复已有代码和自动化测试，故 Implementation 由 Not Started 更新为 In Progress。独立进程 Addition Runtime、IPC、Native UI Host、Resource Broker、Document Service、Split/Detached UI 和完整 Session 恢复仍未完成，不改变本 ADR 的决策或验收标准。

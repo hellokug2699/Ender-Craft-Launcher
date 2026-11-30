@@ -21,7 +21,7 @@ Minecraft 知识获取是重要使用场景，但不是浏览范围限制。浏�
 - 本地拦截解释页面、规则来源说明及用户规则管理。
 - 在 ECL 内访问 Minecraft Wiki、模组平台、视频站、社区、文档和其他正常互联网内容。
 
-具体首期范围和验收条件以 [ADR 0073](../../adr/0073-ecl-browser-platform-and-protection-architecture.md) 及后续 Feature Spec 为准。
+具体首期范围和验收条件以 [ADR 0074](../../adr/0074-ecl-browser-platform-and-protection-architecture.md) 及后续 Feature Spec 为准。
 
 ## 架构边界
 
@@ -53,7 +53,7 @@ Minecraft 知识获取是重要使用场景，但不是浏览范围限制。浏�
 
 ## 相关文档
 
-- [ADR 0073：ECL Browser Platform and Protection Architecture](../../adr/0073-ecl-browser-platform-and-protection-architecture.md)
+- [ADR 0074：ECL Browser Platform and Protection Architecture](../../adr/0074-ecl-browser-platform-and-protection-architecture.md)
 - [ADR 0032：原生功能入口与按需 Additions 扩展体系](../../adr/0032-native-feature-interfaces-and-optional-additions.md)
 - [ADR 0053：Additions 能力权限模型与用户授权流程](../../adr/0053-addition-capability-permission-and-user-consent.md)
 - [ADR 0054：Addition 注册表、清单与生命周期治理](../../adr/0054-addition-registry-and-manifest-governance.md)

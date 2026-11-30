@@ -1,4 +1,4 @@
-# ADR 0073: ECL Browser Platform and Protection Architecture
+# ADR 0074: ECL Browser Platform and Protection Architecture
 
 - Decision: Proposed
 - Implementation: Not Started

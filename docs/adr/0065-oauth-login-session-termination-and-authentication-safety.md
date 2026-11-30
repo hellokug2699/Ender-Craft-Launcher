@@ -1,7 +1,7 @@
 # ADR 0065: OAuth Login Session Termination and Authentication Safety
 
 - Decision: Accepted
-- Implementation: Not Started
+- Implementation: Implemented
 - Date: 2026-11-08
 - Scope: ECL Microsoft 正版账户 OAuth 登录会话的异常检测、立即终止、回调隔离、令牌交换中止与用户安全提示
 - Related: [ADR 0037: Account Appearance and Local Wardrobe Architecture](0037-account-appearance-and-local-wardrobe.md)、[ADR 0052: Unified Dialog Engine and Incremental Migration](0052-unified-dialog-engine-and-incremental-migration.md)、[ADR 0053: Additions 能力权限模型与用户授权流程](0053-addition-capability-permission-and-user-consent.md)
@@ -198,3 +198,4 @@ ECL 必须固定自己使用的 OAuth Client ID，并对自己构造的授权请
 
 
 - 2026-11-16：经维护者明确批准，Decision 由 Proposed 更新为 Accepted。该批准确认架构决策生效，不代表 Implementation 已完成；实施状态与既有验收证据保持不变。
+- 2026-11-30（实施状态校正）：F-11 S1–S6 已实现一次性会话、CAS 终止/提交点、loopback 加固、迟到结果丢弃、GUI/CLI 取消、错误分类和 OAuth 参数脱敏，故 Implementation 更新为 Implemented。真实 Microsoft 端到端、取消/超时和 `HttpListener` 权限验证仍未完成，因此不标记为 Verified。

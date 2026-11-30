@@ -8,7 +8,7 @@
 | [0032 Additions](adr/0032-native-feature-interfaces-and-optional-additions.md) | Accepted | In Progress | 目录签名、依赖规划、安装事务、按需加载 |
 | [0033 本地诊断](adr/0033-local-minecraft-diagnostic-and-knowledge-engine.md) | Accepted | In Progress | 本地解析、知识库与证据链 |
 | [0034 自完整性](adr/0034-ecl-self-integrity-and-recovery.md) | Accepted | In Progress | 校验、Repair Mode、本地恢复缓存 |
-| [0036 受限知识浏览器](adr/0036-embedded-browser-for-minecraft-knowledge.md) | Superseded | N/A | 历史决策；产品与安全架构由 [ADR 0073](adr/0073-ecl-browser-platform-and-protection-architecture.md) 取代 |
+| [0036 受限知识浏览器](adr/0036-embedded-browser-for-minecraft-knowledge.md) | Superseded | N/A | 历史决策；产品与安全架构由 [ADR 0074](adr/0074-ecl-browser-platform-and-protection-architecture.md) 取代 |
 | [0037 账户外观与衣柜](adr/0037-account-appearance-and-local-wardrobe.md) | Superseded | N/A | 历史实现记录；后续产品边界由 ADR 0070 提案重新定义 |
 | [0038 Authlib 材质上传](adr/0038-authlib-injector-texture-upload-protocol.md) | Superseded | N/A | 历史协议实现记录；不得据此开放第三方账户外观写入，参见 ADR 0070 Accepted |
 | [0039 运行时生命周期](adr/0039-application-runtime-lifecycle-and-graceful-shutdown.md) | Accepted | Implemented | 关闭协调器、WPF/CLI 接入与超时测试 |
@@ -111,7 +111,7 @@
 
 ## ADR 0036：受限知识浏览器（历史实现记录）
 
-> ADR 0036 已由 [ADR 0073：ECL Browser Platform and Protection Architecture](adr/0073-ecl-browser-platform-and-protection-architecture.md) 全面取代。以下内容只记录旧方案已有的代码与测试事实，不代表固定站点白名单仍是当前产品要求，也不代表新浏览器宿主已经实现。
+> ADR 0036 已由 [ADR 0074：ECL Browser Platform and Protection Architecture](adr/0074-ecl-browser-platform-and-protection-architecture.md) 全面取代。以下内容只记录旧方案已有的代码与测试事实，不代表固定站点白名单仍是当前产品要求，也不代表新浏览器宿主已经实现。
 
 已落地并可评估复用：
 
@@ -132,7 +132,7 @@
 
 迁移约束：
 
-- 既有 URL 解析、重定向决策、HTML 安全编码和测试样例可作为新架构的候选基础，但必须按 ADR 0073 的通用浏览器需求重新审查。
+- 既有 URL 解析、重定向决策、HTML 安全编码和测试样例可作为新架构的候选基础，但必须按 ADR 0074 的通用浏览器需求重新审查。
 - 固定域名白名单、只读地址栏、禁止任意 URL、禁止正常外部站点访问等旧产品约束不迁移。
 - 旧策略测试通过不等于 CEF/Chromium 宿主、请求拦截、合成响应或新 Protection 系统通过验收。
 
