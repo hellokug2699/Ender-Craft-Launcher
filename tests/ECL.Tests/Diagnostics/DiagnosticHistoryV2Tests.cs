@@ -183,13 +183,13 @@ public sealed class DiagnosticHistoryV2Tests : IDisposable
         string instanceId,
         string reportId,
         DateTimeOffset generatedAt) => new()
-    {
-        SchemaVersion = DiagnosticReport.CurrentSchemaVersion,
-        ReportId = reportId,
-        InstanceId = instanceId,
-        SessionId = "session-" + instanceId,
-        GeneratedAtUtc = generatedAt,
-        Facts =
+        {
+            SchemaVersion = DiagnosticReport.CurrentSchemaVersion,
+            ReportId = reportId,
+            InstanceId = instanceId,
+            SessionId = "session-" + instanceId,
+            GeneratedAtUtc = generatedAt,
+            Facts =
         [
             DiagnosticFact.Create(
                 DiagnosticFactKinds.JavaVersion,
@@ -200,7 +200,7 @@ public sealed class DiagnosticHistoryV2Tests : IDisposable
                     ["javaPath"] = @"C:\Java\bin\java.exe",
                 }),
         ],
-        WorldTargets =
+            WorldTargets =
         [
             new DiagnosticWorldTarget
             {
@@ -211,7 +211,7 @@ public sealed class DiagnosticHistoryV2Tests : IDisposable
                 Confidence = DiagnosticConfidence.DirectEvidence,
             },
         ],
-        Findings =
+            Findings =
         [
             new DiagnosticFinding
             {
@@ -235,5 +235,5 @@ public sealed class DiagnosticHistoryV2Tests : IDisposable
                 ],
             },
         ],
-    };
+        };
 }

@@ -148,27 +148,27 @@ public sealed class InstanceLifecycleRecoveryService : IInstanceLifecycleRecover
         switch (record.Kind)
         {
             case InstanceLifecycleKind.Move:
-            {
-                var resumed = await _moves.ResumeAsync(planId, cancellationToken: cancellationToken)
-                    .ConfigureAwait(false);
-                if (!resumed.IsSuccess)
                 {
-                    return Result<InstanceLifecycleRecord>.Fail(resumed.Error!);
-                }
+                    var resumed = await _moves.ResumeAsync(planId, cancellationToken: cancellationToken)
+                        .ConfigureAwait(false);
+                    if (!resumed.IsSuccess)
+                    {
+                        return Result<InstanceLifecycleRecord>.Fail(resumed.Error!);
+                    }
 
-                return await ReReadAsync(planId, cancellationToken).ConfigureAwait(false);
-            }
+                    return await ReReadAsync(planId, cancellationToken).ConfigureAwait(false);
+                }
 
             case InstanceLifecycleKind.Delete:
-            {
-                var resumed = await _deletions.ResumeCleanupAsync(planId, cancellationToken).ConfigureAwait(false);
-                if (!resumed.IsSuccess)
                 {
-                    return Result<InstanceLifecycleRecord>.Fail(resumed.Error!);
-                }
+                    var resumed = await _deletions.ResumeCleanupAsync(planId, cancellationToken).ConfigureAwait(false);
+                    if (!resumed.IsSuccess)
+                    {
+                        return Result<InstanceLifecycleRecord>.Fail(resumed.Error!);
+                    }
 
-                return await ReReadAsync(planId, cancellationToken).ConfigureAwait(false);
-            }
+                    return await ReReadAsync(planId, cancellationToken).ConfigureAwait(false);
+                }
 
             case InstanceLifecycleKind.Reconfigure:
                 return record.IsTerminal
@@ -200,55 +200,55 @@ public sealed class InstanceLifecycleRecoveryService : IInstanceLifecycleRecover
         switch (record.Kind)
         {
             case InstanceLifecycleKind.Move:
-            {
-                var discarded = await _moves.DiscardAsync(planId, cancellationToken).ConfigureAwait(false);
-                if (!discarded.IsSuccess)
                 {
-                    return Result<InstanceLifecycleRecord>.Fail(discarded.Error!);
-                }
+                    var discarded = await _moves.DiscardAsync(planId, cancellationToken).ConfigureAwait(false);
+                    if (!discarded.IsSuccess)
+                    {
+                        return Result<InstanceLifecycleRecord>.Fail(discarded.Error!);
+                    }
 
-                return await ReReadAsync(planId, cancellationToken).ConfigureAwait(false);
-            }
-
-            case InstanceLifecycleKind.Delete:
-            {
-                if (!string.IsNullOrWhiteSpace(record.TombstonePath) && Directory.Exists(record.TombstonePath))
-                {
-                    return Result<InstanceLifecycleRecord>.Fail(
-                        "instance.lifecycle.discard_invalid",
-                        "隔离区已存在，只能继续清理，不能丢弃删除记录。");
-                }
-
-                var journal = await _deletions.GetAsync(planId, cancellationToken).ConfigureAwait(false);
-                if (!journal.IsSuccess)
-                {
-                    return Result<InstanceLifecycleRecord>.Fail(journal.Error!);
-                }
-
-                if (journal.Value!.State == InstanceDeletionState.Purged)
-                {
                     return await ReReadAsync(planId, cancellationToken).ConfigureAwait(false);
                 }
 
-                var abandoned = journal.Value! with
+            case InstanceLifecycleKind.Delete:
                 {
-                    State = InstanceDeletionState.Purged,
-                    UpdatedAt = _time.GetUtcNow(),
-                    ErrorCode = null,
-                    ErrorMessage = "已放弃清理：隔离区不存在或已为空。",
-                };
-                var written = await _journals.WriteAsync(
-                    abandoned.InstanceId,
-                    abandoned.PlanId,
-                    abandoned,
-                    cancellationToken).ConfigureAwait(false);
-                if (!written.IsSuccess)
-                {
-                    return Result<InstanceLifecycleRecord>.Fail(written.Error!);
-                }
+                    if (!string.IsNullOrWhiteSpace(record.TombstonePath) && Directory.Exists(record.TombstonePath))
+                    {
+                        return Result<InstanceLifecycleRecord>.Fail(
+                            "instance.lifecycle.discard_invalid",
+                            "隔离区已存在，只能继续清理，不能丢弃删除记录。");
+                    }
 
-                return await ReReadAsync(planId, cancellationToken).ConfigureAwait(false);
-            }
+                    var journal = await _deletions.GetAsync(planId, cancellationToken).ConfigureAwait(false);
+                    if (!journal.IsSuccess)
+                    {
+                        return Result<InstanceLifecycleRecord>.Fail(journal.Error!);
+                    }
+
+                    if (journal.Value!.State == InstanceDeletionState.Purged)
+                    {
+                        return await ReReadAsync(planId, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    var abandoned = journal.Value! with
+                    {
+                        State = InstanceDeletionState.Purged,
+                        UpdatedAt = _time.GetUtcNow(),
+                        ErrorCode = null,
+                        ErrorMessage = "已放弃清理：隔离区不存在或已为空。",
+                    };
+                    var written = await _journals.WriteAsync(
+                        abandoned.InstanceId,
+                        abandoned.PlanId,
+                        abandoned,
+                        cancellationToken).ConfigureAwait(false);
+                    if (!written.IsSuccess)
+                    {
+                        return Result<InstanceLifecycleRecord>.Fail(written.Error!);
+                    }
+
+                    return await ReReadAsync(planId, cancellationToken).ConfigureAwait(false);
+                }
 
             case InstanceLifecycleKind.Reconfigure:
                 if (record.State is "RolledBack" or "Completed")

@@ -244,11 +244,11 @@ public sealed class VersionLibraryResolverTests
     private static MinecraftVersion VersionWithPatches(
         string[] mergedLibraries,
         VersionPatch[] patches) => new()
-    {
-        Id = "merged",
-        Libraries = mergedLibraries.Select(name => new VersionLibrary { Name = name }).ToList(),
-        Patches = patches.ToList(),
-    };
+        {
+            Id = "merged",
+            Libraries = mergedLibraries.Select(name => new VersionLibrary { Name = name }).ToList(),
+            Patches = patches.ToList(),
+        };
 
     private static VersionPatch Patch(string id, int priority, params string[] libraries) => new()
     {

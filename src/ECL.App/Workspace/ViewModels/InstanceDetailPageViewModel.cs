@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ecl.App.Services;
@@ -9,7 +10,6 @@ using Ecl.Minecraft.Mods;
 using Ecl.Minecraft.Storage;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
-using System.IO;
 
 namespace Ecl.App.Workspace.ViewModels;
 

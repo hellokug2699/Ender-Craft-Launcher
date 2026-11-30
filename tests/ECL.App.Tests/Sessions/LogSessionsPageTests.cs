@@ -501,7 +501,7 @@ public sealed class LogSessionsPageTests : IDisposable
         Assert.Contains(vm.Lines, line => line.Message.Contains("Class12000", StringComparison.Ordinal));
         Assert.DoesNotContain(vm.Lines, line => line.Message.StartsWith("Description:", StringComparison.Ordinal));
 
-        await ui.InvokeAsync(() => vm.JumpEvidenceToHeadCommand.ExecuteAsync(null)).Unwrap();        Assert.True(vm.IsEvidenceHead);
+        await ui.InvokeAsync(() => vm.JumpEvidenceToHeadCommand.ExecuteAsync(null)).Unwrap(); Assert.True(vm.IsEvidenceHead);
         Assert.Equal("Description: Rendering overlay crashed", vm.Lines[0].Message);
 
         ui.Invoke(() => vm.Dispose());

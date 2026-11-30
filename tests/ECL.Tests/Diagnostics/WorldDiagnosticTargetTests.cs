@@ -5,8 +5,8 @@ using Ecl.Minecraft.Diagnostics;
 using Ecl.Minecraft.Instances;
 using Ecl.Sessions;
 using Microsoft.Extensions.DependencyInjection;
-using WorldDiagnostics = Ecl.World.Diagnostics;
 using Xunit;
+using WorldDiagnostics = Ecl.World.Diagnostics;
 
 namespace Ecl.Tests.Diagnostics;
 

@@ -363,35 +363,35 @@ public sealed class InstanceDiscoveryService : IInstanceDiscoveryService
                 break;
 
             case DuplicateResolution.UseRepresentative:
-            {
-                if (string.IsNullOrWhiteSpace(entry.DuplicateGroupId))
                 {
-                    return Task.FromResult(Result<DiscoveryEntry>.Fail(
-                        "discovery.not_duplicate",
-                        "该条目不属于任何重复组，无需选择代表。"));
-                }
-
-                var representativeId = entry.DuplicateOfDiscoveryId ?? entry.DiscoveryId;
-                var group = catalog.Entries
-                    .Where(item => string.Equals(item.DuplicateGroupId, entry.DuplicateGroupId, StringComparison.Ordinal))
-                    .Where(item => !string.Equals(item.DiscoveryId, representativeId, StringComparison.Ordinal))
-                    .Select(item => item with
+                    if (string.IsNullOrWhiteSpace(entry.DuplicateGroupId))
                     {
-                        Status = DiscoveryEntryStatus.PotentialDuplicate,
-                        DuplicateOfDiscoveryId = representativeId,
-                    })
-                    .ToArray();
-                catalog = catalog with
-                {
-                    Entries = catalog.Entries
-                        .Select(item => string.Equals(item.DiscoveryId, entry.DiscoveryId, StringComparison.Ordinal) ? entry : item)
-                        .Select(item => group.FirstOrDefault(replacement =>
-                            string.Equals(replacement.DiscoveryId, item.DiscoveryId, StringComparison.Ordinal)) ?? item)
-                        .ToArray(),
-                };
-                entry = catalog.Entries.First(item => string.Equals(item.DiscoveryId, entry.DiscoveryId, StringComparison.Ordinal));
-                break;
-            }
+                        return Task.FromResult(Result<DiscoveryEntry>.Fail(
+                            "discovery.not_duplicate",
+                            "该条目不属于任何重复组，无需选择代表。"));
+                    }
+
+                    var representativeId = entry.DuplicateOfDiscoveryId ?? entry.DiscoveryId;
+                    var group = catalog.Entries
+                        .Where(item => string.Equals(item.DuplicateGroupId, entry.DuplicateGroupId, StringComparison.Ordinal))
+                        .Where(item => !string.Equals(item.DiscoveryId, representativeId, StringComparison.Ordinal))
+                        .Select(item => item with
+                        {
+                            Status = DiscoveryEntryStatus.PotentialDuplicate,
+                            DuplicateOfDiscoveryId = representativeId,
+                        })
+                        .ToArray();
+                    catalog = catalog with
+                    {
+                        Entries = catalog.Entries
+                            .Select(item => string.Equals(item.DiscoveryId, entry.DiscoveryId, StringComparison.Ordinal) ? entry : item)
+                            .Select(item => group.FirstOrDefault(replacement =>
+                                string.Equals(replacement.DiscoveryId, item.DiscoveryId, StringComparison.Ordinal)) ?? item)
+                            .ToArray(),
+                    };
+                    entry = catalog.Entries.First(item => string.Equals(item.DiscoveryId, entry.DiscoveryId, StringComparison.Ordinal));
+                    break;
+                }
 
             case DuplicateResolution.ForgetDuplicate:
                 if (string.IsNullOrWhiteSpace(entry.DuplicateOfDiscoveryId))

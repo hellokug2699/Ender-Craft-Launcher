@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ecl.Configuration.Settings;
@@ -7,7 +8,6 @@ using Ecl.Core;
 using Ecl.Core.Localization;
 using Ecl.Deployment.Startup;
 using Microsoft.Extensions.Logging;
-using System.IO;
 
 namespace Ecl.App.ViewModels.Settings;
 

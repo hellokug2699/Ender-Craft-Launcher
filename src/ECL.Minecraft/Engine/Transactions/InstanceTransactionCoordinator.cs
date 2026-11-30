@@ -690,7 +690,8 @@ public sealed class InstanceTransactionCoordinator : IInstanceTransactionService
 
     public async Task<Result<InstanceActivityState>> GetActivityStateAsync(
         string instanceId,
-        CancellationToken cancellationToken = default)    {
+        CancellationToken cancellationToken = default)
+    {
         if (!AppPaths.IsValidInstanceId(instanceId))
         {
             return Result<InstanceActivityState>.Fail("instance.invalid_id", "实例 ID 不合法。");

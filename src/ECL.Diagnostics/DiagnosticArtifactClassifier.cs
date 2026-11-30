@@ -183,14 +183,14 @@ public static class DiagnosticArtifactClassifier
     private static bool HasFileNameConflict(
         FileNameHint hint,
         DiagnosticArtifactClassification content) => hint switch
-    {
-        FileNameHint.GameLog => content is not DiagnosticArtifactClassification.GameLog,
-        FileNameHint.CrashReport => content is not (
-            DiagnosticArtifactClassification.ClientCrashReport or
-            DiagnosticArtifactClassification.ServerCrashReport),
-        FileNameHint.JvmFatalError => content != DiagnosticArtifactClassification.JvmFatalError,
-        _ => false,
-    };
+        {
+            FileNameHint.GameLog => content is not DiagnosticArtifactClassification.GameLog,
+            FileNameHint.CrashReport => content is not (
+                DiagnosticArtifactClassification.ClientCrashReport or
+                DiagnosticArtifactClassification.ServerCrashReport),
+            FileNameHint.JvmFatalError => content != DiagnosticArtifactClassification.JvmFatalError,
+            _ => false,
+        };
 
     private static FileNameHint HintFromFileName(string fileName)
     {
