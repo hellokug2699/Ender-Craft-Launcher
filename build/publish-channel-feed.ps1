@@ -65,16 +65,23 @@ function Test-ManifestSignature([string]$ManifestPath, [string]$SignaturePath) {
 }
 
 function Get-PublishedFeedFile([string]$Url, [string]$Destination) {
-    $response = Invoke-WebRequest -Uri $Url -OutFile $Destination -Headers @{ "User-Agent" = "EnderCraftLauncher/0.9.1" } -MaximumRedirection 0 -SkipHttpErrorCheck
-    $statusCode = [int]$response.StatusCode
-    if ($statusCode -eq 404) {
+    # -OutFile 模式下 Invoke-WebRequest 的 StatusCode 恒为 0（即使响应是 200/404），
+    # 因此不能按状态码判断；只有 404 视为“尚未发布”，其余错误一律 fail-closed。
+    try {
+        Invoke-WebRequest -Uri $Url -OutFile $Destination -Headers @{ "User-Agent" = "EnderCraftLauncher/0.9.1" } -MaximumRedirection 0 -ErrorAction Stop | Out-Null
+        return $true
+    }
+    catch {
         Remove-Item $Destination -Force -ErrorAction SilentlyContinue
-        return $false
+        $statusCode = 0
+        if ($_.Exception.Response) {
+            $statusCode = [int]$_.Exception.Response.StatusCode
+        }
+        if ($statusCode -eq 404) {
+            return $false
+        }
+        throw "Production Feed request failed with HTTP ${statusCode}: $Url ($($_.Exception.Message))"
     }
-    if ($statusCode -ne 200) {
-        throw "Production Feed request failed with HTTP ${statusCode}: $Url"
-    }
-    return $true
 }
 
 function Test-ProductionDeploymentExists {
