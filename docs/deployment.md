@@ -174,10 +174,10 @@ artifacts/release/1.0.1/
 
 | 触发来源 | 构建追溯 | 人工 GitHub Release（目标） | 独立 Channel Feed（目标） | Package 存储（目标） |
 |---|---|---|---|---|
-| 推送 `nightly` | Actions Artifact，保留 14 天 | 更新唯一 `release/nightly` 滚动 Release，仅两个 EXE | 更新 `nightly` Feed | 追加到 `packages/nightly/...` |
-| 推送 `dev` | Actions Artifact，保留 14 天 | 更新唯一 `release/dev` 滚动 Release，仅两个 EXE | 更新 `dev` Feed | 追加到 `packages/dev/...` |
-| 推送 `vMAJOR.MINOR.PATCH` | Actions Artifact，保留 14 天 | 创建不可变版本 Release，并更新 `release/main` 滚动 Release；均仅两个 EXE | 更新 `main` Feed | 追加到 `packages/main/...` |
-| 手动运行（仅 dev/nightly） | Actions Artifact，保留 14 天 | 更新对应 `release/<channel>` 滚动 Release | 更新对应频道 Feed | 追加到所选频道目录（须通过发布资格检查） |
+| 推送 `nightly` | Actions Artifact，保留 14 天 | 更新唯一 `release-nightly` 滚动 Release，仅两个 EXE | 更新 `nightly` Feed | 追加到 `packages/nightly/...` |
+| 推送 `dev` | Actions Artifact，保留 14 天 | 更新唯一 `release-dev` 滚动 Release，仅两个 EXE | 更新 `dev` Feed | 追加到 `packages/dev/...` |
+| 推送 `vMAJOR.MINOR.PATCH` | Actions Artifact，保留 14 天 | 创建不可变版本 Release，并更新 `release-main` 滚动 Release；均仅两个 EXE | 更新 `main` Feed | 追加到 `packages/main/...` |
+| 手动运行（仅 dev/nightly） | Actions Artifact，保留 14 天 | 更新对应 `release-<channel>` 滚动 Release | 更新对应频道 Feed | 追加到所选频道目录（须通过发布资格检查） |
 
 发布实现已提交到当前 PR：客户端支持严格限定的 commit-pinned GitHub Raw Package URL、频道绑定和无自动重定向的更新 HTTP 客户端；发布脚本会迁移或验证其他频道的现有 Feed，将新 Package 追加到 `packages` 分支，签名并部署完整 Pages 站点。Feed 成功后再规范化符合条件的历史版本 Release，并只更新本次触发频道的滚动 Release；其他频道的滚动 Release 会在其各自分支/正式 Tag 下一次发布时更新。正式版不可变 Release 会先以“Feed 待发布”状态创建，Feed 验证成功后才更新为“已发布”。Cloudflare Pages 项目与自定义域名已由 API 确认存在且域名状态为 active；目前尚无 Production Deployment。**尚未完成首次生产运行**：需要 CI 通过并在 nightly 上首次触发发布，验证匿名下载、签名、三频道 Feed 和 Release 资产后，才能认定迁移完成。
 
@@ -188,7 +188,7 @@ artifacts/release/1.0.1/
 - `ECL-<version>-win-x64.zip` 是 Bootstrapper 日常更新/部署使用的完整程序包，不是首次安装入口；目标由独立 Channel Feed 提供。
 - Installer 内嵌完整离线介质并在临时目录释放；实际签名验证、包解压和逐文件校验仍由 Bootstrapper 执行。
 - Nightly 不为每次提交创建新的人工 Release；每个频道只维护一个滚动入口。
-- 人工频道 Release 使用独立 tag：`release/main`、`release/dev`、`release/nightly`；它们不得与同名长期分支复用。频道 ID 与 Feed 路径仍为 `main`、`dev`、`nightly`。
+- 人工频道 Release 使用独立 tag：`release-main`、`release-dev`、`release-nightly`；它们不得与同名长期分支复用。频道 ID 与 Feed 路径仍为 `main`、`dev`、`nightly`。
 - Release tag 与 Feed 频道指针分别管理；只有 Feed 的 Package、Manifest、Signature 全部验证并原子切换后，才算自动更新发布成功。
 - 同一分支的构建按队列执行；过期构建不得覆盖较新的 Release 或 Feed 版本。Cloudflare Pages Production 部署使用独立 `feed-lock` 分支租约串行化，避免跨频道完整站点互相覆盖。
 - `packages` 分支仅允许 `packages/<channel>/...` 路径；单个 Package 必须小于 90 MiB，路径与文件名包含频道、架构、版本及 SHA-256，写入只追加且已发布包永久保留。

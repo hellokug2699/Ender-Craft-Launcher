@@ -401,9 +401,9 @@ foreach ($candidate in @("main", "dev", "nightly")) {
     if (-not $isLive) {
         $legacyDirectory = Join-Path $legacyRoot $candidate
         $legacyTags = switch ($candidate) {
-            "main" { @("release/main", "main", "stable") }
-            "dev" { @("release/dev", "dev", "beta") }
-            default { @("release/nightly", "nightly") }
+            "main" { @("release-main", "main", "stable") }
+            "dev" { @("release-dev", "dev", "beta") }
+            default { @("release-nightly", "nightly") }
         }
         $legacyDownloaded = $false
         $legacyTagExists = $false
