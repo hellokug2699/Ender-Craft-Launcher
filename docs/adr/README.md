@@ -221,4 +221,4 @@ ADR 将**决策生命周期**与**实施生命周期**分开记录。批准一�
 | [0072 Separation of Human-Facing Releases and Channel Update Feeds](0072-separation-of-human-facing-releases-and-channel-update-feeds.md) | Accepted | In Progress | 人工 Release 仅两个 EXE、Cloudflare Pages 静态频道 Feed、三个机器专用 GitHub Package Releases、三频道隔离发布、首次迁移及不可变 Package URL 安全校验 |
 | [0073 Adaptive Light and Dark Theme Architecture](0073-adaptive-light-and-dark-theme-architecture.md) | Proposed | Not Started | ECL Light/Dark/System 主题模式、语义色板、运行时资源切换、窗口与控件主题适配及可访问性验收 |
 | [0074 ECL Browser Platform and Protection Architecture](0074-ecl-browser-platform-and-protection-architecture.md) | Proposed | Not Started | 通用浏览器、Chromium 宿主隔离、Profile、内容过滤、威胁情报与下载安全 |
-| [0075 GPL-3.0-only and Third-Party License Governance](0075-gpl-3-only-and-third-party-license-governance.md) | Accepted | In Progress | ECL 原创代码 GPL-3.0-only、第三方代码/依赖许可证审查、来源与 NOTICE 保留及禁止闭源/ARR 依赖 |
+| [0075 GPL-3.0-only and Third-Party License Governance](0075-gpl-3-only-and-third-party-license-governance.md) | Accepted | In Progress | GPL 的用户自由与 copyleft 目的、下游商业/竞争自由、ECL 原创贡献独立授权、第三方原始许可义务及禁止闭源/ARR 依赖 |
