@@ -98,4 +98,4 @@ dotnet run --project src/ECL.Cli -- launch <实例ID> --dry-run
 
 ## 许可证
 
-GPL-3.0-or-later，详见 [LICENSE](LICENSE)。Minecraft 是 Mojang Studios 的商标，本项目与 Mojang Studios 或 Microsoft 无关联。
+GPL-3.0-only，详见 [LICENSE](LICENSE) 与 [ADR 0075](docs/adr/0075-gpl-3-only-and-third-party-license-governance.md)。Minecraft 是 Mojang Studios 的商标，本项目与 Mojang Studios 或 Microsoft 无关联。
