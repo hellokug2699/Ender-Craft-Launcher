@@ -168,7 +168,7 @@ ADR 将**决策生命周期**与**实施生命周期**分开记录。批准一�
 | [0019 内存压力下的进程保活与诊断连续性](0019-memory-pressure-process-survival-and-diagnostic-continuity.md) | Accepted | Verified | 进程生存与诊断 |
 | [0020 下载临时产物生命周期与失败清理](0020-download-artifact-lifecycle-and-cleanup.md) | Accepted | Implemented | 下载临时文件 |
 | [0021 WPF 交互反馈与轻量动效系统](0021-wpf-interaction-and-motion-system.md) | Accepted | In Progress | WPF 交互、统一操作确认与影响说明 |
-| [0022 存储空间分析与安全清理中心](0022-storage-analysis-and-safe-cleanup-center.md) | Accepted | Implemented | 存储分析与清理 |
+| [0022 存储空间分析与安全清理中心](0022-storage-analysis-and-safe-cleanup-center.md) | Accepted | In Progress | ECL/Minecraft 资源清理、跨卷空间健康、系统盘告警与受控系统临时数据清理 |
 | [0023 多实例来源目录登记与统一扫描](0023-multi-root-instance-discovery.md) | Accepted | In Progress | 多实例发现 |
 | [0024 用户授权的自签名代码证书信任](0024-user-authorized-self-signed-code-signing.md) | Accepted | Implemented | 代码签名信任 |
 | [0025 Installer 首次启动完整性确认向导](0025-installer-first-launch-integrity-confirmation.md) | Accepted | Implemented | 安装前完整性确认 |
