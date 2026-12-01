@@ -4,7 +4,7 @@
 - Implementation: In Progress
 - Date: 2026-11-03
 - Scope: ECL 管理的 Minecraft 文件、实例、整合包及由 ECL 启动的 Minecraft/Java 进程的本地安全分析与启动前风险提示
-- Related: [ADR 0012：整合包归档提取安全边界](0012-modpack-archive-extraction-boundary.md)、[ADR 0015：按进程隔离的游戏日志会话与诊断证据](0015-process-scoped-game-log-sessions-and-diagnostics.md)、[ADR 0032：原生功能入口与按需 Additions 扩展体系](0032-native-feature-interfaces-and-optional-additions.md)、[ADR 0033：本地 Minecraft 全面诊断与知识引擎](0033-local-minecraft-diagnostic-and-knowledge-engine.md)、[ADR 0034：ECL 自身完整性与可恢复安装架构](0034-ecl-self-integrity-and-recovery.md)、[ADR 0042：实例文件管理器与崩溃报告工作流](0042-instance-file-explorer-and-crash-report-workflow.md)
+- Related: [ADR 0012：整合包归档提取安全边界](0012-modpack-archive-extraction-boundary.md)、[ADR 0015：按进程隔离的游戏日志会话与诊断证据](0015-process-scoped-game-log-sessions-and-diagnostics.md)、[ADR 0020：下载临时产物生命周期与失败清理](0020-download-artifact-lifecycle-and-cleanup.md)、[ADR 0032：原生功能入口与按需 Additions 扩展体系](0032-native-feature-interfaces-and-optional-additions.md)、[ADR 0033：本地 Minecraft 全面诊断与知识引擎](0033-local-minecraft-diagnostic-and-knowledge-engine.md)、[ADR 0034：ECL 自身完整性与可恢复安装架构](0034-ecl-self-integrity-and-recovery.md)、[ADR 0042：实例文件管理器与崩溃报告工作流](0042-instance-file-explorer-and-crash-report-workflow.md)、[ADR 0051：统一安装、更新与恢复架构](0051-unified-installation-update-and-recovery-architecture.md)
 - Additions: [Publisher Trust Database](../additions/ecl.publisher-trust-database/README.md)（辅助数据扩展；不替代原生 Security Center）、[ECL Multiplayer](../additions/ecl.multiplayer/README.md)（联机模组风险检查调用本 ADR 定义的安全分析能力）
 
 ## 背景
@@ -41,7 +41,7 @@ ECL 已经负责下载、导入、安装、管理和启动这些内容，因此�
 
 Java 运行时仅在其被 ECL 选为 Minecraft 启动运行时，或明确属于某个受管理实例时纳入检查；不扫描或监控用户电脑上的全部 Java 安装和其他 Java 程序。
 
-ECL 自身程序、更新包和安装目录的完整性仍由 ADR 0034 负责。Threat Protection 可以消费 ECL 完整性验证结果，但不重复实现启动器自检与恢复系统。
+ECL 自身程序、更新包和安装目录的完整性由 ADR 0051 负责（其已取代历史 ADR 0034）。Threat Protection 可以消费 ECL 完整性验证结果，但不重复实现启动器自检与恢复系统。
 
 ### 2. 扫描策略：手动扫描优先，自动检查按需触发
 
@@ -174,7 +174,7 @@ Threat Assessment 负责检测、分级和提供证据；Launch Authorization �
 - ADR 0042 的 Instance Inventory 可提供实例文件与资源清单；Threat Protection 不重复实现通用文件浏览和资源识别。
 - ADR 0012 的归档提取安全边界继续负责安装时的路径与资源消耗防护；Threat Protection 可以复用其检查结果，但不能以威胁扫描替代归档安全校验。
 - ADR 0032 的 Addition 可提供额外扫描器或知识数据，但安全中心原生入口、启动前检查协调、风险接受记录和用户决策流程不得依赖某个可选 Addition 才存在。
-- ECL 自身完整性由 ADR 0034 负责。
+- ECL 自身完整性由 ADR 0051 负责；ADR 0034 是其历史前序决策。
 
 可选扫描器缺失、知识库过期或某类文件格式不受支持时，必须明确标记覆盖缺口，不得显示为完整安全检查通过。
 
@@ -183,6 +183,116 @@ Threat Assessment 负责检测、分级和提供证据；Launch Authorization �
 扫描、分析、风险接受记录和历史结果默认保存在本地。不得自动上传文件、哈希清单、日志、实例信息或威胁样本。未来如提供用户主动提交样本或分享报告，必须单独说明数据内容、接收方和用途，并由用户明确授权。
 
 威胁知识库可以通过 ECL 已有分发机制更新，但本地扫描和启动检查不能依赖 ECL 自建在线服务持续可用。
+
+
+### 11. 引擎总体构造与模块边界
+
+安全中心采用分层、可替换的 Provider 架构。ECL 自主维护文件身份、来源记录、扫描编排、证据模型、风险评估、用户决策、审计和更新信任；文件类型识别、特征匹配及系统反恶意软件检测优先复用成熟上游技术。
+
+逻辑组件包括：
+
+- **Security Gateway：** 接收来自下载、导入、安装、实例管理和用户手动选择的扫描目标；分配内部对象标识、记录来源声明并创建扫描任务。
+- **File Intelligence：** 计算或复用经过验证的内容哈希，识别实际文件类型，分析 Minecraft 元数据与归档结构。
+- **Detection Providers：** 通过统一契约调用特征检测、Windows 系统安全能力及其他可选检测器。
+- **Threat Intelligence：** 查询本地威胁情报索引和已批准的远程情报来源。
+- **Evidence Aggregator / Risk Assessment：** 汇总各检测器的证据、覆盖范围、版本和失败状态，生成可解释的风险结论。
+- **Security Policy / Launch Authorization：** 将风险结论、当前操作类型和用户风险接受记录转换为工作流决定；不得让 Provider 直接放行、隔离、删除或永久禁止启动。
+- **Security Database / Audit：** 保存文件对象、位置、来源、扫描任务、证据、风险接受、隔离和审计记录。
+- **Security Update Manager：** 验证并安装规则包、情报包及安全配置，保留版本和来源信息。
+
+这些组件首先作为 ECL 模块化单体中的逻辑边界实现，不因此引入必须常驻的云服务或独立微服务。
+
+检测 Provider 必须通过统一结果契约返回至少以下信息：Provider 标识与版本、任务状态、实际扫描范围、规则/模型版本、检测证据、错误信息和完成时间。任务状态至少区分完成、部分完成、失败、不支持和取消。部分完成、失败、不支持或取消不得被转换为 Clean。
+
+复杂原生解析器和第三方扫描器优先运行在独立、非提权的 Security Worker 进程中，通过受限 IPC 返回结构化结果，以降低原生库崩溃、解析器缺陷或资源耗尽对 WPF 主进程的影响。Worker 应使用操作系统可用的进程资源限制，默认不授予网络访问能力；哈希、数据库和简单编排等受控托管代码可留在 ECL 进程内。不得为扫描而要求管理员权限。
+
+Provider 只提供检测证据，不拥有最终策略权。安全策略必须继续遵循本 ADR 第 5–8 节的用户自主权、隔离可恢复性和风险接受规则，包括允许用户在充分披露后选择继续启动。
+
+### 12. 上游技术选型与明确排除项
+
+采用“优先复用、接口隔离、逐项验证”的技术路线。下列内容是已确认的技术方向和候选范围，不表示所有候选组件已经进入发布依赖；实际引入前仍须完成版本、平台、传递依赖、二进制分发和许可证清单审查。
+
+#### 12.1 YARA-X：主要特征匹配候选
+
+优先验证 VirusTotal 的 [YARA-X](https://github.com/VirusTotal/yara-x)，用于按规则匹配文件内容和结构特征。其上游许可证文件采用 BSD-3-Clause，官方仓库提供 C API 相关实现，可作为 .NET Native interop 的候选入口。
+
+首选在隔离的 Security Worker 中承载 YARA-X，避免把原生扫描器直接加载到 WPF 主进程。原型阶段需要验证 Windows x64 构建与分发、C API ABI、内存所有权、并发上下文、规则编译和扫描性能。只有通过这些验证后，才能固定 Native 集成方式和版本。
+
+YARA-X 是特征检测器，不是完整杀毒产品；检测规则的来源、许可证、质量、误报率和更新安全必须独立管理。传统 YARA 可作为规则兼容性研究对象，但不默认同时部署两个引擎。
+
+#### 12.2 Windows Defender / AMSI：可选系统安全 Provider
+
+Windows Defender 是用户操作系统已有的安全能力，不由 ECL 重新实现，也不应由 ECL 关闭、绕过或替代。ECL 可研究通过 Windows 官方支持的接口或命令行能力请求扫描，并将结果映射为标准证据。
+
+AMSI 是反恶意软件内容检查接口，不等同于对任意文件提供完整、独立且保证可用的杀毒服务。实际能力取决于系统版本、已注册的反恶意软件提供程序、策略、权限和接口适用范围。Defender/AMSI Provider 必须报告能力不可用、扫描失败或覆盖不足，不得伪装为通过。
+
+#### 12.3 Magika：文件类型识别候选
+
+评估 Google 的 [Magika](https://github.com/google/magika)，用于根据文件内容识别真实类型、辅助发现扩展名伪装和类型不匹配。上游代码采用 Apache-2.0。Magika 是文件类型识别工具，不是恶意软件检测器。
+
+先以独立 CLI/Worker 原型验证启动开销、模型文件大小、CPU/RAM、支持格式和识别结果；不得预先假设存在稳定的 .NET 原生绑定。模型、运行时、生成文件及其各自许可必须单独审查，尤其不能仅凭主仓库 LICENSE 推断所有模型和数据均可按相同条件分发。
+
+#### 12.4 .NET 内置能力与归档解析
+
+- 内容哈希优先使用 .NET System.Security.Cryptography 的 SHA-256 流式计算。
+- ZIP/JAR 优先使用 .NET System.IO.Compression.ZipArchive，并复用 ADR 0012 已确立的归档路径、条目和资源消耗安全边界。
+- 只有实际格式需求无法由内置能力满足时，才评估额外归档库；引入前必须核对其当前上游许可证、传递依赖、格式支持和解析安全记录。
+- 不为计算哈希或普通 ZIP/JAR 解析额外引入大型框架。
+
+#### 12.5 SQLite：本地结构化存储
+
+采用 SQLite 作为本地安全数据库候选，其核心代码为 Public Domain。数据库用于索引和保存安全元数据，不自行开发数据库引擎。实际 .NET Provider、Native SQLite 二进制及其分发方式仍须单独审查许可证与平台构建。
+
+#### 12.6 TUF：安全更新模型
+
+安全规则和情报更新借鉴 [The Update Framework (TUF)](https://theupdateframework.io/) 的信任模型，包括 Root、Timestamp、Snapshot、Targets 元数据角色，以及签名阈值、过期时间、回滚/冻结防护、目标文件长度与哈希校验、密钥轮换和原子切换。
+
+本决策不代表现在直接引入某个 TUF 客户端库。尚未确认适合 ECL 当前 .NET/Windows 架构的实现，因此先落实协议威胁模型和互操作测试，再决定采用现成实现或实现必要的兼容子集。安全更新信任根应与普通下载镜像和可变 URL 分离；不得仅因文件来自 ECL 自有服务器就信任其内容。
+
+#### 12.7 外部威胁情报来源
+
+MalwareBazaar、ThreatFox、URLhaus 等可作为后续数据源评估对象，但不是无条件可用的公共数据库。每个 Feed 必须独立核对 API 条款、许可、归属要求、速率限制、缓存和再分发条件；未经许可审查，不得将其完整数据集打包、镜像或长期托管。
+
+外部情报只提供风险证据，不得作为唯一安全结论。远程来源不可用、过期或未配置时，本地扫描仍应可运行，并准确显示情报覆盖情况。
+
+#### 12.8 ClamAV：不纳入候选依赖
+
+不采用 ClamAV/libclamav 作为 ECL 默认依赖或分发组件。上游 COPYING.txt 提供 GNU GPL Version 2 文本，ClamAV Issue [#1337: Consider double-licensing under the GPL v3](https://github.com/Cisco-Talos/clamav/issues/1337) 讨论了将 libclamav 双重许可为 GPLv3 的请求，但截至 2026-12-01 该 Issue 仍为 Open，且 2026-11-22 的最新评论仍在询问许可兼容性澄清；没有可据以认定已完成 GPLv3 双重许可的上游决定。
+
+因此，ECL 不等待该 Issue，也不将 GPL-2.0-only 组件作为可直接与 ECL GPL-3.0 代码组合分发的依赖。独立进程并不自动解决组合分发的许可问题。只有未来上游发布明确、可核验且适用于实际分发方式的兼容许可后，才允许重新评估；在此之前不实现 ClamAV 适配层、不捆绑其二进制或特征库。
+
+### 13. 文件身份、扫描流水线与增量缓存
+
+文件内容身份以 SHA-256 为主要索引依据，但内容身份不能替代文件位置、来源和实例上下文。相同内容可能位于多个实例或路径；同一路径的内容也可能被替换。数据模型至少应区分：
+
+- **File Object：** 内容哈希、大小及已识别的文件类型；
+- **File Location：** 当前路径、所属实例或工作区及文件状态；
+- **Source Claim：** 下载平台、项目/版本/文件标识、用户导入或未知来源；来源声明不自动等同于可信认证；
+- **Scan Run：** 扫描配置、开始/结束时间、Provider 集合及各自版本；
+- **Detection Evidence：** 命中规则、证据类型、位置、来源、置信信息和解释；
+- **Trust / Risk Acceptance：** 用户对特定实例、资源内容和证据状态作出的决定；
+- **Quarantine Record：** 原位置、隔离对象、内容哈希、处置状态和恢复信息；
+- **Audit Event：** 安全操作及其结果。
+
+扫描流水线按目标和资源预算执行：接入登记 → 哈希与类型识别 → 本地信誉查询 → 归档/结构分析 → 可用 Provider 检测 → 上下文分析 → 证据聚合 → 风险评估 → 策略提示。扫描期间不得执行目标文件中的代码、脚本或安装逻辑。
+
+增量缓存必须绑定内容哈希、Provider 版本、规则/模型包版本和扫描配置版本。文件路径变化但内容未变时，可以复用适用的静态检测结果；来源、实例上下文和启动参数仍需独立评估。规则或模型更新后，按更新影响范围使旧缓存失效。扫描失败、部分扫描和资源上限触发必须单独存储。
+
+对于 ECL 自己管理的下载与安装工作流，应在文件写入完成后登记并扫描；在文件被安装或启动使用前，重新验证其内容身份。若内容哈希变化，原扫描证据和风险接受记录不得继续套用。扫描与使用之间的替换风险应通过受控暂存、写入边界和使用前校验降低；不得宣称对用户可任意修改的外部目录提供绝对无竞态保证。
+
+### 14. 本地数据库、隐私与更新安全
+
+SQLite 保存扫描历史、文件对象与位置、来源声明、检测证据、规则版本、风险接受、隔离记录和审计事件。数据库 schema 需要版本迁移；扫描缓存可重建，用户风险接受和审计数据不得因普通缓存清理而被误删。安全中心不得把普通日志当作唯一审计存储。
+
+默认本地优先：不自动上传文件、样本、哈希清单、实例目录、启动参数或扫描日志；也不因扫描任务自动向第三方查询文件哈希。未来若提供远程情报查询或用户主动提交，必须单独说明发送字段、接收方、用途和保留策略，并取得明确授权。远程情报不可用不能使本地扫描和既有记录失效。
+
+安全规则包和情报包应采用可验证的签名元数据、版本和内容哈希，完成校验后再安装；更新采用暂存与原子切换，失败时保留上一个可用版本。规则编译和加载应进行格式、资源和异常处理；规则包不能因被签名就免于许可证、来源和安全审查。回滚规则包不得回滚客户端信任根或接受过期/被撤销的更新元数据。
+
+### 15. 许可证、分发与运营约束
+
+ECL 以 GPL-3.0 发布。引入安全引擎时，必须审查实际分发的源代码、静态/动态链接库、Native 二进制、Worker、模型、规则、情报数据和传递依赖，不能只检查顶层仓库的 LICENSE 字段。MIT、BSD-2-Clause、BSD-3-Clause、Apache-2.0 和 Public Domain 组件通常具有可行的组合路径，但仍须履行各自的版权、NOTICE、专利和再分发义务；LGPL、MPL、AGPL、GPL-2.0-only、非软件数据集许可和服务条款必须逐项评估。存在疑义时不分发，优先选择可替换的外部 Provider 或其他上游实现。
+
+安全中心的核心能力不得依赖付费 API、持续付费数据库或必须由 ECL 自建服务器在线提供的服务。远程情报只能作为可选增强，本地核心流程必须在离线时继续工作。不得因赞助或捐赠向任何用户提供独占安全功能、优先检测、特殊信任等级、数据访问权或开发决策权；所有用户获得相同的安全能力与规则可用性。若未来出现运营成本，必须先评估公开、可持续且不损害用户数据主权的方案。
 
 ## 备选方案
 
@@ -245,3 +355,4 @@ Threat Assessment 负责检测、分级和提供证据；Launch Authorization �
 
 - 2026-11-03：首次提出 ECL 内部 Minecraft 威胁防护架构，明确手动扫描优先、必要工作流触发检查、启动前风险提示、用户风险接受记录、风险升级重新确认，以及不扩展为 Windows 通用杀毒软件。
 - 2026-11-03：维护者指示实施后进入 `Accepted + In Progress`。已实现分阶段静态扫描（哈希/归档结构/脚本与字节码特征）、证据分级、可恢复隔离、启动前风险门控、风险接受记录与内容变化后重新提示；安全中心原生 UI、威胁知识库分发与签名/运行时证据仍待完善。证据见 [ADR 0041–0049 实施记录](../adr-0041-0049-implementation.md)。
+- 2026-12-01：在不取代本 ADR 既有用户自主权、手动扫描优先和 Minecraft 生态边界的前提下，补充完整引擎分层、Provider/Worker 隔离、文件身份与增量扫描、SQLite 本地存储、TUF 风格安全更新、隐私与运营约束。确认 YARA-X 为主要特征匹配候选、Magika 为文件类型识别候选、Windows Defender/AMSI 为可选系统 Provider；归档优先复用 .NET 内置能力。明确不采用 ClamAV：上游 GPLv2-only 许可未变，Issue #1337 截至本次修订仍 Open。Implementation 保持 `In Progress`，因为本次是架构补充与上游选型确认，不代表 Native Provider、更新体系和完整安全中心已实现或验收。
