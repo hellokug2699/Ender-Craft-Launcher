@@ -259,7 +259,7 @@ MalwareBazaar、ThreatFox、URLhaus 等可作为后续数据源评估对象，�
 
 不采用 ClamAV/libclamav 作为 ECL 默认依赖或分发组件。上游 COPYING.txt 提供 GNU GPL Version 2 文本，ClamAV Issue [#1337: Consider double-licensing under the GPL v3](https://github.com/Cisco-Talos/clamav/issues/1337) 讨论了将 libclamav 双重许可为 GPLv3 的请求，但截至 2026-12-01 该 Issue 仍为 Open，且 2026-11-22 的最新评论仍在询问许可兼容性澄清；没有可据以认定已完成 GPLv3 双重许可的上游决定。
 
-因此，ECL 不等待该 Issue，也不将 GPL-2.0-only 组件作为可直接与 ECL GPL-3.0-or-later 代码组合分发的依赖。独立进程并不自动解决组合分发的许可问题。只有未来上游发布明确、可核验且适用于实际分发方式的兼容许可后，才允许重新评估；在此之前不实现 ClamAV 适配层、不捆绑其二进制或特征库。
+因此，ECL 不等待该 Issue，也不将 GPL-2.0-only 组件作为可直接与 ECL GPL-3.0 代码组合分发的依赖。独立进程并不自动解决组合分发的许可问题。只有未来上游发布明确、可核验且适用于实际分发方式的兼容许可后，才允许重新评估；在此之前不实现 ClamAV 适配层、不捆绑其二进制或特征库。
 
 ### 13. 文件身份、扫描流水线与增量缓存
 
@@ -290,7 +290,7 @@ SQLite 保存扫描历史、文件对象与位置、来源声明、检测证据�
 
 ### 15. 许可证、分发与运营约束
 
-ECL 以 GPL-3.0-or-later 发布。引入安全引擎时，必须审查实际分发的源代码、静态/动态链接库、Native 二进制、Worker、模型、规则、情报数据和传递依赖，不能只检查顶层仓库的 LICENSE 字段。MIT、BSD-2-Clause、BSD-3-Clause、Apache-2.0 和 Public Domain 组件通常具有可行的组合路径，但仍须履行各自的版权、NOTICE、专利和再分发义务；LGPL、MPL、AGPL、GPL-2.0-only、非软件数据集许可和服务条款必须逐项评估。存在疑义时不分发，优先选择可替换的外部 Provider 或其他上游实现。
+ECL 以 GPL-3.0 发布。引入安全引擎时，必须审查实际分发的源代码、静态/动态链接库、Native 二进制、Worker、模型、规则、情报数据和传递依赖，不能只检查顶层仓库的 LICENSE 字段。MIT、BSD-2-Clause、BSD-3-Clause、Apache-2.0 和 Public Domain 组件通常具有可行的组合路径，但仍须履行各自的版权、NOTICE、专利和再分发义务；LGPL、MPL、AGPL、GPL-2.0-only、非软件数据集许可和服务条款必须逐项评估。存在疑义时不分发，优先选择可替换的外部 Provider 或其他上游实现。
 
 安全中心的核心能力不得依赖付费 API、持续付费数据库或必须由 ECL 自建服务器在线提供的服务。远程情报只能作为可选增强，本地核心流程必须在离线时继续工作。不得因赞助或捐赠向任何用户提供独占安全功能、优先检测、特殊信任等级、数据访问权或开发决策权；所有用户获得相同的安全能力与规则可用性。若未来出现运营成本，必须先评估公开、可持续且不损害用户数据主权的方案。
 
