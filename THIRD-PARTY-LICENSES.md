@@ -97,7 +97,7 @@ The following items were inspected and are **not** to be listed as third-party c
 | ECL material | Classification | Reason |
 | --- | --- | --- |
 | `src/ECL.App/Themes/Brand.xaml` | ECL-authored visual work | The brand mark is expressed as original WPF vector geometry in the ECL repository. |
-| `src/ECL.App/ECL.ico` | ECL-generated visual asset | The repository history records it as a multi-size ICO rendered from the existing ECL vector brand mark; it is not an imported icon pack. |
+| `src/ECL.App/ECL.ico` | ECL-generated visual asset | The repository history records it as a multi-size ICO rendered from the existing ECL vector brand mark; it is not an imported icon pack. |\n| `docs/images/typography/before-home.png` and `after-home.png` | ECL documentation screenshots | They depict ECL's own UI before/after the typography change; they are project-generated documentation captures, not third-party artwork. |
 | ECL WPF controls, page layouts, transitions, and UI styling | ECL implementation | No third-party UI component/icon package is referenced by the current project files for these elements. |
 | `src/ECL.World/Semantic/nbt-semantics.json` | ECL-authored explanations over public format facts | The file explicitly identifies its explanatory text as project-authored and its source as Minecraft data-format facts. |
 | `docs/shader-support/rules.json` and `docs/schematic-support/rules.json` | ECL-authored compatibility rules | These are ECL rule records that cite upstream product documentation; they are not the upstream mods' source code or binary assets. |
