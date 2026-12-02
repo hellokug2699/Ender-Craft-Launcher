@@ -26,6 +26,14 @@ jobs:
       - name: Restore
         run: dotnet restore ECL.sln
 
+      - name: Verify ECL-owned license identifiers
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/check-ecl-license-markers.ps1
+
+      - name: Export resolved third-party license audit
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/export-third-party-license-audit.ps1
+
       - name: Verify commit hygiene
         shell: pwsh
         run: ./scripts/check-commit-hygiene.ps1 -All
@@ -57,6 +65,14 @@ jobs:
       - name: Verify silent install and tampered media rejection
         shell: pwsh
         run: pwsh -NoProfile -File build/validate-installer.ps1
+
+      - name: Upload resolved third-party license audit
+        uses: actions/upload-artifact@v4
+        with:
+          name: third-party-license-audit-${{ github.sha }}
+          path: artifacts/license-audit/
+          if-no-files-found: error
+          retention-days: 30
 
   linux:
     name: Test (Linux, Core + CLI)
