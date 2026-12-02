@@ -13,7 +13,7 @@
     <VersionPrefix>0.9.1</VersionPrefix>
     <RepositoryUrl>https://github.com/hellokug2699/Ender-Craft-Launcher</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
-    <PackageLicenseExpression>GPL-3.0-or-later</PackageLicenseExpression>
+    <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
 
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CA1416</NoWarn>
