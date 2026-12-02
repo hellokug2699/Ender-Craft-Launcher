@@ -39,10 +39,25 @@ These direct package references occur in test projects. They are not direct depe
 | Component | Version | License | Use / source |
 | --- | ---: | --- | --- |
 | Microsoft.NET.Test.Sdk | 18.11.0 | MIT | Test infrastructure; [NuGet](https://www.nuget.org/packages/Microsoft.NET.Test.Sdk/18.11.0), [upstream license](https://github.com/microsoft/vstest/blob/main/LICENSE) |
-| xunit | 2.9.3 | Apache-2.0 | Test framework; [NuGet](https://www.nuget.org/packages/xunit/2.9.3), [upstream license](https://github.com/xunit/xunit/blob/main/LICENSE) |
-| xunit.runner.visualstudio | 3.1.5 | Apache-2.0 | Test runner adapter; [NuGet](https://www.nuget.org/packages/xunit.runner.visualstudio/3.1.5), [upstream license](https://github.com/xunit/visualstudio.xunit/blob/main/License.txt) |
+| xunit | 2.9.3 | Apache-2.0 + embedded MIT notice | Test framework; [NuGet](https://www.nuget.org/packages/xunit/2.9.3), [upstream license](https://github.com/xunit/xunit/blob/main/LICENSE) |
+| xunit.runner.visualstudio | 3.1.5 | Apache-2.0 + embedded MIT notice | Test runner adapter; [NuGet](https://www.nuget.org/packages/xunit.runner.visualstudio/3.1.5), [upstream license](https://github.com/xunit/visualstudio.xunit/blob/main/License.txt) |
 
-The test projects also restore transitive packages from these frameworks. Their exact versions and licenses must be taken from the resolved restore graph, not inferred from the three direct package references above.
+The upstream license files for xUnit and its Visual Studio runner also preserve MIT notices for imported .NET utility code. Retain the complete upstream license files rather than reducing them to a single Apache-2.0 label. The test projects also restore transitive packages from these frameworks. Their exact versions and licenses must be taken from the resolved restore graph, not inferred from the three direct package references above.
+
+
+## 2A. CI workflow actions (build infrastructure only)
+
+The tracked GitHub Actions workflows invoke the following external actions. They execute in GitHub-hosted CI and are not included in ECL application binaries.
+
+| Action | Pinned reference in workflow | License | Source |
+| --- | --- | --- | --- |
+| actions/checkout | v4 | MIT | [repository and license](https://github.com/actions/checkout) |
+| actions/setup-dotnet | v4 | MIT | [repository and license](https://github.com/actions/setup-dotnet) |
+| actions/setup-python | v5 | MIT | [repository and license](https://github.com/actions/setup-python) |
+| actions/setup-node | v4 | MIT | [repository and license](https://github.com/actions/setup-node) |
+| actions/upload-artifact | v4 | MIT | [repository and license](https://github.com/actions/upload-artifact) |
+
+These are CI execution dependencies, not redistributable ECL runtime components. Review the exact action commit resolved by GitHub for each workflow run when performing a supply-chain audit; a mutable major-version tag is not an immutable source revision.
 
 ## 3. Bundled third-party font
 
