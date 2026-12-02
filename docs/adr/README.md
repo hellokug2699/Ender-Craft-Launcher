@@ -222,3 +222,5 @@ ADR 将**决策生命周期**与**实施生命周期**分开记录。批准一�
 | [0073 Adaptive Light and Dark Theme Architecture](0073-adaptive-light-and-dark-theme-architecture.md) | Proposed | Not Started | ECL Light/Dark/System 主题模式、语义色板、运行时资源切换、窗口与控件主题适配及可访问性验收 |
 | [0074 ECL Browser Platform and Protection Architecture](0074-ecl-browser-platform-and-protection-architecture.md) | Proposed | Not Started | 通用浏览器、Chromium 宿主隔离、Profile、内容过滤、威胁情报与下载安全 |
 | [0075 GPL-3.0-only and Third-Party License Governance](0075-gpl-3-only-and-third-party-license-governance.md) | Accepted | In Progress | GPL 的用户自由与 copyleft 目的、下游商业/竞争自由、ECL 原创贡献独立授权、第三方原始许可义务及禁止闭源/ARR 依赖 |
+
+| [0076 Separate Licensing for Visual Assets and Brand Identity](0076-separate-licensing-for-visual-assets-and-brand-identity.md) | Accepted | In Progress | ECL 原创视觉作品采用 CC BY-SA 4.0、允许商业复用、署名与相同方式共享，并区分第三方素材及品牌身份 |
