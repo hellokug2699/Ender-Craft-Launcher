@@ -1,7 +1,7 @@
 # Third-Party Licenses and Notices
 
 - Inventory branch: `nightly`
-- Inventory commit: `f973e9aa6026dd59d94667de590afb0a824aa04c`
+- Initial manifest-inspection snapshot: `f973e9aa6026dd59d94667de590afb0a824aa04c`\n- Current source/license migration snapshot: `5e302f51d74e4cfb80ac34d51ed86a6da8a7b322`
 - Status: **In Progress — direct references and tracked assets inspected; transitive restore graph and final release payload still require per-build verification.**
 - Scope: public ECL repository, including runtime dependencies, build/test dependencies, bundled fonts, and the .NET runtime included by self-contained publish targets.
 
@@ -109,9 +109,9 @@ ECL's HTTP integrations with Mojang/Microsoft, Modrinth, and CurseForge are impl
 
 ## 6. Audit boundaries and required follow-up
 
-This inventory is based on tracked files, the current `*.csproj` files, and `Directory.Packages.props` at the inventory commit above. The repository does not currently contain a committed `packages.lock.json` for the projects inspected. Therefore this file is a verified direct-reference inventory, **not yet a complete transitive SBOM or final binary notice bundle**.
+The human-maintained tables above describe direct package references and tracked third-party assets. They are not a substitute for the resolved restore graph. The repository does not currently commit `packages.lock.json`; exact transitive versions therefore vary with the restore performed for each build and must be captured from the actual `project.assets.json` files.
 
-Before declaring the audit complete, the release process must:
+The CI workflow now runs `scripts/export-third-party-license-audit.ps1` after restoring `ECL.sln`, preserves package-provided LICENSE/NOTICE/COPYING/PATENTS files, and uploads the generated `nuget-license-audit.json` / `.md` as a workflow artifact. `scripts/check-ecl-license-markers.ps1` also rejects obsolete GPL identifiers in ECL source and shared build metadata. See the [CI workflow](.github/workflows/ci.yml) and [audit exporter](scripts/export-third-party-license-audit.ps1). The first run for the migration commit is tracked at [GitHub Actions](https://github.com/hellokug2699/Ender-Craft-Launcher/actions/runs/46824622463).\n\n**Known release blocker:** inspection of `build/pack-release.ps1` shows self-contained App, LogHost, Bootstrapper, Uninstaller, and Installer outputs are built, but the script does not currently copy Microsoft's `LICENSE.txt` / `ThirdPartyNotices.txt` into the app package or embed equivalent notices in the standalone single-file EXEs. The runtime notice capture in the CI audit artifact is diagnostic only; it does not fix the release payload. Do not mark runtime redistribution compliance complete until the exact runtime-pack notices are preserved in each applicable distribution path.\n\nBefore declaring the audit complete, the release process must:
 
 1. Restore each publish project for each supported RID and capture the resolved package graph (including transitive packages and exact versions).
 2. Capture test/build tool dependency graphs separately from runtime dependencies.
