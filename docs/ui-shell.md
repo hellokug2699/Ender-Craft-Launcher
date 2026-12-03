@@ -653,7 +653,8 @@ ADR 0050 §2/§5/§6（字体、排版与 DPI）、ADR 0073（Light/Dark/System 
 - **主题资源层**：`Themes/ThemeColors.Dark.xaml` 与 `Themes/ThemeColors.Light.xaml` 定义键名一致的
   语义颜色、阴影色与变体标记；`Themes/Theme.xaml` 只保留共享画刷与控件样式，画刷与阴影绑定到
   `ThemePalette` 的语义颜色索引器。样式密封不会冻结带 binding 的画刷，因此转换器、
-  `StaticResource` 消费者与自绘控件都能随主题实时更新。
+  `StaticResource` 消费者与自绘控件都能随主题实时更新。交互控件使用独立的 `ControlBorder`
+  令牌并达到 3:1；装饰性卡片/菜单边框保持弱化。
 - **启动顺序**：`ThemeBootstrap` 在显示 Splash 前读取持久化模式与 Windows 应用主题并应用颜色字典，
   DI 容器建立后再由 `ThemeService` 接管设置变更与系统主题监听；Splash、独立窗口、弹窗与页面统一使用
   语义画刷，不再写死深色色值。

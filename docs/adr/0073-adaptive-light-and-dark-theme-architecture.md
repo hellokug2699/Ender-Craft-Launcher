@@ -213,6 +213,8 @@ WPF 资源切换必须经过实机验证。所有需要随主题变化的消费�
 
 ## 修订记录
 
+- 2026-12-03：控制边界专项：新增 `ControlBorder` / `ControlBorderHover` 语义令牌并提升滚动条对比度，输入框、按钮、复选框、下拉框、可点击行与可选中胶囊在 Dark/Light 下均达到 3:1 并通过实机复验；装饰性卡片/菜单边框保持弱化。文本/图标对比度 73/73 ≥4.5:1；系统 DPI、跨屏、屏幕阅读器、浮层/图表与真实系统主题事件仍未验收，`Implementation` 继续保留 `In Progress`。
+
 - 2026-11-30：实机验收发现首次运行时切换只更新了部分画刷（卡片、输入框与辅助文字仍为深色）：颜色表达式在样式密封后不再重新求值，直接写画刷颜色又会使画刷被冻结。改为共享画刷/阴影绑定 `ThemePalette` 的语义颜色索引器（binding 表达式阻止冻结），颜色字典原地更新；Dark↔Light 双向切换、System 模式、Rail Tools、统一弹窗与 100%/125%/150% 界面缩放均实机通过。文本/图标对比度审计 73/73 项达到 4.5:1；非文本边框与滚动条仍为 1.05–2.25:1，未达 3:1，`Implementation` 继续保持 `In Progress`。
 
 - 2026-11-30：首个实现批次落地主题资源层与设置入口：新增 `Themes/ThemeColors.Dark.xaml` / `ThemeColors.Light.xaml`（键名一致）、`Theme.xaml` 动态语义画刷、`ThemeService`（System/Light/Dark 解析、系统主题监听、设置变更）、`launcher.themeMode` 隐藏/可见设置、启动前 `ThemeBootstrap`，并语义化 Splash、安全状态圆与大图预览遮罩。构建与自动化测试通过；真实控件对比度、全页面视觉回归、多 DPI、屏幕阅读器与第三方控件检查未完成，因此 `Implementation` 记为 `In Progress`，不得标 `Verified`。
