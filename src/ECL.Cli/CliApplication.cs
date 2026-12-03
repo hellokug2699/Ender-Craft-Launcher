@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -99,7 +99,7 @@ internal sealed class CliApplication
         Console.WriteLine($"OS      : {RuntimeInformation.OSDescription}");
         Console.WriteLine($"Data    : {paths.Root}");
         Console.WriteLine($"Game    : {paths.GameRoot}");
-        Console.WriteLine("License : GPL-3.0-or-later");
+        Console.WriteLine("License : GPL-3.0-only");
         return 0;
     }
 

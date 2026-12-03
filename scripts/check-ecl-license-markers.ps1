@@ -11,6 +11,6 @@ try {
         throw "ECL-owned source or package metadata still declares an obsolete GPL identifier. Use GPL-3.0-only."
     }
     if ($LASTEXITCODE -gt 1) { throw "git grep failed with exit code $LASTEXITCODE." }
-    Write-Host "ECL source and package metadata use no obsolete GPL-3.0-or-later identifiers."
+    Write-Host "ECL source and package metadata use GPL-3.0-only identifiers."
 }
 finally { Pop-Location }

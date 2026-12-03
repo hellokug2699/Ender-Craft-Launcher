@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using Ecl.Minecraft.Engine.Files;
 using Ecl.Minecraft.Engine.Inventory;
