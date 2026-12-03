@@ -58,6 +58,26 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File build/validate-installer.ps1
 
+      - name: Restore self-contained Windows runtime graph
+        run: dotnet restore ECL.sln -r win-x64
+
+      - name: Verify ECL-owned license identifiers
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/check-ecl-license-markers.ps1
+
+      - name: Export resolved third-party license audit
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/export-third-party-license-audit.ps1
+
+      - name: Upload resolved third-party license audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: third-party-license-audit-${{ github.sha }}
+          path: artifacts/license-audit/
+          if-no-files-found: error
+          retention-days: 30
+
   linux:
     name: Test (Linux, Core + CLI)
     runs-on: ubuntu-latest

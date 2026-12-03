@@ -168,7 +168,7 @@ ADR 将**决策生命周期**与**实施生命周期**分开记录。批准一�
 | [0019 内存压力下的进程保活与诊断连续性](0019-memory-pressure-process-survival-and-diagnostic-continuity.md) | Accepted | Verified | 进程生存与诊断 |
 | [0020 下载临时产物生命周期与失败清理](0020-download-artifact-lifecycle-and-cleanup.md) | Accepted | Implemented | 下载临时文件 |
 | [0021 WPF 交互反馈与轻量动效系统](0021-wpf-interaction-and-motion-system.md) | Accepted | In Progress | WPF 交互、统一操作确认与影响说明 |
-| [0022 存储空间分析与安全清理中心](0022-storage-analysis-and-safe-cleanup-center.md) | Accepted | Implemented | 存储分析与清理 |
+| [0022 存储空间分析与安全清理中心](0022-storage-analysis-and-safe-cleanup-center.md) | Accepted | In Progress | ECL/Minecraft 资源清理、跨卷空间健康、系统盘告警与受控系统临时数据清理 |
 | [0023 多实例来源目录登记与统一扫描](0023-multi-root-instance-discovery.md) | Accepted | In Progress | 多实例发现 |
 | [0024 用户授权的自签名代码证书信任](0024-user-authorized-self-signed-code-signing.md) | Accepted | Implemented | 代码签名信任 |
 | [0025 Installer 首次启动完整性确认向导](0025-installer-first-launch-integrity-confirmation.md) | Accepted | Implemented | 安装前完整性确认 |
@@ -189,7 +189,7 @@ ADR 将**决策生命周期**与**实施生命周期**分开记录。批准一�
 | [0040 原版工具集作为独立官方 Addition](0040-vanilla-toolkit-addition.md) | Accepted | In Progress | 原版查询、模拟、计算与本地资源解析 |
 | [0041 Minecraft 性能监控与性能分析架构](0041-minecraft-performance-monitoring-and-profiling-architecture.md) | Accepted | In Progress | 性能监控、卡死检测、Profiler 与诊断联动 |
 | [0042 Instance File Explorer and Crash Report Workflow](0042-instance-file-explorer-and-crash-report-workflow.md) | Accepted | In Progress | 原生实例文件管理、Instance Inventory、资源扫描、模组图标提取、统一确认与安全删除及崩溃诊断 |
-| [0043 Minecraft 威胁防护与安全分析架构](0043-minecraft-threat-protection-and-security-analysis.md) | Accepted | In Progress | Minecraft 内容扫描、启动前安全检查、风险接受与用户自主决策 |
+| [0043 Minecraft 威胁防护与安全分析架构](0043-minecraft-threat-protection-and-security-analysis.md) | Accepted | In Progress | Minecraft 安全引擎、Provider/Worker、文件情报、风险评估、启动前安全检查、签名更新与用户自主决策 |
 | [0044 本地优先网络诊断 Addition 与数据主权](0044-local-first-network-diagnostics-and-data-sovereignty.md) | Accepted | In Progress | 网络连通性与延迟诊断、Addition 边界及本地数据主权 |
 | [0045 原生 Instance Engine 架构与能力边界](0045-native-instance-engine-architecture.md) | Accepted | In Progress | 原生实例引擎、Core/Addition 边界与实施优先级 |
 | [0046 实例稳定身份与元数据模型](0046-instance-identity-and-metadata.md) | Accepted | Implemented | InstanceId、迁移/克隆身份语义与元数据 |
@@ -221,3 +221,5 @@ ADR 将**决策生命周期**与**实施生命周期**分开记录。批准一�
 | [0072 Separation of Human-Facing Releases and Channel Update Feeds](0072-separation-of-human-facing-releases-and-channel-update-feeds.md) | Accepted | In Progress | 人工 Release 仅两个 EXE、Cloudflare Pages 静态频道 Feed、三个机器专用 GitHub Package Releases、三频道隔离发布、首次迁移及不可变 Package URL 安全校验 |
 | [0073 Adaptive Light and Dark Theme Architecture](0073-adaptive-light-and-dark-theme-architecture.md) | Accepted | In Progress | ECL Light/Dark/System 主题模式、语义色板、运行时资源切换、窗口与控件主题适配及可访问性验收 |
 | [0074 ECL Browser Platform and Protection Architecture](0074-ecl-browser-platform-and-protection-architecture.md) | Proposed | Not Started | 通用浏览器、Chromium 宿主隔离、Profile、内容过滤、威胁情报与下载安全 |
+| [0075 GPL-3.0-only and Third-Party License Governance](0075-gpl-3-only-and-third-party-license-governance.md) | Accepted | In Progress | GPL 的用户自由与 copyleft 目的、下游商业/竞争自由、ECL 原创贡献独立授权、第三方原始许可义务及禁止闭源/ARR 依赖 |
+| [0076 Separate Licensing for Visual Assets and Brand Identity](0076-separate-licensing-for-visual-assets-and-brand-identity.md) | Accepted | In Progress | ECL 原创视觉作品采用 CC BY-SA 4.0、允许商业复用、署名与相同方式共享，并区分第三方素材及品牌身份 |
