@@ -18,6 +18,9 @@
     <Color x:Key="BorderColor">#2B2539</Color>
     <Color x:Key="BorderSoftColor">#221E2E</Color>
     <Color x:Key="BorderStrongColor">#3B3352</Color>
+    <!-- 交互控件边界：输入框、按钮、复选框等需要识别的边界，对表面达到 3:1。 -->
+    <Color x:Key="ControlBorderColor">#7C7692</Color>
+    <Color x:Key="ControlBorderHoverColor">#938EA7</Color>
     <Color x:Key="TextPrimaryColor">#F3F2F7</Color>
     <!-- 白色实心区域（安全状态圆、圆形操作按钮）上的深色文字；两种主题都保持深色。 -->
     <Color x:Key="OnLightTextColor">#1A1725</Color>
@@ -41,8 +44,8 @@
     <Color x:Key="DangerSoftColor">#2E1A21</Color>
     <Color x:Key="DangerBorderColor">#4E2731</Color>
     <Color x:Key="DangerHoverColor">#3B2029</Color>
-    <Color x:Key="ScrollThumbColor">#372F49</Color>
-    <Color x:Key="ScrollThumbHoverColor">#4B4262</Color>
+    <Color x:Key="ScrollThumbColor">#9A94AD</Color>
+    <Color x:Key="ScrollThumbHoverColor">#AAA4BD</Color>
     <Color x:Key="LoaderForgeColor">#F4797F</Color>
     <Color x:Key="LoaderNeoForgeColor">#E9B949</Color>
     <Color x:Key="LoaderFabricColor">#5AA9FF</Color>

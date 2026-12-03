@@ -188,6 +188,7 @@ public sealed class ThemeServiceTests
             "AccentPressedColor", "AccentSoftColor", "AccentGlowColor", "AccentBorderColor", "AccentTextColor",
             "SuccessColor", "WarningColor", "DangerColor", "ScrimColor", "PreviewOverlayColor",
             "ShadowColor", "DialogShadowColor", "StatusCircleFillColor",
+            "ControlBorderColor", "ControlBorderHoverColor",
         ];
         foreach (var key in requiredColors)
         {
@@ -360,6 +361,39 @@ public sealed class ThemeServiceTests
                 Assert.True(
                     ratio >= 4.5,
                     $"{path}: {text} on {surface} = {ratio:F2}:1，低于 4.5:1");
+            }
+        }
+    }
+
+    [Fact]
+    public void ControlBoundariesMeetNonTextContrastTargetsInBothThemes()
+    {
+        string[] surfaces =
+        [
+            "BackgroundColor", "SidebarColor", "SurfaceColor", "SurfaceAltColor",
+            "InputColor", "SurfaceHoverColor", "SurfacePressedColor",
+        ];
+
+        foreach (var path in new[]
+                 {
+                     "src/ECL.App/Themes/ThemeColors.Dark.xaml",
+                     "src/ECL.App/Themes/ThemeColors.Light.xaml",
+                 })
+        {
+            var colors = ReadThemeColors(path);
+            foreach (var token in new[]
+                     {
+                         "ControlBorderColor", "ControlBorderHoverColor",
+                         "ScrollThumbColor", "ScrollThumbHoverColor",
+                     })
+            {
+                foreach (var surface in surfaces)
+                {
+                    var ratio = ContrastRatio(colors[token], colors[surface]);
+                    Assert.True(
+                        ratio >= 3.0,
+                        $"{path}: {token} on {surface} = {ratio:F2}:1，低于 3:1");
+                }
             }
         }
     }
