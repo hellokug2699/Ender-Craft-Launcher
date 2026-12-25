@@ -169,6 +169,54 @@ public sealed class HomeInstanceSwitcherTests
     }
 
     [Fact]
+    public async Task RefreshRemovesInstancesDeletedOutsideEcl()
+    {
+        var paths = HomeTestData.CreatePaths();
+        var source = new FakeInstanceSource();
+        source.Items.Add(HomeTestData.Instance("a", paths));
+        source.Items.Add(HomeTestData.Instance("b", paths));
+        var store = new FakeHomeLayoutStore();
+        var switcher = CreateSwitcher(source, store);
+        switcher.Load();
+        source.OnRefresh = () =>
+        {
+            source.Items.Clear();
+            return Task.CompletedTask;
+        };
+
+        await switcher.RefreshAsync();
+
+        Assert.Equal(1, source.RefreshCalls);
+        Assert.Empty(switcher.Layout);
+        Assert.Empty(switcher.Collapsed);
+        Assert.False(switcher.HasInstances);
+        Assert.Empty(store.Load());
+    }
+
+    [Fact]
+    public async Task FailedRefreshKeepsLastKnownCardsAndSavedOrder()
+    {
+        var paths = HomeTestData.CreatePaths();
+        var source = new FakeInstanceSource();
+        source.Items.Add(HomeTestData.Instance("a", paths));
+        var store = new FakeHomeLayoutStore();
+        var switcher = CreateSwitcher(source, store);
+        switcher.Load();
+        source.OnRefresh = () =>
+        {
+            source.HasInstanceLoadError = true;
+            source.RaiseLoadErrorChanged();
+            return Task.CompletedTask;
+        };
+
+        await switcher.RefreshAsync();
+
+        Assert.Single(switcher.Layout);
+        Assert.Equal("a", switcher.Layout[0].Instance!.Model.Id);
+        Assert.Equal(["a"], store.Load());
+    }
+
+    [Fact]
     public void ExplicitRemovalNotificationDropsTheCellAndPersists()
     {
         var paths = HomeTestData.CreatePaths();

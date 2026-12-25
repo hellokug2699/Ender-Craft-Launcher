@@ -159,9 +159,32 @@ internal sealed class FakeInstanceSource : IHomeInstanceSource
 
     public bool HasInstanceLoadError { get; set; }
 
+    public bool HasCompletedInstanceRead { get; set; }
+
+    public int RefreshCalls { get; private set; }
+
+    public Func<Task>? OnRefresh { get; set; }
+
     public event NotifyCollectionChangedEventHandler? InstancesChanged;
 
     public event PropertyChangedEventHandler? PropertyChanged;
+
+    public async Task RefreshAsync(CancellationToken cancellationToken = default)
+    {
+        RefreshCalls++;
+        if (OnRefresh is not null)
+        {
+            await OnRefresh().ConfigureAwait(false);
+        }
+
+        if (!HasInstanceLoadError && !HasCompletedInstanceRead)
+        {
+            HasCompletedInstanceRead = true;
+            PropertyChanged?.Invoke(
+                this,
+                new PropertyChangedEventArgs(nameof(HasCompletedInstanceRead)));
+        }
+    }
 
     public FakeInstanceSource()
     {

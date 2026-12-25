@@ -119,6 +119,7 @@ public partial class App : Application
             services.AddSingleton<INotificationPreferences, NotificationPreferences>();
             services.AddSingleton<INotificationService, NotificationService>();
             services.AddSingleton<OperationNotificationBridge>();
+            services.AddSingleton<AccountCredentialRefreshMonitor>();
             services.AddSingleton<IUpdateCheckScheduler>(provider => new UpdateCheckScheduler(
                 provider.GetRequiredService<ISettingsService>(),
                 provider.GetRequiredService<IUpdateCheckService>(),
@@ -354,6 +355,10 @@ public partial class App : Application
             lifecycle.TrackWork(
                 new BackgroundWorkDescriptor("update-check-scheduler", "App", BackgroundWorkKind.Periodic),
                 token => updateScheduler.StartAsync(token));
+            var accountRefreshMonitor = provider.GetRequiredService<AccountCredentialRefreshMonitor>();
+            lifecycle.TrackWork(
+                new BackgroundWorkDescriptor("account-credential-refresh", "App", BackgroundWorkKind.Periodic),
+                token => accountRefreshMonitor.StartAsync(token));
 
             lifecycle.TrackWork(
                 new BackgroundWorkDescriptor("lifecycle-recovery-check", "App", BackgroundWorkKind.Io),

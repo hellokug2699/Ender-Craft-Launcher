@@ -119,7 +119,7 @@ public sealed class ThirdPartyAccountTests
     }
 
     [Fact]
-    public async Task EnsureFreshRefreshesOnlyWhenServerRejectsToken()
+    public async Task EnsureFreshProactivelyRotatesValidTokenAndPersistsIt()
     {
         using var environment = new TestEnvironment();
         var stub = new StubAuthlibAuthentication { ValidateResult = true };
@@ -133,17 +133,58 @@ public sealed class ThirdPartyAccountTests
         var account = await accounts.GetDefaultAccountAsync();
         var valid = await accounts.EnsureThirdPartyFreshAsync(account!);
         Assert.True(valid.IsSuccess, valid.Error?.ToString());
-        Assert.Equal(0, stub.RefreshCalls);
-        Assert.Equal("ygg-access-Steve", valid.Value!.AccessToken);
-
-        stub.ValidateResult = false;
-        var refreshed = await accounts.EnsureThirdPartyFreshAsync(account!);
-        Assert.True(refreshed.IsSuccess, refreshed.Error?.ToString());
         Assert.Equal(1, stub.RefreshCalls);
-        Assert.Equal("refreshed-access", refreshed.Value!.AccessToken);
+        Assert.Equal(0, stub.ValidateCalls);
+        Assert.Equal("refreshed-access", valid.Value!.AccessToken);
 
         var persisted = await accounts.GetDefaultAccountAsync();
         Assert.Equal("refreshed-access", persisted!.AccessToken);
+    }
+
+    [Fact]
+    public async Task RefreshFailureKeepsStillValidOpaqueToken()
+    {
+        using var environment = new TestEnvironment();
+        var stub = new StubAuthlibAuthentication
+        {
+            ValidateResult = true,
+            RefreshSucceeds = false,
+        };
+        await using var provider = CreateProvider(environment, stub);
+        var servers = provider.GetRequiredService<IAuthServerService>();
+        var accounts = provider.GetRequiredService<IAccountService>();
+        var server = (await servers.AddAsync(ServerA)).Value!;
+        await accounts.SignInThirdPartyAsync(server.Id, "Steve", "pw");
+
+        var result = await accounts.EnsureThirdPartyFreshAsync((await accounts.GetDefaultAccountAsync())!);
+
+        Assert.True(result.IsSuccess, result.Error?.ToString());
+        Assert.Equal("ygg-access-Steve", result.Value!.AccessToken);
+        Assert.Equal(1, stub.RefreshCalls);
+        Assert.Equal(1, stub.ValidateCalls);
+    }
+
+    [Fact]
+    public async Task RejectedExpiredTokenAndRejectedRefreshRequireRelogin()
+    {
+        using var environment = new TestEnvironment();
+        var stub = new StubAuthlibAuthentication
+        {
+            ValidateResult = false,
+            RefreshSucceeds = false,
+        };
+        await using var provider = CreateProvider(environment, stub);
+        var servers = provider.GetRequiredService<IAuthServerService>();
+        var accounts = provider.GetRequiredService<IAccountService>();
+        var server = (await servers.AddAsync(ServerA)).Value!;
+        await accounts.SignInThirdPartyAsync(server.Id, "Steve", "pw");
+
+        var result = await accounts.EnsureThirdPartyFreshAsync((await accounts.GetDefaultAccountAsync())!);
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("auth.thirdparty_relogin", result.Error?.Code);
+        Assert.Equal(1, stub.RefreshCalls);
+        Assert.Equal(1, stub.ValidateCalls);
     }
 
     [Fact]
@@ -286,7 +327,11 @@ public sealed class ThirdPartyAccountTests
     {
         public int RefreshCalls { get; private set; }
 
+        public int ValidateCalls { get; private set; }
+
         public bool ValidateResult { get; set; } = true;
+
+        public bool RefreshSucceeds { get; set; } = true;
 
         /// <summary>模拟元数据里的注册链接（meta.links.register）。</summary>
         public string? MetadataRegisterUrl { get; set; }
@@ -328,8 +373,11 @@ public sealed class ThirdPartyAccountTests
             AuthServer server,
             string accessToken,
             string clientToken,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result<bool>.Ok(ValidateResult));
+            CancellationToken cancellationToken = default)
+        {
+            ValidateCalls++;
+            return Task.FromResult(Result<bool>.Ok(ValidateResult));
+        }
 
         public Task<Result<AuthlibSession>> RefreshAsync(
             AuthServer server,
@@ -338,6 +386,13 @@ public sealed class ThirdPartyAccountTests
             CancellationToken cancellationToken = default)
         {
             RefreshCalls++;
+            if (!RefreshSucceeds)
+            {
+                return Task.FromResult(Result<AuthlibSession>.Fail(
+                    "auth.thirdparty_rejected",
+                    "Invalid token."));
+            }
+
             return Task.FromResult(Result<AuthlibSession>.Ok(new AuthlibSession
             {
                 AccessToken = "refreshed-access",

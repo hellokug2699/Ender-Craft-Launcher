@@ -229,6 +229,9 @@ public sealed class AuthlibAuthenticationTests
         Assert.Equal("new-client-token", result.Value.ClientToken);
         Assert.Equal("Steve", result.Value.PlayerName);
         Assert.EndsWith("/authserver/refresh", handler.LastRequestUri!.AbsolutePath, StringComparison.Ordinal);
+        using var body = JsonDocument.Parse(handler.LastRefreshBody);
+        Assert.Equal("old-access", body.RootElement.GetProperty("accessToken").GetString());
+        Assert.Equal("client-token", body.RootElement.GetProperty("clientToken").GetString());
     }
 
     [Theory]
@@ -251,6 +254,8 @@ public sealed class AuthlibAuthenticationTests
 
         public string LastAuthenticateBody { get; private set; } = string.Empty;
 
+        public string LastRefreshBody { get; private set; } = string.Empty;
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             LastRequestUri = request.RequestUri;
@@ -269,6 +274,7 @@ public sealed class AuthlibAuthenticationTests
 
             if (path.EndsWith("/authserver/refresh", StringComparison.Ordinal))
             {
+                LastRefreshBody = await request.Content!.ReadAsStringAsync(cancellationToken);
                 return Json(RefreshResponse, HttpStatusCode.OK);
             }
 

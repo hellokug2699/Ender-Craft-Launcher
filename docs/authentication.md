@@ -77,6 +77,18 @@ Minecraft Services
 
 ECL 支持通过 Authlib-Injector / Yggdrasil 兼容服务器登录第三方账户。密码只用于本次登录，不写入账户 JSON、日志或诊断包；令牌保存在安全凭据存储中。
 
+Yggdrasil 协议没有独立的 refresh token。`/authserver/refresh` 使用当前 `accessToken` 与
+`clientToken` 换取新凭据，且部分服务器只接受尚未过期的 access token。因此 ECL：
+
+- 在应用启动后立即尝试主动轮换默认第三方账户令牌，并在常驻期间每 6 小时续期；
+- 启动前再次先尝试 refresh，成功的新 access token 与 client token 会立即写入 DPAPI 凭据文件；
+- 仅当 refresh 不可用但当前 token 仍通过 validate 时继续使用原 token；
+- 只有服务器同时拒绝 refresh 与 validate 时才要求重新登录；
+- 对刷新加单飞串行并从安全凭据存储重读最新值，避免并发请求拿旧 token 覆盖已轮换结果。
+
+如果 ECL 长时间未运行，服务器可能已经在离线期间让 access token 失效；没有独立 refresh
+token 的服务器无法仅凭已失效 token 恢复会话，此时需要重新登录一次。
+
 安全约束：
 
 - 认证服务器地址必须是 HTTPS 绝对地址；仅 `localhost` / 回环地址允许 HTTP 用于本地测试。

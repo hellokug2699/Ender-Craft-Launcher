@@ -6,6 +6,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Windows;
+using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ecl.App.Dialogs;
@@ -34,8 +35,10 @@ using Microsoft.Extensions.Logging;
 
 namespace Ecl.App.ViewModels;
 
-public sealed partial class InstancesViewModel : ObservableObject
+public sealed partial class InstancesViewModel : ObservableObject, IDisposable
 {
+    private static readonly TimeSpan InstanceReconciliationInterval = TimeSpan.FromSeconds(5);
+
     private readonly IInstanceService _instances;
     private readonly IAccountService _accounts;
     private readonly IAuthServerService _authServers;
@@ -68,6 +71,9 @@ public sealed partial class InstancesViewModel : ObservableObject
     private readonly Microsoft.Extensions.Logging.ILogger<InstancesViewModel>? _logger;
     private bool _initialized;
     private bool _suppressAccountSelection;
+    private bool _hasCompletedInstanceRead;
+    private readonly SemaphoreSlim _instanceRefreshGate = new(1, 1);
+    private readonly DispatcherTimer _instanceReconciliationTimer;
 
     /// <summary>当前正在进行的 Microsoft 登录会话；取消按钮通过它终止登录。</summary>
     private IMicrosoftLoginSession? _activeMicrosoftLogin;
@@ -176,6 +182,8 @@ public sealed partial class InstancesViewModel : ObservableObject
 
     public bool HasInstanceLoadError => !string.IsNullOrWhiteSpace(InstanceLoadError);
 
+    public bool HasCompletedInstanceRead => _hasCompletedInstanceRead;
+
     /// <summary>真正的空列表：读取完成、没有错误、也没有实例。</summary>
     public bool ShowEmptyState => !IsLoadingInstances && !HasInstanceLoadError && Instances.Count == 0;
 
@@ -268,6 +276,13 @@ public sealed partial class InstancesViewModel : ObservableObject
         _logger = logger;
 
         DownloadPauseButtonText = _localizer.Get("instances.download.pause");
+        _instanceReconciliationTimer = new DispatcherTimer(
+            DispatcherPriority.Background,
+            Dispatcher.CurrentDispatcher)
+        {
+            Interval = InstanceReconciliationInterval,
+        };
+        _instanceReconciliationTimer.Tick += OnInstanceReconciliationTick;
     }
 
     public async Task InitializeAsync()
@@ -282,6 +297,10 @@ public sealed partial class InstancesViewModel : ObservableObject
         await RefreshAccountsAsync().ConfigureAwait(true);
         await RefreshInstancesAsync().ConfigureAwait(true);
         await UpdateJavaStatusAsync().ConfigureAwait(true);
+        if (!_instanceReconciliationTimer.IsEnabled)
+        {
+            _instanceReconciliationTimer.Start();
+        }
     }
 
     partial void OnIsLoadingInstancesChanged(bool value) => RaiseInstanceStateChanged();
@@ -1788,22 +1807,39 @@ public sealed partial class InstancesViewModel : ObservableObject
         return item;
     }
 
-    private async Task RefreshInstancesAsync()
+    internal async Task RefreshInstancesAsync(
+        CancellationToken cancellationToken = default,
+        bool showLoading = true)
     {
-        IsLoadingInstances = true;
-        InstanceLoadError = string.Empty;
+        await _instanceRefreshGate.WaitAsync(cancellationToken).ConfigureAwait(true);
         try
         {
-            var selectedId = SelectedInstance?.Model.Id;
-            var instances = await _instances.GetInstancesAsync().ConfigureAwait(true);
-
-            Instances.Clear();
-            foreach (var instance in instances)
+            if (showLoading)
             {
-                Instances.Add(new InstanceItemViewModel(instance, _localizer, _paths));
+                IsLoadingInstances = true;
+            }
+
+            InstanceLoadError = string.Empty;
+            var selectedId = SelectedInstance?.Model.Id;
+            var instances = await _instances.GetInstancesAsync(cancellationToken).ConfigureAwait(true);
+
+            var unchanged = Instances.Count == instances.Count &&
+                            Instances.Select(item => item.Model).SequenceEqual(instances);
+            if (!unchanged)
+            {
+                Instances.Clear();
+                foreach (var instance in instances)
+                {
+                    Instances.Add(new InstanceItemViewModel(instance, _localizer, _paths));
+                }
             }
 
             SelectedInstance = Instances.FirstOrDefault(item => item.Model.Id == selectedId) ?? Instances.FirstOrDefault();
+            if (!_hasCompletedInstanceRead)
+            {
+                _hasCompletedInstanceRead = true;
+                OnPropertyChanged(nameof(HasCompletedInstanceRead));
+            }
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -1813,6 +1849,7 @@ public sealed partial class InstancesViewModel : ObservableObject
         finally
         {
             IsLoadingInstances = false;
+            _instanceRefreshGate.Release();
             OnPropertyChanged(nameof(IsEmpty));
             OnPropertyChanged(nameof(InstanceCountText));
             OnPropertyChanged(nameof(ShowLoadingState));
@@ -1820,6 +1857,24 @@ public sealed partial class InstancesViewModel : ObservableObject
             OnPropertyChanged(nameof(ShowEmptyState));
             OnPropertyChanged(nameof(HasInstanceLoadError));
         }
+    }
+
+    private async void OnInstanceReconciliationTick(object? sender, EventArgs e)
+    {
+        try
+        {
+            await RefreshInstancesAsync(showLoading: false).ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            _logger?.LogWarning(exception, "主页运行期间对账实例列表失败。");
+        }
+    }
+
+    public void Dispose()
+    {
+        _instanceReconciliationTimer.Stop();
+        _instanceReconciliationTimer.Tick -= OnInstanceReconciliationTick;
     }
 
     private async Task RefreshAuthServersAsync()

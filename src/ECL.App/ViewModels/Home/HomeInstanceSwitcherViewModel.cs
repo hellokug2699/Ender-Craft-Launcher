@@ -99,6 +99,16 @@ public sealed partial class HomeInstanceSwitcherViewModel : ObservableObject, ID
         Reconcile();
     }
 
+    /// <summary>
+    /// 从真实实例源重新读取后对账。确认读取成功且列表为空时必须清除旧排列；
+    /// 读取失败则保留现有排列，不把短暂故障伪装成实例被删除。
+    /// </summary>
+    public async Task RefreshAsync(CancellationToken cancellationToken = default)
+    {
+        await _source.RefreshAsync(cancellationToken).ConfigureAwait(true);
+        Reconcile(confirmedRead: true);
+    }
+
     /// <summary>由外部（删除流程）调用：把该实例从排列中移除，其余实例顺次补位。</summary>
     public void NotifyInstanceRemoved(string instanceId)
     {
@@ -222,13 +232,14 @@ public sealed partial class HomeInstanceSwitcherViewModel : ObservableObject, ID
         {
             UpdateSelection();
         }
-        else if (e.PropertyName == nameof(IHomeInstanceSource.HasInstanceLoadError))
+        else if (e.PropertyName is nameof(IHomeInstanceSource.HasInstanceLoadError)
+                 or nameof(IHomeInstanceSource.HasCompletedInstanceRead))
         {
             Reconcile();
         }
     }
 
-    private void Reconcile()
+    private void Reconcile(bool confirmedRead = false)
     {
         if (!_loaded || _disposed)
         {
@@ -238,7 +249,8 @@ public sealed partial class HomeInstanceSwitcherViewModel : ObservableObject, ID
         var instances = _source.Instances;
         var ids = instances.Select(item => item.Model.Id).ToHashSet(StringComparer.Ordinal);
         // 读取失败时保留已有排列，避免一次读取失败就把用户的排列清空。
-        var pruneUnknown = !_source.HasInstanceLoadError && instances.Count > 0;
+        var pruneUnknown = !_source.HasInstanceLoadError &&
+                           (confirmedRead || _source.HasCompletedInstanceRead || instances.Count > 0);
         var changed = false;
 
         // 防御性去重：排列本身不含重复项，但损坏的文件或旧记录可能带来重复。

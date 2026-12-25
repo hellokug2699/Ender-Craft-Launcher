@@ -318,6 +318,14 @@ internal sealed class FakeAccountService : IAccountService
 {
     public List<string> Calls { get; } = [];
 
+    public Account? DefaultAccount { get; set; }
+
+    public Result<Account>? EnsureResult { get; set; }
+
+    public int EnsureFreshCalls { get; private set; }
+
+    public int EnsureThirdPartyCalls { get; private set; }
+
     public Result<Account> SignInResult { get; set; } =
         Result<Account>.Ok(Account("signed-in"));
 
@@ -339,7 +347,7 @@ internal sealed class FakeAccountService : IAccountService
         Task.FromResult<IReadOnlyList<Account>>([]);
 
     public Task<Account?> GetDefaultAccountAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult<Account?>(null);
+        Task.FromResult(DefaultAccount);
 
     public Task<Result<Account>> AddOfflineAsync(
         string name,
@@ -378,11 +386,19 @@ internal sealed class FakeAccountService : IAccountService
         Account account,
         MicrosoftAuthenticationOptions options,
         TimeSpan margin,
-        CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        CancellationToken cancellationToken = default)
+    {
+        EnsureFreshCalls++;
+        return Task.FromResult(EnsureResult ?? Result<Account>.Ok(account));
+    }
 
     public Task<Result<Account>> EnsureThirdPartyFreshAsync(
         Account account,
-        CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        CancellationToken cancellationToken = default)
+    {
+        EnsureThirdPartyCalls++;
+        return Task.FromResult(EnsureResult ?? Result<Account>.Ok(account));
+    }
 
     public Task<Result<Account>> SignInThirdPartyAsync(
         string authServerId,

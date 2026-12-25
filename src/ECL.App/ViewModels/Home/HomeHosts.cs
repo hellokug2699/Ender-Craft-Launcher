@@ -18,6 +18,10 @@ public interface IHomeInstanceSource
 
     bool HasInstanceLoadError { get; }
 
+    bool HasCompletedInstanceRead { get; }
+
+    Task RefreshAsync(CancellationToken cancellationToken = default);
+
     event NotifyCollectionChangedEventHandler? InstancesChanged;
 
     event PropertyChangedEventHandler? PropertyChanged;
@@ -51,6 +55,11 @@ public sealed class InstancesInstanceSource(InstancesViewModel launcher) : IHome
     }
 
     public bool HasInstanceLoadError => _launcher.HasInstanceLoadError;
+
+    public bool HasCompletedInstanceRead => _launcher.HasCompletedInstanceRead;
+
+    public Task RefreshAsync(CancellationToken cancellationToken = default) =>
+        _launcher.RefreshInstancesAsync(cancellationToken);
 
     public event NotifyCollectionChangedEventHandler? InstancesChanged
     {

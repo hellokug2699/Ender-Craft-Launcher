@@ -107,6 +107,32 @@ public sealed class AccountRefreshTests
         Assert.Equal(expectRefresh ? 1 : 0, stub.RefreshCalls);
     }
 
+    [Fact]
+    public async Task ConcurrentEnsureUsesRotatedRefreshTokenOnlyOnce()
+    {
+        var stub = new BlockingRefreshAuthenticationService();
+        using var environment = new TestEnvironment();
+        await using var provider = environment.CreateServices(services =>
+        {
+            services.AddSingleton<ISecureCredentialStore, InMemoryCredentialStore>();
+            services.AddSingleton<IMicrosoftAuthenticationService>(stub);
+        });
+        var accounts = provider.GetRequiredService<IAccountService>();
+        await AddAccountAsync(accounts, DateTimeOffset.UtcNow.AddMinutes(1));
+        var stale = await accounts.GetDefaultAccountAsync();
+
+        var first = accounts.EnsureFreshAsync(stale!, Options(), LaunchService.RefreshMargin);
+        await stub.RefreshStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var second = accounts.EnsureFreshAsync(stale!, Options(), LaunchService.RefreshMargin);
+        stub.AllowRefresh.TrySetResult();
+
+        var results = await Task.WhenAll(first, second);
+
+        Assert.All(results, result => Assert.True(result.IsSuccess, result.Error?.ToString()));
+        Assert.Equal(1, stub.RefreshCalls);
+        Assert.All(results, result => Assert.Equal("mc-new", result.Value!.AccessToken));
+    }
+
     private static MicrosoftAuthenticationOptions Options() =>
         new() { ClientId = "a1e97b44-9c00-4a60-8e32-1119fefe7aab" };
 
@@ -158,6 +184,39 @@ public sealed class AccountRefreshTests
                 MicrosoftRefreshToken = "ms-new",
                 MinecraftTokenExpiresAt = DateTimeOffset.UtcNow.AddHours(24),
             }));
+        }
+    }
+
+    private sealed class BlockingRefreshAuthenticationService : IMicrosoftAuthenticationService
+    {
+        private int _refreshCalls;
+
+        public int RefreshCalls => Volatile.Read(ref _refreshCalls);
+
+        public TaskCompletionSource RefreshStarted { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource AllowRefresh { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public Task<Result<Account>> SignInAsync(
+            MicrosoftAuthenticationOptions options,
+            Func<Uri, Task> openBrowser,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public async Task<Result<AccountCredentials>> RefreshAsync(
+            MicrosoftAuthenticationOptions options,
+            string microsoftRefreshToken,
+            CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref _refreshCalls);
+            RefreshStarted.TrySetResult();
+            await AllowRefresh.Task.WaitAsync(cancellationToken);
+            return Result<AccountCredentials>.Ok(new AccountCredentials
+            {
+                MinecraftAccessToken = "mc-new",
+                MicrosoftRefreshToken = "ms-new",
+                MinecraftTokenExpiresAt = DateTimeOffset.UtcNow.AddHours(24),
+            });
         }
     }
 }

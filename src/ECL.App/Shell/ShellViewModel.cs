@@ -738,8 +738,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         }
         else if (page is HomeViewModel home)
         {
-            // 启动可能由实例页或 CLI 发起：重新进入主页时重读最近一次启动状态。
-            home.Activate();
+            // 实例可能在 ECL 运行期间被外部删除、移动或导入：进入主页时以磁盘事实重新对账。
+            _ = ActivateHomeAsync(home);
         }
         else if (page is ToolsViewModel tools)
         {
@@ -767,6 +767,18 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         catch (Exception exception)
         {
             _logger.LogWarning(exception, "工具中心激活失败。");
+        }
+    }
+
+    private async Task ActivateHomeAsync(HomeViewModel home)
+    {
+        try
+        {
+            await home.ActivateAsync().ConfigureAwait(true);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "主页刷新实例状态失败。");
         }
     }
 

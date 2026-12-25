@@ -163,6 +163,15 @@ public sealed partial class HomeViewModel : ObservableObject
         RaiseAccountStateChanged();
     }
 
+    /// <summary>重新进入主页时从磁盘重新对账实例；外部删除/移动后不能继续显示旧卡片。</summary>
+    public async Task ActivateAsync(CancellationToken cancellationToken = default)
+    {
+        await Switcher.RefreshAsync(cancellationToken).ConfigureAwait(true);
+        Launch.Activate();
+        RefreshMultiplayerState();
+        RaiseAccountStateChanged();
+    }
+
     [RelayCommand]
     private void ToggleAccountMenu() => IsAccountMenuOpen = !IsAccountMenuOpen;
 
