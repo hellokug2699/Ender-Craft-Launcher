@@ -26,6 +26,20 @@ jobs:
       - name: Restore
         run: dotnet restore ECL.sln
 
+      - name: Verify commit hygiene
+        shell: pwsh
+        run: ./scripts/check-commit-hygiene.ps1 -All
+
+      - name: Validate release PowerShell script syntax
+        shell: pwsh
+        run: |
+          [void][scriptblock]::Create((Get-Content "build/publish-channel-feed.ps1" -Raw))
+          [void][scriptblock]::Create((Get-Content "build/validate-installer.ps1" -Raw))
+          [void][scriptblock]::Create((Get-Content "build/validate-release-workflow.ps1" -Raw))
+          pwsh -NoProfile -File build/validate-release-workflow.ps1
+          if ($LASTEXITCODE -ne 0) { throw "Release workflow PowerShell validation failed." }
+          Write-Host "Release PowerShell scripts and workflow blocks parsed successfully."
+
       - name: Build
         run: dotnet build ECL.sln -c Release --no-restore
 
@@ -34,6 +48,43 @@ jobs:
 
       - name: Test
         run: dotnet test tests/ECL.Tests/ECL.Tests.csproj -c Release --no-build
+
+      # WPF 线程/Dispatcher 契约与有界输出管线只能在实际 Windows UI 线程上验证。
+      - name: Test WPF shell stabilization
+        run: dotnet test tests/ECL.App.Tests/ECL.App.Tests.csproj -c Release --no-build
+
+      # Reuse the exact signed Installer/Bootstrapper smoke test in release publishing.
+      - name: Verify silent install and tampered media rejection
+        shell: pwsh
+        run: pwsh -NoProfile -File build/validate-installer.ps1
+
+      - name: Restore self-contained Windows runtime graph
+        run: dotnet restore ECL.sln -r win-x64
+
+      - name: Verify ECL-owned license identifiers
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/check-ecl-license-markers.ps1
+
+      - name: Verify resolved NuGet license baseline
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/sync-license-baseline.ps1 -Check
+
+      - name: Verify visual asset inventory
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/check-visual-asset-inventory.ps1
+
+      - name: Export resolved third-party license audit
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/export-third-party-license-audit.ps1
+
+      - name: Upload resolved third-party license audit
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: third-party-license-audit-${{ github.sha }}
+          path: artifacts/license-audit/
+          if-no-files-found: error
+          retention-days: 30
 
   linux:
     name: Test (Linux, Core + CLI)

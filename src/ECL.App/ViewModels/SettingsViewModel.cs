@@ -1,199 +1,172 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
-using Ecl.Configuration;
+using Ecl.App.Services;
+using Ecl.App.ViewModels.Settings;
 using Ecl.Configuration.Settings;
+using Ecl.Core.Diagnostics;
 using Ecl.Core.Localization;
-using Ecl.Minecraft.Instances;
+using Ecl.Deployment;
+using Ecl.Minecraft.Launch;
 
 namespace Ecl.App.ViewModels;
 
+/// <summary>
+/// 设置中心 Shell（B3 步骤 1）。
+///
+/// 按 <c>settings.md</c> §3 使用纵向二级导航（常规 / 界面偏好 / Java 管理 /
+/// 游戏与启动 / 下载 / 网络 / 存储与路径 / 扩展管理），首次进入默认“常规”，
+/// 切换分类保留当前会话选择，重新进入设置中心回到常规。
+///
+/// 页面内的设置项由 ADR 0002 的元数据驱动；本类不保存全局/实例作用域开关，
+/// 实例专属配置归实例工作区（C-13）。未实现的分类只在导航中保留准确的不可用状态。
+/// </summary>
 public sealed partial class SettingsViewModel : ObservableObject
 {
-    private readonly ISettingsService _settings;
-    private readonly IInstanceService _instances;
     private readonly ILocalizer _localizer;
-    private readonly List<OptionEditorViewModel> _editors = [];
-    private bool _ready;
 
-    public ObservableCollection<SettingsScopeOption> Scopes { get; }
-
-    public ObservableCollection<InstanceChoice> InstanceChoices { get; } = [];
-
-    public ObservableCollection<SettingsCategoryViewModel> Categories { get; } = [];
-
-    [ObservableProperty]
-    private SettingsScopeOption _selectedScope;
-
-    [ObservableProperty]
-    private InstanceChoice? _selectedInstance;
-
-    [ObservableProperty]
-    private string _statusMessage = string.Empty;
-
-    [ObservableProperty]
-    private bool _isInstanceScope;
-
-    [ObservableProperty]
-    private bool _hasInstances;
-
-    public SettingsViewModel(ISettingsService settings, IInstanceService instances, ILocalizer localizer)
+    public SettingsViewModel(
+        ISettingsService settings,
+        ILocalizer localizer,
+        CodeSigningTrustService codeSigning,
+        IDialogService dialogs,
+        SettingsJavaPageViewModel javaPage,
+        SettingsGeneralPageViewModel generalPage,
+        IMemoryAllocationService? memoryAllocation = null,
+        Ecl.Configuration.Network.IProxyCredentialStore? proxyCredentials = null,
+        Ecl.Download.IProxyConnectionTester? proxyTester = null,
+        Ecl.Core.IAppPaths? paths = null,
+        Ecl.Core.Storage.IWorkspaceService? workspace = null,
+        Ecl.Core.Storage.IWorkspaceMigrationService? migration = null,
+        Ecl.Operations.IOperationStore? operations = null,
+        IAdditionsService? additions = null)
     {
-        _settings = settings;
-        _instances = instances;
         _localizer = localizer;
-
-        Scopes =
-        [
-            new SettingsScopeOption(OptionScope.Global, localizer.Get("settings.scope.global")),
-            new SettingsScopeOption(OptionScope.Instance, localizer.Get("settings.scope.instance")),
-        ];
-
-        _selectedScope = Scopes[0];
+        Navigation = SettingsPageCatalog.CreateNavigation(
+            settings,
+            localizer,
+            dialogs,
+            codeSigning,
+            javaPage,
+            generalPage,
+            memoryAllocation ?? new MemoryAllocationService(settings, new SystemMemoryProbe()),
+            proxyCredentials,
+            proxyTester,
+            paths,
+            workspace,
+            migration,
+            operations,
+            additions);
+        Navigation.PropertyChanged += OnNavigationPropertyChanged;
     }
 
-    public async Task InitializeAsync()
+    /// <summary>8 个固定分类的纵向二级导航；不可用分类保留说明且不可选中。</summary>
+    public SettingsNavigationViewModel Navigation { get; }
+
+    /// <summary>存储与路径页；Shell 用它接入「管理存储空间」入口（页面不实现清理）。</summary>
+    public SettingsStoragePageViewModel? StoragePage =>
+        Navigation.Find(SettingsPageKeys.Storage)?.Page as SettingsStoragePageViewModel;
+
+    public ObservableCollection<SettingsSearchResultViewModel> SearchResults { get; } = [];
+
+    /// <summary>窄窗口下的布局收缩状态（ADR 0050）：导航收为内容区顶部的页面选择器。</summary>
+    [ObservableProperty]
+    private bool _isNavigationCollapsed;
+
+    [ObservableProperty]
+    private string _searchText = string.Empty;
+
+    [ObservableProperty]
+    private bool _isSearching;
+
+    [ObservableProperty]
+    private bool _hasSearchResults;
+
+    public bool HasNoSearchResults => IsSearching && !HasSearchResults;
+
+    public string SearchSummary => _localizer.Get("settings.search.results", SearchResults.Count);
+
+    public string ResetDefaultsText => _localizer.Get("settings.reset.command");
+
+    /// <summary>当前分类是否提供“恢复本分类默认值”；Java 管理页没有元数据默认值可恢复。</summary>
+    public bool CanResetCurrentPage => Navigation.CurrentPage?.CanResetDefaults == true;
+
+    /// <summary>
+    /// 进入设置中心（首次打开或从其它目的地返回）：按 §2 回到“常规”，
+    /// 不重置用户在本页各设置项上已经持久化的值。
+    /// </summary>
+    public void Activate()
     {
-        await RefreshInstancesAsync().ConfigureAwait(true);
-        _ready = true;
-        Rebuild();
+        SearchText = string.Empty;
+        Navigation.ResetToDefault();
     }
 
     [RelayCommand]
-    private async Task RefreshInstancesAsync()
+    private void OpenSearchResult(SettingsSearchResultViewModel? result)
     {
-        var selectedId = SelectedInstance?.Id;
-        var instances = await _instances.GetInstancesAsync().ConfigureAwait(true);
-
-        InstanceChoices.Clear();
-        foreach (var instance in instances)
+        if (result is null)
         {
-            InstanceChoices.Add(new InstanceChoice(instance.Id, instance.Name));
-        }
-
-        HasInstances = InstanceChoices.Count > 0;
-        SelectedInstance = InstanceChoices.FirstOrDefault(item => item.Id == selectedId) ?? InstanceChoices.FirstOrDefault();
-    }
-
-    [RelayCommand]
-    private void Save()
-    {
-        foreach (var editor in _editors.Where(editor => editor.IsVisible))
-        {
-            if (!editor.Apply(out var error))
-            {
-                StatusMessage = error ?? _localizer.Get("settings.invalid");
-                return;
-            }
-        }
-
-        foreach (var editor in _editors)
-        {
-            editor.RefreshSource();
-        }
-
-        StatusMessage = _localizer.Get("settings.saved");
-    }
-
-    partial void OnSelectedScopeChanged(SettingsScopeOption value)
-    {
-        IsInstanceScope = value.Scope == OptionScope.Instance;
-        if (_ready)
-        {
-            Rebuild();
-        }
-    }
-
-    partial void OnSelectedInstanceChanged(InstanceChoice? value)
-    {
-        if (_ready && IsInstanceScope)
-        {
-            Rebuild();
-        }
-    }
-
-    private void Rebuild()
-    {
-        Categories.Clear();
-        _editors.Clear();
-        StatusMessage = string.Empty;
-
-        var scope = SelectedScope.Scope;
-        var instanceId = scope == OptionScope.Instance ? SelectedInstance?.Id : null;
-
-        if (scope == OptionScope.Instance && instanceId is null)
-        {
-            StatusMessage = _localizer.Get("settings.noInstances");
             return;
         }
 
-        var definitions = _settings.GetDefinitions(scope);
-        var groups = definitions
-            .GroupBy(definition => definition.CategoryKey)
-            .OrderBy(group => group.Min(definition => definition.Order));
-
-        foreach (var group in groups)
+        // 先清空搜索，让内容区切回页面本身，再激活页面并定位设置项。
+        SearchText = string.Empty;
+        if (!Navigation.TryActivate(result.PageKey))
         {
-            var editors = group
-                .OrderBy(definition => definition.Order)
-                .Select(definition => new OptionEditorViewModel(definition, _settings, _localizer, instanceId))
-                .ToArray();
-
-            foreach (var editor in editors)
-            {
-                editor.ValueChanged += OnEditorValueChanged;
-                _editors.Add(editor);
-            }
-
-            Categories.Add(new SettingsCategoryViewModel(_localizer.Get(group.Key), editors));
+            return;
         }
 
-        RefreshVisibility();
-
-        if (scope == OptionScope.Instance)
-        {
-            StatusMessage = _localizer.Get("settings.inheritHint");
-        }
-        else if (_editors.Any(editor => editor.RequiresRestart))
-        {
-            StatusMessage = _localizer.Get("settings.restartHint");
-        }
+        Navigation.CurrentPage?.Highlight(result.OptionKey);
     }
 
-    private void OnEditorValueChanged(object? sender, EventArgs e) => RefreshVisibility();
+    [RelayCommand]
+    private void ClearSearch() => SearchText = string.Empty;
 
-    private void RefreshVisibility()
+    [RelayCommand]
+    private void ResetCurrentPage()
     {
-        var instanceId = SelectedScope.Scope == OptionScope.Instance ? SelectedInstance?.Id : null;
-        var values = _editors.ToDictionary(editor => editor.Key, editor => editor.TextValue, StringComparer.Ordinal);
+        // 所有已实现页面都通过 ISettingsPage 提供按分类恢复默认值；
+        // 不要再只识别通用元数据页（界面偏好/游戏与启动是专用页面）。
+        Navigation.CurrentPage?.ResetToDefaults();
+    }
+    partial void OnSearchTextChanged(string value) => UpdateSearch();
 
-        foreach (var editor in _editors)
+    private void UpdateSearch()
+    {
+        var query = SearchText.Trim();
+        IsSearching = query.Length > 0;
+        SearchResults.Clear();
+
+        if (IsSearching)
         {
-            var definition = editor.Definition;
-            if (definition.VisibleWhenKey is null)
+            foreach (var item in Navigation.Items.Where(item => item.IsAvailable))
             {
-                editor.SetVisible(true);
-                continue;
+                foreach (var entry in item.Page!.SearchEntries)
+                {
+                    if (Matches(entry.Title, query) || Matches(entry.Description, query))
+                    {
+                        SearchResults.Add(new SettingsSearchResultViewModel(entry));
+                    }
+                }
             }
+        }
 
-            var dependency = values.TryGetValue(definition.VisibleWhenKey, out var current)
-                ? current
-                : _settings.GetRawString(definition.VisibleWhenKey, instanceId);
+        HasSearchResults = SearchResults.Count > 0;
+        OnPropertyChanged(nameof(HasNoSearchResults));
+        OnPropertyChanged(nameof(SearchSummary));
+    }
 
-            editor.SetVisible(string.Equals(dependency, definition.VisibleWhenValue, StringComparison.OrdinalIgnoreCase));
+    private static bool Matches(string text, string query) =>
+        text.Contains(query, StringComparison.OrdinalIgnoreCase);
+
+    private void OnNavigationPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(SettingsNavigationViewModel.CurrentPage))
+        {
+            OnPropertyChanged(nameof(ResetDefaultsText));
+            OnPropertyChanged(nameof(CanResetCurrentPage));
         }
     }
-}
-
-public sealed record SettingsScopeOption(OptionScope Scope, string Title);
-
-public sealed record InstanceChoice(string Id, string Name);
-
-public sealed class SettingsCategoryViewModel(string title, IReadOnlyList<OptionEditorViewModel> options)
-{
-    public string Title { get; } = title;
-
-    public IReadOnlyList<OptionEditorViewModel> Options { get; } = options;
 }

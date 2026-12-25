@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using Ecl.Core;
 using Ecl.Download;
@@ -69,6 +69,18 @@ internal sealed class FakeModrinthClient : IModrinthClient
         Task.FromResult(VersionsById.TryGetValue(versionId, out var version)
             ? Result<ModrinthVersion>.Ok(version)
             : Result<ModrinthVersion>.Fail("modrinth.not_found", $"缺少测试版本 {versionId}"));
+
+    public Task<Result<IReadOnlyList<ModrinthVersion>>> GetVersionsByIdsAsync(
+        IReadOnlyList<string> versionIds,
+        CancellationToken cancellationToken = default)
+    {
+        var versions = versionIds
+            .Select(id => VersionsById.GetValueOrDefault(id))
+            .Where(version => version is not null)
+            .Cast<ModrinthVersion>()
+            .ToArray();
+        return Task.FromResult(Result<IReadOnlyList<ModrinthVersion>>.Ok(versions));
+    }
 }
 
 internal sealed class FakeCurseForgeService : ICurseForgeService
@@ -77,6 +89,8 @@ internal sealed class FakeCurseForgeService : ICurseForgeService
 
     public CurseForgeSearchResult SearchResult { get; set; } = new([], 0, 0, 20);
 
+    public EclError? SearchError { get; set; }
+
     public int SearchCalls { get; private set; }
 
     public Task<Result<CurseForgeSearchResult>> SearchAsync(
@@ -84,7 +98,9 @@ internal sealed class FakeCurseForgeService : ICurseForgeService
         CancellationToken cancellationToken = default)
     {
         SearchCalls++;
-        return Task.FromResult(Result<CurseForgeSearchResult>.Ok(SearchResult));
+        return Task.FromResult(SearchError is null
+            ? Result<CurseForgeSearchResult>.Ok(SearchResult)
+            : Result<CurseForgeSearchResult>.Fail(SearchError));
     }
 
     public Task<Result<CurseForgeInstallReport>> InstallAsync(

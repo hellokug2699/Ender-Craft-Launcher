@@ -1,10 +1,11 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Ecl.App.Services;
 using Ecl.Core.Localization;
 using Ecl.Operations;
 
@@ -334,7 +335,10 @@ public sealed partial class OperationCenterViewModel : ObservableObject
             if (snapshot.Error is { } error)
             {
                 var reason = localizer.Get($"operations.error.{error.Kind.ToString().ToLowerInvariant()}");
-                return localizer.Get("operations.failedReason", reason, error.Message);
+                return localizer.Get(
+                    "operations.failedReason",
+                    reason,
+                    UserFacingErrorText.Format(localizer, error.Code, error.Message));
             }
 
             return string.Empty;

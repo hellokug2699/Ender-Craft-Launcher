@@ -1,13 +1,22 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Text.Json;
 using Ecl.Core;
 using Ecl.Core.Json;
+using Ecl.Core.Storage;
 using Microsoft.Extensions.Logging;
 
 namespace Ecl.Minecraft.Instances;
 
-internal sealed class FileSystemInstanceStore(IAppPaths paths, ILogger<FileSystemInstanceStore> logger) : IInstanceStore
+/// <summary>
+/// 文件系统实例仓库（F-02/F-03 多受管理根）。记录目录解析统一走
+/// <see cref="IAppPaths.GetInstanceDirectory"/>：主工作区与已登记的其他受管理根
+/// 都由 AppPaths 的实例→根映射解析，避免各调用方自行拼接路径。
+/// </summary>
+internal sealed class FileSystemInstanceStore(
+    IAppPaths paths,
+    IWorkspaceService workspace,
+    ILogger<FileSystemInstanceStore> logger) : IInstanceStore
 {
     private static readonly string[] ManagedGameDirectories =
     [
@@ -20,42 +29,96 @@ internal sealed class FileSystemInstanceStore(IAppPaths paths, ILogger<FileSyste
         "natives",
     ];
 
-    public Task<IReadOnlyList<GameInstance>> ListAsync(CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-
-        if (!Directory.Exists(paths.InstancesDirectory))
-        {
-            return Task.FromResult<IReadOnlyList<GameInstance>>([]);
-        }
-
-        var instances = new List<GameInstance>();
-        foreach (var directory in Directory.EnumerateDirectories(paths.InstancesDirectory))
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var instanceId = Path.GetFileName(directory);
-            if (!AppPaths.IsValidInstanceId(instanceId))
+    public Task<IReadOnlyList<GameInstance>> ListAsync(CancellationToken cancellationToken = default) =>
+        // 目录枚举与 manifest 读取是同步磁盘 I/O；用 Task.Run 显式移出调用线程，
+        // 避免 async 方法在调用者线程（UI Dispatcher）上同步完成全部工作。
+        Task.Run<IReadOnlyList<GameInstance>>(
+            () =>
             {
-                continue;
-            }
+                cancellationToken.ThrowIfCancellationRequested();
 
-            var instance = TryLoad(instanceId);
-            if (instance is not null)
+                var instances = new List<GameInstance>();
+                var seen = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var (rootId, instancesDirectory) in EnumerateInstanceDirectories())
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (!Directory.Exists(instancesDirectory))
+                    {
+                        continue;
+                    }
+
+                    foreach (var directory in Directory.EnumerateDirectories(instancesDirectory))
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        var instanceId = Path.GetFileName(directory);
+                        if (!AppPaths.IsValidInstanceId(instanceId) || !seen.Add(instanceId))
+                        {
+                            continue;
+                        }
+
+                        var instance = TryLoadAt(directory);
+                        if (instance is null)
+                        {
+                            continue;
+                        }
+
+                        if (rootId is not null && instance.SourceRootId is null)
+                        {
+                            instance = instance with { SourceRootId = rootId };
+                        }
+
+                        instances.Add(instance);
+                    }
+                }
+
+                return instances
+                    .OrderByDescending(instance => instance.LastPlayedAt ?? instance.CreatedAt)
+                    .ToArray();
+            },
+            cancellationToken);
+
+    public Task<GameInstance?> GetAsync(string instanceId, CancellationToken cancellationToken = default) =>
+        // 与 ListAsync 相同：路径存在性检查与 JSON 读取都在后台线程完成。
+        Task.Run<GameInstance?>(
+            () =>
             {
-                instances.Add(instance);
-            }
-        }
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!AppPaths.IsValidInstanceId(instanceId))
+                {
+                    return null;
+                }
 
-        return Task.FromResult<IReadOnlyList<GameInstance>>(
-            instances.OrderByDescending(instance => instance.LastPlayedAt ?? instance.CreatedAt).ToArray());
-    }
+                var instance = TryLoadAt(paths.GetInstanceDirectory(instanceId));
+                if (instance is not null)
+                {
+                    return instance;
+                }
 
-    public Task<GameInstance?> GetAsync(string instanceId, CancellationToken cancellationToken = default)
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(TryLoad(instanceId));
-    }
+                // 映射缺失（例如外部登记后未刷新）：退回按受管理根查找同一记录。
+                foreach (var (rootId, instancesDirectory) in EnumerateInstanceDirectories())
+                {
+                    if (rootId is null)
+                    {
+                        continue;
+                    }
+
+                    var candidate = Path.Combine(instancesDirectory, instanceId);
+                    if (!Directory.Exists(candidate))
+                    {
+                        continue;
+                    }
+
+                    instance = TryLoadAt(candidate);
+                    if (instance is not null)
+                    {
+                        paths.RegisterInstanceRoot(instanceId, Path.GetDirectoryName(instancesDirectory)!);
+                        return instance with { SourceRootId = instance.SourceRootId ?? rootId };
+                    }
+                }
+
+                return null;
+            },
+            cancellationToken);
 
     public Task SaveAsync(GameInstance instance, CancellationToken cancellationToken = default)
     {
@@ -64,14 +127,15 @@ internal sealed class FileSystemInstanceStore(IAppPaths paths, ILogger<FileSyste
         var directory = paths.GetInstanceDirectory(instance.Id);
         Directory.CreateDirectory(directory);
 
-        // 自建实例：版本隔离始终开启，游戏目录固定在 instances/<id>/minecraft。
+        // 自建实例：版本隔离始终开启，游戏目录固定在 <根>/instances/<id>/minecraft。
         // 导入的既有安装直接引用原目录，这里不创建、也不改写它。
         if (string.IsNullOrWhiteSpace(instance.GameDirectory))
         {
-            Directory.CreateDirectory(paths.GetInstanceGameDirectory(instance.Id));
+            var gameDirectory = paths.GetInstanceGameDirectory(instance.Id);
+            Directory.CreateDirectory(gameDirectory);
             foreach (var name in ManagedGameDirectories)
             {
-                Directory.CreateDirectory(Path.Combine(paths.GetInstanceGameDirectory(instance.Id), name));
+                Directory.CreateDirectory(Path.Combine(gameDirectory, name));
             }
         }
 
@@ -145,9 +209,32 @@ internal sealed class FileSystemInstanceStore(IAppPaths paths, ILogger<FileSyste
         }
     }
 
-    private GameInstance? TryLoad(string instanceId)
+    /// <summary>
+    /// 枚举主工作区与所有已登记受管理根的实例目录。主工作区在前；
+    /// 同一 InstanceId 出现在多个根时只取第一条并记录警告（身份冲突由生命周期计划阻断）。
+    /// </summary>
+    private IEnumerable<(string? RootId, string InstancesDirectory)> EnumerateInstanceDirectories()
     {
-        var path = paths.GetInstanceMetadataFile(instanceId);
+        var primary = workspace.Primary;
+        yield return (primary?.Id, paths.InstancesDirectory);
+
+        foreach (var root in workspace.Roots)
+        {
+            if (root.Kind != WorkspaceKind.Managed ||
+                !root.Enabled ||
+                string.Equals(root.Id, primary?.Id, StringComparison.Ordinal) ||
+                PathIdentity.PathsEqual(root.Path, paths.GameRoot))
+            {
+                continue;
+            }
+
+            yield return (root.Id, Path.Combine(root.Path, "instances"));
+        }
+    }
+
+    private GameInstance? TryLoadAt(string recordDirectory)
+    {
+        var path = Path.Combine(recordDirectory, "instance.json");
         if (!File.Exists(path))
         {
             return null;

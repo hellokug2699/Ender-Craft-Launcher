@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -8,9 +8,11 @@ namespace Ecl.Deployment;
 
 public enum UpdateChannel
 {
-    Stable,
-    Beta,
-    Dev,
+    Main = 0,
+    Stable = Main,
+    Dev = 1,
+    Beta = Dev,
+    Nightly = 2,
 }
 
 public enum UpdateArchitecture
@@ -25,24 +27,26 @@ public static class UpdateChannels
 
     public static string ToApiValue(this UpdateChannel channel) => channel switch
     {
-        UpdateChannel.Stable => "stable",
-        UpdateChannel.Beta => "beta",
+        UpdateChannel.Main => "main",
         UpdateChannel.Dev => "dev",
-        _ => "stable",
+        UpdateChannel.Nightly => "nightly",
+        _ => "main",
     };
 
     public static bool TryParse(string? value, out UpdateChannel channel)
     {
         switch (value?.Trim().ToLowerInvariant())
         {
+            case "main":
             case "stable":
-                channel = UpdateChannel.Stable;
-                return true;
-            case "beta":
-                channel = UpdateChannel.Beta;
+                channel = UpdateChannel.Main;
                 return true;
             case "dev":
+            case "beta":
                 channel = UpdateChannel.Dev;
+                return true;
+            case "nightly":
+                channel = UpdateChannel.Nightly;
                 return true;
             default:
                 channel = UpdateChannel.Stable;
@@ -73,7 +77,10 @@ public static class UpdateChannels
     }
 }
 
-public sealed record UpdatePackage(string FileName, long Size, string Sha256);
+public sealed record UpdatePackage(string FileName, long Size, string Sha256)
+{
+    public bool IsAbsoluteUrl => Uri.TryCreate(FileName, UriKind.Absolute, out _);
+}
 
 public sealed record UpdateFile(string Path, long Size, string Sha256)
 {
@@ -190,8 +197,14 @@ public static class UpdateManifestParser
 
         var package = dto.Package;
         if (package is null ||
-            !UpdatePathSafety.TryNormalizeRelativePath(package.File, out var packageFile) ||
-            package.Size < 0 ||
+            !TryNormalizePackageReference(
+                package.File,
+                package.Sha256,
+                channel,
+                architecture,
+                version,
+                out var packageFile) ||
+            package.Size <= 0 ||
             !UpdateHash.IsSha256(package.Sha256))
         {
             return Result<UpdateManifest>.Fail(
@@ -253,6 +266,46 @@ public static class UpdateManifestParser
             removedFiles,
             releaseNotes,
             dto.PublishedAt));
+    }
+
+    private static bool TryNormalizePackageReference(
+        string? value,
+        string? sha256,
+        UpdateChannel channel,
+        UpdateArchitecture architecture,
+        ReleaseVersion version,
+        out string normalized)
+    {
+        normalized = string.Empty;
+        if (UpdatePathSafety.TryNormalizeRelativePath(value, out var relative))
+        {
+            normalized = relative;
+            return true;
+        }
+
+        if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
+            !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
+            !string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase) ||
+            uri.Port != 443 || !string.IsNullOrEmpty(uri.UserInfo) ||
+            !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
+        {
+            return false;
+        }
+
+        var segments = uri.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        var architectureValue = architecture.ToApiValue();
+        var expectedFileName = $"ECL-{version}-win-{architectureValue}-{sha256}.zip";
+        if (segments.Length != 6 ||
+            segments[0] != "hellokug2699" || segments[1] != "Ender-Craft-Launcher" ||
+            segments[2] != "releases" || segments[3] != "download" ||
+            segments[4] != $"{channel.ToApiValue()}-packages" ||
+            !string.Equals(segments[5], expectedFileName, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        normalized = uri.AbsoluteUri;
+        return true;
     }
 
     public static byte[] Serialize(UpdateManifest manifest)

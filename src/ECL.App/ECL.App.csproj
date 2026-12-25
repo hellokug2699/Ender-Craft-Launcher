@@ -4,21 +4,66 @@
     <OutputType>WinExe</OutputType>
     <TargetFramework>net10.0-windows</TargetFramework>
     <UseWPF>true</UseWPF>
+    <!-- F-12：系统托盘需要 WinForms NotifyIcon；WinForms 类型只在托盘实现文件内使用。 -->
+    <UseWindowsForms>true</UseWindowsForms>
     <RootNamespace>Ecl.App</RootNamespace>
     <AssemblyName>ECL</AssemblyName>
     <ApplicationIcon>ECL.ico</ApplicationIcon>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!--
+      WFO0003 建议用 ApplicationHighDpiMode 配置 DPI，但本项目是 WPF 优先：
+      app.manifest 的 PerMonitorV2 是 WPF 窗口正确缩放所依赖的既有配置，不应为了 WinForms 分析器移除。
+    -->
+    <NoWarn>$(NoWarn);WFO0003</NoWarn>
   </PropertyGroup>
+
+  <ItemGroup>
+    <!--
+      UseWindowsForms 会给整个项目注入 System.Drawing / System.Windows.Forms 的隐式 using，
+      与 WPF 的 Brush/Color/Size/Application 等类型大面积冲突。托盘只需要一个文件使用 WinForms，
+      因此移除这两个隐式 using，由托盘实现文件显式引用（并保留 WPF 的命名空间优先级）。
+    -->
+    <Using Remove="System.Drawing" />
+    <Using Remove="System.Windows.Forms" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\ECL.Core\ECL.Core.csproj" />
     <ProjectReference Include="..\ECL.Download\ECL.Download.csproj" />
+    <ProjectReference Include="..\ECL.Deployment\ECL.Deployment.csproj" />
     <ProjectReference Include="..\ECL.Configuration\ECL.Configuration.csproj" />
     <ProjectReference Include="..\ECL.Auth\ECL.Auth.csproj" />
     <ProjectReference Include="..\ECL.Java\ECL.Java.csproj" />
     <ProjectReference Include="..\ECL.Minecraft\ECL.Minecraft.csproj" />
+    <ProjectReference Include="..\ECL.Sessions\ECL.Sessions.csproj" />
     <ProjectReference Include="..\ECL.Operations\ECL.Operations.csproj" />
+    <ProjectReference Include="..\ECL.Additions\ECL.Additions.csproj" />
+    <ProjectReference Include="..\ECL.Wardrobe\ECL.Wardrobe.csproj" />
+    <ProjectReference Include="..\ECL.Diagnostics\ECL.Diagnostics.csproj" />
+    <!--
+      独立日志宿主是采集隔离开关：本地 build/运行（bin 目录）也必须随带 ECL.LogHost.exe，
+      否则每次启动都会降级为进程内采集并在会话里记录“采集降级”。正式打包仍由
+      build/pack-release.ps1 单独发布 LogHost（self-contained 配置以打包脚本为准）。
+    -->
+    <ProjectReference Include="..\ECL.LogHost\ECL.LogHost.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+    </ProjectReference>
   </ItemGroup>
+
+  <Target Name="CopyLogHostForLocalRun" AfterTargets="Build">
+    <ItemGroup>
+      <LogHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\ECL.LogHost\bin\$(Configuration)\net10.0\ECL.LogHost.exe" />
+      <LogHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\ECL.LogHost\bin\$(Configuration)\net10.0\ECL.LogHost.dll" />
+      <LogHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\ECL.LogHost\bin\$(Configuration)\net10.0\ECL.LogHost.deps.json" />
+      <LogHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\ECL.LogHost\bin\$(Configuration)\net10.0\ECL.LogHost.runtimeconfig.json" />
+      <LogHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\ECL.LogHost\bin\$(Configuration)\net10.0\Ecl.LogHost.Contracts.dll" />
+    </ItemGroup>
+    <Copy SourceFiles="@(LogHostRuntimeFiles)"
+          DestinationFolder="$(OutDir)"
+          SkipUnchangedFiles="true"
+          Condition="Exists('$(MSBuildThisFileDirectory)..\ECL.LogHost\bin\$(Configuration)\net10.0\ECL.LogHost.exe')" />
+  </Target>
 
   <ItemGroup>
     <!-- 应用图标：同时嵌入 EXE（ApplicationIcon）并作为 WPF 资源供窗口使用。 -->
@@ -37,6 +82,11 @@
     <PackageReference Include="CommunityToolkit.Mvvm" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" />
     <PackageReference Include="Microsoft.Extensions.Logging" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- UI 线程与有界输出管线的并发回归测试需要访问 App 内部类型（见 tests/ECL.App.Tests）。 -->
+    <InternalsVisibleTo Include="Ecl.App.Tests" />
   </ItemGroup>
 
 </Project>

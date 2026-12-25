@@ -1,0 +1,157 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+using System.Windows;
+using System.Windows.Data;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using Ecl.App.Services;
+
+namespace Ecl.App.Shell;
+
+public partial class MainWindow : Window
+{
+    // 设计令牌读取失败时的保守回退值；正常路径始终读取 Theme.xaml 中的令牌。
+    private const double FallbackSidebarWidth = 248;
+    private const double FallbackInspectorWidth = 296;
+    private const double FallbackRailIconWidth = 48;
+    private const double FallbackMinimumWorkspaceWidth = 520;
+
+    private bool _dialogHostAttached;
+
+    public MainWindow(ShellViewModel viewModel)
+    {
+        InitializeComponent();
+        DataContext = viewModel;
+        PreviewKeyDown += OnPreviewKeyDown;
+        Loaded += OnLoaded;
+        Closed += OnClosed;
+        SizeChanged += OnSizeChanged;
+    }
+
+    private ShellViewModel ViewModel => (ShellViewModel)DataContext;
+
+    /// <summary>
+    /// 弹窗宿主附加到主窗口后，统一弹窗才可用；在此之前调用方使用兼容路径。
+    /// 隐藏到托盘再恢复会再次触发 Loaded，因此附加必须幂等（重复附加会让宿主计数失衡）。
+    /// </summary>
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        UpdateRailForWindowWidth(ActualWidth);
+
+        if (_dialogHostAttached)
+        {
+            return;
+        }
+
+        _dialogHostAttached = true;
+        ViewModel.Dialogs.AttachHost();
+    }
+
+    /// <summary>
+    /// 窗口关闭时先关停弹窗层：打开的弹窗按 Closed 完成，等待中的嵌套消息循环退出，
+    /// 然后才解除宿主关联，避免关闭流程被未完成的弹窗任务阻塞。
+    /// </summary>
+    private void OnClosed(object? sender, EventArgs e)
+    {
+        ViewModel.Dialogs.Shutdown();
+        if (_dialogHostAttached)
+        {
+            _dialogHostAttached = false;
+            ViewModel.Dialogs.DetachHost();
+        }
+    }
+
+    private void OnSizeChanged(object sender, SizeChangedEventArgs e) =>
+        UpdateRailForWindowWidth(e.NewSize.Width);
+
+    /// <summary>
+    /// ADR 0056 §4/验收：窄窗口优先折叠 Rail 展开面板，而不是把中央 Workspace 挤到不可用。
+    /// 阈值由设计令牌推导；界面缩放通过内容 LayoutTransform 实现，先折算回 100% 逻辑宽度。
+    /// 只隐藏面板，不改写用户保存的展开偏好。
+    /// </summary>
+    private void UpdateRailForWindowWidth(double windowWidth)
+    {
+        var scale = Content is FrameworkElement content && content.LayoutTransform is ScaleTransform transform
+            ? Math.Max(transform.ScaleX, 0.01)
+            : 1.0;
+        var logicalWidth = windowWidth / scale;
+        var threshold =
+            ReadToken("SidebarWidth", FallbackSidebarWidth) +
+            ReadToken("RailIconWidth", FallbackRailIconWidth) +
+            ReadToken("InspectorWidth", FallbackInspectorWidth) +
+            ReadToken("MinimumWorkspaceWidth", FallbackMinimumWorkspaceWidth);
+        ViewModel.Rail.SetNarrowWindow(logicalWidth < threshold);
+    }
+
+    private double ReadToken(string key, double fallback) =>
+        TryFindResource(key) is double value ? value : fallback;
+
+    private void OnPageTargetUpdated(object? sender, DataTransferEventArgs e)
+    {
+        if (PageHost.Content is null || !MotionSettings.TryBeginPageTransition(PageHost))
+        {
+            PageHost.Opacity = 1;
+            PageHost.RenderTransform = Transform.Identity;
+            return;
+        }
+
+        // 只做表现层转场：内容与 ViewModel 已由工作区切换决定，动画不参与生命周期。
+        PageHost.Opacity = 0;
+        var translate = new TranslateTransform(0, 6);
+        PageHost.RenderTransform = translate;
+        var easing = new CubicEase { EasingMode = EasingMode.EaseOut };
+        PageHost.BeginAnimation(
+            OpacityProperty,
+            new DoubleAnimation(0, 1, new Duration(MotionSettings.Normal)) { EasingFunction = easing });
+        translate.BeginAnimation(
+            TranslateTransform.YProperty,
+            new DoubleAnimation(6, 0, new Duration(MotionSettings.Normal)) { EasingFunction = easing });
+    }
+
+    /// <summary>
+    /// 全局拖拽导入（instances.md §5.2）：接收能力不限于实例页面，
+    /// 主动选择与拖拽共用同一个解析流程。
+    /// </summary>
+    private void OnFilesDropped(object sender, DragEventArgs e)
+    {
+        if (DataContext is not ShellViewModel viewModel
+            || !e.Data.GetDataPresent(DataFormats.FileDrop)
+            || e.Data.GetData(DataFormats.FileDrop) is not string[] files)
+        {
+            return;
+        }
+
+        e.Handled = true;
+        _ = viewModel.HandleDroppedFilesAsync(files);
+    }
+
+    /// <summary>Ctrl+1…9 直接激活对应导航目的地；其余快捷键由 XAML InputBindings 声明。</summary>
+    private void OnPreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers != ModifierKeys.Control || DataContext is not ShellViewModel viewModel)
+        {
+            return;
+        }
+
+        var index = e.Key switch
+        {
+            Key.D1 or Key.NumPad1 => 0,
+            Key.D2 or Key.NumPad2 => 1,
+            Key.D3 or Key.NumPad3 => 2,
+            Key.D4 or Key.NumPad4 => 3,
+            Key.D5 or Key.NumPad5 => 4,
+            Key.D6 or Key.NumPad6 => 5,
+            Key.D7 or Key.NumPad7 => 6,
+            Key.D8 or Key.NumPad8 => 7,
+            Key.D9 or Key.NumPad9 => 8,
+            _ => -1,
+        };
+
+        if (index >= 0 && index < viewModel.NavigationItems.Count)
+        {
+            viewModel.SelectedNavigationItem = viewModel.NavigationItems[index];
+            e.Handled = true;
+        }
+    }
+}

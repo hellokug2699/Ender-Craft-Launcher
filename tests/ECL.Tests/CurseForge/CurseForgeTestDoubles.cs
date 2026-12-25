@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using Ecl.Core;
 using Ecl.Download;
@@ -77,6 +77,7 @@ internal sealed class FakeCurseForgeClient : ICurseForgeClient
         string? gameVersion,
         CurseForgeModLoader? loader,
         int pageSize = 50,
+        int index = 0,
         CancellationToken cancellationToken = default)
     {
         var files = ListedFiles.Count > 0

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Buffers;
 using System.Collections.Concurrent;
@@ -17,14 +17,16 @@ public sealed class DownloadService(
     IHttpClientProvider httpClientProvider,
     ISettingsService settings,
     ILogger<DownloadService> logger,
-    IOperationService? operations = null) : IDownloadService, IDownloadController
+    IOperationService? operations = null,
+    DownloadArtifactLifecycle? artifacts = null) : IDownloadService, IDownloadController
 {
     private const int BufferSize = 81920;
-    private const int MaxAttemptsPerUrl = 3;
+    private const int MaxConfiguredAttempts = 10;
     private static readonly TimeSpan FileDownloadTimeout = TimeSpan.FromMinutes(10);
     private static readonly TimeSpan TextDownloadTimeout = TimeSpan.FromMinutes(2);
 
     private readonly ManualResetEventSlim _resumeSignal = new(initialState: true);
+    private readonly DownloadArtifactLifecycle _artifacts = artifacts ?? new DownloadArtifactLifecycle();
 
     public bool IsPaused => !_resumeSignal.IsSet;
 
@@ -37,17 +39,36 @@ public sealed class DownloadService(
         IProgress<DownloadProgress>? progress = null,
         CancellationToken cancellationToken = default)
     {
-        var uniqueRequests = requests
-            .GroupBy(request => request.DestinationPath, StringComparer.OrdinalIgnoreCase)
-            .Select(group => group.First())
-            .ToArray();
+        var uniqueRequests = new List<DownloadRequest>(requests.Count);
+        var destinations = new Dictionary<string, DownloadRequest>(StringComparer.OrdinalIgnoreCase);
+        foreach (var request in requests)
+        {
+            var destination = Path.GetFullPath(request.DestinationPath);
+            if (destinations.TryGetValue(destination, out var existing))
+            {
+                if (!HaveSameContent(existing, request))
+                {
+                    throw new DownloadException(
+                        $"同一目标文件出现了不一致的下载要求：{destination}",
+                        [destination])
+                    {
+                        Kind = OperationErrorKind.Configuration,
+                    };
+                }
 
-        if (uniqueRequests.Length == 0)
+                continue;
+            }
+
+            destinations.Add(destination, request);
+            uniqueRequests.Add(request);
+        }
+
+        if (uniqueRequests.Count == 0)
         {
             return new DownloadBatchResult(0, 0, 0);
         }
 
-        var totalFiles = uniqueRequests.Length;
+        var totalFiles = uniqueRequests.Count;
         var knownTotalBytes = uniqueRequests.Sum(request => request.Size ?? 0);
         var allSizesKnown = uniqueRequests.All(request => request.Size.HasValue);
         var completedFiles = 0;
@@ -58,6 +79,8 @@ public sealed class DownloadService(
         var failureKinds = new ConcurrentBag<OperationErrorKind>();
 
         var concurrency = Math.Clamp(settings.Get<int>("network.maxConcurrentDownloads"), 1, 64);
+        var maxAttempts = ResolveMaxAttempts();
+        var limiter = DownloadRateLimiter.Create(settings.Get<int>("network.speedLimitMbps"));
         using var batchCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var token = batchCts.Token;
         var parallelOptions = new ParallelOptions
@@ -100,16 +123,17 @@ public sealed class DownloadService(
                         Interlocked.Increment(ref skippedFiles);
                         Interlocked.Increment(ref completedFiles);
                         Interlocked.Add(ref completedBytes, size);
-                        tracker.FileCompleted(displayName, size, skipped: true);
+                        tracker.FileCompleted(request, size, skipped: true);
                         return;
                     }
 
-                    await DownloadOneAsync(client, request, tracker, fileToken).ConfigureAwait(false);
+                    await DownloadOneAsync(client, request, tracker, limiter, maxAttempts, fileToken)
+                        .ConfigureAwait(false);
                     Interlocked.Increment(ref downloadedFiles);
                     Interlocked.Increment(ref completedFiles);
                     var completedSize = request.Size ?? GetFileLength(request.DestinationPath);
                     Interlocked.Add(ref completedBytes, completedSize);
-                    tracker.FileCompleted(displayName, completedSize, skipped: false);
+                    tracker.FileCompleted(request, completedSize, skipped: false);
                 }
                 catch (OperationCanceledException) when (token.IsCancellationRequested)
                 {
@@ -117,7 +141,10 @@ public sealed class DownloadService(
                 }
                 catch (Exception exception)
                 {
-                    failures.Add($"{displayName}: {exception.Message}");
+                    failures.Add(
+                        string.IsNullOrWhiteSpace(request.FailureContext)
+                            ? $"{displayName}: {exception.Message}"
+                            : $"{request.FailureContext} / {displayName}: {exception.Message}");
                     failureKinds.Add(exception is DownloadException download
                         ? download.Kind
                         : ClassifyFailure(exception, token));
@@ -176,10 +203,11 @@ public sealed class DownloadService(
 
         using var client = httpClientProvider.CreateClient();
         var failures = new List<string>();
+        var maxAttempts = ResolveMaxAttempts();
 
         foreach (var url in urls)
         {
-            for (var attempt = 0; attempt < MaxAttemptsPerUrl; attempt++)
+            for (var attempt = 0; attempt < maxAttempts; attempt++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 _resumeSignal.Wait(cancellationToken);
@@ -227,7 +255,7 @@ public sealed class DownloadService(
                         break;
                     }
 
-                    if (attempt + 1 < MaxAttemptsPerUrl)
+                    if (attempt + 1 < maxAttempts)
                     {
                         await Task.Delay(TimeSpan.FromMilliseconds(400 * (attempt + 1)), cancellationToken).ConfigureAwait(false);
                     }
@@ -245,6 +273,8 @@ public sealed class DownloadService(
         HttpClient client,
         DownloadRequest request,
         DownloadBatchTracker tracker,
+        DownloadRateLimiter? limiter,
+        int maxAttempts,
         CancellationToken cancellationToken)
     {
         var destinationDirectory = Path.GetDirectoryName(request.DestinationPath);
@@ -266,52 +296,76 @@ public sealed class DownloadService(
         var failures = new List<string>();
         var kind = OperationErrorKind.EclInternal;
 
-        foreach (var url in request.Urls)
+        using var lease = _artifacts.TryAcquire(partPath);
+        if (lease is null)
         {
-            for (var attempt = 0; attempt < MaxAttemptsPerUrl; attempt++)
+            throw new DownloadException($"另一个下载任务正在写入同一临时文件：{displayName}", [displayName])
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                try
-                {
-                    await DownloadFromUrlAsync(client, url, request, partPath, tracker, displayName, cancellationToken)
-                        .ConfigureAwait(false);
-                    return;
-                }
-                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
-                {
-                    throw;
-                }
-                catch (Exception exception)
-                {
-                    failures.Add($"{url}: {exception.Message}");
-                    logger.LogDebug(exception, "下载失败：{Url}（第 {Attempt} 次）", url, attempt + 1);
-                    if (kind == OperationErrorKind.EclInternal)
-                    {
-                        kind = ClassifyFailure(exception, cancellationToken);
-                    }
+                Kind = OperationErrorKind.EclInternal,
+            };
+        }
 
-                    if (!IsRetryable(exception))
-                    {
-                        break;
-                    }
+        var preparation = await _artifacts.PrepareAsync(partPath, request, cancellationToken).ConfigureAwait(false);
+        if (preparation.Reason is not null)
+        {
+            logger.LogInformation("下载临时产物处理：{Reason}", preparation.Reason);
+        }
 
-                    if (attempt + 1 < MaxAttemptsPerUrl)
+        try
+        {
+            foreach (var url in request.Urls)
+            {
+                for (var attempt = 0; attempt < maxAttempts; attempt++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    try
                     {
-                        // 让任务中心显示“正在重试”，而不是把可重试的失败直接当成最终失败。
-                        tracker.Retry(displayName, attempt + 1, MaxAttemptsPerUrl, exception.Message);
-                        await Task.Delay(
-                                TimeSpan.FromMilliseconds(400 * (attempt + 1)),
-                                cancellationToken)
+                        await DownloadFromUrlAsync(
+                                client, url, request, partPath, tracker, displayName, limiter, cancellationToken)
                             .ConfigureAwait(false);
+                        _artifacts.Complete(partPath);
+                        return;
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception exception)
+                    {
+                        failures.Add($"{url}: {exception.Message}");
+                        logger.LogDebug(exception, "下载失败：{Url}（第 {Attempt} 次）", url, attempt + 1);
+                        if (kind == OperationErrorKind.EclInternal)
+                        {
+                            kind = ClassifyFailure(exception, cancellationToken);
+                        }
+
+                        if (!IsRetryable(exception))
+                        {
+                            break;
+                        }
+
+                        if (attempt + 1 < maxAttempts)
+                        {
+                            // 让任务中心显示“正在重试”，而不是把可重试的失败直接当成最终失败。
+                            tracker.Retry(request, attempt + 1, maxAttempts, exception.Message);
+                            await Task.Delay(
+                                    TimeSpan.FromMilliseconds(400 * (attempt + 1)),
+                                    cancellationToken)
+                                .ConfigureAwait(false);
+                        }
                     }
                 }
             }
-        }
 
-        throw new DownloadException($"下载失败：{displayName}", failures)
+            throw new DownloadException($"下载失败：{displayName}", failures)
+            {
+                Kind = kind,
+            };
+        }
+        finally
         {
-            Kind = kind,
-        };
+            await _artifacts.TouchAsync(partPath, CancellationToken.None).ConfigureAwait(false);
+        }
     }
 
     private async Task DownloadFromUrlAsync(
@@ -321,16 +375,25 @@ public sealed class DownloadService(
         string partPath,
         DownloadBatchTracker tracker,
         string displayName,
+        DownloadRateLimiter? limiter,
         CancellationToken cancellationToken)
     {
         using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        attemptCts.CancelAfter(FileDownloadTimeout);
+        // 限速会把传输时间拉长：按已知大小与限速值延长本次尝试的超时，
+        // 避免“低速被当成网络超时”。
+        var attemptTimeout = FileDownloadTimeout;
+        if (limiter is not null && request.Size is long limitedSize && limitedSize > 0)
+        {
+            attemptTimeout += TimeSpan.FromSeconds((double)limitedSize / limiter.BytesPerSecond);
+        }
+
+        attemptCts.CancelAfter(attemptTimeout);
         var token = attemptCts.Token;
 
         var existingLength = File.Exists(partPath) ? new FileInfo(partPath).Length : 0;
         if (request.Size.HasValue && existingLength > request.Size.Value)
         {
-            File.Delete(partPath);
+            _artifacts.Discard(partPath);
             existingLength = 0;
         }
 
@@ -348,11 +411,13 @@ public sealed class DownloadService(
             if (await IsValidFileAsync(partPath, request, token).ConfigureAwait(false))
             {
                 File.Move(partPath, request.DestinationPath, overwrite: true);
+                _artifacts.Complete(partPath);
                 return;
             }
 
-            File.Delete(partPath);
-            throw new InvalidDataException("断点文件无效，已重新开始下载。");
+            _artifacts.Discard(partPath);
+            // 断点文件不可用属于可恢复状态：丢弃后需要一次新的完整尝试。
+            throw new DownloadRestartRequiredException("断点文件无效，已重新开始下载。");
         }
 
         if (!response.IsSuccessStatusCode)
@@ -368,7 +433,7 @@ public sealed class DownloadService(
                              ? (append ? existingLength + contentLength.Value : contentLength.Value)
                              : null);
         var written = append ? existingLength : 0;
-        tracker.FileStarted(displayName, totalBytes, written);
+        tracker.FileStarted(request, totalBytes, written);
 
         await using (var source = await response.Content.ReadAsStreamAsync(token).ConfigureAwait(false))
         await using (var destination = new FileStream(
@@ -399,7 +464,17 @@ public sealed class DownloadService(
 
                     await destination.WriteAsync(buffer.AsMemory(0, read), token).ConfigureAwait(false);
                     written += read;
-                    tracker.FileProgress(displayName, written);
+                    tracker.FileProgress(request, written);
+
+                    // 限速：批次级共享令牌桶，等待时间在两次读取之间生效。
+                    if (limiter is not null)
+                    {
+                        var delay = limiter.Reserve(read);
+                        if (delay > TimeSpan.Zero)
+                        {
+                            await Task.Delay(delay, token).ConfigureAwait(false);
+                        }
+                    }
                 }
             }
             finally
@@ -412,7 +487,7 @@ public sealed class DownloadService(
 
         if (!await IsValidFileAsync(partPath, request, token, acceptUnknown: true).ConfigureAwait(false))
         {
-            File.Delete(partPath);
+            _artifacts.Discard(partPath);
             throw new InvalidDataException("大小或哈希校验失败。");
         }
 
@@ -490,13 +565,24 @@ public sealed class DownloadService(
     private static HashAlgorithmName ToHashAlgorithmName(HashingAlgorithm algorithm) =>
         algorithm == HashingAlgorithm.Sha1 ? HashAlgorithmName.SHA1 : HashAlgorithmName.SHA256;
 
+    private int ResolveMaxAttempts()
+    {
+        if (!settings.Get<bool>("network.autoRetry"))
+        {
+            return 1;
+        }
+
+        return Math.Clamp(settings.Get<int>("network.maxRetryAttempts"), 1, MaxConfiguredAttempts);
+    }
+
     private static bool IsRetryable(Exception exception) => exception switch
     {
         HttpRequestException http => http.StatusCode is null ||
                                      (int)http.StatusCode >= 500 ||
                                      http.StatusCode is HttpStatusCode.RequestTimeout or HttpStatusCode.TooManyRequests,
         IOException => true,
-        InvalidDataException => true,
+        // 只对可恢复的传输问题重试；大小/哈希校验失败是内容完整性错误，不重试。
+        DownloadRestartRequiredException => true,
         // HttpClient 连接超时会以 TaskCanceledException 形式抛出，用户取消已在上层过滤。
         OperationCanceledException => true,
         TimeoutException => true,
@@ -513,6 +599,12 @@ public sealed class DownloadService(
             : OperationErrors.Classify(exception);
 
     private static long GetFileLength(string path) => File.Exists(path) ? new FileInfo(path).Length : 0;
+
+    private static bool HaveSameContent(DownloadRequest left, DownloadRequest right) =>
+        left.Algorithm == right.Algorithm &&
+        long.Equals(left.Size, right.Size) &&
+        string.Equals(left.Hash, right.Hash, StringComparison.OrdinalIgnoreCase) &&
+        left.Urls.SequenceEqual(right.Urls);
 
     /// <summary>
     /// 把一个下载批次的进度同时写入旧 <see cref="DownloadProgress"/> 与统一任务中心。
@@ -538,6 +630,7 @@ public sealed class DownloadService(
         private long _completedBytes;
         private int _completedFiles;
         private string? _currentItem;
+        private string? _currentDestinationPath;
         private long _currentItemBytes;
         private long? _currentItemTotalBytes;
         private long _lastReportMilliseconds = -ReportIntervalMilliseconds;
@@ -599,12 +692,14 @@ public sealed class DownloadService(
 
         public Guid? OperationId => _operation?.Id;
 
-        public void FileStarted(string file, long? totalBytes, long initialBytes)
+        public void FileStarted(DownloadRequest request, long? totalBytes, long initialBytes)
         {
             lock (_gate)
             {
-                _activeBytes[file] = initialBytes;
-                _currentItem = file;
+                var destination = Path.GetFullPath(request.DestinationPath);
+                _activeBytes[destination] = initialBytes;
+                _currentItem = request.DisplayName ?? Path.GetFileName(destination);
+                _currentDestinationPath = destination;
                 _currentItemBytes = initialBytes;
                 _currentItemTotalBytes = totalBytes;
 
@@ -620,12 +715,14 @@ public sealed class DownloadService(
             }
         }
 
-        public void FileProgress(string file, long bytes)
+        public void FileProgress(DownloadRequest request, long bytes)
         {
             lock (_gate)
             {
-                _activeBytes[file] = bytes;
-                _currentItem = file;
+                var destination = Path.GetFullPath(request.DestinationPath);
+                _activeBytes[destination] = bytes;
+                _currentItem = request.DisplayName ?? Path.GetFileName(destination);
+                _currentDestinationPath = destination;
                 _currentItemBytes = bytes;
                 ClearRetryLocked();
 
@@ -636,14 +733,16 @@ public sealed class DownloadService(
             }
         }
 
-        public void FileCompleted(string file, long size, bool skipped)
+        public void FileCompleted(DownloadRequest request, long size, bool skipped)
         {
             lock (_gate)
             {
-                _activeBytes.Remove(file);
+                var destination = Path.GetFullPath(request.DestinationPath);
+                _activeBytes.Remove(destination);
                 _completedBytes += size;
                 _completedFiles++;
-                _currentItem = file;
+                _currentItem = request.DisplayName ?? Path.GetFileName(destination);
+                _currentDestinationPath = destination;
                 _currentItemBytes = size;
                 _currentItemTotalBytes = size;
                 ClearRetryLocked();
@@ -651,14 +750,15 @@ public sealed class DownloadService(
             }
         }
 
-        public void Retry(string file, int attempt, int maxAttempts, string? reason)
+        public void Retry(DownloadRequest request, int attempt, int maxAttempts, string? reason)
         {
             lock (_gate)
             {
                 _retryAttempt = attempt;
                 _retryMaxAttempts = maxAttempts;
                 _retryReason = reason;
-                _currentItem = file;
+                _currentItem = request.DisplayName ?? Path.GetFileName(request.DestinationPath);
+                _currentDestinationPath = Path.GetFullPath(request.DestinationPath);
                 PublishLocked();
             }
 
@@ -739,6 +839,7 @@ public sealed class DownloadService(
                 RetryAttempt = _retryAttempt,
                 MaxRetryAttempts = _retryMaxAttempts,
                 RetryReason = _retryReason,
+                DestinationPath = _currentDestinationPath,
             });
 
             _operation?.Report(new OperationProgressUpdate
@@ -776,3 +877,9 @@ public sealed class DownloadService(
                 .FirstOrDefault(host => !string.IsNullOrWhiteSpace(host));
     }
 }
+
+/// <summary>
+/// 断点文件不可用等“丢弃后重来”的内部状态。它与大小/哈希校验失败不同，
+/// 属于可重试的传输准备问题，不能把校验失败也当成可重试错误。
+/// </summary>
+internal sealed class DownloadRestartRequiredException(string message) : Exception(message);

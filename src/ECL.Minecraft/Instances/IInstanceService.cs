@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using Ecl.Core;
 
@@ -28,6 +28,19 @@ public interface IInstanceService
         string? optiFineVersion = null,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// 把实例记录恢复为给定快照（仅用于失败回滚）：稳定 InstanceId 必须与现有记录一致，
+    /// 其余字段（含 <see cref="GameInstance.VersionId"/> 与时间戳）按给定记录原样写回，
+    /// 不重新推导版本 ID。用户编辑仍走 <see cref="UpdateConfigurationAsync"/>。
+    /// </summary>
+    Task<Result<GameInstance>> RestoreConfigurationAsync(
+        GameInstance restorePoint,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 旧入口：直接移除记录（不写生命周期 journal/隔离区）。仅限同一次创建/导入操作失败时的
+    /// 受控回滚与测试；用户删除必须使用 <c>IInstanceDeletionService</c>。
+    /// </summary>
     Task<Result> DeleteAsync(string instanceId, CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -57,4 +70,25 @@ public interface IInstanceService
         CancellationToken cancellationToken = default);
 
     Task TouchLastPlayedAsync(string instanceId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 把实例重新关联到新目录，保留 InstanceId。目标目录必须存在，且其中的身份标记（若有）必须属于同一实例；
+    /// 不会移动文件或静默接受身份冲突。
+    /// </summary>
+    /// <summary>受控回滚：删除本次创建/导入失败后留下的实例，不产生用户删除痕迹。</summary>
+    Task<Result> RollbackCreatedInstanceAsync(string instanceId, CancellationToken cancellationToken = default) =>
+        DeleteAsync(instanceId, cancellationToken);
+
+    Task<Result<GameInstance>> RelocateAsync(
+        string instanceId,
+        string newGameDirectory,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 克隆为独立实例：复制游戏内容并生成新的 InstanceId，不继承事务锁、会话或活动状态。
+    /// </summary>
+    Task<Result<GameInstance>> CloneAsync(
+        string sourceInstanceId,
+        string name,
+        CancellationToken cancellationToken = default);
 }

@@ -1,4 +1,6 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
+
+using Ecl.Java;
 
 namespace Ecl.Minecraft.Launch;
 
@@ -23,4 +25,6 @@ public sealed record LaunchReport(
     string? CommandLine,
     int? ProcessId,
     IReadOnlyList<LaunchStepResult> Steps,
-    TimeSpan Duration);
+    TimeSpan Duration,
+    JavaLaunchPlan? JavaPlan = null,
+    string? SessionId = null);

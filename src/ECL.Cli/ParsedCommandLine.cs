@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 namespace Ecl.Cli;
 
@@ -13,9 +13,22 @@ public sealed class ParsedCommandLine
         "default",
         "dry-run",
         "accept-eula",
+        "accept-java-risk",
+        "accept-security-risk",
         "verbose",
         "check",
         "no-dependencies",
+        "no-icons",
+        "no-deep",
+        "shallow",
+        "keep-extra",
+        "no-safety",
+        "allow-running",
+        "deep",
+        "apply",
+        "resolved",
+        "history",
+        "no-save",
     };
 
     private readonly Dictionary<string, string?> _options = new(StringComparer.Ordinal);

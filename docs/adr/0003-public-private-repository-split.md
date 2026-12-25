@@ -1,11 +1,17 @@
 # ADR 0003：public 与 private 仓库分离
 
-- 状态：已采纳
-- 日期：2026-10-26
+> 生命周期迁移说明：原有实现及实机验证状态予以保留；本次仅拆分决策与实施状态，不构成技术回退。
+
+> 生命周期迁移说明：本文件原有状态已拆分为决策状态与实施状态；既有实机验证和已完成实现予以保留，不因本次状态格式迁移而回退。
+
+- Decision: Accepted
+- Implementation: Verified
+- Date: 2026-10-26
+- Scope: ECL 架构与实现
 
 ## 背景
 
-项目采用 GPL-3.0-or-later，源码必须公开；但代码签名证书、私钥、发布/上传凭据和服务端秘密不能公开。Microsoft 桌面 OAuth 使用 public client + PKCE，不应存在客户端 Client Secret。二者生命周期与访问控制完全不同。
+项目原创代码采用 GPL-3.0-only（SPDX: `GPL-3.0-only`），源码必须公开；但代码签名证书、私钥、发布/上传凭据和服务端秘密不能公开。Microsoft 桌面 OAuth 使用 public client + PKCE，不应存在客户端 Client Secret。二者生命周期与访问控制完全不同。
 
 ## 决策
 

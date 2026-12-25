@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using Ecl.Operations;
 using Xunit;
@@ -100,6 +100,25 @@ public sealed class OperationServiceTests
         Assert.Equal("download.broken", snapshot.Error.Code);
         Assert.True(snapshot.CanRetry);
         Assert.False(snapshot.IsPaused);
+    }
+
+    [Fact]
+    public void QuotaExhaustedFailureCannotAutoRetry()
+    {
+        using var service = new OperationService();
+        using var handle = service.Begin(new OperationStart
+        {
+            Kind = OperationKind.Install,
+            Title = "quota",
+            CanRetry = true,
+        });
+
+        handle.Fail(OperationErrors.FromCode(
+            "curseforge.quota_exhausted",
+            "CurseForge daily quota exhausted."));
+
+        Assert.Equal(OperationErrorKind.QuotaExhausted, handle.Snapshot.Error?.Kind);
+        Assert.False(handle.Snapshot.CanRetry);
     }
 
     [Fact]

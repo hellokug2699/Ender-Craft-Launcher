@@ -1,5 +1,6 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
+using Ecl.Configuration.Network;
 using Ecl.Operations;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -11,7 +12,11 @@ public static class DownloadServiceCollectionExtensions
     {
         // 下载是第一个接入统一任务中心的服务；Operation Store 同时供 UI / CLI 读取。
         services.AddEclOperations();
+        // D-04：代理凭据只进入 Windows 用户范围保护存储，不进入普通设置 JSON。
+        services.AddSingleton<IProxyCredentialStore, WindowsDpapiProxyCredentialStore>();
+        services.AddSingleton<IProxyConnectionTester, ProxyConnectionTester>();
         services.AddSingleton<IHttpClientProvider, SettingsHttpClientProvider>();
+        services.AddSingleton(new DownloadArtifactLifecycle());
         services.AddSingleton<DownloadSourceResolver>();
         services.AddSingleton<DownloadService>();
         services.AddSingleton<IDownloadService>(provider => provider.GetRequiredService<DownloadService>());

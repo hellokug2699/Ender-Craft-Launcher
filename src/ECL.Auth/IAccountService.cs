@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using Ecl.Core;
 
@@ -9,6 +9,9 @@ public interface IAccountService
     Task<IReadOnlyList<Account>> GetAccountsAsync(CancellationToken cancellationToken = default);
 
     Task<Account?> GetDefaultAccountAsync(CancellationToken cancellationToken = default);
+
+    /// <summary>读取指定账户及其安全凭据；仅返回普通账户元数据不足以后台续期。</summary>
+    Task<Account?> GetAccountAsync(string accountId, CancellationToken cancellationToken = default);
 
     Task<Result<Account>> AddOfflineAsync(string name, bool makeDefault = false, CancellationToken cancellationToken = default);
 

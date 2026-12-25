@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using Ecl.Core;
 using Ecl.Download;
@@ -284,6 +284,44 @@ public sealed class ModDependencyInstallerTests
 
         public Task<Result<ModpackImportResult>> CreateInstanceAndImportModpackAsync(
             ContentHit hit,
+            IProgress<ContentProgress>? progress = null,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<Result<ContentInstallReport>> InstallVersionAsync(
+            string instanceId,
+            ContentHit hit,
+            ContentVersion version,
+            IProgress<ContentProgress>? progress = null,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<Result<ContentDownloadReport>> DownloadVersionAsync(
+            ContentHit hit,
+            ContentVersion version,
+            string directory,
+            IProgress<ContentProgress>? progress = null,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<Result<ContentInstallReport>> InstallVersionToWorldAsync(
+            string instanceId,
+            Ecl.Minecraft.World.DatapackTarget target,
+            ContentHit hit,
+            ContentVersion version,
+            IProgress<ContentProgress>? progress = null,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<Result<ModpackPreparation>> PrepareModpackAsync(
+            ContentHit hit,
+            ContentVersion version,
+            IProgress<ContentProgress>? progress = null,
+            CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
+
+        public Task<Result<ModpackImportResult>> DeployModpackAsync(
+            ModpackDeploymentRequest request,
             IProgress<ContentProgress>? progress = null,
             CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();

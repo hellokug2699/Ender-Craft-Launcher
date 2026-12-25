@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Text.Json;
 using Ecl.Core;
@@ -104,6 +104,11 @@ public sealed class SettingsService : ISettingsService
 
     public bool IsVisible(OptionDefinition definition, string? instanceId = null)
     {
+        if (definition.IsHidden)
+        {
+            return false;
+        }
+
         if (string.IsNullOrEmpty(definition.VisibleWhenKey))
         {
             return true;

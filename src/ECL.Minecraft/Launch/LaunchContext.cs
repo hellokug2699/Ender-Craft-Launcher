@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using Ecl.Auth;
 using Ecl.Configuration.Settings;
@@ -21,9 +21,32 @@ public sealed class LaunchContext
 
     public required bool DryRun { get; init; }
 
+    /// <summary>CLI 显式接受 Java 风险；UI 通过持久化确认记录表达同一语义。</summary>
+    public bool AcceptJavaRisk { get; init; }
+
+    /// <summary>用户已明确接受当前实例的已知安全风险并选择继续本次启动。</summary>
+    public bool AcceptSecurityRisk { get; init; }
+
+    /// <summary>
+    /// 交互式风险确认回调（GUI 注入）。为 null 表示本次调用没有交互通道（CLI、自动化、
+    /// Dry Run），此时只认显式标志 <see cref="AcceptSecurityRisk"/>，不得静默放行。
+    /// </summary>
+    public SecurityRiskConsentHandler? ConfirmSecurityRisk { get; init; }
+
     public JavaRuntime? Java { get; set; }
 
+    public JavaLaunchPlan? JavaPlan { get; set; }
+
     public MinecraftVersion? Version { get; set; }
+
+    /// <summary>
+    /// 本次启动实际使用的库列表。<see cref="Versions.VersionLibraryResolver"/> 已在解析版本时
+    /// 按合并型 JSON 的 <c>patches</c> 优先级重排库顺序；这里只做启动期剔除：
+    /// Cleanroom 移除 LWJGL 2（必须使用 LWJGL 3 + lwjglxx），并剔除已被替代的同包旧构件
+    /// （见 <see cref="LaunchLibraryFilter"/>）。
+    /// </summary>
+    public IReadOnlyList<VersionLibrary> EffectiveLibraries =>
+        Version is null ? [] : LaunchLibraryFilter.Apply(Instance.Loader, Version.Libraries);
 
     public int MemoryMb { get; set; } = 4096;
 
@@ -40,6 +63,9 @@ public sealed class LaunchContext
     public LaunchCommand? Command { get; set; }
 
     public int? ProcessId { get; set; }
+
+    /// <summary>本次启动的日志会话 ID；为空表示会话创建失败或 Dry Run。</summary>
+    public string? SessionId { get; set; }
 
     public string InstanceDirectory => Paths.GetInstanceDirectory(Instance.Id);
 

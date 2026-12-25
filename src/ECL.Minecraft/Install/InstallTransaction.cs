@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Text.Json;
 using Ecl.Core;
@@ -15,8 +15,23 @@ public sealed class InstallTransaction
 {
     private readonly Dictionary<string, TrackedFile> _files = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> _directories = [];
+    private readonly List<string> _sharedTransactions = [];
     private bool _committed;
     private bool _rolledBack;
+
+    /// <summary>本次安装已提交、需要在失败时整体撤销的共享 JSON 事务。</summary>
+    public IReadOnlyList<string> SharedTransactions => _sharedTransactions;
+
+    public void TrackSharedTransaction(string transactionId)
+    {
+        if (!string.IsNullOrWhiteSpace(transactionId) &&
+            !_sharedTransactions.Contains(transactionId, StringComparer.Ordinal))
+        {
+            _sharedTransactions.Add(transactionId);
+        }
+    }
+
+    public void ClearSharedTransactions() => _sharedTransactions.Clear();
 
     public void TrackFile(string path)
     {
@@ -59,18 +74,23 @@ public sealed class InstallTransaction
         _committed = true;
         _directories.Clear();
         _files.Clear();
+        _sharedTransactions.Clear();
     }
 
-    /// <summary>回滚本次安装写入的文件，返回人类可读的操作记录（用于诊断文件与日志）。</summary>
-    public IReadOnlyList<string> Rollback()
+    /// <summary>
+    /// 回滚本次安装写入的文件。返回人类可读的操作记录（用于诊断文件与日志）与未完成的失败项；
+    /// 失败项非空时文件级回滚不完整，调用方不得宣称实例已回到原状态。
+    /// </summary>
+    public InstallRollbackResult Rollback()
     {
         if (_committed || _rolledBack)
         {
-            return [];
+            return InstallRollbackResult.Empty;
         }
 
         _rolledBack = true;
         var actions = new List<string>();
+        var failures = new List<string>();
 
         foreach (var (path, tracked) in _files)
         {
@@ -89,7 +109,9 @@ public sealed class InstallTransaction
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                actions.Add($"failed to rollback {path}: {exception.Message}");
+                var failure = $"failed to rollback {path}: {exception.Message}";
+                actions.Add(failure);
+                failures.Add(failure);
             }
         }
 
@@ -106,13 +128,15 @@ public sealed class InstallTransaction
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
-                actions.Add($"failed to remove directory {directory}: {exception.Message}");
+                var failure = $"failed to remove directory {directory}: {exception.Message}";
+                actions.Add(failure);
+                failures.Add(failure);
             }
         }
 
         _files.Clear();
         _directories.Clear();
-        return actions;
+        return new InstallRollbackResult(actions, failures);
     }
 
     public static string WriteDiagnostics(

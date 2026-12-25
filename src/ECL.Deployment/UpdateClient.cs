@@ -1,6 +1,7 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Net;
+using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using Ecl.Core;
 
@@ -14,6 +15,8 @@ public sealed record UpdateCheckResult(
 
 public static class UpdateFeed
 {
+    public const string OfficialBaseAddress = "https://updates.endercraftlauncher.top/";
+
     public static Uri GetManifestUri(Uri feedBase, UpdateChannel channel) =>
         new(NormalizeBase(feedBase), $"{channel.ToApiValue()}/update-manifest.json");
 
@@ -21,7 +24,9 @@ public static class UpdateFeed
         new(NormalizeBase(feedBase), $"{channel.ToApiValue()}/update-manifest.sig");
 
     public static Uri GetPackageUri(Uri manifestUri, UpdatePackage package) =>
-        new(manifestUri, package.FileName);
+        Uri.TryCreate(package.FileName, UriKind.Absolute, out var absolute)
+            ? absolute
+            : new Uri(manifestUri, package.FileName);
 
     private static Uri NormalizeBase(Uri feedBase) =>
         feedBase.AbsoluteUri.EndsWith('/') ? feedBase : new Uri(feedBase.AbsoluteUri + "/");
@@ -33,6 +38,12 @@ public static class UpdateFeed
 /// </summary>
 public sealed class UpdateClient(HttpClient http, UpdateSignatureVerifier verifier)
 {
+    public static HttpClient CreateNoRedirectHttpClient(TimeSpan? timeout = null) =>
+        new(new HttpClientHandler { AllowAutoRedirect = false })
+        {
+            Timeout = timeout ?? TimeSpan.FromSeconds(30),
+        };
+
     private const int MaxManifestBytes = 1024 * 1024;
     private const int MaxSignatureBytes = 16 * 1024;
 
@@ -68,13 +79,41 @@ public sealed class UpdateClient(HttpClient http, UpdateSignatureVerifier verifi
         var verified = verifier.Verify(manifestBytes.Value!, signature.Value!);
         if (!verified.IsSuccess)
         {
-            return Result<UpdateCheckResult>.Fail(verified.Error!);
+            // A Pages deployment can switch between the two independent GETs.
+            // Retry the pair once so a transient old-signature/new-Manifest mix
+            // does not make an otherwise healthy channel appear permanently broken.
+            signature = await GetBytesAsync(signatureUri, MaxSignatureBytes, cancellationToken)
+                .ConfigureAwait(false);
+            if (!signature.IsSuccess)
+            {
+                return Result<UpdateCheckResult>.Fail(signature.Error!);
+            }
+
+            manifestBytes = await GetBytesAsync(manifestUri, MaxManifestBytes, cancellationToken)
+                .ConfigureAwait(false);
+            if (!manifestBytes.IsSuccess)
+            {
+                return Result<UpdateCheckResult>.Fail(manifestBytes.Error!);
+            }
+
+            verified = verifier.Verify(manifestBytes.Value!, signature.Value!);
+            if (!verified.IsSuccess)
+            {
+                return Result<UpdateCheckResult>.Fail(verified.Error!);
+            }
         }
 
         var parsed = UpdateManifestParser.Parse(manifestBytes.Value!);
         if (!parsed.IsSuccess)
         {
             return Result<UpdateCheckResult>.Fail(parsed.Error!);
+        }
+
+        if (parsed.Value!.Channel != channel)
+        {
+            return Result<UpdateCheckResult>.Fail(
+                "update.channel_mismatch",
+                "更新清单的频道与当前请求频道不一致。");
         }
 
         return Result<UpdateCheckResult>.Ok(new UpdateCheckResult(
@@ -90,9 +129,13 @@ public sealed class UpdateClient(HttpClient http, UpdateSignatureVerifier verifi
         string destination,
         CancellationToken cancellationToken = default)
     {
-        if (packageUri.Scheme != Uri.UriSchemeHttps)
+        if (packageUri.Scheme != Uri.UriSchemeHttps ||
+            (manifest.Package.IsAbsoluteUrl &&
+             (!Uri.TryCreate(manifest.Package.FileName, UriKind.Absolute, out var declaredPackageUri) ||
+              declaredPackageUri != packageUri ||
+              !IsAllowedPackageUri(packageUri, manifest.Channel, manifest.Version, manifest.Architecture, manifest.Package.Sha256))))
         {
-            return Result.Fail("update.insecure_package", "更新包必须使用 HTTPS 下载。");
+            return Result.Fail("update.insecure_package", "更新包必须使用受信任的 GitHub Release 地址。");
         }
 
         var directory = Path.GetDirectoryName(destination);
@@ -104,8 +147,7 @@ public sealed class UpdateClient(HttpClient http, UpdateSignatureVerifier verifi
         var temporary = destination + ".part";
         try
         {
-            using var response = await http
-                .GetAsync(packageUri, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+            using var response = await SendPackageRequestAsync(packageUri, cancellationToken)
                 .ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
@@ -172,14 +214,100 @@ public sealed class UpdateClient(HttpClient http, UpdateSignatureVerifier verifi
         }
     }
 
+    private static bool IsAllowedPackageUri(
+        Uri uri,
+        UpdateChannel channel,
+        ReleaseVersion version,
+        UpdateArchitecture architecture,
+        string sha256)
+    {
+        if (!string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase) ||
+            uri.Port != 443 || !string.IsNullOrEmpty(uri.UserInfo) ||
+            !string.IsNullOrEmpty(uri.Query) || !string.IsNullOrEmpty(uri.Fragment))
+        {
+            return false;
+        }
+
+        var expectedFile = $"ECL-{version}-win-{architecture.ToApiValue()}-{sha256}.zip";
+        var expectedPath = $"/hellokug2699/Ender-Craft-Launcher/releases/download/{channel.ToApiValue()}-packages/{expectedFile}";
+        return string.Equals(uri.AbsolutePath, expectedPath, StringComparison.Ordinal);
+    }
+
+    private async Task<HttpResponseMessage> SendPackageRequestAsync(
+        Uri packageUri,
+        CancellationToken cancellationToken)
+    {
+        var current = packageUri;
+        for (var redirectCount = 0; redirectCount <= 5; redirectCount++)
+        {
+            using var request = CreateRequest(current);
+            var response = await http.SendAsync(
+                    request,
+                    HttpCompletionOption.ResponseHeadersRead,
+                    cancellationToken)
+                .ConfigureAwait(false);
+
+            if ((int)response.StatusCode is >= 300 and < 400)
+            {
+                var location = response.Headers.Location;
+                response.Dispose();
+                if (location is null || redirectCount == 5)
+                {
+                    throw new HttpRequestException("GitHub Release asset redirect chain is invalid or too long.");
+                }
+
+                var next = location.IsAbsoluteUri ? location : new Uri(current, location);
+                if (!IsAllowedReleaseRedirect(next))
+                {
+                    throw new HttpRequestException("GitHub Release asset redirected to an untrusted host.");
+                }
+
+                current = next;
+                continue;
+            }
+
+            if (response.RequestMessage?.RequestUri is { } finalUri && finalUri != current)
+            {
+                response.Dispose();
+                throw new HttpRequestException("The HTTP handler followed an unvalidated redirect.");
+            }
+
+            return response;
+        }
+
+        throw new HttpRequestException("GitHub Release asset redirect chain exceeded the limit.");
+    }
+
+    private static bool IsAllowedReleaseRedirect(Uri uri) =>
+        uri.Scheme == Uri.UriSchemeHttps &&
+        uri.Port == 443 &&
+        string.IsNullOrEmpty(uri.UserInfo) &&
+        (string.Equals(uri.Host, "release-assets.githubusercontent.com", StringComparison.OrdinalIgnoreCase) ||
+         string.Equals(uri.Host, "objects.githubusercontent.com", StringComparison.OrdinalIgnoreCase));
+
+    private static HttpRequestMessage CreateRequest(Uri uri)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Get, uri);
+        request.Headers.UserAgent.Add(new ProductInfoHeaderValue("EnderCraftLauncher", "0.9.1"));
+        request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("*/*"));
+        return request;
+    }
+
     private async Task<Result<byte[]>> GetBytesAsync(
         Uri uri,
         int maxBytes,
         CancellationToken cancellationToken)
     {
+        using var request = CreateRequest(uri);
+        request.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true, NoStore = true };
         using var response = await http
-            .GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
             .ConfigureAwait(false);
+        if ((int)response.StatusCode is >= 300 and < 400 ||
+            response.RequestMessage?.RequestUri is { } finalUri && finalUri != uri)
+        {
+            return Result<byte[]>.Fail("update.feed_redirect_rejected", "更新源发生未授权重定向，已拒绝。");
+        }
         if (!response.IsSuccessStatusCode)
         {
             return Result<byte[]>.Fail(

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -16,6 +16,7 @@ public sealed partial class AccountService : IAccountService
     private readonly IAuthServerStore _authServers;
     private readonly ILogger<AccountService> _logger;
     private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly SemaphoreSlim _refreshGate = new(1, 1);
 
     public AccountService(
         IAccountStore store,
@@ -48,6 +49,7 @@ public sealed partial class AccountService : IAccountService
 
     public async Task<Account?> GetDefaultAccountAsync(CancellationToken cancellationToken = default)
     {
+        string? accountId;
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -56,32 +58,20 @@ public sealed partial class AccountService : IAccountService
                 ? document.Accounts.FirstOrDefault(item => item.Id == document.DefaultAccountId)
                 : null;
             account ??= document.Accounts.FirstOrDefault();
-
-            if (account is null || account.Type == AccountType.Offline)
-            {
-                return account;
-            }
-
-            var credentials = await _credentials.GetAsync(account.Id, cancellationToken).ConfigureAwait(false);
-            if (!credentials.IsSuccess)
-            {
-                _logger.LogWarning("账户 {AccountId} 缺少安全凭据：{Code}", account.Id, credentials.Error?.Code);
-                return account;
-            }
-
-            return account with
-            {
-                AccessToken = credentials.Value!.MinecraftAccessToken,
-                RefreshToken = credentials.Value.MicrosoftRefreshToken,
-                ClientToken = credentials.Value.AuthlibClientToken,
-                MinecraftTokenExpiresAt = credentials.Value.MinecraftTokenExpiresAt,
-            };
+            accountId = account?.Id;
         }
         finally
         {
             _gate.Release();
         }
+
+        return accountId is null
+            ? null
+            : await GetAccountWithCredentialsAsync(accountId, cancellationToken).ConfigureAwait(false);
     }
+
+    public Task<Account?> GetAccountAsync(string accountId, CancellationToken cancellationToken = default) =>
+        GetAccountWithCredentialsAsync(accountId, cancellationToken);
 
     public async Task<Result<Account>> AddOfflineAsync(string name, bool makeDefault = false, CancellationToken cancellationToken = default)
     {
@@ -386,42 +376,26 @@ public sealed partial class AccountService : IAccountService
         MicrosoftAuthenticationOptions options,
         CancellationToken cancellationToken = default)
     {
-        Account account;
-        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await _refreshGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var document = _store.Load();
-            var found = document.Accounts.FirstOrDefault(item => item.Id == accountId);
-            if (found is null)
+            var account = await GetAccountWithCredentialsAsync(accountId, cancellationToken).ConfigureAwait(false);
+            if (account is null)
             {
                 return Result<Account>.Fail("account.not_found", "账户不存在。");
             }
 
-            if (found.Type != AccountType.Microsoft)
+            if (account.Type != AccountType.Microsoft)
             {
                 return Result<Account>.Fail("account.invalid_type", "只有 Microsoft 账户需要刷新凭据。");
             }
 
-            var credentials = await _credentials.GetAsync(accountId, cancellationToken).ConfigureAwait(false);
-            if (!credentials.IsSuccess)
-            {
-                return Result<Account>.Fail(credentials.Error!);
-            }
-
-            account = found with
-            {
-                AccessToken = credentials.Value!.MinecraftAccessToken,
-                RefreshToken = credentials.Value.MicrosoftRefreshToken,
-                MinecraftTokenExpiresAt = credentials.Value.MinecraftTokenExpiresAt,
-            };
+            return await RefreshCoreAsync(account, options, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
-            _gate.Release();
+            _refreshGate.Release();
         }
-
-        // 网络请求在锁外执行，避免刷新期间阻塞其他账户读写操作。
-        return await RefreshCoreAsync(account, options, cancellationToken).ConfigureAwait(false);
     }
 
     public async Task<Result<Account>> EnsureFreshAsync(
@@ -435,50 +409,62 @@ public sealed partial class AccountService : IAccountService
             return Result<Account>.Ok(account);
         }
 
-        var now = DateTimeOffset.UtcNow;
-        // 优先使用凭据里记录的有效期；旧凭据没有记录时，从 token 自身的 exp 声明推断，
-        // 避免“不知道有效期就盲目刷新”。
-        var expiry = account.MinecraftTokenExpiresAt ?? TryReadTokenExpiry(account.AccessToken);
+        await _refreshGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            // 先重读已持久化的最新凭据。另一个调用或先前刷新可能已经轮换 token，
+            // 不能再拿调用方手里的旧 refresh token 再次请求。
+            var current = await GetAccountWithCredentialsAsync(account.Id, cancellationToken).ConfigureAwait(false)
+                          ?? account;
+            var now = DateTimeOffset.UtcNow;
+            // 优先使用凭据里记录的有效期；旧凭据没有记录时，从 token 自身的 exp 声明推断，
+            // 避免“不知道有效期就盲目刷新”。
+            var expiry = current.MinecraftTokenExpiresAt ?? TryReadTokenExpiry(current.AccessToken);
 
-        if (expiry is { } valid && valid - now > margin)
-        {
-            _logger.LogInformation(
-                "Microsoft 账户 {AccountId} 的 Minecraft token 仍有效（剩余 {Remaining}），复用现有凭据，不执行刷新。",
-                account.Id,
-                DescribeRemaining(valid - now));
-            return Result<Account>.Ok(account with { MinecraftTokenExpiresAt = valid });
-        }
+            if (expiry is { } valid && valid - now > margin)
+            {
+                _logger.LogInformation(
+                    "Microsoft 账户 {AccountId} 的 Minecraft token 仍有效（剩余 {Remaining}），复用现有凭据，不执行刷新。",
+                    current.Id,
+                    DescribeRemaining(valid - now));
+                return Result<Account>.Ok(current with { MinecraftTokenExpiresAt = valid });
+            }
 
-        if (expiry is null)
-        {
-            _logger.LogInformation(
-                "Microsoft 账户 {AccountId} 的 Minecraft token 有效期未知，执行一次静默刷新以确认。",
-                account.Id);
-        }
-        else
-        {
-            _logger.LogInformation(
-                "Microsoft 账户 {AccountId} 的 Minecraft token 将在 {Remaining} 后过期（提前 {Margin} 刷新），执行静默刷新。",
-                account.Id,
-                DescribeRemaining(expiry.Value - now),
-                DescribeRemaining(margin));
-        }
+            if (expiry is null)
+            {
+                _logger.LogInformation(
+                    "Microsoft 账户 {AccountId} 的 Minecraft token 有效期未知，执行一次静默刷新以确认。",
+                    current.Id);
+            }
+            else
+            {
+                _logger.LogInformation(
+                    "Microsoft 账户 {AccountId} 的 Minecraft token 将在 {Remaining} 后过期（提前 {Margin} 刷新），执行静默刷新。",
+                    current.Id,
+                    DescribeRemaining(expiry.Value - now),
+                    DescribeRemaining(margin));
+            }
 
-        var refreshed = await RefreshCoreAsync(account, options, cancellationToken).ConfigureAwait(false);
-        if (refreshed.IsSuccess)
-        {
+            var refreshed = await RefreshCoreAsync(current, options, cancellationToken).ConfigureAwait(false);
+            if (refreshed.IsSuccess)
+            {
+                return refreshed;
+            }
+
+            // 刷新失败但旧 token 仍未过期时继续使用旧 token；只有已过期才阻断启动。
+            if (current.MinecraftTokenExpiresAt is { } stillValid &&
+                stillValid > now &&
+                !string.IsNullOrWhiteSpace(current.AccessToken))
+            {
+                return Result<Account>.Ok(current);
+            }
+
             return refreshed;
         }
-
-        // 刷新失败但旧 token 仍未过期时继续使用旧 token；只有已过期才阻断启动。
-        if (account.MinecraftTokenExpiresAt is { } stillValid &&
-            stillValid > now &&
-            !string.IsNullOrWhiteSpace(account.AccessToken))
+        finally
         {
-            return Result<Account>.Ok(account);
+            _refreshGate.Release();
         }
-
-        return refreshed;
     }
 
     /// <summary>
@@ -492,68 +478,100 @@ public sealed partial class AccountService : IAccountService
             return Result<Account>.Ok(account);
         }
 
-        var server = await ResolveAuthServerAsync(account.AuthServerId ?? string.Empty, cancellationToken).ConfigureAwait(false);
-        if (!server.IsSuccess)
+        await _refreshGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
         {
-            return Result<Account>.Fail(server.Error!);
-        }
+            var current = await GetAccountWithCredentialsAsync(account.Id, cancellationToken).ConfigureAwait(false)
+                          ?? account;
+            var server = await ResolveAuthServerAsync(
+                    current.AuthServerId ?? string.Empty,
+                    cancellationToken)
+                .ConfigureAwait(false);
+            if (!server.IsSuccess)
+            {
+                return Result<Account>.Fail(server.Error!);
+            }
 
-        if (string.IsNullOrWhiteSpace(account.AccessToken))
-        {
-            return Result<Account>.Fail("auth.thirdparty_relogin", "第三方账户缺少登录凭据，请重新登录。");
-        }
+            if (string.IsNullOrWhiteSpace(current.AccessToken))
+            {
+                return Result<Account>.Fail("auth.thirdparty_relogin", "第三方账户缺少登录凭据，请重新登录。");
+            }
 
-        var validated = await _authlibAuthentication
-            .ValidateAsync(server.Value!, account.AccessToken, account.ClientToken ?? string.Empty, cancellationToken)
-            .ConfigureAwait(false);
-        if (validated.IsSuccess && validated.Value)
-        {
-            _logger.LogInformation(
-                "第三方账户 {AccountId} 的令牌仍然有效（{Server}），复用现有凭据，不执行刷新。",
-                account.Id,
-                server.Value!.Name);
-            return Result<Account>.Ok(account);
-        }
+            // Yggdrasil 没有独立 refresh token。服务器通常只允许用“仍有效的 access token”
+            // 换一个新 access token；一旦 validate 已拒绝，旧 token 往往也再不能 refresh。
+            // 因此先主动轮换并立即持久化，不能等失效后才尝试。
+            var refreshed = await _authlibAuthentication
+                .RefreshAsync(
+                    server.Value!,
+                    current.AccessToken,
+                    current.ClientToken ?? string.Empty,
+                    cancellationToken,
+                    current.Name,
+                    current.Uuid)
+                .ConfigureAwait(false);
+            if (refreshed.IsSuccess)
+            {
+                var credentials = new AccountCredentials
+                {
+                    MinecraftAccessToken = refreshed.Value!.AccessToken,
+                    AuthlibClientToken = refreshed.Value.ClientToken,
+                };
+                var save = await _credentials
+                    .SaveAsync(current.Id, credentials, cancellationToken)
+                    .ConfigureAwait(false);
+                if (!save.IsSuccess)
+                {
+                    return Result<Account>.Fail(save.Error!);
+                }
 
-        if (!validated.IsSuccess)
-        {
-            // 校验请求本身失败（例如服务器暂时不可达）：保留现有令牌，避免因网络问题挡住启动。
+                _logger.LogInformation("已主动刷新第三方账户 {AccountId} 的凭据。", current.Id);
+                return Result<Account>.Ok(current with
+                {
+                    AccessToken = credentials.MinecraftAccessToken,
+                    ClientToken = credentials.AuthlibClientToken,
+                });
+            }
+
+            // 不支持 refresh 的实现或瞬时网络错误：若当前 access token 仍有效就继续使用。
+            // 只有服务器明确拒绝当前 token、且 refresh 也不可用时，才要求重新登录。
+            var validated = await _authlibAuthentication
+                .ValidateAsync(
+                    server.Value!,
+                    current.AccessToken,
+                    current.ClientToken ?? string.Empty,
+                    cancellationToken)
+                .ConfigureAwait(false);
+            if (validated.IsSuccess && validated.Value)
+            {
+                _logger.LogWarning(
+                    "第三方账户 {AccountId} 的主动刷新失败（{RefreshCode}），但当前令牌仍有效，继续使用。",
+                    current.Id,
+                    refreshed.Error?.Code);
+                return Result<Account>.Ok(current);
+            }
+
+            if (!validated.IsSuccess)
+            {
+                _logger.LogWarning(
+                    "第三方账户 {AccountId} 无法校验：{ValidateCode}；主动刷新：{RefreshCode}；保留现有凭据。",
+                    current.Id,
+                    validated.Error?.Code,
+                    refreshed.Error?.Code);
+                return Result<Account>.Ok(current);
+            }
+
             _logger.LogWarning(
-                "无法校验第三方账户 {AccountId} 的令牌（{Code}），继续使用现有凭据。",
-                account.Id,
-                validated.Error?.Code);
-            return Result<Account>.Ok(account);
-        }
-
-        var refreshed = await _authlibAuthentication
-            .RefreshAsync(server.Value!, account.AccessToken, account.ClientToken ?? string.Empty, cancellationToken)
-            .ConfigureAwait(false);
-        if (!refreshed.IsSuccess)
-        {
-            _logger.LogWarning("刷新第三方账户 {AccountId} 凭据失败：{Code}", account.Id, refreshed.Error?.Code);
+                "第三方账户 {AccountId} 的令牌已失效，服务器也拒绝刷新：{RefreshCode}",
+                current.Id,
+                refreshed.Error?.Code);
             return Result<Account>.Fail(
                 "auth.thirdparty_relogin",
                 $"第三方账户登录已失效，请在启动器中重新登录：{refreshed.Error?.Message}");
         }
-
-        var credentials = new AccountCredentials
+        finally
         {
-            MinecraftAccessToken = refreshed.Value!.AccessToken,
-            AuthlibClientToken = refreshed.Value.ClientToken,
-        };
-
-        var save = await _credentials.SaveAsync(account.Id, credentials, cancellationToken).ConfigureAwait(false);
-        if (!save.IsSuccess)
-        {
-            return Result<Account>.Fail(save.Error!);
+            _refreshGate.Release();
         }
-
-        _logger.LogInformation("已静默刷新第三方账户 {AccountId} 的凭据。", account.Id);
-        return Result<Account>.Ok(account with
-        {
-            AccessToken = credentials.MinecraftAccessToken,
-            ClientToken = credentials.AuthlibClientToken,
-        });
     }
 
     public async Task<Result<Account>> SignInThirdPartyAsync(
@@ -841,6 +859,43 @@ public sealed partial class AccountService : IAccountService
         }
 
         await _credentials.RemoveAsync(accountId, CancellationToken.None).ConfigureAwait(false);
+    }
+
+    private async Task<Account?> GetAccountWithCredentialsAsync(
+        string accountId,
+        CancellationToken cancellationToken)
+    {
+        Account? account;
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            account = _store.Load().Accounts.FirstOrDefault(item =>
+                string.Equals(item.Id, accountId, StringComparison.Ordinal));
+        }
+        finally
+        {
+            _gate.Release();
+        }
+
+        if (account is null || account.Type == AccountType.Offline)
+        {
+            return account;
+        }
+
+        var credentials = await _credentials.GetAsync(accountId, cancellationToken).ConfigureAwait(false);
+        if (!credentials.IsSuccess)
+        {
+            _logger.LogWarning("账户 {AccountId} 缺少安全凭据：{Code}", account.Id, credentials.Error?.Code);
+            return account;
+        }
+
+        return account with
+        {
+            AccessToken = credentials.Value!.MinecraftAccessToken,
+            RefreshToken = credentials.Value.MicrosoftRefreshToken,
+            ClientToken = credentials.Value.AuthlibClientToken,
+            MinecraftTokenExpiresAt = credentials.Value.MinecraftTokenExpiresAt,
+        };
     }
 
     private async Task<Result<AuthServer>> ResolveAuthServerAsync(string authServerId, CancellationToken cancellationToken = default)

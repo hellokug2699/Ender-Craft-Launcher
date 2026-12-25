@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using Ecl.Core.Localization;
 using Ecl.Operations;
@@ -143,7 +143,8 @@ public sealed class CliOperationReporter : IDisposable
         }
 
         var reason = _localizer.Get($"operations.error.{error.Kind.ToString().ToLowerInvariant()}");
-        _writer.WriteLine("  " + _localizer.Get("operations.failedReason", reason, error.Message));
+        var message = UserFacingErrorText.Format(_localizer, error.Code, error.Message);
+        _writer.WriteLine("  " + _localizer.Get("operations.failedReason", reason, message));
     }
 
     private string StageTextFor(OperationSnapshot snapshot)
