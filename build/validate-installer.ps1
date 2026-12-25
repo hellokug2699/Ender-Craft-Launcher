@@ -41,7 +41,7 @@ try {
     $embeddedHash = (Get-FileHash $embeddedBootstrapper -Algorithm SHA256).Hash
     if ($standaloneHash -ne $embeddedHash) { throw "独立与内嵌 Bootstrapper 并非同一构建。" }
 
-    $standaloneNotices = & $standaloneBootstrapper --notices
+    $standaloneNotices = & $standaloneBootstrapper --notices 2>&1
     if ($LASTEXITCODE -eq 126) {
         $elevationText = $standaloneNotices -join [Environment]::NewLine
         foreach ($requiredLine in @(
@@ -90,7 +90,7 @@ try {
     $userDataFile = Join-Path $userData "keep.txt"
     [System.IO.File]::WriteAllText($userDataFile, "user-data-must-survive")
 
-    $uninstallerNotices = & (Join-Path $target "ECL.Uninstaller.exe") --notices
+    $uninstallerNotices = & (Join-Path $target "ECL.Uninstaller.exe") --notices 2>&1
     if ($LASTEXITCODE -ne 0) { throw "Uninstaller --notices failed: $LASTEXITCODE" }
     if (($uninstallerNotices -join [Environment]::NewLine) -notmatch [regex]::Escape(".NET Runtime License")) {
         throw "Installed Uninstaller is missing embedded runtime license."
