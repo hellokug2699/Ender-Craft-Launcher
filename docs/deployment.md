@@ -113,12 +113,16 @@ ECL.Bootstrapper.exe --install-root "C:\Program Files\ECL" --rollback --deploy-o
 
 # 清理异常中断留下的 staging（不触碰 current 指向的版本）
 ECL.Bootstrapper.exe --install-root "C:\Program Files\ECL" --cleanup
+
+# 离线查看内嵌许可证与第三方通知
+ECL.Bootstrapper.exe --notices
 ```
 
 退出码：`0` 成功；`2` 参数错误；`3` 信任/签名/公钥错误；`4` 部署失败；`5` 启动失败。该映射由 `BootstrapperExitCodes` 统一提供并被单元测试锁定，失败路径不得临时发明新的退出码。
 引导程序使用 `.update.lock` 防止并发更新，日志写入 `bootstrapper.log`；`--apply`、`--rollback` 与 `--cleanup` 都在锁内执行。
 部署前会自动清理未完成的 `staging/`，`versions/` 与 `current.json` 不受影响。
 安装介质中的 Bootstrapper 以单文件自包含方式发布，首次安装不要求目标机器预装 .NET 运行时。
+部署完成后立即为该版本生成经过签名和哈希校验的本地恢复缓存；因此即使首次启动失败，也可以在断网状态下执行 `--repair`。缓存仍受版本数量上限约束，不替代不可变发布 Package。
 
 ## 6. 设置与检查
 
@@ -288,6 +292,16 @@ git checkout <commit-or-tag>
 本地构建如不具备签名私钥，可使用 `-Unsigned` 仅验证打包过程；未签名产物不能作为正式更新源，也不能通过客户端签名校验。
 
 ## 8. 验证记录
+
+2026-12-25，Windows 本机真实双版本矩阵：
+
+- 使用临时 RSA 密钥构建两个完整的 self-contained Release，独立 Installer 释放内嵌介质后静默安装 `1.0.0-ci`。
+- 通过已安装的 Bootstrapper 部署 `1.0.1-ci`，核对 `current.json` 的当前/上一版本指针，并确认部署完成后立即生成 `recovery/versions/1.0.1-ci/recovery-entry.json`。
+- 篡改当前版本内的 `licenses/THIRD-PARTY-LICENSES.md` 后，`--verify` 以完整性退出码 6 拒绝；`--repair` 在断网条件下从本地签名恢复材料恢复 1 个文件并通过完整性验证。
+- `--rollback --deploy-only` 将指针恢复到 `1.0.0-ci`，保留 `1.0.1-ci` 目录；安装根目录之外的哨兵用户文件保持不变。
+- 独立 Uninstaller 完成程序卸载，同时保留安装根目录外的用户数据；篡改 Manifest 的 Installer 继续 fail-closed。
+- 自包含 Bootstrapper 与 Uninstaller 的 `--notices` 均实际运行，确认 GPL、第三方清单与精确 .NET Runtime 通知已嵌入并可在离线状态输出。
+- 未运行项：没有访问真实 UAC 确认桌面的环境，因此“提升令牌实际启动拒绝”仍由令牌检查单元测试与普通令牌实测覆盖；没有可销毁的无 .NET 干净 Windows 虚拟机，因此自包含清洁系统安装矩阵仍需在独立验收机执行。
 
 2026-11-01，本地 Windows + 临时安装目录：
 

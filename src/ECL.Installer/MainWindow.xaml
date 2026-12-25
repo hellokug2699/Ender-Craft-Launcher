@@ -43,6 +43,7 @@
       <TextBlock Text="ECL · Ender Craft Launcher" Foreground="{StaticResource MdOnSurfaceVariantBrush}" FontSize="11" VerticalAlignment="Center"/>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
         <Button x:Name="LaunchButton" Content="启动 ECL" Style="{StaticResource PrimaryButton}" Visibility="Collapsed" Margin="0,0,10,0" Click="Launch_Click"/>
+        <Button Content="许可证与通知" Margin="0,0,10,0" Click="OpenNotices_Click"/>
         <Button Content="退出" Margin="0,0,10,0" Click="Exit_Click"/>
         <Button x:Name="InstallButton" Content="开始安装" Style="{StaticResource PrimaryButton}" MinWidth="120" Click="Install_Click"/>
       </StackPanel>

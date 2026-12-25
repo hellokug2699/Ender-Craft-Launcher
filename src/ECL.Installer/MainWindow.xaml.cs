@@ -225,6 +225,11 @@ public partial class MainWindow : Window
         Process.Start(new ProcessStartInfo(_logPath) { UseShellExecute = true });
     }
 
+    private void OpenNotices_Click(object sender, RoutedEventArgs e)
+    {
+        new NoticesWindow { Owner = this }.ShowDialog();
+    }
+
     private string PathBoxValue() => InstallPathBox.Text.Trim();
 
     private void Exit_Click(object sender, RoutedEventArgs e) => Close();

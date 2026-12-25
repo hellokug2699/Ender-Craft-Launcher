@@ -58,7 +58,8 @@ public sealed class LoopbackCallbackServerTests
         }
 
         await using var server = started.Value!;
-        using var client = new HttpClient { BaseAddress = server.RedirectUri };
+        using var handler = new SocketsHttpHandler { UseProxy = false };
+        using var client = new HttpClient(handler) { BaseAddress = server.RedirectUri };
         var waiting = server.WaitForCallbackAsync(CancellationToken.None);
 
         var favicon = await client.GetAsync("favicon.ico");

@@ -68,6 +68,24 @@ try {
     if (Test-Path $releaseRoot) { Remove-Item $releaseRoot -Recurse -Force }
     New-Item -ItemType Directory -Force -Path $publish, $bootstrap | Out-Null
 
+    # Single-file recovery entries embed these exact runtime notices as assembly
+    # resources. The source directory is part of this release and never depends
+    # on a target machine's SDK installation.
+    $runtimeNoticeSource = Join-Path $releaseRoot "runtime-notices"
+    $runtimeNoticeArguments = @()
+    if ($SelfContained) {
+        $dotnetRoot = Split-Path (Get-Command dotnet).Source -Parent
+        New-Item -ItemType Directory -Force -Path $runtimeNoticeSource | Out-Null
+        foreach ($name in @("LICENSE.txt", "ThirdPartyNotices.txt")) {
+            $source = Join-Path $dotnetRoot $name
+            if (-not (Test-Path $source)) {
+                throw "自包含发布缺少 .NET runtime 通知文件：$source"
+            }
+            Copy-Item $source (Join-Path $runtimeNoticeSource $name) -Force
+        }
+        $runtimeNoticeArguments = @("/p:EclRuntimeNoticeSource=$runtimeNoticeSource")
+    }
+
     $versionProperty = "/p:Version=$Version"
     $selfContainedValue = if ($SelfContained) { "true" } else { "false" }
 
@@ -98,7 +116,8 @@ try {
         -p:PublishSingleFile=true `
         -p:IncludeNativeLibrariesForSelfExtract=true `
         -o $uninstallerSingle `
-        $versionProperty
+        $versionProperty `
+        @runtimeNoticeArguments
     if ($LASTEXITCODE -ne 0) { throw "发布 ECL.Uninstaller 失败" }
     Copy-Item (Join-Path $uninstallerSingle "ECL.Uninstaller.exe") $publish -Force
 
@@ -122,15 +141,10 @@ try {
     Copy-Item (Join-Path $auditPath "nuget-license-audit.md") $noticeDirectory -Force
     Copy-Item (Join-Path $auditPath "package-notices") (Join-Path $noticeDirectory "package-notices") -Recurse -Force
     if ($SelfContained) {
-        $dotnetRoot = Split-Path (Get-Command dotnet).Source -Parent
         $runtimeNotices = Join-Path $noticeDirectory "dotnet"
         New-Item -ItemType Directory -Force -Path $runtimeNotices | Out-Null
         foreach ($name in @("LICENSE.txt", "ThirdPartyNotices.txt")) {
-            $source = Join-Path $dotnetRoot $name
-            if (-not (Test-Path $source)) {
-                throw "自包含发布缺少 .NET runtime 通知文件：$source"
-            }
-            Copy-Item $source (Join-Path $runtimeNotices $name) -Force
+            Copy-Item (Join-Path $runtimeNoticeSource $name) (Join-Path $runtimeNotices $name) -Force
         }
     }
 
@@ -149,7 +163,8 @@ try {
         -p:PublishSingleFile=true `
         -p:IncludeNativeLibrariesForSelfExtract=true `
         -o $bootstrap `
-        $versionProperty
+        $versionProperty `
+        @runtimeNoticeArguments
     if ($LASTEXITCODE -ne 0) { throw "发布自包含单文件 ECL.Bootstrapper 失败" }
     Copy-Item $noticeDirectory (Join-Path $bootstrap "licenses") -Recurse -Force
     Invoke-CodeSign (Join-Path $bootstrap "ECL.Bootstrapper.exe")
@@ -300,7 +315,8 @@ try {
         -p:IncludeNativeLibrariesForSelfExtract=true `
         -p:EclInstallerBundle="$bundlePath" `
         -o $installerPublish `
-        $versionProperty
+        $versionProperty `
+        @runtimeNoticeArguments
     if ($LASTEXITCODE -ne 0) { throw "发布自包含单文件 ECL.Installer 失败" }
 
     $installerExe = Join-Path $installerPublish "ECL.Installer.exe"

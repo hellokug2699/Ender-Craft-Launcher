@@ -93,6 +93,17 @@
       "reviewReference": null
     },
     {
+      "id": "Microsoft.NET.ILLink.Tasks",
+      "version": "10.0.16",
+      "declaredLicense": "MIT",
+      "reviewedLicense": "MIT",
+      "licenseMetadataType": "expression",
+      "copyright": "© Microsoft Corporation. All rights reserved.",
+      "packageSha512": "Q9Ipt6b/cL2Kf6bxu432xjUUccvzBcsUq/4Ki8a+ZcDvs2Vz4U4jmVzt/iOKfFooEXmiLS4NQPgp/GmOny8y/Q==",
+      "noticeFiles": [],
+      "reviewReference": null
+    },
+    {
       "id": "Microsoft.NET.Test.Sdk",
       "version": "18.11.0",
       "declaredLicense": "MIT",

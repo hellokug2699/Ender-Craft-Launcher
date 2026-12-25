@@ -105,6 +105,27 @@ public sealed class InstallServiceTests
     }
 
     [Fact]
+    public async Task CancelledUnifiedBatchExitsBeforeRollbackRemovesPartialFiles()
+    {
+        using var environment = new TestEnvironment();
+        using var cancellation = new CancellationTokenSource();
+        var fake = new FakeDownloadService(afterFirstRequest: cancellation.Cancel);
+        await using var provider = environment.CreateServices(services =>
+            services.AddSingleton<IDownloadService>(fake));
+        var instance = (await provider.GetRequiredService<IInstanceService>()
+            .CreateAsync("Cancelled Unified", "1.21.1")).Value!;
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => provider.GetRequiredService<IVersionInstallService>()
+                .InstallAsync(instance.Id, cancellationToken: cancellation.Token));
+
+        Assert.True(fake.ExitedAfterCancellation);
+        Assert.False(File.Exists(VersionFilePlanner.GetClientJarPath(environment.Paths, instance.VersionId)));
+        Assert.False(File.Exists(VersionFilePlanner.GetVersionJsonPath(environment.Paths, "1.21.1")));
+        Assert.False(File.Exists(VersionFilePlanner.GetAssetIndexPath(environment.Paths, "1.21")));
+    }
+
+    [Fact]
     public async Task RejectsUnsupportedLoader()
     {
         using var environment = new TestEnvironment();
@@ -749,11 +770,16 @@ public sealed class InstallServiceTests
     private sealed class FakeDownloadService(
         bool legacyForgeInstaller = false,
         string? failOnDisplayName = null,
-        bool reportProgress = false) : IDownloadService
+        bool reportProgress = false,
+        Action? afterFirstRequest = null) : IDownloadService
     {
+        private bool _afterFirstRequestInvoked;
+
         public ConcurrentBag<DownloadRequest> Requests { get; } = [];
 
         public ConcurrentQueue<DownloadRequest[]> Batches { get; } = [];
+
+        public bool ExitedAfterCancellation { get; private set; }
 
         public Task<DownloadBatchResult> DownloadAsync(
             IReadOnlyList<DownloadRequest> requests,
@@ -815,6 +841,17 @@ public sealed class InstallServiceTests
                         {
                             DestinationPath = Path.GetFullPath(request.DestinationPath),
                         });
+                    }
+                }
+
+                if (!_afterFirstRequestInvoked && afterFirstRequest is not null)
+                {
+                    _afterFirstRequestInvoked = true;
+                    afterFirstRequest();
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        ExitedAfterCancellation = true;
+                        cancellationToken.ThrowIfCancellationRequested();
                     }
                 }
             }

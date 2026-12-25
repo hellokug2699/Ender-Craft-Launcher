@@ -14,4 +14,13 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="..\..\LICENSE"
+                      Link="Notices\GPL-3.0.txt"
+                      LogicalName="Ecl.Notices.GPL-3.0.txt" />
+    <EmbeddedResource Include="..\..\THIRD-PARTY-LICENSES.md"
+                      Link="Notices\THIRD-PARTY-LICENSES.md"
+                      LogicalName="Ecl.Notices.THIRD-PARTY-LICENSES.md" />
+  </ItemGroup>
+
 </Project>

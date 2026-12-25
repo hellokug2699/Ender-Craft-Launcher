@@ -96,6 +96,25 @@ public sealed class BootstrapperCommandLineTests
     }
 
     [Fact]
+    public void NoticesAreAvailableWithoutInstallOrDeploymentArguments()
+    {
+        var result = BootstrapperCommandLine.Parse(["--notices"]);
+
+        Assert.True(result.IsSuccess, result.Error?.ToString());
+        Assert.Equal(BootstrapperAction.Notices, result.Value!.Action);
+        Assert.True(result.Value.Notices);
+    }
+
+    [Fact]
+    public void NoticesCannotBeCombinedWithStateChangingActions()
+    {
+        Assert.False(BootstrapperCommandLine.Parse(["--notices", "--cleanup"]).IsSuccess);
+        Assert.False(
+            BootstrapperCommandLine.Parse(
+                ["--notices", "--apply", "--manifest", "m", "--signature", "s", "--package", "p"]).IsSuccess);
+    }
+
+    [Fact]
     public void IntegrityActionsAreMutuallyExclusiveWithMaintenanceActions()
     {
         Assert.False(BootstrapperCommandLine.Parse(["--verify", "--repair"]).IsSuccess);

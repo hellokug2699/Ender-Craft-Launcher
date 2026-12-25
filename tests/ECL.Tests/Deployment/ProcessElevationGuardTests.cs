@@ -37,4 +37,17 @@ public sealed class ProcessElevationGuardTests
         Assert.NotNull(message);
         Assert.Contains("无法确认当前启动权限", message, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void EmbeddedNoticeCatalogContainsTheShippedLicenseDocuments()
+    {
+        var notices = EmbeddedNoticeCatalog.Load(typeof(EmbeddedNoticeCatalog).Assembly);
+
+        Assert.Contains(notices, notice => notice.Name.Contains("GPL version 3", StringComparison.Ordinal));
+        Assert.Contains(notices, notice => notice.Name.Contains("Third-Party Licenses", StringComparison.Ordinal));
+        var all = EmbeddedNoticeCatalog.ReadAll(typeof(EmbeddedNoticeCatalog).Assembly);
+        Assert.Contains("GNU GENERAL PUBLIC LICENSE", all, StringComparison.Ordinal);
+        Assert.Contains("Third-Party Licenses and Notices", all, StringComparison.Ordinal);
+        Assert.Contains("HarmonyOS Sans", all, StringComparison.Ordinal);
+    }
 }
