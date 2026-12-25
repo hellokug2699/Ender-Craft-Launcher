@@ -183,7 +183,7 @@ public sealed partial class ContentDetailDialogViewModel : ObservableObject, IDi
             {
                 LoadError = Localizer.Get(
                     "downloads.discovery.versionsFailed",
-                    result.Error?.Message ?? string.Empty);
+                    UserFacingErrorText.Format(Localizer, result.Error));
                 return;
             }
 

@@ -103,6 +103,25 @@ public sealed class OperationServiceTests
     }
 
     [Fact]
+    public void QuotaExhaustedFailureCannotAutoRetry()
+    {
+        using var service = new OperationService();
+        using var handle = service.Begin(new OperationStart
+        {
+            Kind = OperationKind.Install,
+            Title = "quota",
+            CanRetry = true,
+        });
+
+        handle.Fail(OperationErrors.FromCode(
+            "curseforge.quota_exhausted",
+            "CurseForge daily quota exhausted."));
+
+        Assert.Equal(OperationErrorKind.QuotaExhausted, handle.Snapshot.Error?.Kind);
+        Assert.False(handle.Snapshot.CanRetry);
+    }
+
+    [Fact]
     public void CancelIsNotFailure()
     {
         using var service = new OperationService();

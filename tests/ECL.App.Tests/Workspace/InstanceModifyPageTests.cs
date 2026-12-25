@@ -316,7 +316,8 @@ public sealed class InstanceModifyPageTests
         var target = Assert.Single(vm.PlanItems, item => item.Kind == ModifyPlanItemKind.JavaTarget);
         Assert.Equal(ModifyPlanImpact.Warning, target.Impact);
         Assert.Contains("Java 21+", target.Detail);
-        Assert.Contains("推断", target.Detail);
+        Assert.Contains("可能需要", target.Detail);
+        Assert.Contains("执行时会重新检查", target.Detail);
         Assert.Contains("版本过低", target.Detail);
     }
 

@@ -16,6 +16,21 @@ namespace Ecl.App.Tests.Lifecycle;
 public sealed class UiResourcesLoadTests
 {
     [Fact]
+    public void ContentDiscoveryLoadsWithTheMaterialTokenDictionary()
+    {
+        using var ui = new UiThread();
+        ui.Invoke(() => TestApplication.Run(() =>
+        {
+            var content = new ContentDiscoveryView();
+
+            Assert.NotNull(content.Content);
+            Assert.NotNull(Application.Current.Resources["MdPrimaryBrush"]);
+            Assert.NotNull(Application.Current.Resources["MdShapeMedium"]);
+            Assert.NotNull(Application.Current.Resources["MdTitleLargeText"]);
+        }));
+    }
+
+    [Fact]
     public void GeneralSettingsClosePromptAndNotificationViewsLoadWithTheRealTheme()
     {
         using var ui = new UiThread();

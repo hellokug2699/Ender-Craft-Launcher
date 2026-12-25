@@ -43,6 +43,7 @@ public sealed class ContentSearchService(
         var curseForgeResult = await curseForgeTask.ConfigureAwait(false);
         var modrinthResult = await modrinthTask.ConfigureAwait(false);
         var warnings = new List<string>();
+        var errors = new List<EclError>();
         var totals = new Dictionary<ContentSource, int>();
         var anySuccess = false;
 
@@ -57,16 +58,19 @@ public sealed class ContentSearchService(
 
         if (!anySuccess && warnings.Count > 0)
         {
-            return Result<ContentSearchResult>.Fail(
+            return Result<ContentSearchResult>.Fail(errors.FirstOrDefault() ?? new EclError(
                 "content.search_failed",
-                string.Join(" ", warnings));
+                string.Join(" ", warnings)));
         }
 
         return Result<ContentSearchResult>.Ok(new ContentSearchResult(
             hits,
             totals.Values.Sum(),
             totals,
-            warnings));
+            warnings)
+        {
+            SourceErrors = errors,
+        });
 
         IReadOnlyList<ContentHit> Merge(SourceSearchResult? result, string sourceName)
         {
@@ -77,7 +81,9 @@ public sealed class ContentSearchService(
 
             if (!result.Success)
             {
-                warnings.Add($"{sourceName}：{result.Error}");
+                var error = result.Error ?? new EclError("content.search_failed", "搜索失败。");
+                errors.Add(error);
+                warnings.Add($"{sourceName}：{error.Message}");
                 return [];
             }
 
@@ -115,7 +121,12 @@ public sealed class ContentSearchService(
     {
         if (!curseForge.Status.IsConfigured)
         {
-            return new SourceSearchResult(ContentSource.CurseForge, false, [], 0, "未配置 CurseForge 访问。");
+            return new SourceSearchResult(
+                ContentSource.CurseForge,
+                false,
+                [],
+                0,
+                new EclError("curseforge.not_configured", "未配置 CurseForge 访问。"));
         }
 
         try
@@ -145,7 +156,7 @@ public sealed class ContentSearchService(
                     false,
                     [],
                     0,
-                    result.Error?.ToString() ?? "搜索失败。");
+                    result.Error ?? new EclError("content.search_failed", "搜索失败。"));
             }
 
             var mods = result.Value!.Mods;
@@ -192,7 +203,12 @@ public sealed class ContentSearchService(
         }
         catch (Exception exception) when (exception is HttpRequestException or IOException or TaskCanceledException)
         {
-            return new SourceSearchResult(ContentSource.CurseForge, false, [], 0, exception.Message);
+            return new SourceSearchResult(
+                ContentSource.CurseForge,
+                false,
+                [],
+                0,
+                new EclError("curseforge.network_error", exception.Message));
         }
     }
 
@@ -223,7 +239,7 @@ public sealed class ContentSearchService(
                     false,
                     [],
                     0,
-                    result.Error?.ToString() ?? "搜索失败。");
+                    result.Error ?? new EclError("content.search_failed", "搜索失败。"));
             }
 
             var searchHits = result.Value!.Hits;
@@ -264,7 +280,12 @@ public sealed class ContentSearchService(
         }
         catch (Exception exception) when (exception is HttpRequestException or IOException or TaskCanceledException)
         {
-            return new SourceSearchResult(ContentSource.Modrinth, false, [], 0, exception.Message);
+            return new SourceSearchResult(
+                ContentSource.Modrinth,
+                false,
+                [],
+                0,
+                new EclError("modrinth.network_error", exception.Message));
         }
     }
 
@@ -405,5 +426,5 @@ public sealed class ContentSearchService(
         bool Success,
         IReadOnlyList<ContentHit> Hits,
         int TotalCount,
-        string? Error);
+        EclError? Error);
 }

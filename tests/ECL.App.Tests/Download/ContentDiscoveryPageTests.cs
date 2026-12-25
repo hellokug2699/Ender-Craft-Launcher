@@ -29,6 +29,35 @@ public sealed class ContentDiscoveryPageTests
 {
     private static ILocalizer Localizer() => new JsonLocalizer(CultureInfo.GetCultureInfo("zh-CN"));
 
+    [Theory]
+    [InlineData(null, "Demo mod", "D")]
+    [InlineData("   ", "Demo mod", "D")]
+    [InlineData("https://cdn.example/icon.png", "Demo mod", "D")]
+    [InlineData(null, "😀 Pack", "😀")]
+    public void ResultRowsKeepARealCoverOrUseTheTitleInitial(
+        string? iconUrl,
+        string title,
+        string expectedInitial)
+    {
+        var hit = new ContentHit(
+            ContentSource.Modrinth,
+            "project",
+            "project",
+            title,
+            "summary",
+            "author",
+            1,
+            null,
+            null,
+            iconUrl,
+            ContentKind.Mod);
+
+        var row = new ContentResultRowViewModel(hit, ContentKind.Mod, Localizer());
+
+        Assert.Equal(expectedInitial, row.CoverFallback);
+        Assert.Equal(string.IsNullOrWhiteSpace(iconUrl) ? null : iconUrl, row.IconUrl);
+    }
+
     [Fact]
     public async Task ExistingInstanceModeLocksVersionAndLoaderAndSearchesWithThem()
     {

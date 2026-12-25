@@ -400,7 +400,9 @@ public sealed partial class ContentDiscoveryViewModel : ObservableObject
         var result = await _versionCatalog.GetVersionsAsync().ConfigureAwait(true);
         if (!result.IsSuccess)
         {
-            StatusMessage = _localizer.Get("downloads.discovery.versionsLoadFailed", result.Error?.Message ?? string.Empty);
+            StatusMessage = _localizer.Get(
+                "downloads.discovery.versionsLoadFailed",
+                UserFacingErrorText.Format(_localizer, result.Error));
             return;
         }
 
@@ -619,7 +621,9 @@ public sealed partial class ContentDiscoveryViewModel : ObservableObject
             {
                 ClearResults();
                 _hasSearched = false;
-                StatusMessage = _localizer.Get("downloads.searchFailed", result.Error?.Message ?? string.Empty);
+                StatusMessage = _localizer.Get(
+                    "downloads.searchFailed",
+                    UserFacingErrorText.Format(_localizer, result.Error));
                 return;
             }
 
@@ -644,7 +648,11 @@ public sealed partial class ContentDiscoveryViewModel : ObservableObject
                     result.Value.Hits.Count,
                     result.Value.SourceTotals.GetValueOrDefault(ContentSource.CurseForge),
                     result.Value.SourceTotals.GetValueOrDefault(ContentSource.Modrinth));
-            SearchWarnings = string.Join(" ", result.Value.Warnings);
+            SearchWarnings = result.Value.SourceErrors.Count > 0
+                ? string.Join(
+                    " ",
+                    result.Value.SourceErrors.Select(error => UserFacingErrorText.Format(_localizer, error)))
+                : string.Join(" ", result.Value.Warnings);
         }
         catch (Exception exception)
         {
@@ -1046,7 +1054,7 @@ public sealed partial class ContentDiscoveryViewModel : ObservableObject
                 return;
             }
 
-            var message = result.Error?.Message ?? _localizer.Get("downloads.failed");
+            var message = UserFacingErrorText.Format(_localizer, result.Error, _localizer.Get("downloads.failed"));
             row.MarkFailed(message);
             StatusMessage = _localizer.Get("downloads.discovery.failed", message);
         }
@@ -1269,7 +1277,10 @@ public sealed class ContentResultRowViewModel
         };
         SourceLabel = hit.SourceLabel;
         SizeText = ContentDiscoveryPresentation.FormatSize(hit.FileSize, localizer);
-        IconUrl = hit.IconUrl;
+        IconUrl = string.IsNullOrWhiteSpace(hit.IconUrl) ? null : hit.IconUrl;
+        CoverFallback = string.IsNullOrWhiteSpace(Name)
+            ? "?"
+            : System.Globalization.StringInfo.GetNextTextElement(Name.Trim()).ToUpperInvariant();
         UpdatedText = ContentDiscoveryPresentation.FormatDate(hit.UpdatedAt, localizer);
     }
 
@@ -1292,6 +1303,9 @@ public sealed class ContentResultRowViewModel
     public string SizeText { get; }
 
     public string? IconUrl { get; }
+
+    /// <summary>封面不可用时的单字回退；只从真实标题取得，不制造远程占位图。</summary>
+    public string CoverFallback { get; }
 
     public string UpdatedText { get; }
 }

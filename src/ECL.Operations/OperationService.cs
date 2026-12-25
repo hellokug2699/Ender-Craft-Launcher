@@ -336,6 +336,13 @@ public sealed class OperationService : IOperationService, IOperationStore, IDisp
             entry.IsPaused = false;
             entry.IsStalled = false;
             entry.CanCancel = false;
+            if (error.Kind == OperationErrorKind.QuotaExhausted)
+            {
+                // 当日配额耗尽后继续探测不会恢复；用户可稍后重新发起操作。
+                entry.CanRetry = false;
+                _controls.Remove(id);
+            }
+
             if (entry.State == OperationState.Cancelled)
             {
                 entry.CanRetry = false;

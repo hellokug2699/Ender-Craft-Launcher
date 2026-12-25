@@ -56,6 +56,10 @@ internal static class TestApplication
             });
             application.Resources.MergedDictionaries.Add(new ResourceDictionary
             {
+                Source = new Uri("pack://application:,,,/ECL;component/Themes/Material3Tokens.xaml", UriKind.Absolute),
+            });
+            application.Resources.MergedDictionaries.Add(new ResourceDictionary
+            {
                 Source = new Uri("pack://application:,,,/ECL;component/Themes/Brand.xaml", UriKind.Absolute),
             });
 

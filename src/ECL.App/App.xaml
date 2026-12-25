@@ -18,6 +18,7 @@
                      运行时由主题服务替换索引 0 的颜色字典。 -->
                 <ResourceDictionary Source="Themes/ThemeColors.Dark.xaml" />
                 <ResourceDictionary Source="Themes/Theme.xaml" />
+                <ResourceDictionary Source="Themes/Material3Tokens.xaml" />
                 <ResourceDictionary Source="Themes/Brand.xaml" />
             </ResourceDictionary.MergedDictionaries>
 

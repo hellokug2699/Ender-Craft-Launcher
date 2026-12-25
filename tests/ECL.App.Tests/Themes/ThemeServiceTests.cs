@@ -224,6 +224,27 @@ public sealed class ThemeServiceTests
     }
 
     [Fact]
+    public void MaterialPilotUsesCentralSemanticTokensWithoutASecondPalette()
+    {
+        var app = ReadSource("src/ECL.App/App.xaml");
+        var material = ReadSource("src/ECL.App/Themes/Material3Tokens.xaml");
+        var content = ReadSource("src/ECL.App/Views/ContentDiscoveryView.xaml");
+
+        Assert.Contains("Themes/Material3Tokens.xaml", app, StringComparison.Ordinal);
+        Assert.DoesNotContain("<Color x:Key=", material, StringComparison.Ordinal);
+        Assert.DoesNotContain("=\"#", material, StringComparison.Ordinal);
+        Assert.Contains("MdPrimaryBrush", material, StringComparison.Ordinal);
+        Assert.Contains("MdShapeMedium", material, StringComparison.Ordinal);
+        Assert.Contains("MdTitleLargeText", material, StringComparison.Ordinal);
+        Assert.Contains("MdStateFocusOpacity", material, StringComparison.Ordinal);
+        Assert.Contains("MdSurfaceContainerLowBrush", content, StringComparison.Ordinal);
+        Assert.Contains("CoverFallback", content, StringComparison.Ordinal);
+        Assert.Contains("WrapPanel", content, StringComparison.Ordinal);
+        Assert.DoesNotContain("FontSize=\"9\"", content, StringComparison.Ordinal);
+        Assert.DoesNotContain("FontSize=\"10\"", content, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void SplashAndStatusCircleUseSemanticResourcesOnly()
     {
         var splash = ReadSource("src/ECL.App/SplashWindow.xaml");

@@ -11,6 +11,39 @@ namespace Ecl.Tests.Modrinth;
 public sealed class ContentSearchTests
 {
     [Fact]
+    public async Task CurseForgeQuotaKeepsItsDomainCodeInAnAllSourceSearch()
+    {
+        var curseForge = new FakeCurseForgeService
+        {
+            SearchError = new Ecl.Core.EclError(
+                "curseforge.quota_exhausted",
+                "CurseForge 今日请求额度已经用完。"),
+        };
+        var modrinth = new FakeModrinthClient();
+        modrinth.SearchHits.Add(CreateModrinthHit("aaa", "jei", "JEI"));
+        var service = new ContentSearchService(curseForge, new FakeCurseForgeClient(), modrinth);
+
+        var result = await service.SearchAsync(new ContentSearchQuery
+        {
+            Kind = ContentKind.Mod,
+            Source = ContentSourceFilter.All,
+        });
+
+        Assert.True(result.IsSuccess);
+        var error = Assert.Single(result.Value!.SourceErrors);
+        Assert.Equal("curseforge.quota_exhausted", error.Code);
+        Assert.Single(result.Value.Hits);
+
+        var onlyCurseForge = await service.SearchAsync(new ContentSearchQuery
+        {
+            Kind = ContentKind.Mod,
+            Source = ContentSourceFilter.CurseForge,
+        });
+        Assert.False(onlyCurseForge.IsSuccess);
+        Assert.Equal("curseforge.quota_exhausted", onlyCurseForge.Error?.Code);
+    }
+
+    [Fact]
     public async Task AllModeInterleavesBothSourcesAndKeepsDuplicateNames()
     {
         var curseForge = new FakeCurseForgeService

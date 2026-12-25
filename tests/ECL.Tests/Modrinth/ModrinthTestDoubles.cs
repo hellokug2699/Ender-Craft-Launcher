@@ -89,6 +89,8 @@ internal sealed class FakeCurseForgeService : ICurseForgeService
 
     public CurseForgeSearchResult SearchResult { get; set; } = new([], 0, 0, 20);
 
+    public EclError? SearchError { get; set; }
+
     public int SearchCalls { get; private set; }
 
     public Task<Result<CurseForgeSearchResult>> SearchAsync(
@@ -96,7 +98,9 @@ internal sealed class FakeCurseForgeService : ICurseForgeService
         CancellationToken cancellationToken = default)
     {
         SearchCalls++;
-        return Task.FromResult(Result<CurseForgeSearchResult>.Ok(SearchResult));
+        return Task.FromResult(SearchError is null
+            ? Result<CurseForgeSearchResult>.Ok(SearchResult)
+            : Result<CurseForgeSearchResult>.Fail(SearchError));
     }
 
     public Task<Result<CurseForgeInstallReport>> InstallAsync(

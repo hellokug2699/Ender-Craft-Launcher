@@ -37,6 +37,7 @@ public enum OperationErrorKind
     Network,
     Upstream,
     Authentication,
+    QuotaExhausted,
     FileIntegrity,
     LocalIO,
     Configuration,

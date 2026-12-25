@@ -136,7 +136,11 @@ public sealed record ContentSearchResult(
     IReadOnlyList<ContentHit> Hits,
     int TotalCount,
     IReadOnlyDictionary<ContentSource, int> SourceTotals,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings)
+{
+    /// <summary>部分来源失败时保留稳定错误码，供各入口选择当前语言文案。</summary>
+    public IReadOnlyList<Ecl.Core.EclError> SourceErrors { get; init; } = [];
+}
 
 public sealed record ContentProgress(
     string Stage,

@@ -5027,9 +5027,13 @@ internal sealed class CliApplication
         _ => new EclError("auth.login_terminated", "Microsoft 登录已终止，未添加账户。"),
     };
 
-    private static int WriteError(EclError? error, int exitCode = 1)
+    private int WriteError(EclError? error, int exitCode = 1)
     {
-        Console.Error.WriteLine($"[{error?.Code ?? "error"}] {error?.Message ?? "未知错误"}");
+        var localizer = _provider.GetService<ILocalizer>();
+        var message = localizer is null
+            ? error?.Message ?? "未知错误"
+            : UserFacingErrorText.Format(localizer, error, "未知错误");
+        Console.Error.WriteLine($"[{error?.Code ?? "error"}] {message}");
         if (!string.IsNullOrWhiteSpace(error?.Detail))
         {
             Console.Error.WriteLine(error.Detail);

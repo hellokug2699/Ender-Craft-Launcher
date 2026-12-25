@@ -43,6 +43,11 @@ public static class OperationErrors
             return OperationErrorKind.Authentication;
         }
 
+        if (HasAny(normalized, "quota_exhausted"))
+        {
+            return OperationErrorKind.QuotaExhausted;
+        }
+
         if (HasAny(normalized, "hash", "integrity", "checksum", "size"))
         {
             return OperationErrorKind.FileIntegrity;
@@ -123,6 +128,7 @@ public static class OperationErrors
     private static int Severity(OperationErrorKind kind) => kind switch
     {
         OperationErrorKind.Authentication => 100,
+        OperationErrorKind.QuotaExhausted => 95,
         OperationErrorKind.Configuration => 90,
         OperationErrorKind.FileIntegrity => 80,
         OperationErrorKind.LocalIO => 70,
