@@ -44,7 +44,7 @@
 
             <!-- 辅助状态行：导入/删除结果与来源扫描原因；不是空态文案。 -->
             <TextBlock Text="{Binding StatusMessage}"
-                       Foreground="{DynamicResource TextMutedBrush}"
+                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                        FontSize="11"
                        TextWrapping="Wrap"
                        Margin="0,0,0,12"
@@ -89,7 +89,7 @@
                 <Grid.ColumnDefinitions><ColumnDefinition Width="*" /><ColumnDefinition Width="Auto" /></Grid.ColumnDefinitions>
                 <TextBlock Text="{loc:Loc Key=instances.listTitle}" Style="{StaticResource SectionText}" />
                 <TextBlock Grid.Column="1" Text="{Binding InstanceCountText}"
-                           Foreground="{DynamicResource TextMutedBrush}" FontSize="11" VerticalAlignment="Center" />
+                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" FontSize="11" VerticalAlignment="Center" />
             </Grid>
 
             <!-- 实例卡片：每行两个；左侧信息、右侧两个纵向操作（instances.md §3）。 -->
@@ -111,10 +111,10 @@
                                 <Style TargetType="Border" BasedOn="{StaticResource Card}">
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
-                                            <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource MdOutlineStrongBrush}" />
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
-                                            <Setter Property="BorderBrush" Value="{DynamicResource AccentBorderBrush}" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource MdOutlinePrimaryBrush}" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -138,19 +138,19 @@
                                     </StackPanel>
                                     <!-- 第二行：实例存放路径（完整路径，超出截断但保留提示）。 -->
                                     <TextBlock Text="{Binding PathText}"
-                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                                FontSize="11"
                                                Margin="0,7,0,0"
                                                TextTrimming="CharacterEllipsis"
                                                ToolTip="{Binding PathText}" />
                                     <!-- 第三行：创建日期。 -->
                                     <TextBlock Text="{Binding CreatedText}"
-                                               Foreground="{DynamicResource TextMutedBrush}"
+                                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                FontSize="11"
                                                Margin="0,4,0,0" />
                                     <!-- 第四行：最后游玩日期；从未游玩时明确显示“从未游玩”。 -->
                                     <TextBlock Text="{Binding LastPlayedText}"
-                                               Foreground="{DynamicResource TextMutedBrush}"
+                                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                FontSize="11"
                                                Margin="0,4,0,0" />
                                 </StackPanel>
@@ -177,16 +177,16 @@
                 <StackPanel>
                     <TextBlock Text="{loc:Loc Key=instances.sources.title}" Style="{StaticResource SectionText}" />
                     <TextBlock Text="{loc:Loc Key=instances.sources.hint}"
-                               Foreground="{DynamicResource TextMutedBrush}"
-                               FontSize="10"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                               FontSize="12"
                                Margin="0,5,0,10"
                                TextWrapping="Wrap" />
                     <ItemsControl ItemsSource="{Binding SourceGroups}">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Expander IsExpanded="{Binding IsExpanded, Mode=TwoWay}"
-                                          Background="{DynamicResource SurfaceAltBrush}"
-                                          BorderBrush="{DynamicResource BorderSoftBrush}"
+                                          Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                                          BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                                           BorderThickness="1"
                                           Margin="0,0,0,8"
                                           Padding="4">
@@ -199,15 +199,15 @@
                                             </Grid.ColumnDefinitions>
                                             <StackPanel>
                                                 <TextBlock Text="{Binding Name}" Style="{StaticResource EmphasisText}" />
-                                                <TextBlock Text="{Binding Path}" Foreground="{DynamicResource TextMutedBrush}"
-                                                           FontSize="9" TextTrimming="CharacterEllipsis" />
+                                                <TextBlock Text="{Binding Path}" Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                                           FontSize="12" TextTrimming="CharacterEllipsis" />
                                             </StackPanel>
                                             <TextBlock Grid.Column="1" Text="{Binding CountText}"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                                       FontSize="9" VerticalAlignment="Center" Margin="10,0,0,0" />
+                                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                                       FontSize="12" VerticalAlignment="Center" Margin="10,0,0,0" />
                                             <TextBlock Grid.Column="2" Text="{Binding Status}"
-                                                       Foreground="{DynamicResource TextMutedBrush}"
-                                                       FontSize="9" VerticalAlignment="Center" Margin="10,0,8,0" />
+                                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                                       FontSize="12" VerticalAlignment="Center" Margin="10,0,8,0" />
                                         </Grid>
                                     </Expander.Header>
                                     <ItemsControl ItemsSource="{Binding Instances}" Margin="8,4,8,8">
@@ -219,10 +219,10 @@
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel Orientation="Horizontal">
-                                                        <TextBlock Text="{Binding Name}" FontSize="10" />
-                                                        <TextBlock Text="{Binding Meta}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9" Margin="8,0,0,0" />
+                                                        <TextBlock Text="{Binding Name}" FontSize="12" />
+                                                        <TextBlock Text="{Binding Meta}" Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" FontSize="12" Margin="8,0,0,0" />
                                                     </StackPanel>
-                                                    <TextBlock Grid.Column="1" Text="{Binding Availability}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding Availability}" Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" FontSize="12" />
                                                 </Grid>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>

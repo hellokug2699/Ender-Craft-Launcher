@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Globalization;
 using Ecl.App.Services;
@@ -46,6 +46,16 @@ public static class ContentDiscoveryPresentation
             return localizer.Get("downloads.discovery.unknown");
         }
 
+        if (hit.Loaders.Any(loader =>
+                string.Equals(
+                    ContentLoaders.Normalize(loader),
+                    "cleanroom",
+                    StringComparison.Ordinal)))
+        {
+            // Cleanroom 整合包必须按 Cleanroom 启动，不能再显示较宽松的 Forge 选择。
+            return localizer.Get("instances.loader.cleanroom");
+        }
+
         var names = hit.Loaders
             .Select(ContentLoaders.DisplayName)
             .Where(name => name.Length > 0)
@@ -77,7 +87,7 @@ public static class ContentDiscoveryPresentation
     public static string FormatDate(DateTimeOffset? published, ILocalizer localizer) =>
         published is { } value
             ? value.ToLocalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-            : localizer.Get("downloads.discovery.unknown");
+            : string.Empty;
 
     /// <summary>版本弹窗上表的标题：只按真实筛选条件拼接，加载器为“无”时不出现加载器类。</summary>
     public static string FormatFilterTitle(string gameVersion, string? loaderId, ILocalizer localizer)

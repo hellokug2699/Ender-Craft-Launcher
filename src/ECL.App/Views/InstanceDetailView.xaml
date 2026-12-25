@@ -10,7 +10,7 @@
             <Setter Property="IsEnabled" Value="{Binding IsAvailable}" />
             <Style.Triggers>
                 <Trigger Property="IsEnabled" Value="False">
-                    <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceSubtleBrush}" />
                 </Trigger>
                 <DataTrigger Binding="{Binding IsAvailable}" Value="False">
                     <Setter Property="ToolTip" Value="{Binding UnavailableReason}" />
@@ -45,7 +45,7 @@
         <Border Grid.Column="0"
                 Width="176"
                 Padding="0,0,14,0"
-                BorderBrush="{DynamicResource BorderSoftBrush}"
+                BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                 BorderThickness="0,0,1,0"
                 Visibility="{Binding IsNavigationCollapsed, Converter={StaticResource InverseBoolToVisibility}}">
             <Grid>
@@ -61,7 +61,7 @@
                                TextTrimming="CharacterEllipsis"
                                ToolTip="{Binding InstanceName}" />
                     <TextBlock Text="{Binding InstanceMeta}"
-                               Foreground="{DynamicResource TextMutedBrush}"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                FontSize="11"
                                Margin="0,3,0,0"
                                TextTrimming="CharacterEllipsis"
@@ -89,8 +89,8 @@
                                 <!-- 未实现的页面用文字徽标表达不可用状态，不只靠颜色。 -->
                                 <TextBlock Grid.Column="1"
                                            Text="{loc:Loc Key=instance.nav.unavailable.badge}"
-                                           Foreground="{DynamicResource TextMutedBrush}"
-                                           FontSize="9"
+                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                           FontSize="12"
                                            Margin="8,0,0,0"
                                            VerticalAlignment="Center"
                                            Visibility="{Binding IsAvailable, Converter={StaticResource InverseBoolToVisibility}}" />
@@ -102,8 +102,8 @@
                             <GroupStyle.HeaderTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding Name}"
-                                               Foreground="{DynamicResource TextMutedBrush}"
-                                               FontSize="10"
+                                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                               FontSize="12"
                                                Style="{StaticResource EmphasisText}"
                                                Margin="10,10,0,4" />
                                 </DataTemplate>
@@ -139,15 +139,15 @@
                             <StackPanel Orientation="Horizontal">
                                 <TextBlock Text="{Binding Title}" FontSize="12" />
                                 <TextBlock Text="{Binding GroupTitle}"
-                                           Foreground="{DynamicResource TextMutedBrush}"
-                                           FontSize="10"
+                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                           FontSize="12"
                                            Margin="8,0,0,0"
                                            VerticalAlignment="Center" />
                             </StackPanel>
                             <TextBlock Grid.Column="1"
                                        Text="{loc:Loc Key=instance.nav.unavailable.badge}"
-                                       Foreground="{DynamicResource TextMutedBrush}"
-                                       FontSize="9"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                       FontSize="12"
                                        Margin="10,0,0,0"
                                        VerticalAlignment="Center"
                                        Visibility="{Binding IsAvailable, Converter={StaticResource InverseBoolToVisibility}}" />

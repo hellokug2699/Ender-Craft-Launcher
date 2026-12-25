@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using CommunityToolkit.Mvvm.ComponentModel;
 using Ecl.Core.Localization;
@@ -41,7 +41,7 @@ public static class InstanceDeploymentPresentation
     /// </summary>
     public static IReadOnlyList<string> ItemsForStage(InstallStage stage) => stage switch
     {
-        InstallStage.Manifest or InstallStage.Version or InstallStage.Client
+        InstallStage.Manifest or InstallStage.Version or InstallStage.Client or InstallStage.Download
             or InstallStage.Libraries or InstallStage.Assets or InstallStage.Logging => [GameItem],
         InstallStage.Loader or InstallStage.Processors => [LoaderItem],
         InstallStage.FabricApi => [FabricApiItem],
@@ -63,6 +63,7 @@ public static class InstanceDeploymentPresentation
         InstallStage.FabricApi => 8,
         InstallStage.OptiFine => 9,
         InstallStage.Completed => 10,
+        InstallStage.Download => 4,
         _ => -1,
     };
 

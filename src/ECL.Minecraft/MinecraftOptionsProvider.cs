@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using Ecl.Configuration;
 
@@ -55,6 +55,20 @@ internal sealed class MinecraftOptionsProvider : IOptionProvider
 
         // 旧版 instance.java.disableCompatibilityCheck 已移除：风险确认只能是显式 pin 的一次记录，
         // 不能成为关闭兼容性检测的全局开关。
+        //
+        // F-08 普通警告抑制：只抑制“兼容性/未知版本”的常规提示，不改变 Java 选择、
+        // 32 位拒绝、要求冲突和不兼容硬阻断（ADR 0014 的启动准入与风险接受不受影响）。
+        yield return new OptionDefinition<bool>
+        {
+            Key = "instance.java.suppressCompatibilityWarnings",
+            Kind = OptionKind.Boolean,
+            Scope = OptionScope.Instance,
+            CategoryKey = "category.instance",
+            DisplayNameKey = "option.instance.suppressJavaWarnings.name",
+            DescriptionKey = "option.instance.suppressJavaWarnings.desc",
+            Default = false,
+            Order = 21,
+        };
 
         yield return new OptionDefinition<string?>
         {
@@ -102,6 +116,24 @@ internal sealed class MinecraftOptionsProvider : IOptionProvider
             EmptyIsNull = true,
             Order = 36,
             Validate = path => string.IsNullOrWhiteSpace(path) || File.Exists(path),
+        };
+
+        yield return new OptionDefinition<string?>
+        {
+            Key = "instance.content.updatePolicy",
+            Kind = OptionKind.Select,
+            Scope = OptionScope.Instance,
+            CategoryKey = "category.instance",
+            DisplayNameKey = "option.instance.updatePolicy.name",
+            DescriptionKey = "option.instance.updatePolicy.desc",
+            Default = "allow",
+            Order = 50,
+            Choices =
+            [
+                new OptionChoice("allow", "option.instance.updatePolicy.allow"),
+                new OptionChoice("notify", "option.instance.updatePolicy.notify"),
+                new OptionChoice("block", "option.instance.updatePolicy.block"),
+            ],
         };
 
         yield return new OptionDefinition<string?>

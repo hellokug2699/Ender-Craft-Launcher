@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Diagnostics;
 using System.Reflection;
@@ -16,6 +16,13 @@ internal static class Program
 {
     private static int Main(string[] args)
     {
+        var elevation = ProcessElevationGuard.InspectCurrentProcess();
+        if (ProcessElevationGuard.GetRejectionMessage(elevation) is { } elevationMessage)
+        {
+            Console.Error.WriteLine(elevationMessage);
+            return BootstrapperExitCodes.ElevationRefused;
+        }
+
         var parsed = BootstrapperCommandLine.Parse(args);
         if (!parsed.IsSuccess)
         {
@@ -29,6 +36,14 @@ internal static class Program
         if (command.Help)
         {
             Console.WriteLine(Usage);
+            return 0;
+        }
+
+        if (command.Action == BootstrapperAction.Notices)
+        {
+            Console.Write(EmbeddedNoticeCatalog.ReadAll(
+                typeof(Program).Assembly,
+                typeof(EmbeddedNoticeCatalog).Assembly));
             return 0;
         }
 
@@ -186,6 +201,9 @@ internal static class Program
             deploy.ManifestPath,
             deploy.SignaturePath,
             log);
+        // Installer and --deploy-only flows do not launch ECL through this process.
+        // Capture immediately so the version is repairable even if its first launch fails.
+        TryCaptureRecoveryCache(layout, apply.Value, log);
         Console.WriteLine($"已部署 ECL {apply.Value!.Version}，当前版本指针已切换。");
         log.Write($"部署完成：{apply.Value.Version}（上一版本：{apply.Value.PreviousVersion ?? "无"}）");
         return 0;
@@ -308,7 +326,7 @@ internal static class Program
                 else
                 {
                     var client = new UpdateClient(
-                        new HttpClient { Timeout = TimeSpan.FromSeconds(60) },
+                        UpdateClient.CreateNoRedirectHttpClient(TimeSpan.FromSeconds(60)),
                         new UpdateSignatureVerifier(trust.Value!));
                     remote = new UpdateFeedRepairSource(
                         client,
@@ -503,6 +521,7 @@ internal static class Program
           ECL.Bootstrapper.exe [--install-root <目录>] --cleanup
           ECL.Bootstrapper.exe [--install-root <目录>] --verify
           ECL.Bootstrapper.exe [--install-root <目录>] --repair
+          ECL.Bootstrapper.exe --notices
 
         默认读取 <install-root>/current.json 并启动其中的版本。更新部署在独立进程中完成，
         不会覆盖正在运行的 ECL。--cleanup 只清理未完成的 staging，不触碰 current 版本。
@@ -510,6 +529,7 @@ internal static class Program
         不会删除或重置实例、存档、配置等用户数据。正常启动只做轻量检查，发现内容损坏时进入 Repair Mode。
         设置 ECL_UPDATE_FEED 为 HTTPS 更新源时，本地恢复材料不足可尝试从该源获取当前版本完整包修复；
         远程修复同样必须通过签名、包哈希与逐文件哈希验证。
+        --notices 在离线状态下显示此程序内嵌的许可证与第三方通知。
         """;
 
     private sealed class BootstrapperLog : IDisposable

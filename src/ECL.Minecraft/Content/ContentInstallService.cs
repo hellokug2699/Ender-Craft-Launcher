@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.IO.Compression;
 using System.Text.Json;
@@ -6,6 +6,7 @@ using Ecl.Core;
 using Ecl.Core.Localization;
 using Ecl.Download;
 using Ecl.Minecraft.CurseForge;
+using Ecl.Minecraft.Engine.Transactions;
 using Ecl.Minecraft.Instances;
 using Ecl.Minecraft.Modrinth;
 using Ecl.Minecraft.Mods;
@@ -127,6 +128,8 @@ public sealed class ContentInstallService(
     ILocalizer localizer,
     ILogger<ContentInstallService> logger,
     IDatapackService datapacks,
+    IContentInstallPlanner planner,
+    IContentPlanExecutor planExecutor,
     IOperationService? operations = null) : IContentInstallService
 {
     private const int MaxDependencyDepth = 4;
@@ -226,32 +229,27 @@ public sealed class ContentInstallService(
 
         try
         {
-            var targetDirectory = Path.Combine(
-                InstancePaths.GetGameDirectory(paths, instance),
-                ContentKinds.FolderName(ContentKind.Mod));
-            var installed = await DownloadFilesAsync(
-                    new ResolvedDownload(
-                        [
-                            new RemoteFile(
-                                dependency.FileName,
-                                dependency.FileUrl,
-                                dependency.Sha1,
-                                dependency.Size,
-                                dependency.VersionId,
-                                dependency.ProjectId),
-                        ],
-                        []),
-                    targetDirectory,
-                    operation,
-                    cancellationToken)
-                .ConfigureAwait(false);
-            if (!installed.IsSuccess)
+            // F-06 S4：已解析依赖不再二次解析，直接变成只含一个节点的计划并交给唯一执行器。
+            var planned = CreateResolvedPlan(instance, dependency);
+            if (!planned.IsSuccess)
             {
-                Finish(operation, installed);
-                return Result<ContentInstallReport>.Fail(installed.Error!);
+                var failed = Result<ContentInstallReport>.Fail(planned.Error!);
+                Finish(operation, failed);
+                return failed;
             }
 
-            var files = installed.Value!;
+            var plan = planned.Value!;
+            var executed = await planExecutor
+                .ExecuteAsync(plan, operation, cancellationToken)
+                .ConfigureAwait(false);
+            if (!executed.IsSuccess)
+            {
+                var failed = Result<ContentInstallReport>.Fail(executed.Error!);
+                Finish(operation, failed);
+                return failed;
+            }
+
+            var files = executed.Value!.InstalledFiles;
             var report = new ContentInstallReport(
                 dependency.DisplayName,
                 dependency.Source!.Value,
@@ -259,7 +257,7 @@ public sealed class ContentInstallService(
                 instance.Id,
                 files.FirstOrDefault(),
                 files,
-                []);
+                executed.Value.Warnings);
             Finish(operation, Result<ContentInstallReport>.Ok(report));
             return Result<ContentInstallReport>.Ok(report);
         }
@@ -358,44 +356,45 @@ public sealed class ContentInstallService(
 
         try
         {
-            var resolved = await ResolveVersionFilesAsync(
-                    hit,
-                    version,
-                    instance.GameVersion,
-                    ContentKinds.UsesLoader(hit.Kind) ? instance.Loader : null,
+            // F-06 S4：先由统一 Planner 解析出计划，再由唯一执行器落盘；不在安装阶段按项目/版本二次选文件。
+            var planned = await planner.PlanAsync(
+                    instance.Id,
+                    new ContentInstallPlanRequest(
+                        ToSourceKind(hit.Source),
+                        hit.Id,
+                        version.VersionId,
+                        IncludeOptionalDependencies: false,
+                        IncludeRequiredDependencies: true,
+                        Kind: hit.Kind),
                     cancellationToken)
                 .ConfigureAwait(false);
-            if (!resolved.IsSuccess)
+            if (!planned.IsSuccess)
             {
-                var failed = Result<ContentInstallReport>.Fail(resolved.Error!);
+                var failed = Result<ContentInstallReport>.Fail(planned.Error!);
                 Finish(operation, failed);
                 return failed;
             }
 
-            var targetDirectory = Path.Combine(
-                InstancePaths.GetGameDirectory(paths, instance),
-                ContentKinds.FolderName(hit.Kind));
-            var downloadResult = await DownloadFilesAsync(
-                    resolved.Value!,
-                    targetDirectory,
-                    operation,
-                    cancellationToken)
+            var plan = planned.Value!;
+            var executed = await planExecutor
+                .ExecuteAsync(plan, operation, cancellationToken)
                 .ConfigureAwait(false);
-            if (!downloadResult.IsSuccess)
+            if (!executed.IsSuccess)
             {
-                var failed = Result<ContentInstallReport>.Fail(downloadResult.Error!);
+                var failed = Result<ContentInstallReport>.Fail(executed.Error!);
                 Finish(operation, failed);
                 return failed;
             }
 
-            var installedFiles = downloadResult.Value!;
+            var installedFiles = executed.Value!.InstalledFiles;
             logger.LogInformation(
-                "已把 {Source} {Kind} {Name} 的版本 {Version} 安装到实例 {InstanceId}：{Files}",
+                "已把 {Source} {Kind} {Name} 的版本 {Version} 安装到实例 {InstanceId}（计划 {PlanId}）：{Files}",
                 hit.Source,
                 hit.Kind,
                 hit.Name,
                 version.VersionId,
                 instance.Id,
+                plan.PlanId,
                 string.Join(", ", installedFiles));
 
             var report = new ContentInstallReport(
@@ -405,7 +404,7 @@ public sealed class ContentInstallService(
                 instance.Id,
                 installedFiles.FirstOrDefault(),
                 installedFiles,
-                resolved.Value!.Warnings);
+                executed.Value.Warnings);
             Finish(operation, Result<ContentInstallReport>.Ok(report));
             return Result<ContentInstallReport>.Ok(report);
         }
@@ -680,6 +679,55 @@ public sealed class ContentInstallService(
             : Result<string>.Fail("content.target_directory_missing", "下载目标目录不存在。");
     }
 
+    /// <summary>
+    /// F-06 S4：已解析依赖转成单节点计划。此路径不访问任何来源 API，也不重新选择版本。
+    /// </summary>
+    private static Result<ContentInstallPlan> CreateResolvedPlan(
+        GameInstance instance,
+        ResolvedDependency dependency)
+    {
+        var source = dependency.Source == ContentSource.CurseForge
+            ? ContentSourceKind.CurseForge
+            : ContentSourceKind.Modrinth;
+        var projectKey = dependency.ProjectId ?? dependency.RequestedId;
+        var versionKey = dependency.VersionId ?? "latest";
+        var key = $"{source.ToString().ToLowerInvariant()}:{projectKey}@{versionKey}";
+        var node = new ContentDependencyNode(
+            key,
+            source,
+            dependency.ProjectId ?? projectKey,
+            dependency.VersionId,
+            ProjectName: dependency.ProjectName,
+            VersionNumber: dependency.VersionNumber,
+            FileName: dependency.FileName,
+            DownloadUrl: dependency.FileUrl!.ToString(),
+            Sha1: dependency.Sha1,
+            Size: dependency.Size,
+            Required: true,
+            RequestedBy: null,
+            Status: ContentDependencyStatus.Resolved);
+        var now = DateTimeOffset.UtcNow;
+        return Result<ContentInstallPlan>.Ok(new ContentInstallPlan(
+            1,
+            $"resolved-{now:yyyyMMddHHmmss}-{Guid.NewGuid().ToString("N")[..6]}",
+            now,
+            now.AddMinutes(30),
+            instance.Id,
+            instance.GameVersion,
+            instance.Loader,
+            source,
+            ContentKind.Mod,
+            key,
+            [node],
+            [],
+            [],
+            [],
+            []));
+    }
+
+    private static ContentSourceKind ToSourceKind(ContentSource source) =>
+        source == ContentSource.CurseForge ? ContentSourceKind.CurseForge : ContentSourceKind.Modrinth;
+
     /// <summary>清理暂存目录；残留不改变已完成的安装结果。</summary>
     private static void TryDeleteDirectory(string path)
     {
@@ -881,38 +929,36 @@ public sealed class ContentInstallService(
         }
 
         progress?.Report(new ContentProgress("resolve", localizer.Get("content.stage.resolve")));
-        var resolved = await ResolveFilesAsync(
-                hit,
-                instance.GameVersion,
-                ContentKinds.UsesLoader(hit.Kind) ? instance.Loader : null,
+        var planned = await planner.PlanAsync(
+                instance.Id,
+                new ContentInstallPlanRequest(
+                    ToSourceKind(hit.Source),
+                    hit.Id,
+                    Kind: hit.Kind),
                 cancellationToken)
             .ConfigureAwait(false);
-        if (!resolved.IsSuccess)
+        if (!planned.IsSuccess)
         {
-            return Result<ContentInstallReport>.Fail(resolved.Error!);
+            return Result<ContentInstallReport>.Fail(planned.Error!);
         }
 
-        var targetDirectory = Path.Combine(
-            InstancePaths.GetGameDirectory(paths, instance),
-            ContentKinds.FolderName(hit.Kind));
-        var downloadResult = await DownloadFilesAsync(
-                resolved.Value!,
-                targetDirectory,
-                progress,
-                cancellationToken)
+        var plan = planned.Value!;
+        var executed = await planExecutor
+            .ExecuteAsync(plan, progress, cancellationToken)
             .ConfigureAwait(false);
-        if (!downloadResult.IsSuccess)
+        if (!executed.IsSuccess)
         {
-            return Result<ContentInstallReport>.Fail(downloadResult.Error!);
+            return Result<ContentInstallReport>.Fail(executed.Error!);
         }
 
-        var installedFiles = downloadResult.Value!;
+        var installedFiles = executed.Value!.InstalledFiles;
         logger.LogInformation(
-            "已从 {Source} 安装 {Kind} {Name} 到实例 {InstanceId}：{Files}",
+            "已从 {Source} 安装 {Kind} {Name} 到实例 {InstanceId}（计划 {PlanId}）：{Files}",
             hit.Source,
             hit.Kind,
             hit.Name,
             instance.Id,
+            plan.PlanId,
             string.Join(", ", installedFiles));
 
         return Result<ContentInstallReport>.Ok(new ContentInstallReport(
@@ -922,7 +968,7 @@ public sealed class ContentInstallService(
             instance.Id,
             installedFiles.FirstOrDefault(),
             installedFiles,
-            resolved.Value!.Warnings));
+            executed.Value.Warnings));
     }
 
     public async Task<Result<ContentDownloadReport>> DownloadAsync(
@@ -1375,7 +1421,7 @@ public sealed class ContentInstallService(
     {
         try
         {
-            var rollback = await instances.DeleteAsync(instanceId, CancellationToken.None).ConfigureAwait(false);
+            var rollback = await instances.RollbackCreatedInstanceAsync(instanceId, CancellationToken.None).ConfigureAwait(false);
             if (rollback.IsSuccess)
             {
                 return null;
@@ -1825,7 +1871,9 @@ public sealed class ContentInstallService(
                 string.Join("; ", exception.Failures.Take(5)));
         }
 
-        return Result<IReadOnlyList<string>>.Ok(requests.Select(request => Path.GetFileName(request.DestinationPath)).ToArray());
+        return Result<IReadOnlyList<string>>.Ok(requests
+            .Select(request => Path.GetFileName(request.DestinationPath))
+            .ToArray());
     }
 
     private static bool TryCreateModrinthUri(string? value, out Uri uri)
@@ -2069,6 +2117,16 @@ public static class ModpackArchiveInspector
         if (dependencies.TryGetProperty("neoforge", out var neoforge))
         {
             return ("neoforge", neoforge.GetString());
+        }
+
+        if (dependencies.TryGetProperty("cleanroom", out var cleanroom))
+        {
+            return ("cleanroom", cleanroom.GetString());
+        }
+
+        if (dependencies.TryGetProperty("cleanroom-loader", out var cleanroomLoader))
+        {
+            return ("cleanroom", cleanroomLoader.GetString());
         }
 
         if (dependencies.TryGetProperty("forge", out var forge))

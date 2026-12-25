@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Windows;
 using System.Windows.Data;
@@ -11,6 +11,14 @@ namespace Ecl.App.Shell;
 
 public partial class MainWindow : Window
 {
+    // 设计令牌读取失败时的保守回退值；正常路径始终读取 Theme.xaml 中的令牌。
+    private const double FallbackSidebarWidth = 248;
+    private const double FallbackInspectorWidth = 296;
+    private const double FallbackRailIconWidth = 48;
+    private const double FallbackMinimumWorkspaceWidth = 520;
+
+    private bool _dialogHostAttached;
+
     public MainWindow(ShellViewModel viewModel)
     {
         InitializeComponent();
@@ -18,12 +26,27 @@ public partial class MainWindow : Window
         PreviewKeyDown += OnPreviewKeyDown;
         Loaded += OnLoaded;
         Closed += OnClosed;
+        SizeChanged += OnSizeChanged;
     }
 
     private ShellViewModel ViewModel => (ShellViewModel)DataContext;
 
-    /// <summary>弹窗宿主附加到主窗口后，统一弹窗才可用；在此之前调用方使用兼容路径。</summary>
-    private void OnLoaded(object sender, RoutedEventArgs e) => ViewModel.Dialogs.AttachHost();
+    /// <summary>
+    /// 弹窗宿主附加到主窗口后，统一弹窗才可用；在此之前调用方使用兼容路径。
+    /// 隐藏到托盘再恢复会再次触发 Loaded，因此附加必须幂等（重复附加会让宿主计数失衡）。
+    /// </summary>
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        UpdateRailForWindowWidth(ActualWidth);
+
+        if (_dialogHostAttached)
+        {
+            return;
+        }
+
+        _dialogHostAttached = true;
+        ViewModel.Dialogs.AttachHost();
+    }
 
     /// <summary>
     /// 窗口关闭时先关停弹窗层：打开的弹窗按 Closed 完成，等待中的嵌套消息循环退出，
@@ -32,8 +55,37 @@ public partial class MainWindow : Window
     private void OnClosed(object? sender, EventArgs e)
     {
         ViewModel.Dialogs.Shutdown();
-        ViewModel.Dialogs.DetachHost();
+        if (_dialogHostAttached)
+        {
+            _dialogHostAttached = false;
+            ViewModel.Dialogs.DetachHost();
+        }
     }
+
+    private void OnSizeChanged(object sender, SizeChangedEventArgs e) =>
+        UpdateRailForWindowWidth(e.NewSize.Width);
+
+    /// <summary>
+    /// ADR 0056 §4/验收：窄窗口优先折叠 Rail 展开面板，而不是把中央 Workspace 挤到不可用。
+    /// 阈值由设计令牌推导；界面缩放通过内容 LayoutTransform 实现，先折算回 100% 逻辑宽度。
+    /// 只隐藏面板，不改写用户保存的展开偏好。
+    /// </summary>
+    private void UpdateRailForWindowWidth(double windowWidth)
+    {
+        var scale = Content is FrameworkElement content && content.LayoutTransform is ScaleTransform transform
+            ? Math.Max(transform.ScaleX, 0.01)
+            : 1.0;
+        var logicalWidth = windowWidth / scale;
+        var threshold =
+            ReadToken("SidebarWidth", FallbackSidebarWidth) +
+            ReadToken("RailIconWidth", FallbackRailIconWidth) +
+            ReadToken("InspectorWidth", FallbackInspectorWidth) +
+            ReadToken("MinimumWorkspaceWidth", FallbackMinimumWorkspaceWidth);
+        ViewModel.Rail.SetNarrowWindow(logicalWidth < threshold);
+    }
+
+    private double ReadToken(string key, double fallback) =>
+        TryFindResource(key) is double value ? value : fallback;
 
     private void OnPageTargetUpdated(object? sender, DataTransferEventArgs e)
     {

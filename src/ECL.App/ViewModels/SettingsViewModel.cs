@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -33,6 +33,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         CodeSigningTrustService codeSigning,
         IDialogService dialogs,
         SettingsJavaPageViewModel javaPage,
+        SettingsGeneralPageViewModel generalPage,
         IMemoryAllocationService? memoryAllocation = null,
         Ecl.Configuration.Network.IProxyCredentialStore? proxyCredentials = null,
         Ecl.Download.IProxyConnectionTester? proxyTester = null,
@@ -49,6 +50,7 @@ public sealed partial class SettingsViewModel : ObservableObject
             dialogs,
             codeSigning,
             javaPage,
+            generalPage,
             memoryAllocation ?? new MemoryAllocationService(settings, new SystemMemoryProbe()),
             proxyCredentials,
             proxyTester,

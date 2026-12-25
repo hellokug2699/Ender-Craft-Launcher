@@ -30,7 +30,7 @@
                         <TextBlock Grid.Column="1"
                                    Text="{Binding StateText}"
                                    FontSize="11"
-                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                    Margin="10,0,0,0"
                                    VerticalAlignment="Center" />
                         <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="12,0,0,0">
@@ -61,7 +61,7 @@
                     <TextBlock Grid.Row="1"
                                Margin="0,4,0,0"
                                FontSize="11"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                TextTrimming="CharacterEllipsis">
                         <Run Text="{Binding StageText}" />
                         <Run Text="{Binding CurrentItem}" />
@@ -81,22 +81,22 @@
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{Binding ProgressText}"
                                    FontSize="11"
-                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
                         <TextBlock Grid.Column="1"
                                    Text="{Binding SpeedText}"
                                    FontSize="11"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                    Margin="10,0,0,0" />
                         <TextBlock Grid.Column="2"
                                    Text="{Binding EtaText}"
                                    FontSize="11"
-                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                    Margin="10,0,0,0" />
                     </Grid>
                     <TextBlock Grid.Row="4"
                                Text="{Binding DiagnosticText}"
                                FontSize="11"
-                               Foreground="{DynamicResource WarningBrush}"
+                               Foreground="{DynamicResource MdWarningBrush}"
                                TextWrapping="Wrap"
                                Margin="0,4,0,0"
                                Visibility="{Binding HasDiagnostic, Converter={StaticResource BoolToVisibility}}" />
@@ -104,7 +104,7 @@
                                Text="{Binding DetailsText}"
                                FontFamily="Consolas"
                                FontSize="11"
-                               Foreground="{DynamicResource TextMutedBrush}"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                TextWrapping="Wrap"
                                Margin="0,6,0,0"
                                Visibility="{Binding IsExpanded, Converter={StaticResource BoolToVisibility}}" />
@@ -117,8 +117,8 @@
         底部 Output / Task 面板。收起只改变可见性，不启动、暂停或取消任何任务。
         任务数据来自 OperationCenterViewModel，输出数据来自有界应用日志缓冲。
     -->
-    <Border Background="{DynamicResource SidebarBrush}"
-            BorderBrush="{DynamicResource BorderSoftBrush}"
+    <Border Background="{DynamicResource MdSidebarBrush}"
+            BorderBrush="{DynamicResource MdOutlineVariantBrush}"
             BorderThickness="0,1,0,0"
             Visibility="{Binding IsOpen, Converter={StaticResource BoolToVisibility}}">
         <Grid Margin="0,6,0,0">
@@ -151,7 +151,7 @@
 
                 <TextBlock Grid.Column="1"
                            Text="{Binding TruncationText}"
-                           Foreground="{DynamicResource WarningBrush}"
+                           Foreground="{DynamicResource MdWarningBrush}"
                            FontSize="11"
                            VerticalAlignment="Center"
                            HorizontalAlignment="Right"
@@ -191,7 +191,7 @@
                         <StackPanel>
                             <StackPanel Visibility="{Binding Operations.HasActive, Converter={StaticResource BoolToVisibility}}">
                                 <TextBlock Text="{loc:Loc Key=operations.active}"
-                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                            FontSize="11"
                                            Style="{StaticResource EmphasisText}"
                                            Margin="0,2,0,2" />
@@ -201,7 +201,7 @@
                             <StackPanel Margin="0,8,0,0"
                                         Visibility="{Binding Operations.HasRecent, Converter={StaticResource BoolToVisibility}}">
                                 <TextBlock Text="{loc:Loc Key=operations.recent}"
-                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                            FontSize="11"
                                            Style="{StaticResource EmphasisText}"
                                            Margin="0,2,0,2" />
@@ -209,7 +209,7 @@
                                               ItemTemplate="{StaticResource OperationItemTemplate}" />
                             </StackPanel>
                             <TextBlock Text="{loc:Loc Key=output.tasksEmpty}"
-                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                        FontSize="12"
                                        Margin="0,4,0,4"
                                        Visibility="{Binding HasTasks, Converter={StaticResource InverseBoolToVisibility}}" />
@@ -237,7 +237,7 @@
                                         <TextBlock Text="{Binding TimeText}"
                                                    FontFamily="Consolas"
                                                    FontSize="11"
-                                                   Foreground="{DynamicResource TextMutedBrush}" />
+                                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
                                         <TextBlock Grid.Column="1"
                                                    Text="{Binding LevelText}"
                                                    FontFamily="Consolas"
@@ -250,20 +250,20 @@
                                                    Margin="10,0,0,0"
                                                    MaxWidth="150"
                                                    TextTrimming="CharacterEllipsis"
-                                                   Foreground="{DynamicResource TextMutedBrush}" />
+                                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
                                         <TextBlock Grid.Column="3"
                                                    Text="{Binding Message}"
                                                    FontSize="12"
                                                    Margin="10,0,0,0"
                                                    TextWrapping="Wrap"
-                                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
                                     </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </ScrollViewer>
                     <TextBlock Text="{loc:Loc Key=output.logEmpty}"
-                               Foreground="{DynamicResource TextMutedBrush}"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                FontSize="12"
                                Margin="0,4,0,4"
                                Visibility="{Binding HasOutput, Converter={StaticResource InverseBoolToVisibility}}" />

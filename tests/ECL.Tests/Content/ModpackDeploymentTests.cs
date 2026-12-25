@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.IO.Compression;
 using System.Text;
@@ -67,6 +67,61 @@ public sealed class ModpackDeploymentTests
         Assert.Equal((101, 1001), (files[0].ProjectId, files[0].FileId));
         Assert.Equal((102, 1002), (files[1].ProjectId, files[1].FileId));
         Assert.All(files, file => Assert.Null(file.RelativePath));
+    }
+
+    [Fact]
+    public void ModrinthPackWithExplicitCleanroomDependencySelectsCleanroomInsteadOfForge()
+    {
+        using var environment = new TestEnvironment();
+        var index = JsonSerializer.Serialize(new
+        {
+            formatVersion = 1,
+            game = "minecraft",
+            versionId = "1.0.0",
+            name = "Cleanroom Pack",
+            dependencies = new Dictionary<string, string>
+            {
+                ["minecraft"] = "1.12.2",
+                ["forge"] = "14.23.5.2864",
+                ["cleanroom"] = "0.6.13-alpha",
+            },
+            files = Array.Empty<object>(),
+        });
+        var archivePath = WriteArchive(environment, "cleanroom.mrpack", index);
+
+        var metadata = ModpackArchiveInspector.Read(archivePath).Value!;
+
+        Assert.Equal("1.12.2", metadata.GameVersion);
+        Assert.Equal("cleanroom", metadata.Loader);
+        Assert.Equal("0.6.13-alpha", metadata.LoaderVersion);
+    }
+
+    [Fact]
+    public void OrdinaryCurseForgeForgePackRemainsForgeAndIsNotPromotedToCleanroom()
+    {
+        using var environment = new TestEnvironment();
+        var archivePath = WriteArchive(environment, "forge.zip", CurseForgeManifest());
+
+        var metadata = ModpackArchiveInspector.Read(archivePath).Value!;
+
+        Assert.Equal("forge", metadata.Loader);
+        Assert.NotEqual("cleanroom", metadata.Loader);
+    }
+
+    [Fact]
+    public void CurseForgePackWithExplicitCleanroomLoaderSelectsOnlyCleanroom()
+    {
+        using var environment = new TestEnvironment();
+        var manifest = CurseForgeManifest().Replace(
+            "forge-47.4.0",
+            "cleanroom-0.6.13-alpha",
+            StringComparison.Ordinal);
+        var archivePath = WriteArchive(environment, "cleanroom.zip", manifest);
+
+        var metadata = ModpackArchiveInspector.Read(archivePath).Value!;
+
+        Assert.Equal("cleanroom", metadata.Loader);
+        Assert.Equal("0.6.13-alpha", metadata.LoaderVersion);
     }
 
     [Fact]

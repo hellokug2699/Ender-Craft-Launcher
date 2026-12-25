@@ -135,9 +135,40 @@ public sealed record LaunchCommand(
 
 - 通过 `PlatformLibrarySelector` 按当前 OS/架构与 library `rules` 过滤。
 - 继承链合并时加载器库排在原版库之前（Forge 1.7.10 的 guava 17.0 需要覆盖原版 15.0）。
+- **合并型版本 JSON（`patches`）按段优先级重排**（`VersionLibraryResolver`）：其它启动器把
+  Cleanroom/Forge 等加载器与原版合并成顶层 `libraries` 时，数组顺序是「原版段在前」，段信息只留在
+  `patches`（带 `priority`）。ECL 在解析版本时按 `priority` 从高到低重排，同优先级时 `game` 基础段垫底，
+  并让高优先段在构件冲突时获胜——与其它启动器「加载器段覆盖原版段」的语义一致；顶层未被任何段覆盖的
+  条目保持在末尾。没有 `patches` 的版本（ECL 自建实例、官方 JSON）不受影响。
+  **同一构件的候选只在 `rules` 允许当前平台的条目里择优**：被 rules 排除的高版本不能顶掉可用版本
+  （否则平台过滤会把整个构件丢光，实测 `com.mojang:text2speech` 的「通用 1.10.3 + 仅 `osx-arm64` 的
+  1.11.3」会让 Windows 缺 `com.mojang.text2speech.Narrator`，在初始化末尾
+  `NoClassDefFoundError`）。`rules` 的 `os.name` 支持 `osx-arm64` 这类「OS-架构」组合写法。
+- **同一构件只保留最高版本**（`MavenVersionComparer`，按 `group:artifact:classifier` 去重）：从其它启动器
+  导入的整合包 JSON 常把原版库与加载器库合并成一张列表，同一构件会出现多个版本。Java 只加载第一个同名类，
+  旧版本先出现就会遮蔽新版本并抛 `NoSuchMethodError`（实测 `log4j-api:2.8.1` 遮蔽 `2.26.0`，使 Cleanroom
+  的 `log4j-slf4j2-impl` 报 `LoggerContextFactory.isClassLoaderDependent()`；`httpclient`、`commons-lang3`、
+  `jopt-simple` 等 25 个重复构件同理）。
 - 现代版本的 natives 以 `natives-<os>[-arch]` classifier 形式出现在 `name` 中；每组按架构选择唯一变体。
+- 平台不匹配的原生 jar 一律剔除：坐标里带 `linux` / `windows` / `osx` 平台标识时（classifier 形式如
+  `…:4.2.15.Final:linux-x86_64`，或整合包常见的「classifier 拼进版本段」形式如
+  `io.netty:netty-transport-native-epoll:4.2.15.Final-linux-x86_64`），与当前 OS 不符即排除；OS 相符但架构
+  （`x86_64`/`x86`/`arm64`/`arm32`）不符也排除。无法识别为平台标识的 classifier（如 `sources`）与普通版本号
+  保持原行为，`natives-*` 仍由上面的架构选择规则处理。
 - 类路径只包含主 artifact；natives classifier 与 legacy `Natives` 的 native jar 不进入类路径。
 - 库路径来自 `downloads.artifact.path`，缺失时按 Maven 坐标推导。
+- Cleanroom 启动时排除 LWJGL 2（`org.lwjgl.lwjgl:*` 与 `org.lwjgl:*:2.x`）：Cleanroom 使用 LWJGL 3 + `lwjglxx` 兼容层；从其它启动器导入的版本 JSON 可能同时带有原版 LWJGL 2，两套 `org.lwjgl` 同时进入类路径会让 `org.lwjgl.Sys` 加载不匹配的原生库并报 `NoSuchMethodError: getPointer`。类路径、natives 解压与启动前文件校验共用同一份过滤后的库列表。
+- 存在 `net.java.dev.jna:jna-platform` 时排除 JNA 3.x 的旧构件名 `net.java.dev.jna:platform`（JNA 4 起改名）：
+  两者提供同一批 `com.sun.jna.platform.*` 类，旧构件先进入类路径会让 Cleanroom 的 Taskbar API 报
+  `NoSuchMethodError: Guid$GUID.<init>(String)`。这条规范化对所有加载器生效，且在没有替代构件时不会删除唯一可用的库。
+- 存在完整 `com.ibm.icu:icu4j` 时排除原版 1.12.2 的裁剪版 `com.ibm.icu:icu4j-core-mojang`：
+  两者包名相同、构件名不同（按坐标去重抓不到），裁剪版不带 brkitr 断行数据，旧版先进入类路径时
+  Cleanroom 的 `ICU4JInstances` 会抛
+  `MissingResourceException: com/ibm/icu/impl/data/icudt51b/brkitr/en_US`（实测表现是 `rustic` 的
+  `BookBakedModel` 在模型烘焙期触发 `FontRenderer` 断行，启动失败）。同样只在替代构件存在时删除。
+- `io.netty:netty-all` **保留**（排在模块化 netty 之后，被遮蔽）：4.2 已移除 memcache/xml/proxy 等模块，
+  实测 netty-all 4.1.9 有 455 个类不在 4.2.15 模块集合中；整包剔除会让引用这些类的模组直接
+  `NoClassDefFoundError`，因此不做删除，只依赖段顺序让加载器模块先命中。
 - 追加实例的 client jar：优先 `<data>/versions/<versionId>/<versionId>.jar`；该文件不存在时回退到继承链中声明 `downloads.client` 的版本目录，兼容其它启动器生成的加载器版本。
 - 版本 JSON 缺失时使用 `<classpath>` 占位（仅 Dry Run）。
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Diagnostics;
 using Ecl.Deployment;
@@ -9,6 +9,21 @@ internal static class Program
 {
     private static int Main(string[] args)
     {
+        var elevation = ProcessElevationGuard.InspectCurrentProcess();
+        if (ProcessElevationGuard.GetRejectionMessage(elevation) is { } elevationMessage)
+        {
+            Console.Error.WriteLine(elevationMessage);
+            return BootstrapperExitCodes.ElevationRefused;
+        }
+
+        if (args.Any(argument => string.Equals(argument, "--notices", StringComparison.OrdinalIgnoreCase)))
+        {
+            Console.Write(EmbeddedNoticeCatalog.ReadAll(
+                typeof(Program).Assembly,
+                typeof(EmbeddedNoticeCatalog).Assembly));
+            return 0;
+        }
+
         var installRoot = ReadValue(args, "--install-root") ?? AppContext.BaseDirectory;
         var confirmed = args.Any(argument => string.Equals(argument, "--yes", StringComparison.OrdinalIgnoreCase));
         var silent = args.Any(argument => string.Equals(argument, "--silent", StringComparison.OrdinalIgnoreCase));

@@ -13,7 +13,7 @@
         <Style x:Key="GameHighlightCard" TargetType="Border" BasedOn="{StaticResource Card}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsMemoryHighlighted}" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -21,7 +21,7 @@
         <Style x:Key="GameWindowCard" TargetType="Border" BasedOn="{StaticResource Card}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsWindowHighlighted}" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -42,7 +42,7 @@
 
         <TextBlock Grid.Row="0"
                    Text="{Binding StatusMessage}"
-                   Foreground="{DynamicResource TextSecondaryBrush}"
+                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                    FontSize="11"
                    TextWrapping="Wrap"
                    Margin="0,0,0,10"
@@ -70,7 +70,7 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="{Binding MemoryTotalLabel}"
-                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                            FontSize="11" />
                                 <TextBlock Grid.Column="1"
                                            Text="{Binding MemoryTotalText}"
@@ -84,7 +84,7 @@
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
                                 <TextBlock Text="{Binding MemoryAvailableLabel}"
-                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                            FontSize="11" />
                                 <TextBlock Grid.Column="1"
                                            Text="{Binding MemoryAvailableText}"
@@ -103,20 +103,20 @@
                             </Grid>
 
                             <TextBlock Text="{Binding MemoryWarning}"
-                                       Foreground="{DynamicResource WarningBrush}"
-                                       FontSize="10"
+                                       Foreground="{DynamicResource MdWarningBrush}"
+                                       FontSize="12"
                                        TextWrapping="Wrap"
                                        Margin="0,9,0,0"
                                        Visibility="{Binding HasMemoryWarning, Converter={StaticResource BoolToVisibility}}" />
 
                             <TextBlock Text="{Binding MemoryAlgorithmNote}"
-                                       Foreground="{DynamicResource TextMutedBrush}"
-                                       FontSize="10"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                       FontSize="12"
                                        TextWrapping="Wrap"
                                        Margin="0,9,0,0" />
                             <TextBlock Text="{Binding MemoryOverrideNote}"
-                                       Foreground="{DynamicResource TextMutedBrush}"
-                                       FontSize="10"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                       FontSize="12"
                                        TextWrapping="Wrap"
                                        Margin="0,4,0,0" />
                         </StackPanel>
@@ -148,8 +148,8 @@
                                              Text="{Binding WindowWidthText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                              AutomationProperties.Name="{Binding WindowWidthLabel}" />
                                     <TextBlock Text="{Binding WindowUnit}"
-                                               Foreground="{DynamicResource TextMutedBrush}"
-                                               FontSize="10"
+                                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                               FontSize="12"
                                                Margin="8,0,0,0"
                                                VerticalAlignment="Center" />
                                 </StackPanel>
@@ -169,14 +169,14 @@
                                              Text="{Binding WindowHeightText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                                              AutomationProperties.Name="{Binding WindowHeightLabel}" />
                                     <TextBlock Text="{Binding WindowUnit}"
-                                               Foreground="{DynamicResource TextMutedBrush}"
-                                               FontSize="10"
+                                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                               FontSize="12"
                                                Margin="8,0,0,0"
                                                VerticalAlignment="Center" />
                                 </StackPanel>
                             </Grid>
 
-                            <Border BorderBrush="{DynamicResource BorderSoftBrush}"
+                            <Border BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                                     BorderThickness="0,1,0,0"
                                     Margin="0,12,0,0"
                                     Padding="0,10,0,0">
@@ -185,11 +185,11 @@
                                               AutomationProperties.Name="{Binding FullscreenLabel}"
                                               Content="{Binding FullscreenLabel}" />
                                     <TextBlock Text="{Binding FullscreenDescription}"
-                                               Foreground="{DynamicResource TextMutedBrush}"
-                                               FontSize="10"
+                                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                               FontSize="12"
                                                TextWrapping="Wrap"
                                                Margin="22,4,0,0" />
-                                    <TextBlock Foreground="{DynamicResource TextMutedBrush}" FontSize="9" Margin="22,4,0,0">
+                                    <TextBlock Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" FontSize="12" Margin="22,4,0,0">
                                         <Run Text="{Binding FullscreenDefaultText, Mode=OneWay}" />
                                         <Run Text=" · " />
                                         <Run Text="{Binding FullscreenSourceText, Mode=OneWay}" />
@@ -198,14 +198,14 @@
                             </Border>
 
                             <TextBlock Text="{Binding WindowError}"
-                                       Foreground="{DynamicResource DangerBrush}"
-                                       FontSize="10"
+                                       Foreground="{DynamicResource MdErrorBrush}"
+                                       FontSize="12"
                                        TextWrapping="Wrap"
                                        Margin="0,9,0,0"
                                        Visibility="{Binding HasWindowError, Converter={StaticResource BoolToVisibility}}" />
                             <TextBlock Text="{Binding WindowStatus}"
-                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                       FontSize="10"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                       FontSize="12"
                                        TextWrapping="Wrap"
                                        Margin="0,9,0,0"
                                        Visibility="{Binding WindowStatus, Converter={StaticResource StringToVisibility}}" />
@@ -224,7 +224,7 @@
                                         Margin="8,0,0,0" />
                             </StackPanel>
 
-                            <TextBlock Foreground="{DynamicResource TextMutedBrush}" FontSize="9" Margin="0,8,0,0">
+                            <TextBlock Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" FontSize="12" Margin="0,8,0,0">
                                 <Run Text="{Binding WindowDefaultText, Mode=OneWay}" />
                                 <Run Text=" · " />
                                 <Run Text="{Binding WindowSourceText, Mode=OneWay}" />
@@ -232,8 +232,8 @@
                         </StackPanel>
                     </Border>
                     <TextBlock Text="{Binding WindowNote}"
-                               Foreground="{DynamicResource TextMutedBrush}"
-                               FontSize="10"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                               FontSize="12"
                                TextWrapping="Wrap"
                                Margin="2,7,0,0" />
                 </StackPanel>

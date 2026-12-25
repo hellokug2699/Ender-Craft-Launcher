@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Globalization;
 using System.Windows.Data;
@@ -14,10 +14,10 @@ public sealed class LogLevelToBrushConverter : IValueConverter
     {
         var key = value switch
         {
-            LogLevel.Warning => "WarningBrush",
-            LogLevel.Error or LogLevel.Critical => "DangerBrush",
-            LogLevel.Debug or LogLevel.Trace => "TextMutedBrush",
-            _ => "TextSecondaryBrush",
+            LogLevel.Warning => "MdWarningBrush",
+            LogLevel.Error or LogLevel.Critical => "MdErrorBrush",
+            LogLevel.Debug or LogLevel.Trace => "MdOnSurfaceSubtleBrush",
+            _ => "MdOnSurfaceVariantBrush",
         };
 
         return System.Windows.Application.Current?.TryFindResource(key) as Brush ?? Brushes.Gray;

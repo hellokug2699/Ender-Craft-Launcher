@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using Ecl.Deployment;
 using Xunit;
@@ -93,6 +93,25 @@ public sealed class BootstrapperCommandLineTests
     {
         Assert.Equal(BootstrapperAction.Verify, BootstrapperCommandLine.Parse(["--verify"]).Value!.Action);
         Assert.Equal(BootstrapperAction.Repair, BootstrapperCommandLine.Parse(["--repair"]).Value!.Action);
+    }
+
+    [Fact]
+    public void NoticesAreAvailableWithoutInstallOrDeploymentArguments()
+    {
+        var result = BootstrapperCommandLine.Parse(["--notices"]);
+
+        Assert.True(result.IsSuccess, result.Error?.ToString());
+        Assert.Equal(BootstrapperAction.Notices, result.Value!.Action);
+        Assert.True(result.Value.Notices);
+    }
+
+    [Fact]
+    public void NoticesCannotBeCombinedWithStateChangingActions()
+    {
+        Assert.False(BootstrapperCommandLine.Parse(["--notices", "--cleanup"]).IsSuccess);
+        Assert.False(
+            BootstrapperCommandLine.Parse(
+                ["--notices", "--apply", "--manifest", "m", "--signature", "s", "--package", "p"]).IsSuccess);
     }
 
     [Fact]

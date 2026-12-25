@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Text.Json;
 using Ecl.Core;
@@ -18,9 +18,8 @@ public sealed class LoaderCatalog(
 {
     private const string FabricMetaRoot = "https://meta.fabricmc.net/v2/versions/loader";
     private const string FabricReleasesAtom = "https://github.com/FabricMC/fabric-loader/releases.atom";
-    private const string CleanroomMetadata =
-        "https://repo.cleanroommc.com/releases/com/cleanroommc/cleanroom/maven-metadata.xml";
-    private const string CleanroomReleasesAtom = "https://github.com/CleanroomMC/Cleanroom/releases.atom";
+    private const string CleanroomReleasesApi =
+        "https://api.github.com/repos/CleanroomMC/Cleanroom/releases?per_page=100";
     private const string FabricApiVersionsRoot = "https://api.modrinth.com/v2/project/fabric-api/version";
     private const string OptiFineRoot = "https://bmclapi2.bangbang93.com/optifine";
     private const string ForgeMetadata =
@@ -115,10 +114,9 @@ public sealed class LoaderCatalog(
 
         try
         {
-            var xml = await DownloadTextAsync(CleanroomMetadata, cancellationToken).ConfigureAwait(false);
-            var dates = await TryGetAtomDatesAsync(CleanroomReleasesAtom, cancellationToken).ConfigureAwait(false);
+            var json = await DownloadTextAsync(CleanroomReleasesApi, cancellationToken).ConfigureAwait(false);
             return Result<IReadOnlyList<LoaderVersionInfo>>.Ok(
-                LoaderCatalogParsers.ParseCleanroomVersions(xml, dates));
+                LoaderCatalogParsers.ParseCleanroomReleases(json));
         }
         catch (Exception exception) when (IsCatalogFailure(exception))
         {

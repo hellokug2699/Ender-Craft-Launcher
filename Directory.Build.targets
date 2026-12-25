@@ -1,0 +1,11 @@
+<Project>
+  <ItemGroup Condition="'$(EclRuntimeNoticeSource)' != '' and
+      ('$(MSBuildProjectName)' == 'ECL.Bootstrapper' or
+       '$(MSBuildProjectName)' == 'ECL.Installer' or
+       '$(MSBuildProjectName)' == 'ECL.Uninstaller')">
+    <EmbeddedResource Include="$(EclRuntimeNoticeSource)\LICENSE.txt"
+                      LogicalName="Ecl.Notices.Runtime-LICENSE.txt" />
+    <EmbeddedResource Include="$(EclRuntimeNoticeSource)\ThirdPartyNotices.txt"
+                      LogicalName="Ecl.Notices.Runtime-ThirdPartyNotices.txt" />
+  </ItemGroup>
+</Project>

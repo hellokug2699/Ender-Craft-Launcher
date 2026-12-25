@@ -32,7 +32,7 @@
                         <TextBlock Grid.Column="1"
                                    Text="{Binding StatusText}"
                                    FontSize="11"
-                                   Foreground="{DynamicResource AccentBrush}"
+                                   Foreground="{DynamicResource MdPrimaryBrush}"
                                    Margin="10,0,0,0"
                                    VerticalAlignment="Center" />
                     </Grid>
@@ -40,14 +40,14 @@
                     <TextBlock Grid.Row="1"
                                Text="{Binding Description}"
                                FontSize="12"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                TextWrapping="Wrap"
                                Margin="0,8,0,0" />
 
                     <TextBlock Grid.Row="2"
                                Text="{Binding Note}"
                                FontSize="11"
-                               Foreground="{DynamicResource TextMutedBrush}"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                TextWrapping="Wrap"
                                Margin="0,6,0,0"
                                Visibility="{Binding Note, Converter={StaticResource StringToVisibility}}" />
@@ -68,10 +68,10 @@
 
         <!-- 已安装扩展行：只陈述安装记录中的真实字段；运行入口未接入时明确说明。 -->
         <DataTemplate x:Key="AdditionRowTemplate" DataType="{x:Type vm:AdditionToolRow}">
-            <Border Background="{DynamicResource SurfaceAltBrush}"
-                    BorderBrush="{DynamicResource BorderSoftBrush}"
+            <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                    BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                     BorderThickness="1"
-                    CornerRadius="8"
+                    CornerRadius="{StaticResource MdShapeSmall}"
                     Padding="12,9"
                     Margin="0,0,0,6">
                 <StackPanel>
@@ -87,19 +87,19 @@
                         <TextBlock Grid.Column="1"
                                    Text="{Binding StatusText}"
                                    FontSize="11"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                    Margin="10,0,0,0" />
                     </Grid>
-                    <TextBlock FontSize="10"
-                               Foreground="{DynamicResource TextMutedBrush}"
+                    <TextBlock FontSize="12"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                Margin="0,3,0,0">
                         <Run Text="{Binding VersionText, Mode=OneWay}" />
                         <Run Text=" · " />
                         <Run Text="{Binding TypeText, Mode=OneWay}" />
                     </TextBlock>
                     <TextBlock Text="{Binding Note}"
-                               FontSize="10"
-                               Foreground="{DynamicResource TextMutedBrush}"
+                               FontSize="12"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                TextWrapping="Wrap"
                                Margin="0,4,0,0" />
                 </StackPanel>
@@ -114,7 +114,7 @@
                         <TextBlock Text="共享 Instance Inventory 与用户快照" Style="{StaticResource SectionText}" />
                         <TextBlock Text="扫描与快照均在本地完成；恢复通过实例事务执行，并默认先创建恢复前快照。安全扫描已迁入独立安全中心。"
                                    FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"
-                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                             <ComboBox ItemsSource="{Binding Instances}" SelectedItem="{Binding SelectedInstance}"
                                       DisplayMemberPath="DisplayName" Width="300" />
@@ -126,8 +126,8 @@
                                          Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
                         </StackPanel>
                         <TextBlock Text="{Binding Status}" FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding IdentityStatus}" FontSize="10" Margin="0,4,0,0"
-                                   TextWrapping="Wrap" Foreground="{DynamicResource TextSecondaryBrush}" />
+                        <TextBlock Text="{Binding IdentityStatus}" FontSize="12" Margin="0,4,0,0"
+                                   TextWrapping="Wrap" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
                     </StackPanel>
                 </Border>
 
@@ -135,7 +135,7 @@
                     <StackPanel>
                         <TextBlock Text="Inventory" Style="{StaticResource SectionText}" />
                         <TextBlock Text="{Binding InventorySummary}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"
-                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
                         <ListBox ItemsSource="{Binding Resources}" SelectedItem="{Binding SelectedResource}"
                                  MaxHeight="220" Margin="0,8,0,0">
                             <ListBox.ItemTemplate>
@@ -146,15 +146,15 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{Binding Kind}" FontSize="10"
-                                                   Foreground="{DynamicResource TextMutedBrush}" />
+                                        <TextBlock Text="{Binding Kind}" FontSize="12"
+                                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
                                         <StackPanel Grid.Column="1">
                                             <TextBlock Text="{Binding RelativePath}" FontSize="11" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{Binding CompatibilityText}" FontSize="9"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBlock Text="{Binding CompatibilityText}" FontSize="12"
+                                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
                                         </StackPanel>
-                                        <TextBlock Grid.Column="2" Text="{Binding EnablementText}" FontSize="10"
-                                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        <TextBlock Grid.Column="2" Text="{Binding EnablementText}" FontSize="12"
+                                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
                                     </Grid>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
@@ -178,7 +178,7 @@
                                  MaxHeight="150" Margin="0,8,0,0">
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding Summary}" FontSize="10" />
+                                    <TextBlock Text="{Binding Summary}" FontSize="12" />
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
@@ -192,16 +192,21 @@
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
                         <TextBlock Text="本地诊断中心" Style="{StaticResource SectionText}" />
-                        <TextBlock Text="只读取本地 latest.log 与 crash-reports；默认不上传日志、存档或服务器地址。"
-                                   FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
+                        <TextBlock Text="只读取本地会话登记的日志与证据；默认不上传日志、存档或服务器地址，也不自行枚举实例目录。"
+                                   FontSize="11" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                             <ComboBox ItemsSource="{Binding Instances}" SelectedItem="{Binding SelectedInstance}"
                                       DisplayMemberPath="Name" Width="300" />
-                            <Button Content="开始分析" Command="{Binding AnalyzeCommand}" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" />
+                            <Button Content="{loc:Loc Key=diagnostics.analyze}" Command="{Binding AnalyzeCommand}"
+                                    Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" />
+                            <Button Content="{loc:Loc Key=diagnostics.refreshHistory}" Command="{Binding RefreshHistoryCommand}"
+                                    Style="{StaticResource ToolbarButton}" Margin="8,0,0,0" />
                             <ProgressBar Width="120" Height="4" Margin="12,0,0,0" IsIndeterminate="True"
                                          Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
                         </StackPanel>
                         <TextBlock Text="{Binding Status}" FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding SessionText}" FontSize="12" Margin="0,4,0,0"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
 
@@ -209,9 +214,130 @@
                     <StackPanel>
                         <TextBlock Text="{Binding Summary}" FontSize="12" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding KnowledgeNote}" FontSize="11" Margin="0,8,0,0"
-                                   Foreground="{DynamicResource WarningBrush}" TextWrapping="Wrap" />
+                                   Foreground="{DynamicResource MdWarningBrush}" TextWrapping="Wrap" />
                         <TextBlock Text="{Binding Uncertainty}" FontSize="11" Margin="0,8,0,0"
-                                   Foreground="{DynamicResource TextSecondaryBrush}" TextWrapping="Wrap" />
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap" />
+
+                        <!-- 证据与推断分开：证据行在前，候选原因/缺失证据单独成段。 -->
+                        <TextBlock Text="{loc:Loc Key=diagnostics.findings.title}"
+                                   Style="{StaticResource SectionText}" Margin="0,14,0,0" />
+                        <TextBlock Text="{loc:Loc Key=diagnostics.findings.empty}"
+                                   FontSize="11" Margin="0,6,0,0"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" TextWrapping="Wrap"
+                                   Visibility="{Binding HasFindings, Converter={StaticResource InverseBoolToVisibility}}" />
+                        <ItemsControl ItemsSource="{Binding Findings}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                                            BorderBrush="{DynamicResource MdOutlineVariantBrush}"
+                                            BorderThickness="1"
+                                            CornerRadius="{StaticResource MdShapeSmall}"
+                                            Padding="12,10"
+                                            Margin="0,8,0,0">
+                                        <StackPanel>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding Title}" FontSize="13"
+                                                           Style="{StaticResource EmphasisText}" TextWrapping="Wrap" />
+                                                <TextBlock Grid.Column="1" Text="{Binding SeverityText}" FontSize="11"
+                                                           Foreground="{DynamicResource MdWarningBrush}" Margin="10,0,0,0" />
+                                                <TextBlock Grid.Column="2" Text="{Binding ConfidenceText}" FontSize="11"
+                                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}" Margin="10,0,0,0" />
+                                            </Grid>
+                                            <TextBlock Text="{Binding Category}" FontSize="12" Margin="0,3,0,0"
+                                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
+                                            <ItemsControl ItemsSource="{Binding EvidenceLines}" Margin="0,6,0,0"
+                                                          Visibility="{Binding HasEvidence, Converter={StaticResource BoolToVisibility}}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding}" FontSize="12"
+                                                                   FontFamily="Consolas"
+                                                                   TextWrapping="Wrap"
+                                                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <TextBlock Text="{Binding Explanation}" FontSize="11" Margin="0,6,0,0"
+                                                       TextWrapping="Wrap"
+                                                       Visibility="{Binding HasExplanation, Converter={StaticResource BoolToVisibility}}" />
+                                            <TextBlock Text="{loc:Loc Key=diagnostics.hypotheses}" FontSize="11"
+                                                       Margin="0,8,0,0" Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                                       Visibility="{Binding HasHypotheses, Converter={StaticResource BoolToVisibility}}" />
+                                            <ItemsControl ItemsSource="{Binding Hypotheses}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding}" FontSize="12" Margin="8,2,0,0"
+                                                                   TextWrapping="Wrap"
+                                                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <TextBlock Text="{loc:Loc Key=diagnostics.missingEvidence}" FontSize="11"
+                                                       Margin="0,8,0,0" Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                                       Visibility="{Binding HasMissingEvidence, Converter={StaticResource BoolToVisibility}}" />
+                                            <ItemsControl ItemsSource="{Binding MissingEvidence}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding}" FontSize="12" Margin="8,2,0,0"
+                                                                   TextWrapping="Wrap"
+                                                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                            <ItemsControl ItemsSource="{Binding SuggestedActions}" Margin="0,6,0,0"
+                                                          Visibility="{Binding HasSuggestedActions, Converter={StaticResource BoolToVisibility}}">
+                                                <ItemsControl.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding}" FontSize="12" Margin="0,2,0,0"
+                                                                   TextWrapping="Wrap"
+                                                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                                                    </DataTemplate>
+                                                </ItemsControl.ItemTemplate>
+                                            </ItemsControl>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="{loc:Loc Key=diagnostics.worldTargets.title}"
+                                   Style="{StaticResource SectionText}" Margin="0,14,0,0" />
+                        <TextBlock Text="{loc:Loc Key=diagnostics.worldTargets.empty}"
+                                   FontSize="11" Margin="0,6,0,0"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" TextWrapping="Wrap"
+                                   Visibility="{Binding HasWorldTargets, Converter={StaticResource InverseBoolToVisibility}}" />
+                        <ItemsControl ItemsSource="{Binding WorldTargets}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock FontSize="12" Margin="0,3,0,0" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}">
+                                        <Run Text="{Binding Summary, Mode=OneWay}" />
+                                        <Run Text=" · " />
+                                        <Run Text="{Binding MapNote, Mode=OneWay}" />
+                                    </TextBlock>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <TextBlock Text="{loc:Loc Key=diagnostics.history.title}"
+                                   Style="{StaticResource SectionText}" Margin="0,14,0,0" />
+                        <TextBlock Text="{loc:Loc Key=diagnostics.history.empty}"
+                                   FontSize="11" Margin="0,6,0,0"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                   Visibility="{Binding HasHistory, Converter={StaticResource InverseBoolToVisibility}}" />
+                        <ItemsControl ItemsSource="{Binding History}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <TextBlock Text="{Binding Summary}" FontSize="12" Margin="0,3,0,0"
+                                               TextWrapping="Wrap"
+                                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
                     </StackPanel>
                 </Border>
             </StackPanel>
@@ -263,23 +389,23 @@
                             Style="{StaticResource GhostButton}" />
                     <TextBlock Text="{Binding AdditionsStatus}"
                                FontSize="11"
-                               Foreground="{DynamicResource TextMutedBrush}"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                VerticalAlignment="Center"
                                Margin="10,0,0,0"
                                TextWrapping="Wrap" />
                 </StackPanel>
 
-                <Border Background="{DynamicResource SurfaceAltBrush}"
-                        BorderBrush="{DynamicResource WarningBrush}"
+                <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                        BorderBrush="{DynamicResource MdWarningBrush}"
                         BorderThickness="1"
-                        CornerRadius="8"
+                        CornerRadius="{StaticResource MdShapeSmall}"
                         Padding="12,10"
                         Margin="0,0,0,8"
                         Visibility="{Binding HasAdditionsError, Converter={StaticResource BoolToVisibility}}">
                     <StackPanel>
                         <TextBlock Text="{Binding AdditionsErrorText}"
                                    FontSize="11"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                    TextWrapping="Wrap" />
                         <Button Content="{loc:Loc Key=tools.additions.openManagement}"
                                 Command="{Binding ManageAdditionsCommand}"
@@ -297,10 +423,10 @@
                          ScrollViewer.VerticalScrollBarVisibility="Auto"
                          Visibility="{Binding HasInstalledAdditions, Converter={StaticResource BoolToVisibility}}" />
 
-                <Border Background="{DynamicResource SurfaceAltBrush}"
-                        BorderBrush="{DynamicResource BorderSoftBrush}"
+                <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                        BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                         BorderThickness="1"
-                        CornerRadius="8"
+                        CornerRadius="{StaticResource MdShapeSmall}"
                         Padding="14"
                         Visibility="{Binding ShowAdditionsEmpty, Converter={StaticResource BoolToVisibility}}">
                     <StackPanel>
@@ -308,7 +434,7 @@
                                    Style="{StaticResource SectionText}" />
                         <TextBlock Text="{loc:Loc Key=tools.additions.empty.description}"
                                    FontSize="11"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                    TextWrapping="Wrap"
                                    Margin="0,6,0,0" />
                         <Button Content="{loc:Loc Key=tools.additions.openManagement}"
@@ -338,7 +464,7 @@
                            Margin="12,0,0,0" />
                 <TextBlock Text="{Binding SelectedTool.StatusText}"
                            FontSize="11"
-                           Foreground="{DynamicResource AccentBrush}"
+                           Foreground="{DynamicResource MdPrimaryBrush}"
                            VerticalAlignment="Center"
                            Margin="10,0,0,0" />
             </StackPanel>

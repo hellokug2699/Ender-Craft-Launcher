@@ -19,7 +19,7 @@
                          Height="7"
                          Margin="0,0,7,0"
                          VerticalAlignment="Center"
-                         Fill="{DynamicResource TextMutedBrush}" />
+                         Fill="{DynamicResource MdOnSurfaceSubtleBrush}" />
                 <TextBlock Text="{Binding StateLabel, ElementName=Root}"
                            Style="{StaticResource LabelText}"
                            Margin="0" />

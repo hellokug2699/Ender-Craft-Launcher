@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Diagnostics;
 using System.Net;
@@ -227,6 +227,7 @@ public sealed class HttpNetworkProbe : INetworkProbe
                 AllowAutoRedirect = false,
                 UseCookies = false,
                 AutomaticDecompression = DecompressionMethods.None,
+                UseProxy = path.ProxyUri is not null,
                 Proxy = path.ProxyUri is null ? null : new WebProxy(path.ProxyUri),
                 ConnectTimeout = options.Timeout,
             };

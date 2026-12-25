@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using Ecl.Core;
 
@@ -12,6 +12,7 @@ public enum BootstrapperAction
     Cleanup,
     Verify,
     Repair,
+    Notices,
 }
 
 public sealed record BootstrapperDeploy(
@@ -27,7 +28,10 @@ public sealed record BootstrapperCommand(
     BootstrapperDeploy? Deploy,
     bool DeployOnly,
     bool Help,
-    IReadOnlyList<string> ApplicationArguments);
+    IReadOnlyList<string> ApplicationArguments)
+{
+    public bool Notices { get; init; }
+}
 
 public static class BootstrapperCommandLine
 {
@@ -47,6 +51,7 @@ public static class BootstrapperCommandLine
         var repair = false;
         var deployOnly = false;
         var help = false;
+        var notices = false;
         var application = new List<string>();
 
         for (var index = 0; index < args.Length; index++)
@@ -113,6 +118,10 @@ public static class BootstrapperCommandLine
                     repair = true;
                     break;
 
+                case "--notices":
+                    notices = true;
+                    break;
+
                 case "--deploy-only":
                     deployOnly = true;
                     break;
@@ -171,7 +180,16 @@ public static class BootstrapperCommandLine
                 "--apply 不能与维护操作同时使用。");
         }
 
-        var action = apply || hasDeployInputs
+        if (notices && (apply || hasDeployInputs || maintenanceActions > 0))
+        {
+            return Result<BootstrapperCommand>.Fail(
+                ErrorCode,
+                "--notices 不能与安装、更新或维护操作同时使用。");
+        }
+
+        var action = notices
+            ? BootstrapperAction.Notices
+            : apply || hasDeployInputs
             ? BootstrapperAction.Apply
             : rollback
                 ? BootstrapperAction.Rollback
@@ -193,7 +211,10 @@ public static class BootstrapperCommandLine
             deploy,
             deployOnly,
             help,
-            application));
+            application)
+        {
+            Notices = notices,
+        });
     }
 
     private static bool TryTakeValue(

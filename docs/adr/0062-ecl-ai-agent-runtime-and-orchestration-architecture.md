@@ -1,6 +1,6 @@
 # ADR 0062: ECL AI Agent Runtime and Orchestration Architecture
 
-- Decision: Proposed
+- Decision: Accepted
 - Implementation: Not Started
 - Date: 2026-11-08
 - Scope: ECL AI Agent Runtime Addition 的目标管理、计划与任务编排、受控执行、变更管理、验证恢复及 Core 安全边界
@@ -277,7 +277,7 @@ Agent Runtime 与 ECL AI、其他 Addition 之间遵循 ADR 0055 的隔离约束
 
 ### 方案 C：独立 Agent Runtime Addition + Core 强制权限与资源执行
 
-Agent Runtime 独立管理 AI 执行编排、工具循环和证据追踪；Core 保留身份校验、权限裁决、用户授权、资源访问和文件事务的最终控制权。该方案兼顾 Addition 生命周期隔离、可复用性和 ECL 统一安全规范，作为本 ADR 的 Proposed 方向。
+Agent Runtime 独立管理 AI 执行编排、工具循环和证据追踪；Core 保留身份校验、权限裁决、用户授权、资源访问和文件事务的最终控制权。该方案兼顾 Addition 生命周期隔离、可复用性和 ECL 统一安全规范，作为本 ADR 已批准的架构决策。
 
 ## 后果
 
@@ -302,9 +302,9 @@ Agent Runtime 独立管理 AI 执行编排、工具循环和证据追踪；Core 
 
 ## 验收标准
 
-本 ADR 当前为 Proposed，以下为评审与未来实现基线，不表示功能已经实现：
+本 ADR 已 Accepted；以下为未来实现基线，不表示功能已经实现：
 
-本 ADR 当前为 Proposed，以下为评审与未来实现基线，不表示功能已经实现：
+本 ADR 已 Accepted；以下为未来实现基线，不表示功能已经实现：
 
 - Registry 中存在独立 Addition `ecl.ai-agent-runtime`，类型为 Feature，登记状态与本 ADR 生命周期一致。
 - `ecl.ai` 执行模型工具任务时声明对 `ecl.ai-agent-runtime` 的必需依赖；缺失时明确显示能力不可用，不得静默绕过 Agent Runtime。
@@ -345,3 +345,6 @@ Agent Runtime 独立管理 AI 执行编排、工具循环和证据追踪；Core 
 - 2026-11-08：补充 Read-Before-Write、Read-State Consistency 与 Read-Coverage Sufficiency 强制规则；采用按需扩展读取范围的策略，避免将局部修改一律要求为全文件读取，同时禁止以节省 Token 为由省略必要上下文。Decision 与 Implementation 状态不变。
 - 2026-11-08：补充 Execution Feedback、Error Classification、Self-Correction Loop、Verification 与 Honest Completion，明确工具执行成功不等于任务成功，并为自动修正设置预算、授权和副作用状态边界。Decision 与 Implementation 状态不变。
 - 2026-11-08：在 Proposed 阶段扩展架构范围并更名为 ECL AI Agent Runtime and Orchestration Architecture；Addition ID 从 `ecl.ai-harness` 调整为 `ecl.ai-agent-runtime`。新增 Target、Plan、Task Graph/Scheduler、Change Set/Changes Review、Checkpoint 与恢复语义；Decision 仍为 Proposed，Implementation 仍为 Not Started。
+
+
+- 2026-11-16：经维护者明确批准，Decision 由 Proposed 更新为 Accepted。该批准确认架构决策生效，不代表 Implementation 已完成；实施状态与既有验收证据保持不变。

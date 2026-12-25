@@ -1,6 +1,7 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using Ecl.Core;
+using Ecl.Minecraft.Engine.Lifecycle;
 using Ecl.Minecraft.Instances;
 using Ecl.Minecraft.Storage;
 using Ecl.Sessions;
@@ -49,6 +50,7 @@ public sealed class StorageInventoryTests : IDisposable
         Touch(Path.Combine(game, "saves", "world", "region", "r.0.0.mca"), old);
         Touch(Path.Combine(_root, "downloads", "done.zip"), old);
         Touch(Path.Combine(_root, "downloads", "active.part"), old);
+        Touch(Path.Combine(_root, "downloads", "fresh.part"), DateTime.UtcNow.AddMinutes(-1));
         Touch(Path.Combine(_root, "cache", "thumbnails", "a.png"), old);
         Touch(Path.Combine(_root, "logs", "ecl-20200101.log"), old);
         Touch(Path.Combine(_root, "logs", "crash-20200101.log"), old);
@@ -59,7 +61,7 @@ public sealed class StorageInventoryTests : IDisposable
 
         var inventory = await CreateService(instance).ScanAsync();
 
-        Assert.Equal(17, inventory.Categories.Count);
+        Assert.Equal(20, inventory.Categories.Count);
         Assert.Equal(
             StorageCategorySpec.All.Select(spec => spec.Id).OrderBy(id => id, StringComparer.Ordinal),
             inventory.Categories.Select(category => category.Id).OrderBy(id => id, StringComparer.Ordinal));
@@ -97,9 +99,13 @@ public sealed class StorageInventoryTests : IDisposable
 
         var downloads = Category(inventory, "ecl.downloads");
         Assert.True(downloads.Entries.Single(entry => entry.FileName == "done.zip").CanClean);
-        var partial = downloads.Entries.Single(entry => entry.FileName == "active.part");
-        Assert.False(partial.CanClean);
-        Assert.Equal("inProgressDownload", partial.ProtectionReason);
+        // F-07：陈旧 .part（无活动下载、超过保留期）可回收；新鲜 .part 仍按“下载中”保护。
+        var stalePartial = downloads.Entries.Single(entry => entry.FileName == "active.part");
+        Assert.True(stalePartial.CanClean);
+        Assert.Equal("staleDownloadPart", stalePartial.CleanupRule);
+        var freshPartial = downloads.Entries.Single(entry => entry.FileName == "fresh.part");
+        Assert.False(freshPartial.CanClean);
+        Assert.Equal("inProgressDownload", freshPartial.ProtectionReason);
 
         Assert.True(Category(inventory, "ecl.imageCache").Entries.Single().CanClean);
         Assert.True(Category(inventory, "ecl.logs").Entries.Single(entry => entry.FileName == "ecl-20200101.log").CanClean);
@@ -129,6 +135,99 @@ public sealed class StorageInventoryTests : IDisposable
         Assert.False(current.CanClean);
         Assert.Equal("currentSession", current.ProtectionReason);
         Assert.True(logs.Entries.Single(entry => entry.FullPath == yesterday).CanClean);
+    }
+
+    [Fact]
+    public async Task LifecycleMaterialsAndDetachedDataAreReportedButNeverCleanable()
+    {
+        var instance = CreateInstance();
+        var trash = Path.Combine(_gameRoot, ".ecl-trash", "inst1-plan");
+        Touch(Path.Combine(trash, "instance.json"), DateTime.UtcNow.AddDays(-30));
+        var retired = Path.Combine(_gameRoot, ".ecl-retired", "inst1-plan");
+        Touch(Path.Combine(retired, "minecraft", "options.txt"), DateTime.UtcNow.AddDays(-30));
+        var staging = Path.Combine(_gameRoot, "instances", ".ecl-migrate-plan");
+        Touch(Path.Combine(staging, "instance.json"), DateTime.UtcNow.AddDays(-30));
+        Touch(
+            Path.Combine(_root, "config", "instance-engine", "transactions", "inst1", "tx.json"),
+            DateTime.UtcNow.AddDays(-30));
+        Touch(
+            Path.Combine(_root, "cache", "instance-engine", "recovery", "inst1", "before.bin"),
+            DateTime.UtcNow.AddDays(-30));
+        Touch(
+            Path.Combine(_gameRoot, "instances", "orphan-instance", "minecraft", "saves", "world", "level.dat"),
+            DateTime.UtcNow.AddDays(-30));
+
+        var inventory = await CreateService(instance).ScanAsync();
+
+        var lifecycle = Category(inventory, "ecl.lifecycleMaterials");
+        Assert.Contains(lifecycle.Entries, entry => entry.FullPath == trash);
+        Assert.Contains(lifecycle.Entries, entry => entry.FullPath == retired);
+        Assert.Contains(lifecycle.Entries, entry => entry.FullPath == staging);
+        Assert.All(lifecycle.Entries, entry =>
+        {
+            Assert.False(entry.CanClean);
+            Assert.Equal("lifecycleMaterial", entry.ProtectionReason);
+        });
+
+        var engine = Category(inventory, "ecl.instanceEngine");
+        Assert.Contains(engine.Entries, entry => entry.FileName == "instance-engine");
+        Assert.All(engine.Entries, entry => Assert.False(entry.CanClean));
+
+        var detached = Category(inventory, "ecl.detachedGameData");
+        var orphan = Assert.Single(detached.Entries);
+        Assert.Equal("orphan-instance", orphan.InstanceId);
+        Assert.False(orphan.CanClean);
+        Assert.Equal("detachedGameData", orphan.ProtectionReason);
+
+        // 供 F-04 使用的 legacy 恢复材料不能落入 14 天可删的元数据缓存分类。
+        Assert.DoesNotContain(
+            Category(inventory, "ecl.metadataCache").Entries,
+            entry => entry.FullPath.Contains("instance-engine", StringComparison.OrdinalIgnoreCase));
+
+        var deletion = await CreateService(instance).DeleteAsync(lifecycle.Entries.Concat(detached.Entries).ToArray());
+        Assert.Equal(0, deletion.Succeeded);
+        Assert.True(Directory.Exists(trash));
+        Assert.True(Directory.Exists(retired));
+        Assert.True(Directory.Exists(staging));
+        Assert.True(Directory.Exists(Path.Combine(_gameRoot, "instances", "orphan-instance")));
+    }
+
+    [Fact]
+    public async Task ExternalInstanceUserDataIsNotOfferedForCleanup()
+    {
+        var managed = CreateInstance();
+        var externalRoot = Path.Combine(_root, "external", "game");
+        var external = new GameInstance
+        {
+            Id = "external-inst",
+            Name = "External",
+            GameVersion = "1.20.1",
+            VersionId = "1.20.1",
+            GameDirectory = externalRoot,
+        };
+        Touch(Path.Combine(externalRoot, "logs", "old.log"), DateTime.UtcNow.AddDays(-30));
+        Touch(Path.Combine(externalRoot, "screenshots", "a.png"), DateTime.UtcNow.AddDays(-30));
+        Touch(Path.Combine(externalRoot, "saves", "world", "level.dat"), DateTime.UtcNow.AddDays(-30));
+        Touch(Path.Combine(managed.GameDirectory!, "logs", "old.log"), DateTime.UtcNow.AddDays(-30));
+
+        var inventory = await CreateService(managed, external).ScanAsync();
+
+        var externalEntries = inventory.Categories
+            .SelectMany(category => category.Entries)
+            .Where(entry => string.Equals(entry.InstanceId, "external-inst", StringComparison.Ordinal))
+            .ToArray();
+        Assert.NotEmpty(externalEntries);
+        Assert.All(externalEntries, entry =>
+        {
+            Assert.False(entry.CanClean);
+            Assert.Equal("externalInstance", entry.ProtectionReason);
+        });
+
+        // 托管实例的同类数据保持原有可清理行为。
+        var managedLog = Category(inventory, "instance.logs").Entries
+            .Single(entry => entry.FullPath.EndsWith("old.log", StringComparison.Ordinal) &&
+                             entry.InstanceId == managed.Id);
+        Assert.True(managedLog.CanClean);
     }
 
     [Fact]
@@ -218,13 +317,64 @@ public sealed class StorageInventoryTests : IDisposable
         Assert.True(Directory.Exists(nested));
     }
 
-    private StorageInventoryService CreateService(GameInstance instance) =>
-        new(
+    /// <summary>
+    /// F-07 活动门禁扩展：实例事务进行中（含 NeedsRecovery）时，即使条目满足年龄策略也不得删除。
+    /// </summary>
+    [Fact]
+    public async Task InstanceWithPendingTransactionIsProtectedFromCleanup()
+    {
+        var instance = CreateInstance();
+        var log = Touch(
+            Path.Combine(instance.GameDirectory!, "logs", "old.log"),
+            DateTime.UtcNow.AddDays(-30));
+        var service = new StorageInventoryService(
             new AppPaths(_root, _gameRoot),
             new FakeInstanceService([instance]),
             new Ecl.Download.DownloadArtifactLifecycle(),
             new GameSessionService(new AppPaths(_root, _gameRoot), NullLogger<GameSessionService>.Instance),
+            NullLogger<StorageInventoryService>.Instance,
+            workspace: null,
+            activityGuard: new FakeActivityGuard(instance.Id, pendingTransaction: true));
+
+        var inventory = await service.ScanAsync();
+        var entry = Category(inventory, "instance.logs").Entries.Single(item => item.FileName == "old.log");
+        Assert.True(entry.CanClean);
+
+        var result = await service.DeleteAsync([entry]);
+
+        Assert.Equal(0, result.Succeeded);
+        Assert.Equal(1, result.Skipped);
+        Assert.Equal("activeInstanceOperation", Assert.Single(result.Items).Reason);
+        Assert.True(File.Exists(log));
+    }
+
+    private StorageInventoryService CreateService(params GameInstance[] instances) =>
+        new(
+            new AppPaths(_root, _gameRoot),
+            new FakeInstanceService(instances),
+            new Ecl.Download.DownloadArtifactLifecycle(),
+            new GameSessionService(new AppPaths(_root, _gameRoot), NullLogger<GameSessionService>.Instance),
             NullLogger<StorageInventoryService>.Instance);
+
+    private sealed class FakeActivityGuard(string instanceId, bool pendingTransaction) : IInstanceActivityGuard
+    {
+        public Task<Result<InstanceActivityGuardState>> InspectAsync(
+            string id,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result<InstanceActivityGuardState>.Ok(new InstanceActivityGuardState(
+                instanceId,
+                Exists: true,
+                HasActiveSession: false,
+                SessionId: null,
+                ProcessId: null,
+                ProcessAlive: false,
+                HasPendingTransaction: pendingTransaction,
+                pendingTransaction
+                    ? Ecl.Minecraft.Engine.Transactions.InstanceActivityState.Writing
+                    : Ecl.Minecraft.Engine.Transactions.InstanceActivityState.Idle,
+                IdentityConflict: false,
+                Detail: null)));
+    }
 
     private static StorageCategory Category(StorageInventory inventory, string id) =>
         inventory.Categories.Single(category => category.Id == id);

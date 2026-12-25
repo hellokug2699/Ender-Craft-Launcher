@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Globalization;
 using System.IO;
@@ -458,7 +458,11 @@ public sealed class ModsPageTests
 
         public IReadOnlyList<string> OpenFiles { get; set; } = [];
 
-        public bool Confirm(string title, string message, string? acknowledgementToken = null) => ConfirmResult;
+        public bool Confirm(
+            string title,
+            string message,
+            string? acknowledgementToken = null,
+            ConfirmationKind kind = ConfirmationKind.Mandatory) => ConfirmResult;
 
         public InstanceDeletionChoice ChooseInstanceDeletion(string title, string message, bool canDeleteManagedData) =>
             InstanceDeletionChoice.Cancel;

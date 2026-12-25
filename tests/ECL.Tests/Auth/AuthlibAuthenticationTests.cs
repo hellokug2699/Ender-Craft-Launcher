@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Net;
 using System.Net.Http;
@@ -229,6 +229,38 @@ public sealed class AuthlibAuthenticationTests
         Assert.Equal("new-client-token", result.Value.ClientToken);
         Assert.Equal("Steve", result.Value.PlayerName);
         Assert.EndsWith("/authserver/refresh", handler.LastRequestUri!.AbsolutePath, StringComparison.Ordinal);
+        using var body = JsonDocument.Parse(handler.LastRefreshBody);
+        Assert.Equal("old-access", body.RootElement.GetProperty("accessToken").GetString());
+        Assert.Equal("client-token", body.RootElement.GetProperty("clientToken").GetString());
+        Assert.True(body.RootElement.GetProperty("requestUser").GetBoolean());
+        Assert.False(body.RootElement.TryGetProperty("selectedProfile", out _));
+    }
+
+    [Fact]
+    public async Task RefreshCanReuseKnownProfileWhenServerOmitsSelectedProfile()
+    {
+        var handler = new StubAuthlibHandler
+        {
+            RefreshResponse = """
+                {
+                  "accessToken": "new-access",
+                  "clientToken": "new-client-token"
+                }
+                """,
+        };
+        var service = new AuthlibAuthenticationService(handler);
+
+        var result = await service.RefreshAsync(
+            Server,
+            "old-access",
+            "client-token",
+            expectedPlayerName: "Steve",
+            expectedUuid: "01234567-89ab-cdef-0123-456789abcdef");
+
+        Assert.True(result.IsSuccess, result.Error?.ToString());
+        Assert.Equal("new-access", result.Value!.AccessToken);
+        Assert.Equal("Steve", result.Value.PlayerName);
+        Assert.Equal("01234567-89ab-cdef-0123-456789abcdef", result.Value.Uuid);
     }
 
     [Theory]
@@ -251,6 +283,8 @@ public sealed class AuthlibAuthenticationTests
 
         public string LastAuthenticateBody { get; private set; } = string.Empty;
 
+        public string LastRefreshBody { get; private set; } = string.Empty;
+
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             LastRequestUri = request.RequestUri;
@@ -269,6 +303,7 @@ public sealed class AuthlibAuthenticationTests
 
             if (path.EndsWith("/authserver/refresh", StringComparison.Ordinal))
             {
+                LastRefreshBody = await request.Content!.ReadAsStringAsync(cancellationToken);
                 return Json(RefreshResponse, HttpStatusCode.OK);
             }
 

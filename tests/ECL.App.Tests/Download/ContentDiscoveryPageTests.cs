@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Globalization;
 using System.IO;
@@ -28,6 +28,65 @@ namespace Ecl.App.Tests.Download;
 public sealed class ContentDiscoveryPageTests
 {
     private static ILocalizer Localizer() => new JsonLocalizer(CultureInfo.GetCultureInfo("zh-CN"));
+
+    [Fact]
+    public void UnknownPublicationDateIsHiddenInsteadOfShowingUnknownText()
+    {
+        Assert.Equal(string.Empty, ContentDiscoveryPresentation.FormatDate(null, Localizer()));
+    }
+
+    [Fact]
+    public void CleanroomAndForgeAreNeverPresentedAsOneCombinedLoader()
+    {
+        var cleanroom = new ContentHit(
+            ContentSource.Modrinth,
+            "cleanroom-pack",
+            "cleanroom-pack",
+            "Cleanroom Pack",
+            "summary",
+            "author",
+            1,
+            null,
+            null,
+            null,
+            ContentKind.ModPack)
+        {
+            Loaders = ["cleanroom"],
+        };
+        var forge = cleanroom with { Id = "forge-pack", Loaders = ["forge"] };
+
+        Assert.Equal("Cleanroom（仅 1.12.2）", ContentDiscoveryPresentation.FormatLoaders(cleanroom, Localizer()));
+        Assert.Equal("Forge", ContentDiscoveryPresentation.FormatLoaders(forge, Localizer()));
+    }
+
+    [Theory]
+    [InlineData(null, "Demo mod", "D")]
+    [InlineData("   ", "Demo mod", "D")]
+    [InlineData("https://cdn.example/icon.png", "Demo mod", "D")]
+    [InlineData(null, "😀 Pack", "😀")]
+    public void ResultRowsKeepARealCoverOrUseTheTitleInitial(
+        string? iconUrl,
+        string title,
+        string expectedInitial)
+    {
+        var hit = new ContentHit(
+            ContentSource.Modrinth,
+            "project",
+            "project",
+            title,
+            "summary",
+            "author",
+            1,
+            null,
+            null,
+            iconUrl,
+            ContentKind.Mod);
+
+        var row = new ContentResultRowViewModel(hit, ContentKind.Mod, Localizer());
+
+        Assert.Equal(expectedInitial, row.CoverFallback);
+        Assert.Equal(string.IsNullOrWhiteSpace(iconUrl) ? null : iconUrl, row.IconUrl);
+    }
 
     [Fact]
     public async Task ExistingInstanceModeLocksVersionAndLoaderAndSearchesWithThem()
@@ -63,6 +122,50 @@ public sealed class ContentDiscoveryPageTests
 
         Assert.Equal("1.21.1", harness.Search.LastQuery!.GameVersion);
         Assert.Equal("forge", harness.Search.LastQuery.Loader);
+    }
+
+    [Fact]
+    public async Task AprilFoolsVersionsAreExcludedAndTypeFilterSeparatesSnapshots()
+    {
+        using var harness = new Harness();
+        harness.Versions.Versions.Add(new MinecraftGameVersion(
+            "24w14a",
+            MinecraftVersionKind.Snapshot,
+            new DateTimeOffset(2024, 4, 3, 0, 0, 0, TimeSpan.Zero)));
+        harness.Versions.Versions.Add(new MinecraftGameVersion(
+            "24w14potato",
+            MinecraftVersionKind.AprilFools,
+            new DateTimeOffset(2024, 4, 1, 0, 0, 0, TimeSpan.Zero)));
+        harness.Versions.Versions.Add(new MinecraftGameVersion(
+            "25w14craftmine",
+            MinecraftVersionKind.AprilFools,
+            new DateTimeOffset(2025, 4, 1, 0, 0, 0, TimeSpan.Zero)));
+
+        var page = harness.Create(ContentKind.Mod);
+        await page.EnsureLoadedAsync();
+
+        // 内容页只提供正式版与快照版两类，愚人节版本不进入选择表。
+        Assert.Equal(
+            new[] { MinecraftVersionKind.Release, MinecraftVersionKind.Snapshot },
+            page.VersionTypes.Select(type => type.Kind).ToArray());
+        Assert.Equal(MinecraftVersionKind.Release, page.SelectedVersionType!.Kind);
+        Assert.DoesNotContain(page.GameVersions, choice => choice.Value == "24w14a");
+        Assert.DoesNotContain(page.GameVersions, choice => choice.Value == "24w14potato");
+        Assert.DoesNotContain(page.GameVersions, choice => choice.Value == "25w14craftmine");
+        Assert.Contains(page.GameVersions, choice => choice.Value == "1.21.1");
+
+        // 切换到快照版：只显示快照，不混入正式版或愚人节版。
+        page.SelectedVersionType = page.VersionTypes.Single(
+            type => type.Kind == MinecraftVersionKind.Snapshot);
+        Assert.Contains(page.GameVersions, choice => choice.Value == "24w14a");
+        Assert.DoesNotContain(page.GameVersions, choice => choice.Value == "1.21.1");
+        Assert.DoesNotContain(page.GameVersions, choice => choice.Value == "24w14potato");
+
+        // 切回正式版：恢复正式版列表并默认选中最新的正式版。
+        page.SelectedVersionType = page.VersionTypes.Single(
+            type => type.Kind == MinecraftVersionKind.Release);
+        Assert.Contains(page.GameVersions, choice => choice.Value == "1.21.1");
+        Assert.Equal("1.21.1", page.SelectedGameVersion!.Value);
     }
 
     [Fact]
@@ -891,7 +994,11 @@ public sealed class ContentDiscoveryPageTests
     {
         public string? PickFolderResult { get; set; }
 
-        public bool Confirm(string title, string message, string? acknowledgementToken = null) => false;
+        public bool Confirm(
+            string title,
+            string message,
+            string? acknowledgementToken = null,
+            ConfirmationKind kind = ConfirmationKind.Mandatory) => false;
 
         public InstanceDeletionChoice ChooseInstanceDeletion(string title, string message, bool canDeleteManagedData) =>
             InstanceDeletionChoice.Cancel;

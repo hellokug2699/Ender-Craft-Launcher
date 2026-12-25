@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using Ecl.Core;
 using Ecl.Core.Localization;
@@ -37,7 +37,7 @@ internal sealed class ExtractNativesStep(
         try
         {
             var plan = PlatformLibrarySelector.Plan(
-                context.Version.Libraries,
+                context.EffectiveLibraries,
                 LibraryRules.CurrentOsName,
                 LibraryRules.CurrentArch);
 

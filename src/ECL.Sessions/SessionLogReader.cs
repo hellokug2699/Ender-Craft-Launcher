@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Text;
 
@@ -33,6 +33,20 @@ public sealed record SessionLogSourceInfo(
     long? Size,
     DateTimeOffset? LastWriteTimeUtc,
     string? Warning);
+
+/// <summary>
+/// 证据文件的读取锚点。崩溃报告与 JVM 致命错误日志把结论写在开头
+/// （描述、异常类型、问题帧、内存/信号信息），一旦调用栈很长，只看末尾会完全丢失错因；
+/// 游戏日志、stdout/stderr 等则以最新内容结尾。两种锚点都支持向更早/更新继续翻阅。
+/// </summary>
+public enum SessionEvidenceAnchor
+{
+    /// <summary>从文件末尾开始（最新内容）。</summary>
+    Tail,
+
+    /// <summary>从文件开头开始（崩溃类证据的关键信息所在位置）。</summary>
+    Head,
+}
 
 /// <summary>已登记证据的呈现状态（logs.md §4.2）。</summary>
 public sealed record SessionEvidenceItem(
@@ -87,10 +101,30 @@ public interface ISessionLogReader
         int maxBytes = SessionLogReader.DefaultChunkBytes,
         CancellationToken cancellationToken = default);
 
-    /// <summary>读取一条已登记证据的原始文本；只读、不修改证据。</summary>
+    /// <summary>
+    /// 读取一条已登记证据的原始文本；只读、不修改证据。
+    /// <paramref name="anchor"/> 决定首个窗口取开头还是末尾：崩溃报告与 JVM 致命错误日志的关键信息在开头。
+    /// </summary>
     Task<SessionLogChunk> ReadEvidenceAsync(
         GameLogSession session,
         SessionArtifact artifact,
+        int maxBytes = SessionLogReader.DefaultChunkBytes,
+        SessionEvidenceAnchor anchor = SessionEvidenceAnchor.Tail,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>读取证据中指定偏移之前的一段（向更早翻阅）；不改变证据文件。</summary>
+    Task<SessionLogChunk> ReadEvidenceBeforeAsync(
+        GameLogSession session,
+        SessionArtifact artifact,
+        long beforeOffset,
+        int maxBytes = SessionLogReader.DefaultChunkBytes,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>读取证据中指定偏移之后的一段（向更新翻阅）；不改变证据文件。</summary>
+    Task<SessionLogChunk> ReadEvidenceAfterAsync(
+        GameLogSession session,
+        SessionArtifact artifact,
+        long afterOffset,
         int maxBytes = SessionLogReader.DefaultChunkBytes,
         CancellationToken cancellationToken = default);
 }
@@ -190,19 +224,63 @@ public sealed class SessionLogReader : ISessionLogReader
         GameLogSession session,
         SessionArtifact artifact,
         int maxBytes = DefaultChunkBytes,
+        SessionEvidenceAnchor anchor = SessionEvidenceAnchor.Tail,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(artifact);
-        var path = ExistingPath(artifact.CapturedPath) ?? ExistingPath(artifact.SourcePath);
+        var path = EvidencePath(artifact);
         if (path is null)
         {
             return Task.FromResult(EmptyChunk(null));
         }
 
         return Task.Run(
-            () => ReadLatest(path, maxBytes, cancellationToken),
+            () => anchor == SessionEvidenceAnchor.Head
+                ? ReadHead(path, maxBytes, cancellationToken)
+                : ReadLatest(path, maxBytes, cancellationToken),
             cancellationToken);
     }
+
+    public Task<SessionLogChunk> ReadEvidenceBeforeAsync(
+        GameLogSession session,
+        SessionArtifact artifact,
+        long beforeOffset,
+        int maxBytes = DefaultChunkBytes,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(artifact);
+        var path = EvidencePath(artifact);
+        if (path is null)
+        {
+            return Task.FromResult(EmptyChunk(null));
+        }
+
+        return Task.Run(
+            () => ReadBefore(path, beforeOffset, maxBytes, cancellationToken),
+            cancellationToken);
+    }
+
+    public Task<SessionLogChunk> ReadEvidenceAfterAsync(
+        GameLogSession session,
+        SessionArtifact artifact,
+        long afterOffset,
+        int maxBytes = DefaultChunkBytes,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(artifact);
+        var path = EvidencePath(artifact);
+        if (path is null)
+        {
+            return Task.FromResult(EmptyChunk(null));
+        }
+
+        return Task.Run(
+            () => ReadAfter(path, afterOffset, maxBytes, cancellationToken),
+            cancellationToken);
+    }
+
+    private static string? EvidencePath(SessionArtifact artifact) =>
+        ExistingPath(artifact.CapturedPath) ?? ExistingPath(artifact.SourcePath);
 
     private static SessionLogSourceInfo DescribeGameLog(GameLogSession session)
     {
@@ -210,45 +288,74 @@ public sealed class SessionLogReader : ISessionLogReader
         var artifact = manifest.Artifacts.FirstOrDefault(item =>
             string.Equals(item.Kind, SessionArtifactKinds.GameLog, StringComparison.Ordinal));
 
-        // 隔离日志由游戏进程直接写入会话目录，是唯一可直接声明 Direct 的来源。
-        var isolated = Path.Combine(session.DirectoryPath, "game.log");
-        if (string.Equals(manifest.LogIsolation, "direct", StringComparison.OrdinalIgnoreCase) &&
-            File.Exists(isolated))
-        {
-            return DescribeFile(SessionLogSourceKind.GameLog, isolated, ArtifactOwnership.Direct, null);
-        }
-
-        // 共享日志只能在有登记证据时读取；文件名与最新修改时间不能提高归属置信度。
+        // 已登记的证据优先：它带有归属置信度与采集说明（例如宿主退出后改用会话独立日志），
+        // 不能让同一份文件在登记后丢掉这些说明。
         if (artifact is not null)
         {
             var path = ExistingPath(artifact.CapturedPath) ?? ExistingPath(artifact.SourcePath);
-            return path is null
-                ? new SessionLogSourceInfo(
+            if (path is not null)
+            {
+                return DescribeFile(
+                    SessionLogSourceKind.GameLog,
+                    path,
+                    artifact.Ownership,
+                    string.IsNullOrWhiteSpace(artifact.Warning) ? null : artifact.Warning);
+            }
+
+            // 登记的共享日志证据已不可读取；会话独立日志仍然可用时继续往下判断。
+            if (!IsolationPrepared(manifest.LogIsolation) ||
+                ExistingPath(Path.Combine(session.DirectoryPath, "game.log")) is null)
+            {
+                return new SessionLogSourceInfo(
                     SessionLogSourceKind.GameLog,
                     null,
                     artifact.Ownership,
                     SessionSourceAvailability.Missing,
                     null,
                     null,
-                    string.IsNullOrWhiteSpace(artifact.Warning) ? "共享日志证据已不可读取。" : artifact.Warning)
-                : DescribeFile(
-                    SessionLogSourceKind.GameLog,
-                    path,
-                    artifact.Ownership,
-                    string.IsNullOrWhiteSpace(artifact.Warning) ? null : artifact.Warning);
+                    string.IsNullOrWhiteSpace(artifact.Warning) ? "共享日志证据已不可读取。" : artifact.Warning);
+            }
+        }
+
+        // 会话独立日志由游戏进程按会话专属 log4j 配置直接写入，路径本身就是归属证据：
+        // 该文件只存在于本次会话目录，只有本次启动的游戏进程会写入它。
+        // 隔离处于 pending 只表示“退出后尚未复核”，不代表没有隔离——因此运行期也必须
+        // 呈现这份日志，否则会退回到实例共享的 latest.log（上一次启动的内容）。
+        if (IsolationPrepared(manifest.LogIsolation) &&
+            ExistingPath(Path.Combine(session.DirectoryPath, "game.log")) is { } isolated)
+        {
+            return DescribeFile(
+                SessionLogSourceKind.GameLog,
+                isolated,
+                ArtifactOwnership.Direct,
+                warning: null,
+                reportEmptyAsNotGenerated: true);
         }
 
         // 运行中的共享日志：latest.log 可能由多个进程写入，只作为歧义来源呈现。
+        // 但早于本次会话创建的 latest.log 属于上一次启动，不能当作本次会话的游戏日志。
         var latest = string.IsNullOrWhiteSpace(manifest.GameDirectory)
             ? null
             : Path.Combine(manifest.GameDirectory, "logs", "latest.log");
         if (ExistingPath(latest) is { } available)
         {
-            return DescribeFile(
+            if (WrittenSince(available, manifest.CreatedAtUtc))
+            {
+                return DescribeFile(
+                    SessionLogSourceKind.GameLog,
+                    available,
+                    ArtifactOwnership.SharedOrAmbiguous,
+                    "该来源是实例共享的 latest.log，可能由多个进程写入，不能视为本会话的完整日志。");
+            }
+
+            return new SessionLogSourceInfo(
                 SessionLogSourceKind.GameLog,
-                available,
-                ArtifactOwnership.SharedOrAmbiguous,
-                "该来源是实例共享的 latest.log，可能由多个进程写入，不能视为本会话的完整日志。");
+                null,
+                null,
+                SessionSourceAvailability.NotGenerated,
+                null,
+                null,
+                "本次启动尚未写入日志；实例目录中的 latest.log 早于本会话，不能代表本次启动。");
         }
 
         var state = manifest.State;
@@ -261,6 +368,24 @@ public sealed class SessionLogReader : ISessionLogReader
             null,
             null,
             notGenerated ? "游戏日志尚未生成。" : "没有为本次启动登记可读取的游戏日志。");
+    }
+
+    /// <summary>只有声明了会话独立日志配置的方式，才可能在会话目录产生 game.log。</summary>
+    private static bool IsolationPrepared(string isolation) =>
+        string.Equals(isolation, SessionLogIsolationModes.Direct, StringComparison.OrdinalIgnoreCase) ||
+        string.Equals(isolation, SessionLogIsolationModes.Pending, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>文件在会话创建之后是否被写过；更早的内容只属于上一次启动。</summary>
+    private static bool WrittenSince(string path, DateTimeOffset since)
+    {
+        try
+        {
+            return File.GetLastWriteTimeUtc(path) >= since.UtcDateTime;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
     }
 
     private static SessionLogSourceInfo DescribeProcessSource(
@@ -349,11 +474,25 @@ public sealed class SessionLogReader : ISessionLogReader
         SessionLogSourceKind kind,
         string path,
         ArtifactOwnership ownership,
-        string? warning)
+        string? warning,
+        bool reportEmptyAsNotGenerated = false)
     {
         try
         {
             var info = new FileInfo(path);
+            if (reportEmptyAsNotGenerated && info.Length == 0)
+            {
+                // 文件已创建但还没有写入：这是“尚未生成内容”，不是可用来源。
+                return new SessionLogSourceInfo(
+                    kind,
+                    null,
+                    ownership,
+                    SessionSourceAvailability.NotGenerated,
+                    0,
+                    new DateTimeOffset(info.LastWriteTimeUtc, TimeSpan.Zero),
+                    "该来源已创建但尚未写入内容。");
+            }
+
             return new SessionLogSourceInfo(
                 kind,
                 path,
@@ -423,6 +562,43 @@ public sealed class SessionLogReader : ISessionLogReader
         }
     }
 
+    /// <summary>
+    /// 读取文件开头的窗口。窗口没有覆盖整个文件时丢掉末尾可能被截断的半行，
+    /// 让下一段严格从行首继续，避免把半行伪装成完整行。
+    /// </summary>
+    private static SessionLogChunk ReadHead(string path, int maxBytes, CancellationToken cancellationToken)
+    {
+        var limit = Math.Clamp(maxBytes, 4096, MaxChunkBytes);
+        try
+        {
+            using var stream = OpenShared(path);
+            var length = stream.Length;
+            var count = (int)Math.Min(limit, length);
+            stream.Seek(0, SeekOrigin.Begin);
+            var raw = ReadBytes(stream, count, cancellationToken);
+            var hasMoreAfter = count < length;
+            var bytes = hasMoreAfter ? TrimTrailingPartialLine(raw) : raw;
+            // 极端情况：首窗口内没有换行（单行巨型文件）。保留原字节继续前进，不制造空窗口。
+            if (bytes.Length == 0 && raw.Length > 0)
+            {
+                bytes = raw;
+            }
+
+            return new SessionLogChunk(
+                SplitLines(Decode(bytes)),
+                0,
+                bytes.Length,
+                false,
+                hasMoreAfter,
+                false,
+                null);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return EmptyChunk(exception.Message);
+        }
+    }
+
     private static SessionLogChunk ReadFrom(string path, long offset, int maxBytes, CancellationToken cancellationToken)
     {
         var limit = Math.Clamp(maxBytes, 4096, MaxChunkBytes);
@@ -483,7 +659,7 @@ public sealed class SessionLogReader : ISessionLogReader
                 start,
                 end,
                 start > 0,
-                false,
+                end < length,
                 skipped,
                 null);
         }
@@ -491,6 +667,55 @@ public sealed class SessionLogReader : ISessionLogReader
         {
             return EmptyChunk(exception.Message);
         }
+    }
+
+    /// <summary>读取指定偏移之后的一段；偏移本身来自上一次读取的 <see cref="SessionLogChunk.EndOffset"/>，
+    /// 因此总是行首对齐。窗口未覆盖文件末尾时丢弃末尾半行。</summary>
+    private static SessionLogChunk ReadAfter(string path, long afterOffset, int maxBytes, CancellationToken cancellationToken)
+    {
+        var limit = Math.Clamp(maxBytes, 4096, MaxChunkBytes);
+        try
+        {
+            using var stream = OpenShared(path);
+            var length = stream.Length;
+            var start = Math.Clamp(afterOffset, 0, length);
+            var count = (int)Math.Min(limit, length - start);
+            stream.Seek(start, SeekOrigin.Begin);
+            var raw = ReadBytes(stream, count, cancellationToken);
+            var hasMoreAfter = start + count < length;
+            var bytes = hasMoreAfter ? TrimTrailingPartialLine(raw) : raw;
+            if (bytes.Length == 0 && raw.Length > 0)
+            {
+                bytes = raw;
+            }
+
+            return new SessionLogChunk(
+                SplitLines(Decode(bytes)),
+                start,
+                start + bytes.Length,
+                start > 0,
+                hasMoreAfter,
+                false,
+                null);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return EmptyChunk(exception.Message);
+        }
+    }
+
+    /// <summary>把窗口裁剪到最后一个换行之后；窗口内没有换行时返回空，由调用方决定如何前进。</summary>
+    private static byte[] TrimTrailingPartialLine(byte[] bytes)
+    {
+        for (var index = bytes.Length - 1; index >= 0; index--)
+        {
+            if (bytes[index] == (byte)'\n')
+            {
+                return bytes[..(index + 1)];
+            }
+        }
+
+        return [];
     }
 
     private static FileStream OpenShared(string path) =>

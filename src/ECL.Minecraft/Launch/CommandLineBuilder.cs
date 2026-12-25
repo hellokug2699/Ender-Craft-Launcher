@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Text;
 using Ecl.Auth;
@@ -223,7 +223,7 @@ public static class CommandLineBuilder
         }
 
         var plan = Versions.PlatformLibrarySelector.Plan(
-            context.Version.Libraries,
+            context.EffectiveLibraries,
             Versions.LibraryRules.CurrentOsName,
             Versions.LibraryRules.CurrentArch);
 

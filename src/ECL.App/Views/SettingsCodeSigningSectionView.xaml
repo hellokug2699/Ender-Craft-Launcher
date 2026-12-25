@@ -5,8 +5,8 @@
         <StackPanel>
             <TextBlock Text="{Binding Title}" Style="{StaticResource SectionText}" />
             <TextBlock Text="{Binding Description}"
-                       Foreground="{DynamicResource TextMutedBrush}"
-                       FontSize="10"
+                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                       FontSize="12"
                        TextWrapping="Wrap"
                        Margin="0,5,0,10" />
 
@@ -16,12 +16,12 @@
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="{Binding StatusLabel}"
-                           Foreground="{DynamicResource TextMutedBrush}"
-                           FontSize="10" />
+                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                           FontSize="12" />
                 <TextBlock Grid.Column="1"
                            Text="{Binding StatusText}"
-                           Foreground="{DynamicResource TextSecondaryBrush}"
-                           FontSize="10"
+                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                           FontSize="12"
                            TextWrapping="Wrap" />
             </Grid>
 
@@ -33,12 +33,12 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="{Binding SubjectLabel}"
-                               Foreground="{DynamicResource TextMutedBrush}"
-                               FontSize="10" />
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                               FontSize="12" />
                     <TextBlock Grid.Column="1"
                                Text="{Binding SubjectText}"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               FontSize="10"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                               FontSize="12"
                                TextWrapping="Wrap" />
                 </Grid>
 
@@ -48,13 +48,13 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="{Binding FingerprintLabel}"
-                               Foreground="{DynamicResource TextMutedBrush}"
-                               FontSize="10" />
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                               FontSize="12" />
                     <TextBlock Grid.Column="1"
                                Text="{Binding FingerprintText}"
                                FontFamily="Consolas"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               FontSize="10"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                               FontSize="12"
                                TextWrapping="Wrap" />
                 </Grid>
 
@@ -64,12 +64,12 @@
                         <ColumnDefinition Width="*" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="{Binding ValidityLabel}"
-                               Foreground="{DynamicResource TextMutedBrush}"
-                               FontSize="10" />
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                               FontSize="12" />
                     <TextBlock Grid.Column="1"
                                Text="{Binding ValidityText}"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               FontSize="10" />
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                               FontSize="12" />
                 </Grid>
 
                 <StackPanel Orientation="Horizontal">
@@ -86,8 +86,8 @@
             </StackPanel>
 
             <TextBlock Text="{Binding ActionStatus}"
-                       Foreground="{DynamicResource TextSecondaryBrush}"
-                       FontSize="10"
+                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                       FontSize="12"
                        TextWrapping="Wrap"
                        Margin="0,8,0,0"
                        Visibility="{Binding ActionStatus, Converter={StaticResource StringToVisibility}}" />

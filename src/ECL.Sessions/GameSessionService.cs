@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Diagnostics;
 using Ecl.Core;
@@ -30,13 +30,43 @@ public interface IGameSessionService
 
     void SetCaptureFault(string sessionId, string fault);
 
+    /// <summary>
+    /// 记录采集降级（独立 LogHost 不可用、改用进程内重定向）。降级不是故障：
+    /// 本次会话仍有 stdout/stderr 证据，UI 必须与真正的采集故障区分展示。
+    /// </summary>
+    void MarkCaptureDegraded(string sessionId, string reason);
+
     /// <summary>记录日志隔离方式、配置指纹与降级原因。</summary>
     void SetLogIsolation(string sessionId, string mode, string? fingerprint, string? warning);
 
     /// <summary>采集宿主异常退出：只标记不完整，不终止游戏、不伪造正常完成。</summary>
     void MarkCaptureHostLost(string sessionId, string reason);
 
+    /// <summary>
+    /// 记录本次会话的采集方式与字节计量（F-09 S3/S9）。控制台模式没有重定向，
+    /// 写入与丢弃都为 0，但必须显式记录“未采集”，不能让缺失伪装成完整采集。
+    /// </summary>
+    /// <param name="warning">可选警告代码（见 <see cref="SessionWarnings"/>），写入 manifest 警告列表。</param>
+    void SetCaptureAccounting(
+        string sessionId,
+        string mode,
+        long writtenBytes,
+        long droppedBytes,
+        string? warning = null);
+
     void SetExitCode(string sessionId, int exitCode);
+
+    /// <summary>
+    /// 记录一次结构化启动阶段事件（F-09 S1）。阶段事实落在会话 journal 中，
+    /// UI 关闭/重启不丢失；不改变会话状态机。
+    /// </summary>
+    void AppendLaunchStage(string sessionId, LaunchStageEvent stage);
+
+    /// <summary>启动步骤补齐 Java 路径与版本：会话在流水线开始前创建，此时 Java 尚未解析。</summary>
+    void SetLaunchJava(string sessionId, string? javaPath, string? javaVersion);
+
+    /// <summary>读取会话 journal 中的全部事件（含启动阶段事件）；损坏的行按既有 torn 语义处理。</summary>
+    IReadOnlyList<SessionEvent> ReadEvents(string sessionId);
 
     /// <summary>ECL 启动后的恢复。幂等：重复执行不会重复登记文件或破坏证据。</summary>
     SessionRecoveryReport Recover();
@@ -225,16 +255,98 @@ public sealed class GameSessionService : IGameSessionService
         session = Update(session, session.Manifest with
         {
             CaptureFault = fault,
-            Warnings = AppendWarning(session.Manifest.Warnings, "session.capture.fault"),
+            Warnings = AppendWarning(session.Manifest.Warnings, SessionWarnings.CaptureFault),
         });
 
         AppendEvent(session, "capture.fault", fault);
+    }
+
+    public void MarkCaptureDegraded(string sessionId, string reason)
+    {
+        var session = Require(sessionId);
+        session = Update(session, session.Manifest with
+        {
+            CaptureDegraded = reason,
+            Warnings = AppendWarning(session.Manifest.Warnings, SessionWarnings.CaptureDegraded),
+        });
+
+        AppendEvent(session, "capture.degraded", reason);
+    }
+
+    public void SetCaptureAccounting(
+        string sessionId,
+        string mode,
+        long writtenBytes,
+        long droppedBytes,
+        string? warning = null)
+    {
+        var session = Require(sessionId);
+        var warnings = session.Manifest.Warnings;
+        if (warning is { Length: > 0 })
+        {
+            warnings = AppendWarning(warnings, warning);
+        }
+
+        if (droppedBytes > 0)
+        {
+            warnings = AppendWarning(warnings, SessionWarnings.CaptureDropped);
+        }
+
+        session = Update(session, session.Manifest with
+        {
+            CaptureMode = mode,
+            CaptureWrittenBytes = Math.Max(0, writtenBytes),
+            CaptureDroppedBytes = Math.Max(0, droppedBytes),
+            CaptureAccountedAtUtc = DateTimeOffset.UtcNow,
+            UpdatedAtUtc = DateTimeOffset.UtcNow,
+            Warnings = warnings,
+        });
+
+        AppendEvent(
+            session,
+            "capture.accounting",
+            $"mode={mode}; written={writtenBytes}; dropped={droppedBytes}");
     }
 
     public void SetExitCode(string sessionId, int exitCode)
     {
         var session = Require(sessionId);
         Update(session, session.Manifest with { ExitCode = exitCode });
+    }
+
+    public void AppendLaunchStage(string sessionId, LaunchStageEvent stage)
+    {
+        ArgumentNullException.ThrowIfNull(stage);
+        var session = Require(sessionId);
+        var type = stage.Phase switch
+        {
+            LaunchStageEvent.PhaseStarted => "launch.stage.started",
+            LaunchStageEvent.PhaseCompleted => "launch.stage.completed",
+            _ => "launch.stage." + stage.Phase,
+        };
+        AppendEvent(session, type, stage.Message, stage);
+    }
+
+    public void SetLaunchJava(string sessionId, string? javaPath, string? javaVersion)
+    {
+        if (string.IsNullOrWhiteSpace(javaPath) && string.IsNullOrWhiteSpace(javaVersion))
+        {
+            return;
+        }
+
+        var session = Require(sessionId);
+        Update(session, session.Manifest with
+        {
+            JavaPath = javaPath ?? session.Manifest.JavaPath,
+            JavaVersion = javaVersion ?? session.Manifest.JavaVersion,
+            UpdatedAtUtc = DateTimeOffset.UtcNow,
+        });
+    }
+
+    public IReadOnlyList<SessionEvent> ReadEvents(string sessionId)
+    {
+        var session = Get(sessionId);
+        return session is null ? [] : SessionJournal.ReadAll(session.JournalPath, out _);
     }
 
     public SessionRecoveryReport Recover()
@@ -365,7 +477,11 @@ public sealed class GameSessionService : IGameSessionService
         return updated;
     }
 
-    private void AppendEvent(GameLogSession session, string type, string? detail)
+    private void AppendEvent(
+        GameLogSession session,
+        string type,
+        string? detail,
+        LaunchStageEvent? stage = null)
     {
         long sequence;
         lock (_gate)
@@ -379,7 +495,17 @@ public sealed class GameSessionService : IGameSessionService
         {
             SessionJournal.Append(
                 session.JournalPath,
-                new SessionEvent(sequence, DateTimeOffset.UtcNow, type, detail));
+                new SessionEvent(
+                    sequence,
+                    DateTimeOffset.UtcNow,
+                    type,
+                    detail,
+                    stage?.StepId,
+                    stage?.Phase,
+                    stage?.Index,
+                    stage?.Total,
+                    stage?.Status,
+                    stage?.DurationMs));
 
             var refreshed = session with
             {

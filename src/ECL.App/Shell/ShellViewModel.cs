@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -11,7 +11,9 @@ using Ecl.App.Dialogs;
 using Ecl.App.Dialogs.ViewModels;
 using Ecl.App.Services;
 using Ecl.App.Shell.Inspector;
+using Ecl.App.Shell.Notifications;
 using Ecl.App.Shell.Output;
+using Ecl.App.Shell.RunningGames;
 using Ecl.App.ViewModels;
 using Ecl.App.ViewModels.Settings;
 using Ecl.App.Workspace;
@@ -39,6 +41,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     private readonly IDialogEngine _dialogs;
     private readonly ILocalizer _localizer;
     private readonly ILogger<ShellViewModel> _logger;
+    private readonly RunningGamesViewModel? _runningGames;
     private readonly HomeViewModel _home;
     private readonly DownloadViewModel _download;
     private readonly InstancesViewModel _instances;
@@ -80,15 +83,18 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         Ecl.App.ViewModels.Security.SecurityViewModel security,
         AboutViewModel about,
         InspectorViewModel inspector,
+        AuxiliaryRailViewModel rail,
         OutputPanelViewModel output,
         DialogLayerViewModel dialogLayer,
+        NotificationHostViewModel notifications,
         IMemoryPressureMonitor memoryPressure,
         IWorkspaceHost workspaces,
         IWorkspaceService workspaceService,
         IDialogEngine dialogs,
         IAppPaths paths,
         ILocalizer localizer,
-        ILogger<ShellViewModel> logger)
+        ILogger<ShellViewModel> logger,
+        RunningGamesViewModel? runningGames = null)
     {
         _home = home;
         _download = download;
@@ -109,14 +115,19 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _memoryPressure = memoryPressure;
         _localizer = localizer;
         _logger = logger;
+        _runningGames = runningGames;
         _workspaces = workspaces;
         _workspaceService = workspaceService;
         _paths = paths;
         _dialogs = dialogs;
 
         Inspector = inspector;
+        Rail = rail;
         Output = output;
         Dialogs = dialogLayer;
+        Notifications = notifications;
+        // 通知点击复用 Shell 的统一目的地解析；通知层不自行构造导航。
+        notifications.Navigate = ActivateDestination;
 
         var primaryGroup = localizer.Get("nav.group.primary");
         var toolGroup = localizer.Get("nav.group.tools");
@@ -140,6 +151,11 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _navigationKeys = NavigationItems.Select(item => item.Key).ToArray();
 
         Inspector.CloseWorkspaceCommand = CloseActiveWorkspaceCommand;
+
+        // ADR 0056 §2/§5：Rail 的 Tools 模式只发现和启动工具，完整内容进入中央 Workspace；
+        // 工具清单本身由 Rail 复用 ToolsViewModel 的同一登记结果。
+        Rail.OpenToolInWorkspace = OpenToolInWorkspaceAsync;
+        Rail.OpenToolsCenter = () => ActivateDestination("tools");
 
         _home.Navigate = key => ActivateDestination(key);
         _home.OpenInstanceWorkspace = instanceId => OpenInstanceWorkspace(instanceId);
@@ -197,7 +213,13 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _workspaceService.Changed += OnWorkspaceServiceChanged;
         _instances.PropertyChanged += OnInstancesPropertyChanged;
         OpenDestination(_selectedNavigationItem);
+
+        // 全局运行中实例监视：启动即扫描（含 ECL 上次退出后遗留的游戏进程）。
+        _runningGames?.Start();
     }
+
+    /// <summary>侧边栏「运行中的游戏」：所有页面可见，版本显示上方；为空时整块隐藏。</summary>
+    public RunningGamesViewModel? RunningGames => _runningGames;
 
     public ObservableCollection<ShellNavigationItem> NavigationItems { get; }
 
@@ -207,10 +229,16 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     public InspectorViewModel Inspector { get; }
 
+    /// <summary>右侧唯一辅助区域（ADR 0056）：Inspector/Tools 共用同一 Rail。</summary>
+    public AuxiliaryRailViewModel Rail { get; }
+
     public OutputPanelViewModel Output { get; }
 
     /// <summary>弹窗层状态；主窗口用它控制遮罩与背景输入锁。</summary>
     public DialogLayerViewModel Dialogs { get; }
+
+    /// <summary>应用内通知宿主；由主窗口右下角呈现，点击只做导航。</summary>
+    public NotificationHostViewModel Notifications { get; }
 
     [ObservableProperty]
     private ShellNavigationItem? _selectedNavigationItem;
@@ -220,9 +248,6 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private bool _isNavigationOpen = true;
-
-    [ObservableProperty]
-    private bool _isInspectorOpen = true;
 
     public bool HasWorkspaces => Workspaces.Count > 0;
 
@@ -262,9 +287,6 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     [RelayCommand]
     private void ToggleNavigation() => IsNavigationOpen = !IsNavigationOpen;
-
-    [RelayCommand]
-    private void ToggleInspector() => IsInspectorOpen = !IsInspectorOpen;
 
     [RelayCommand]
     private void ToggleOutput() => Output.IsOpen = !Output.IsOpen;
@@ -716,8 +738,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         }
         else if (page is HomeViewModel home)
         {
-            // 启动可能由实例页或 CLI 发起：重新进入主页时重读最近一次启动状态。
-            home.Activate();
+            // 实例可能在 ECL 运行期间被外部删除、移动或导入：进入主页时以磁盘事实重新对账。
+            _ = ActivateHomeAsync(home);
         }
         else if (page is ToolsViewModel tools)
         {
@@ -745,6 +767,18 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         catch (Exception exception)
         {
             _logger.LogWarning(exception, "工具中心激活失败。");
+        }
+    }
+
+    private async Task ActivateHomeAsync(HomeViewModel home)
+    {
+        try
+        {
+            await home.ActivateAsync().ConfigureAwait(true);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "主页刷新实例状态失败。");
         }
     }
 
@@ -779,6 +813,16 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     {
         _settings.Navigation.TryActivate(SettingsPageKeys.Additions);
         ActivateDestination("settings");
+    }
+
+    /// <summary>
+    /// Rail 的 Tools 模式只启动/激活中央 Workspace（ADR 0056 §2）：先确保工具中心工作区
+    /// 已打开或激活，再由工具条目自己完成激活；Rail 不复制工具主界面。
+    /// </summary>
+    private async Task OpenToolInWorkspaceAsync(ToolsCenterTool tool)
+    {
+        ActivateDestination("tools");
+        await _tools.OpenToolCommand.ExecuteAsync(tool).ConfigureAwait(true);
     }
 
     private async Task ActivateDownloadAsync(DownloadViewModel download)
@@ -920,6 +964,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        _runningGames?.Dispose();
         _logs.InspectorSelectionChanged -= OnLogsInspectorSelectionChanged;
         _workspaceService.Changed -= OnWorkspaceServiceChanged;
         _instances.PropertyChanged -= OnInstancesPropertyChanged;

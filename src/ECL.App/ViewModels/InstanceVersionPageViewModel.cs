@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Collections.ObjectModel;
 using System.IO;
@@ -1241,6 +1241,14 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
             return _localizer.Get("instances.loader.cleanroomOnly");
         }
 
+        if (loader == LoaderKinds.Cleanroom &&
+            !LoaderCatalogParsers.IsSupportedCleanroomVersion(metadata.LoaderVersion!))
+        {
+            return _localizer.Get(
+                "downloads.deploy.modpack.cleanroomUnsupported",
+                metadata.LoaderVersion!);
+        }
+
         return null;
     }
 
@@ -1472,12 +1480,15 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
             ProgressIndeterminate = update.IsIndeterminate && update.Stage != InstallStage.Completed;
             var percent = ProgressPercent(update);
             ProgressValue = percent;
-            ProgressPercentText = update.TotalBytes > 0 || update.TotalFiles > 0
+            ProgressPercentText = (update.IsTotalBytesKnown && update.TotalBytes > 0) || update.TotalFiles > 0
                 ? $"{percent:F0}%"
                 : string.Empty;
+            var progressMessage = string.IsNullOrWhiteSpace(update.CurrentFileCategory)
+                ? update.Message
+                : $"{update.Message} · {update.CurrentFileCategory}";
             ProgressText = update.TotalFiles > 0
-                ? $"{update.Message} ({update.CompletedFiles}/{update.TotalFiles})"
-                : update.Message;
+                ? $"{progressMessage} ({update.CompletedFiles}/{update.TotalFiles})"
+                : progressMessage;
             ApplyStage(update.Stage);
         });
 
@@ -1512,8 +1523,9 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
         if (!keepPrepared)
         {
             _modpackPreparation = null;
-            ModpackItem.MarkFailed();
         }
+        // 即使保留已解析的清单用于展示原因，也绝不能把不兼容配置标成“完成”。
+        ModpackItem.MarkFailed();
 
         DeploymentState = InstanceDeploymentState.Failed;
         StatusMessage = message;
@@ -1711,7 +1723,7 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
     /// 否则退回安装服务的文件计数百分比。
     /// </summary>
     private static double ProgressPercent(InstallProgress update) =>
-        update.TotalBytes > 0
+        update.IsTotalBytesKnown && update.TotalBytes > 0
             ? Math.Clamp(update.CompletedBytes * 100d / update.TotalBytes, 0, 100)
             : update.Percent;
 
@@ -2146,9 +2158,12 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
 
     private string FormatVersionWithDate(string version, DateTimeOffset? releasedAt)
     {
-        var date = releasedAt?.ToLocalTime().ToString("yyyy-MM-dd")
-                   ?? _localizer.Get("instances.versionDateUnknown");
-        return _localizer.Get("instances.versionWithDate", version, date);
+        return releasedAt is { } released
+            ? _localizer.Get(
+                "instances.versionWithDate",
+                version,
+                released.ToLocalTime().ToString("yyyy-MM-dd"))
+            : version;
     }
 }
 

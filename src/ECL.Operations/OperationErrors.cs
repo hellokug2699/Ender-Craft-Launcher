@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Net;
 using System.Net.Sockets;
@@ -41,6 +41,11 @@ public static class OperationErrors
         if (HasAny(normalized, "authentication", "unauthorized", "forbidden", "token"))
         {
             return OperationErrorKind.Authentication;
+        }
+
+        if (HasAny(normalized, "quota_exhausted"))
+        {
+            return OperationErrorKind.QuotaExhausted;
         }
 
         if (HasAny(normalized, "hash", "integrity", "checksum", "size"))
@@ -123,6 +128,7 @@ public static class OperationErrors
     private static int Severity(OperationErrorKind kind) => kind switch
     {
         OperationErrorKind.Authentication => 100,
+        OperationErrorKind.QuotaExhausted => 95,
         OperationErrorKind.Configuration => 90,
         OperationErrorKind.FileIntegrity => 80,
         OperationErrorKind.LocalIO => 70,

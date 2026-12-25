@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Globalization;
 using System.IO;
@@ -375,14 +375,16 @@ public sealed class AdditionsPageTests
         host.Page.Activate();
 
         Assert.Equal(4, host.Page.Boundaries.Items.Count);
-        Assert.Contains("ADR 0053", host.Page.Boundaries.Items[0].Reason);
+        Assert.Contains("不能声明", host.Page.Boundaries.Items[0].Reason);
+        Assert.DoesNotContain("ADR", host.Page.Boundaries.Items[0].Reason, StringComparison.Ordinal);
         Assert.Contains("沙箱", host.Page.Boundaries.Items[1].Title);
-        Assert.Contains("ADR 0054", host.Page.Boundaries.Items[2].Reason);
+        Assert.Contains("没有内置在线扩展目录", host.Page.Boundaries.Items[2].Reason);
+        Assert.DoesNotContain("ADR", host.Page.Boundaries.Items[2].Reason, StringComparison.Ordinal);
         Assert.Contains("发布者", host.Page.Boundaries.Items[3].Title);
 
-        // 安装确认不冒充 ADR 0053 的“允许并安装”授权，也不宣称已获得权限。
-        Assert.Contains("尚未实现", host.Page.AuthorizationNote);
-        Assert.Contains("不宣称扩展已被沙箱隔离", host.Page.AuthorizationNote);
+        // 安装确认不冒充逐项授权，也不宣称已获得权限或隔离。
+        Assert.Contains("逐项授权", host.Page.AuthorizationNote);
+        Assert.Contains("不会把扩展描述为已隔离", host.Page.AuthorizationNote);
     }
 
     [Fact]
@@ -491,7 +493,11 @@ public sealed class AdditionsPageTests
     {
         public bool ConfirmResult { get; set; } = true;
 
-        public bool Confirm(string title, string message, string? acknowledgementToken = null) => ConfirmResult;
+        public bool Confirm(
+            string title,
+            string message,
+            string? acknowledgementToken = null,
+            ConfirmationKind kind = ConfirmationKind.Mandatory) => ConfirmResult;
 
         public InstanceDeletionChoice ChooseInstanceDeletion(
             string title,

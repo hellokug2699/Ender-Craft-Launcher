@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Collections.ObjectModel;
 using System.Diagnostics;
@@ -6,11 +6,13 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Windows;
+using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ecl.App.Dialogs;
 using Ecl.App.Dialogs.ViewModels;
 using Ecl.App.Services;
+using Ecl.App.Services.Confirmation;
 using Ecl.App.Views;
 using Ecl.App.Workspace.ViewModels;
 using Ecl.Auth;
@@ -21,6 +23,7 @@ using Ecl.Download;
 using Ecl.Java;
 using Ecl.Minecraft.Content;
 using Ecl.Minecraft.Diagnostics;
+using Ecl.Minecraft.Engine.Lifecycle;
 using Ecl.Minecraft.Eula;
 using Ecl.Minecraft.Install;
 using Ecl.Minecraft.Instances;
@@ -28,15 +31,18 @@ using Ecl.Minecraft.Java;
 using Ecl.Minecraft.Launch;
 using Ecl.Minecraft.Loaders;
 using Ecl.Minecraft.Versions;
+using Microsoft.Extensions.Logging;
 
 namespace Ecl.App.ViewModels;
 
-public sealed partial class InstancesViewModel : ObservableObject
+public sealed partial class InstancesViewModel : ObservableObject, IDisposable
 {
+    private static readonly TimeSpan InstanceReconciliationInterval = TimeSpan.FromSeconds(5);
+
     private readonly IInstanceService _instances;
     private readonly IAccountService _accounts;
     private readonly IAuthServerService _authServers;
-    private readonly IMicrosoftAuthenticationService _microsoftAuthentication;
+    private readonly IMicrosoftLoginSessionService _microsoftLoginSessions;
     private readonly ILaunchService _launchService;
     private readonly IVersionInstallService _installService;
     private readonly ISettingsService _settings;
@@ -54,12 +60,23 @@ public sealed partial class InstancesViewModel : ObservableObject
     private readonly IDiagnosticPackageService _diagnostics;
     private readonly Ecl.Minecraft.World.WorldWorkbenchService _worldWorkbench;
     private readonly Ecl.Core.Storage.InstanceSourceService _instanceSources;
+    private readonly Ecl.Core.Storage.Discovery.IInstanceDiscoveryService? _discovery;
     private readonly Ecl.Core.Storage.IWorkspaceService _workspace;
     private readonly IDialogEngine _dialogsEngine;
     private readonly Ecl.Operations.IOperationService _operations;
     private readonly Ecl.App.Services.IExternalLinkService _links;
+    private readonly Ecl.App.Services.SecurityRiskConsent _securityConsent;
+    private readonly Ecl.Minecraft.Engine.Lifecycle.IInstanceDeletionService _deletions;
+    private readonly IResultDialogService? _resultDialogs;
+    private readonly Microsoft.Extensions.Logging.ILogger<InstancesViewModel>? _logger;
     private bool _initialized;
     private bool _suppressAccountSelection;
+    private bool _hasCompletedInstanceRead;
+    private readonly SemaphoreSlim _instanceRefreshGate = new(1, 1);
+    private readonly DispatcherTimer _instanceReconciliationTimer;
+
+    /// <summary>当前正在进行的 Microsoft 登录会话；取消按钮通过它终止登录。</summary>
+    private IMicrosoftLoginSession? _activeMicrosoftLogin;
 
     /// <summary>打开当前实例的独立工作区页面。</summary>
     public Action<string>? NavigateToDetails { get; set; }
@@ -119,6 +136,10 @@ public sealed partial class InstancesViewModel : ObservableObject
     [ObservableProperty]
     private string _instanceLoadError = string.Empty;
 
+    /// <summary>Microsoft 登录进行中：仅用于显示“取消登录”，不参与启动等其它忙碌判定。</summary>
+    [ObservableProperty]
+    private bool _isMicrosoftSignInActive;
+
     [ObservableProperty]
     private bool _isInstalling;
 
@@ -161,6 +182,8 @@ public sealed partial class InstancesViewModel : ObservableObject
 
     public bool HasInstanceLoadError => !string.IsNullOrWhiteSpace(InstanceLoadError);
 
+    public bool HasCompletedInstanceRead => _hasCompletedInstanceRead;
+
     /// <summary>真正的空列表：读取完成、没有错误、也没有实例。</summary>
     public bool ShowEmptyState => !IsLoadingInstances && !HasInstanceLoadError && Instances.Count == 0;
 
@@ -193,7 +216,7 @@ public sealed partial class InstancesViewModel : ObservableObject
         IInstanceService instances,
         IAccountService accounts,
         IAuthServerService authServers,
-        IMicrosoftAuthenticationService microsoftAuthentication,
+        IMicrosoftLoginSessionService microsoftLoginSessions,
         ILaunchService launchService,
         IVersionInstallService installService,
         ISettingsService settings,
@@ -214,12 +237,17 @@ public sealed partial class InstancesViewModel : ObservableObject
         Ecl.Core.Storage.IWorkspaceService workspace,
         IDialogEngine dialogsEngine,
         Ecl.Operations.IOperationService operations,
-        Ecl.App.Services.IExternalLinkService links)
+        Ecl.App.Services.IExternalLinkService links,
+        Ecl.Minecraft.Engine.Lifecycle.IInstanceDeletionService deletions,
+        Ecl.App.Services.SecurityRiskConsent securityConsent,
+        Ecl.Core.Storage.Discovery.IInstanceDiscoveryService? discovery = null,
+        IResultDialogService? resultDialogs = null,
+        Microsoft.Extensions.Logging.ILogger<InstancesViewModel>? logger = null)
     {
         _instances = instances;
         _accounts = accounts;
         _authServers = authServers;
-        _microsoftAuthentication = microsoftAuthentication;
+        _microsoftLoginSessions = microsoftLoginSessions;
         _launchService = launchService;
         _installService = installService;
         _settings = settings;
@@ -241,8 +269,20 @@ public sealed partial class InstancesViewModel : ObservableObject
         _dialogsEngine = dialogsEngine;
         _operations = operations;
         _links = links;
+        _deletions = deletions;
+        _securityConsent = securityConsent;
+        _discovery = discovery;
+        _resultDialogs = resultDialogs;
+        _logger = logger;
 
         DownloadPauseButtonText = _localizer.Get("instances.download.pause");
+        _instanceReconciliationTimer = new DispatcherTimer(
+            DispatcherPriority.Background,
+            Dispatcher.CurrentDispatcher)
+        {
+            Interval = InstanceReconciliationInterval,
+        };
+        _instanceReconciliationTimer.Tick += OnInstanceReconciliationTick;
     }
 
     public async Task InitializeAsync()
@@ -257,6 +297,10 @@ public sealed partial class InstancesViewModel : ObservableObject
         await RefreshAccountsAsync().ConfigureAwait(true);
         await RefreshInstancesAsync().ConfigureAwait(true);
         await UpdateJavaStatusAsync().ConfigureAwait(true);
+        if (!_instanceReconciliationTimer.IsEnabled)
+        {
+            _instanceReconciliationTimer.Start();
+        }
     }
 
     partial void OnIsLoadingInstancesChanged(bool value) => RaiseInstanceStateChanged();
@@ -299,7 +343,9 @@ public sealed partial class InstancesViewModel : ObservableObject
             _dialogsEngine,
             _dialogs,
             _localizer,
-            DeleteInstancesInDirectoryAsync);
+            DeleteInstancesInDirectoryAsync,
+            _discovery,
+            _instances);
 
         await dialog.LoadAsync().ConfigureAwait(true);
         await _dialogsEngine.ShowAsync(new DialogRequest
@@ -400,9 +446,57 @@ public sealed partial class InstancesViewModel : ObservableObject
     {
         try
         {
-            var catalog = await _instanceSources.ScanAllAsync();
             SourceGroups.Clear();
-            foreach (var group in catalog.Groups)
+            if (_discovery is not null)
+            {
+                // F-02：来源分组以持久发现目录为准，扫描只刷新证据，不用内存结果冒充身份。
+                await _discovery.ScanAsync().ConfigureAwait(true);
+                var catalog = await _discovery.GetCatalogAsync(includeInactive: true).ConfigureAwait(true);
+                if (!catalog.IsSuccess)
+                {
+                    StatusMessage = catalog.Error!.Message;
+                    OnPropertyChanged(nameof(HasSourceGroups));
+                    return;
+                }
+
+                var primaryId = _workspace.Primary?.Id;
+                foreach (var root in _workspace.Roots.Where(root =>
+                             !string.Equals(root.Id, primaryId, StringComparison.Ordinal)))
+                {
+                    var samples = catalog.Value!.Entries
+                        .Where(entry => string.Equals(entry.RootId, root.Id, StringComparison.Ordinal))
+                        .Where(entry => entry.Status is not (
+                            Ecl.Core.Storage.Discovery.DiscoveryEntryStatus.Missing or
+                            Ecl.Core.Storage.Discovery.DiscoveryEntryStatus.Unbound or
+                            Ecl.Core.Storage.Discovery.DiscoveryEntryStatus.SourceMissing))
+                        .ToArray();
+                    var accessible = root.Status is not (
+                        Ecl.Core.Storage.WorkspaceStatus.Missing or
+                        Ecl.Core.Storage.WorkspaceStatus.NotAccessible or
+                        Ecl.Core.Storage.WorkspaceStatus.Unavailable);
+                    SourceGroups.Add(new InstanceSourceGroupViewModel(
+                        root.Name,
+                        root.Path,
+                        accessible,
+                        samples.Select(entry => new InstanceSourceItemViewModel(
+                            entry.DisplayName,
+                            entry.GameVersion ?? _localizer.Get("instances.source.versionUnknown"),
+                            entry.Loader,
+                            false)
+                        {
+                            Availability = entry.ImportedInstanceId is not null
+                                ? _localizer.Get("instances.source.managed")
+                                : _localizer.Get("instances.source.readOnly"),
+                        }).ToArray(),
+                        _localizer));
+                }
+
+                OnPropertyChanged(nameof(HasSourceGroups));
+                return;
+            }
+
+            var legacy = await _instanceSources.ScanAllAsync().ConfigureAwait(true);
+            foreach (var group in legacy.Groups)
             {
                 SourceGroups.Add(new InstanceSourceGroupViewModel(
                     group.Source.Name,
@@ -487,7 +581,9 @@ public sealed partial class InstancesViewModel : ObservableObject
             return;
         }
 
-        var planResult = await _instances.GetDeletionPlanAsync(instance.Model.Id).ConfigureAwait(true);
+        var planResult = await _deletions
+            .PlanAsync(instance.Model.Id, deleteSnapshots: false, InstanceDeletionMode.DeleteManagedData)
+            .ConfigureAwait(true);
         if (!planResult.IsSuccess)
         {
             StatusMessage = planResult.Error?.Message ?? string.Empty;
@@ -495,18 +591,17 @@ public sealed partial class InstancesViewModel : ObservableObject
         }
 
         var plan = planResult.Value!;
-
-        // 默认行为：有 ECL 托管数据时删除托管数据；导入实例只移除记录，外部目录永远保留。
-        var mode = plan.HasManagedGameData
-            ? InstanceDeletionMode.DeleteManagedData
-            : InstanceDeletionMode.RemoveRecordOnly;
-
+        var mode = plan.Mode;
         if (_settings.Get<bool>("launcher.confirmBeforeDelete"))
         {
+            var hasManagedData = plan.Entries.Any(entry =>
+                entry.Role == InstanceDeletionEntryRole.ManagedGameData &&
+                entry.Exists &&
+                entry.CanDelete);
             var choice = _dialogs.ChooseInstanceDeletion(
                 _localizer.Get("instances.deletePlanTitle"),
                 BuildDeletionMessage(plan),
-                plan.HasManagedGameData);
+                hasManagedData);
 
             if (choice == InstanceDeletionChoice.Cancel)
             {
@@ -516,17 +611,38 @@ public sealed partial class InstancesViewModel : ObservableObject
             mode = choice == InstanceDeletionChoice.DeleteManagedData
                 ? InstanceDeletionMode.DeleteManagedData
                 : InstanceDeletionMode.RemoveRecordOnly;
+            var replanned = await _deletions
+                .PlanAsync(instance.Model.Id, deleteSnapshots: false, mode)
+                .ConfigureAwait(true);
+            if (!replanned.IsSuccess)
+            {
+                StatusMessage = replanned.Error?.Message ?? string.Empty;
+                return;
+            }
+
+            plan = replanned.Value!;
+        }
+
+        if (plan.Blockers.Count > 0)
+        {
+            StatusMessage = string.Join("; ", plan.Blockers);
+            return;
         }
 
         IsBusy = true;
         try
         {
-            var result = await _instances
-                .DeleteAsync(instance.Model.Id, new InstanceDeleteOptions { Mode = mode })
-                .ConfigureAwait(true);
+            var result = await _deletions.DeleteAsync(plan).ConfigureAwait(true);
             if (!result.IsSuccess)
             {
                 StatusMessage = result.Error?.Message ?? string.Empty;
+                return;
+            }
+
+            if (result.Value!.Journal.State != InstanceDeletionState.Purged)
+            {
+                StatusMessage = result.Value.Journal.ErrorMessage
+                    ?? $"实例已隔离，但清理未完成：{result.Value.Journal.ErrorCode}";
                 return;
             }
 
@@ -542,33 +658,31 @@ public sealed partial class InstancesViewModel : ObservableObject
     }
 
     /// <summary>把结构化删除计划转成用户可读的影响预览，而不是只确认实例名称。</summary>
-    private string BuildDeletionMessage(InstanceDeletionPlan plan)
+    private string BuildDeletionMessage(InstanceDeletionPlanV2 plan)
     {
         var builder = new StringBuilder();
         builder.AppendLine(_localizer.Get("instances.deletePlanHeader", plan.InstanceName));
         builder.AppendLine();
-        builder.AppendLine(_localizer.Get("instances.deletePlanRecord", plan.RecordDirectory));
-
-        if (plan.Find(InstanceDeletionEntryKind.ManagedGameData) is { } managedGameData)
+        foreach (var entry in plan.Entries.Where(item => item.Exists))
         {
-            builder.AppendLine(_localizer.Get("instances.deletePlanManagedData", managedGameData.Path));
-            builder.AppendLine();
-            builder.Append(_localizer.Get("instances.deletePlanChoose"));
-            return builder.ToString();
+            builder.AppendLine($"[{entry.Role}] {entry.Path}");
         }
 
-        if (plan.Find(InstanceDeletionEntryKind.ExternalGameData) is { } externalGameData)
+        builder.AppendLine();
+        builder.AppendLine($"预计：{plan.EstimatedFiles} 文件 / {plan.EstimatedBytes} 字节");
+        if (plan.IncludesWorldSaves)
         {
-            builder.AppendLine(_localizer.Get("instances.deletePlanExternal", externalGameData.Path));
-            if (plan.IsShared)
-            {
-                builder.AppendLine(_localizer.Get(
-                    "instances.deletePlanShared",
-                    string.Join("、", plan.SharedWith.Select(reference => reference.Name))));
-            }
+            builder.AppendLine(_localizer.Get("instances.deletePlanManagedData", plan.InstanceId));
+        }
 
-            builder.AppendLine();
-            builder.Append(_localizer.Get("instances.deletePlanRecordOnlyNote"));
+        if (plan.Snapshots.SnapshotCount > 0)
+        {
+            builder.AppendLine($"快照：{plan.Snapshots.SnapshotCount} 个，默认保留。");
+        }
+
+        if (plan.Blockers.Count > 0)
+        {
+            builder.AppendLine(string.Join("；", plan.Blockers));
         }
 
         return builder.ToString();
@@ -710,12 +824,45 @@ public sealed partial class InstancesViewModel : ObservableObject
 
         if (!_dialogs.Confirm(
                 _localizer.Get("instances.repairTitle"),
-                _localizer.Get("instances.repairConfirm", item.Name)))
+                _localizer.Get("instances.repairConfirm", item.Name),
+                acknowledgementToken: null,
+                kind: ConfirmationKind.Ordinary))
         {
             return;
         }
 
-        await InstallForAsync(item, state).ConfigureAwait(true);
+        if (!await InstallForAsync(item, state).ConfigureAwait(true))
+        {
+            return;
+        }
+
+        await ShowRepairResultAsync(item).ConfigureAwait(true);
+    }
+
+    /// <summary>
+    /// 修复成功的非关键结果弹窗：受 <c>launcher.autoCloseSuccessDialogs</c> 影响，
+    /// 且以 <see cref="DialogOutcome.Closed"/> 结束自动关闭（不伪造用户确认）。
+    /// 弹窗失败只记录日志，页面状态已经写入任务状态。
+    /// </summary>
+    private async Task ShowRepairResultAsync(InstanceItemViewModel item)
+    {
+        if (_resultDialogs is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _resultDialogs.ShowResultAsync(new ResultDialogRequest(
+                    _localizer.Get("instances.repair.done.title"),
+                    _localizer.Get("instances.repair.done.message", item.Name),
+                    IsCritical: false))
+                .ConfigureAwait(true);
+        }
+        catch (Exception exception)
+        {
+            _logger?.LogWarning(exception, "展示实例修复结果失败。");
+        }
     }
 
     /// <summary>对指定实例做启动前健康检查（试运行 + 账户 + 模组摘要）。</summary>
@@ -776,18 +923,18 @@ public sealed partial class InstancesViewModel : ObservableObject
     /// 入口是实例工作区的「补全/修复」（<see cref="RepairForAsync"/>）：既有实例的安装不经过
     /// 下载中心的新建实例流程，两者只共用领域安装服务。
     /// </summary>
-    internal async Task InstallForAsync(InstanceItemViewModel? item, InstanceOperationState state)
+    internal async Task<bool> InstallForAsync(InstanceItemViewModel? item, InstanceOperationState state)
     {
         ArgumentNullException.ThrowIfNull(state);
         if (item is null)
         {
             StatusMessage = _localizer.Get("instances.selectFirst");
-            return;
+            return false;
         }
 
         if (IsBusy)
         {
-            return;
+            return false;
         }
 
         IsBusy = true;
@@ -801,9 +948,12 @@ public sealed partial class InstancesViewModel : ObservableObject
         {
             InstallIndeterminate = update.IsIndeterminate;
             InstallProgressValue = update.Percent;
+            var progressMessage = string.IsNullOrWhiteSpace(update.CurrentFileCategory)
+                ? update.Message
+                : $"{update.Message} · {update.CurrentFileCategory}";
             state.InstallStatus = update.TotalFiles > 0
-                ? $"{update.Message} ({update.CompletedFiles}/{update.TotalFiles})"
-                : update.Message;
+                ? $"{progressMessage} ({update.CompletedFiles}/{update.TotalFiles})"
+                : progressMessage;
             if (update.BytesPerSecond > 0)
             {
                 DownloadSpeedText = FormatSpeed(update.BytesPerSecond);
@@ -820,7 +970,7 @@ public sealed partial class InstancesViewModel : ObservableObject
             {
                 state.InstallStatus = result.Error?.Message ?? _localizer.Get("instances.installFailed");
                 StatusMessage = state.InstallStatus;
-                return;
+                return false;
             }
 
             InstallIndeterminate = false;
@@ -828,11 +978,13 @@ public sealed partial class InstancesViewModel : ObservableObject
             state.InstallStatus = _localizer.Get("instances.installSucceeded");
             StatusMessage = state.InstallStatus;
             await UpdateJavaStatusAsync().ConfigureAwait(true);
+            return true;
         }
         catch (Exception exception)
         {
             state.InstallStatus = _localizer.Get("instances.installFailed");
             StatusMessage = _localizer.Get("install.failed", exception.Message);
+            return false;
         }
         finally
         {
@@ -872,6 +1024,7 @@ public sealed partial class InstancesViewModel : ObservableObject
     /// <summary>
     /// 实机验证入口：只有用户主动点击才会打开浏览器并开始 Microsoft 登录。
     /// 启动器不会在启动时自动登录，也不会代替用户输入凭据。
+    /// 登录期间可以取消（ADR 0065）：取消与提交互斥，未提交的账户永远不会写入。
     /// </summary>
     [RelayCommand]
     private async Task SignInMicrosoftAsync()
@@ -881,40 +1034,45 @@ public sealed partial class InstancesViewModel : ObservableObject
             return;
         }
 
-        var clientId = MicrosoftClientIdentity.DefaultClientId;
-
         IsBusy = true;
         StatusMessage = _localizer.Get("instances.microsoftSigningIn");
         try
         {
-            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5));
-            Result<Account> result;
-            try
+            var started = _microsoftLoginSessions.BeginSignIn(
+                new MicrosoftAuthenticationOptions { ClientId = MicrosoftClientIdentity.DefaultClientId },
+                OpenBrowserAsync);
+
+            if (!started.IsSuccess)
             {
-                result = await _microsoftAuthentication
-                    .SignInAsync(new MicrosoftAuthenticationOptions { ClientId = clientId }, OpenBrowserAsync, timeout.Token)
-                    .ConfigureAwait(true);
-            }
-            catch (OperationCanceledException)
-            {
-                StatusMessage = _localizer.Get(
-                    "instances.microsoftSignInFailed",
-                    "auth.callback_timeout",
-                    _localizer.Get("instances.microsoftSignInTimeout"));
+                StatusMessage = DescribeMicrosoftSignInStartFailure(started.Error!);
                 return;
             }
 
-            if (!result.IsSuccess)
+            using var session = started.Value!;
+            _activeMicrosoftLogin = session;
+            IsMicrosoftSignInActive = true;
+
+            MicrosoftLoginOutcome outcome;
+            try
             {
-                StatusMessage = _localizer.Get(
-                    "instances.microsoftSignInFailed",
-                    result.Error!.Code,
-                    result.Error.Message);
+                outcome = await session.Completion.ConfigureAwait(true);
+            }
+            catch (OperationCanceledException)
+            {
+                StatusMessage = _localizer.Get("instances.microsoftSignInTimeout");
+                return;
+            }
+
+            // 必须先提交再写账户：取消/超时发生在“令牌已取得、账户未写”的窗口时提交会失败，
+            // 此时即使 outcome.Account 有值也必须丢弃，避免把已终止的登录结果落盘。
+            if (!session.TryCommit() || outcome.Account is null)
+            {
+                StatusMessage = DescribeMicrosoftSignInOutcome(outcome);
                 return;
             }
 
             var added = await _accounts
-                .AddAsync(result.Value!, makeDefault: Accounts.Count == 0)
+                .AddAsync(outcome.Account, makeDefault: Accounts.Count == 0)
                 .ConfigureAwait(true);
             if (!added.IsSuccess)
             {
@@ -926,6 +1084,10 @@ public sealed partial class InstancesViewModel : ObservableObject
             SelectedAccount = Accounts.FirstOrDefault(item => item.Id == added.Value!.Id) ?? SelectedAccount;
             StatusMessage = _localizer.Get("instances.microsoftSignedIn", added.Value!.Name);
         }
+        catch (OperationCanceledException)
+        {
+            StatusMessage = _localizer.Get("instances.microsoftSignInCancelled");
+        }
         catch (Exception exception)
         {
             StatusMessage = _localizer.Get(
@@ -935,9 +1097,39 @@ public sealed partial class InstancesViewModel : ObservableObject
         }
         finally
         {
+            _activeMicrosoftLogin = null;
+            IsMicrosoftSignInActive = false;
             IsBusy = false;
         }
     }
+
+    /// <summary>取消进行中的 Microsoft 登录；终止成功后迟到的授权码不会再兑换成账户。</summary>
+    [RelayCommand]
+    private void CancelMicrosoftSignIn() =>
+        _activeMicrosoftLogin?.Terminate(MicrosoftLoginStopReason.UserCancelled);
+
+    private string DescribeMicrosoftSignInStartFailure(EclError error) => error.Code switch
+    {
+        "auth.callback_listener_unavailable" => _localizer.Get("instances.microsoftSignInListenerUnavailable"),
+        _ => _localizer.Get("instances.microsoftSignInFailed", error.Code, error.Message),
+    };
+
+    private string DescribeMicrosoftSignInOutcome(MicrosoftLoginOutcome outcome) => outcome.StopReason switch
+    {
+        MicrosoftLoginStopReason.UserCancelled => _localizer.Get("instances.microsoftSignInCancelled"),
+        MicrosoftLoginStopReason.TimedOut => _localizer.Get("instances.microsoftSignInTimeout"),
+        MicrosoftLoginStopReason.CallbackRejected => _localizer.Get("instances.microsoftSignInDenied"),
+        MicrosoftLoginStopReason.ProtocolViolation => _localizer.Get("instances.microsoftSignInRejected"),
+        MicrosoftLoginStopReason.StateMismatch => string.Concat(
+            _localizer.Get("instances.microsoftSignInStateMismatch"),
+            " ",
+            _localizer.Get("instances.microsoftSignInSecurityHint")),
+        MicrosoftLoginStopReason.TokenExchangeFailed => _localizer.Get(
+            "instances.microsoftSignInTokenFailed",
+            outcome.Error?.Message ?? _localizer.Get("instances.microsoftSignInTerminated")),
+        MicrosoftLoginStopReason.ListenerUnavailable => _localizer.Get("instances.microsoftSignInListenerUnavailable"),
+        _ => _localizer.Get("instances.microsoftSignInTerminated"),
+    };
 
     /// <summary>
     /// 第三方账户只在这里创建：认证服务器地址（必填）与注册链接（可选）只出现在该对话框内。
@@ -1342,7 +1534,9 @@ public sealed partial class InstancesViewModel : ObservableObject
         {
             var shouldDownload = _dialogs.Confirm(
                 _localizer.Get("instances.java.downloadTitle"),
-                _localizer.Get("instances.java.downloadPrompt"));
+                _localizer.Get("instances.java.downloadPrompt"),
+                acknowledgementToken: null,
+                kind: ConfirmationKind.Ordinary);
 
             if (shouldDownload)
             {
@@ -1541,7 +1735,16 @@ public sealed partial class InstancesViewModel : ObservableObject
         try
         {
             var report = await _launchService
-                .LaunchAsync(item.Model.Id, dryRun, acceptJavaRisk: false, progress: progress)
+                .LaunchAsync(
+                    item.Model.Id,
+                    dryRun,
+                    acceptJavaRisk: false,
+                    acceptSecurityRisk: false,
+                    cancellationToken: default,
+                    progress: progress,
+                    // 启动前安全检查发现未接受的风险时由界面披露并取回决定（ADR 0043 §6）；
+                    // Dry Run 不弹窗、也不代表用户同意任何风险。
+                    confirmSecurityRisk: dryRun ? null : _securityConsent.ConfirmAsync)
                 .ConfigureAwait(true);
             foreach (var step in report.Steps)
             {
@@ -1604,22 +1807,39 @@ public sealed partial class InstancesViewModel : ObservableObject
         return item;
     }
 
-    private async Task RefreshInstancesAsync()
+    internal async Task RefreshInstancesAsync(
+        CancellationToken cancellationToken = default,
+        bool showLoading = true)
     {
-        IsLoadingInstances = true;
-        InstanceLoadError = string.Empty;
+        await _instanceRefreshGate.WaitAsync(cancellationToken).ConfigureAwait(true);
         try
         {
-            var selectedId = SelectedInstance?.Model.Id;
-            var instances = await _instances.GetInstancesAsync().ConfigureAwait(true);
-
-            Instances.Clear();
-            foreach (var instance in instances)
+            if (showLoading)
             {
-                Instances.Add(new InstanceItemViewModel(instance, _localizer, _paths));
+                IsLoadingInstances = true;
+            }
+
+            InstanceLoadError = string.Empty;
+            var selectedId = SelectedInstance?.Model.Id;
+            var instances = await _instances.GetInstancesAsync(cancellationToken).ConfigureAwait(true);
+
+            var unchanged = Instances.Count == instances.Count &&
+                            Instances.Select(item => item.Model).SequenceEqual(instances);
+            if (!unchanged)
+            {
+                Instances.Clear();
+                foreach (var instance in instances)
+                {
+                    Instances.Add(new InstanceItemViewModel(instance, _localizer, _paths));
+                }
             }
 
             SelectedInstance = Instances.FirstOrDefault(item => item.Model.Id == selectedId) ?? Instances.FirstOrDefault();
+            if (!_hasCompletedInstanceRead)
+            {
+                _hasCompletedInstanceRead = true;
+                OnPropertyChanged(nameof(HasCompletedInstanceRead));
+            }
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
@@ -1629,6 +1849,7 @@ public sealed partial class InstancesViewModel : ObservableObject
         finally
         {
             IsLoadingInstances = false;
+            _instanceRefreshGate.Release();
             OnPropertyChanged(nameof(IsEmpty));
             OnPropertyChanged(nameof(InstanceCountText));
             OnPropertyChanged(nameof(ShowLoadingState));
@@ -1636,6 +1857,24 @@ public sealed partial class InstancesViewModel : ObservableObject
             OnPropertyChanged(nameof(ShowEmptyState));
             OnPropertyChanged(nameof(HasInstanceLoadError));
         }
+    }
+
+    private async void OnInstanceReconciliationTick(object? sender, EventArgs e)
+    {
+        try
+        {
+            await RefreshInstancesAsync(showLoading: false).ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            _logger?.LogWarning(exception, "主页运行期间对账实例列表失败。");
+        }
+    }
+
+    public void Dispose()
+    {
+        _instanceReconciliationTimer.Stop();
+        _instanceReconciliationTimer.Tick -= OnInstanceReconciliationTick;
     }
 
     private async Task RefreshAuthServersAsync()

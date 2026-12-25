@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Collections.ObjectModel;
 using System.IO;
@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ecl.App.Dialogs;
 using Ecl.App.Dialogs.ViewModels;
+using Ecl.App.Services;
 using Ecl.Core;
 using Ecl.Core.Localization;
 using Ecl.Minecraft.Instances;
@@ -182,6 +183,7 @@ public sealed partial class SecurityCenterViewModel : ObservableObject
 
         Categories.Clear();
         NotifyCategoriesChanged();
+        EnsureCategoryShell();
         HasScanned = false;
         _isScanComplete = false;
         ActionHintText = string.Empty;
@@ -193,10 +195,15 @@ public sealed partial class SecurityCenterViewModel : ObservableObject
 
         var reports = new List<ThreatScanReport>();
         var instanceNames = new Dictionary<string, string>(StringComparer.Ordinal);
+        var instanceOrigins = new Dictionary<string, string>(StringComparer.Ordinal);
         var failures = new List<string>();
         try
         {
-            var instances = await _instances.GetInstancesAsync(cancellation.Token).ConfigureAwait(true);
+            // 实例清单与扫描器都可能包含同步磁盘枚举/哈希；显式移到后台线程，
+            // 保证扫描的同步工作永远不会在 UI Dispatcher 上执行（security-center 验收）。
+            var instances = await Task.Run(
+                () => _instances.GetInstancesAsync(cancellation.Token),
+                cancellation.Token).ConfigureAwait(true);
             _instanceTotal = instances.Count;
             _logger.LogInformation("安全扫描开始：{Count} 个实例。", instances.Count);
             if (instances.Count == 0)
@@ -211,6 +218,7 @@ public sealed partial class SecurityCenterViewModel : ObservableObject
             foreach (var instance in instances)
             {
                 instanceNames[instance.Id] = instance.Name;
+                instanceOrigins[instance.Id] = ResolveOriginLabel(instance);
             }
 
             var total = instances.Count;
@@ -228,12 +236,17 @@ public sealed partial class SecurityCenterViewModel : ObservableObject
 
                 try
                 {
-                    var scan = await _security
-                        .ScanAsync(instance.Id, options: null, progress: null, cancellation.Token)
-                        .ConfigureAwait(true);
+                    // ScanAsync 内部可能同步枚举目录并计算哈希：即使首个 await 同步完成，
+                    // 也不能让这段循环落在 UI 线程上。Task.Run 明确隔离执行线程。
+                    var scan = await Task.Run(
+                        () => _security.ScanAsync(instance.Id, options: null, progress: null, cancellation.Token),
+                        cancellation.Token).ConfigureAwait(true);
                     if (scan.IsSuccess)
                     {
                         reports.Add(scan.Value!);
+                        // 增量呈现：每完成一个实例就把发现追加到分类，避免扫描结束后
+                        // 一次性重建全部结果集合造成界面停顿。
+                        AppendReportFindings(scan.Value!, instanceNames, instanceOrigins);
                     }
                     else
                     {
@@ -273,7 +286,8 @@ public sealed partial class SecurityCenterViewModel : ObservableObject
             _isScanComplete = failures.Count == 0 && reports.All(report => report.IsComplete);
             HasScanned = true;
             _lastFailures = failures.ToList();
-            BuildCategories(reports, instanceNames, failures);
+            ScannedReports = reports.ToList();
+            RecomputeAllCategories();
             UpdateOverallState(failures);
             _logger.LogInformation(
                 "安全扫描完成：实例 {Scanned}/{Total}，覆盖问题 {Failures}，结果 {State}。",
@@ -288,9 +302,10 @@ public sealed partial class SecurityCenterViewModel : ObservableObject
             _isScanComplete = false;
             HasScanned = reports.Count > 0;
             _lastFailures = failures.Append(_localizer.Get("security.status.cancelled")).ToList();
+            ScannedReports = reports.Count > 0 ? reports.ToList() : null;
             if (HasScanned)
             {
-                BuildCategories(reports, instanceNames, failures);
+                RecomputeAllCategories();
             }
 
             OverallState = SecurityOverallState.Incomplete;
@@ -544,56 +559,89 @@ public sealed partial class SecurityCenterViewModel : ObservableObject
 
     private List<ThreatScanReport>? ScannedReports { get; set; }
 
-    private void BuildCategories(
-        IReadOnlyList<ThreatScanReport> reports,
-        Dictionary<string, string> instanceNames,
-        IReadOnlyList<string> failures)
+    /// <summary>
+    /// 扫描开始时先建立固定的七个分类容器。分类顺序是页面契约的一部分，
+    /// 即使某个分类没有发现也要显示“无对应异常”。
+    /// </summary>
+    private void EnsureCategoryShell()
     {
-        ScannedReports = reports.ToList();
-        var categories = new Dictionary<string, SecurityCategoryViewModel>(StringComparer.Ordinal);
-        foreach (var report in reports)
-        {
-            var instanceName = instanceNames.TryGetValue(report.InstanceId, out var name)
-                ? name
-                : report.InstanceId;
-            foreach (var finding in report.Findings)
-            {
-                var key = CategoryKey(finding.RelativePath);
-                if (!categories.TryGetValue(key, out var category))
-                {
-                    category = new SecurityCategoryViewModel(
-                        key,
-                        _localizer.Get(CategoryOrder.First(item => item.Key == key).TitleKey),
-                        _localizer);
-                    categories[key] = category;
-                }
-
-                var identity = IdentityKey(report.InstanceId, finding);
-                category.Findings.Add(new SecurityFindingItemViewModel(
-                    report.InstanceId,
-                    instanceName,
-                    finding,
-                    key,
-                    identity,
-                    _ignoredKeys.Contains(identity),
-                    _localizer));
-            }
-        }
-
         foreach (var (key, titleKey) in CategoryOrder)
         {
-            if (!categories.TryGetValue(key, out var category))
-            {
-                category = new SecurityCategoryViewModel(key, _localizer.Get(titleKey), _localizer);
-                categories[key] = category;
-            }
-
-            category.Recompute();
-            Categories.Add(category);
+            Categories.Add(new SecurityCategoryViewModel(key, _localizer.Get(titleKey), _localizer));
         }
 
         NotifyCategoriesChanged();
-        UpdateOverallState(failures);
+    }
+
+    /// <summary>
+    /// 把一个实例的发现追加到已有分类。逐条添加到分类集合而不是全量重建，
+    /// 让扫描过程中的界面更新保持有界（security-center 性能验收）。
+    /// </summary>
+    private void AppendReportFindings(
+        ThreatScanReport report,
+        IReadOnlyDictionary<string, string> instanceNames,
+        IReadOnlyDictionary<string, string> instanceOrigins)
+    {
+        var instanceName = instanceNames.TryGetValue(report.InstanceId, out var name)
+            ? name
+            : report.InstanceId;
+        var originLabel = instanceOrigins.TryGetValue(report.InstanceId, out var origin)
+            ? origin
+            : instanceName;
+        var byKey = Categories.ToDictionary(category => category.Key, StringComparer.Ordinal);
+        foreach (var finding in report.Findings)
+        {
+            var key = CategoryKey(finding.RelativePath);
+            if (!byKey.TryGetValue(key, out var category))
+            {
+                continue;
+            }
+
+            var identity = IdentityKey(report.InstanceId, finding);
+            category.Findings.Add(new SecurityFindingItemViewModel(
+                report.InstanceId,
+                instanceName,
+                originLabel,
+                finding,
+                key,
+                identity,
+                _ignoredKeys.Contains(identity),
+                _localizer));
+        }
+    }
+
+    /// <summary>
+    /// 条目的“来源”前缀：优先用游戏目录的文件夹名（例如 <c>versions\1.20.1</c> → <c>1.20.1</c>），
+    /// 让用户能与文件系统目录对应；没有独立游戏目录（托管实例）或只是通用容器
+    /// （<c>.minecraft</c>/<c>minecraft</c>）时回退为实例显示名。绝不返回盘符或完整路径。
+    /// </summary>
+    private static string ResolveOriginLabel(GameInstance instance)
+    {
+        if (!string.IsNullOrWhiteSpace(instance.GameDirectory))
+        {
+            var trimmed = Path.TrimEndingDirectorySeparator(instance.GameDirectory);
+            var leaf = Path.GetFileName(trimmed);
+            if (!string.IsNullOrWhiteSpace(leaf) &&
+                !string.Equals(leaf, ".", StringComparison.Ordinal) &&
+                !string.Equals(leaf, "..", StringComparison.Ordinal) &&
+                !string.Equals(leaf, ".minecraft", StringComparison.OrdinalIgnoreCase) &&
+                !string.Equals(leaf, "minecraft", StringComparison.OrdinalIgnoreCase))
+            {
+                return leaf;
+            }
+        }
+
+        return instance.Name;
+    }
+
+    private void RecomputeAllCategories()
+    {
+        foreach (var category in Categories)
+        {
+            category.Recompute();
+        }
+
+        NotifyCategoriesChanged();
     }
 
     private void RecomputeCategories()
@@ -762,7 +810,10 @@ public sealed class SecurityCategoryViewModel : System.ComponentModel.INotifyPro
         PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(name));
 }
 
-/// <summary>一条安全发现。不暴露文件路径给视图；命令参数只携带领域发现与实例身份。</summary>
+/// <summary>
+/// 一条安全发现。不暴露盘符或完整磁盘路径；页面显示「来源 + 实例内相对路径」，
+/// 命令参数仍只携带领域发现与实例身份。
+/// </summary>
 public sealed partial class SecurityFindingItemViewModel : ObservableObject
 {
     private readonly ILocalizer _localizer;
@@ -770,6 +821,7 @@ public sealed partial class SecurityFindingItemViewModel : ObservableObject
     public SecurityFindingItemViewModel(
         string instanceId,
         string instanceName,
+        string originLabel,
         ThreatFinding finding,
         string categoryKey,
         string identityKey,
@@ -778,6 +830,8 @@ public sealed partial class SecurityFindingItemViewModel : ObservableObject
     {
         InstanceId = instanceId;
         InstanceName = instanceName;
+        OriginText = string.IsNullOrWhiteSpace(originLabel) ? instanceName : originLabel;
+        RelativePathDisplay = FormatRelativePath(finding.RelativePath);
         Finding = finding;
         CategoryKey = categoryKey;
         IdentityKey = identityKey;
@@ -794,6 +848,20 @@ public sealed partial class SecurityFindingItemViewModel : ObservableObject
 
     public string InstanceName { get; }
 
+    /// <summary>来源前缀：游戏目录文件夹名，或回退的实例显示名。</summary>
+    public string OriginText { get; }
+
+    /// <summary>实例内相对路径（以 <c>\</c> 分隔）；启动参数等逻辑目标保留原 token。</summary>
+    public string RelativePathDisplay { get; }
+
+    /// <summary>
+    /// 页面显示的来源摘要，例如 <c>1.20.1 scripts\1.ps1</c>。
+    /// 只包含来源标签与相对路径，不含盘符、用户目录或完整磁盘路径。
+    /// </summary>
+    public string LocationText => RelativePathDisplay.Length == 0
+        ? OriginText
+        : $"{OriginText} {RelativePathDisplay}";
+
     public ThreatFinding Finding { get; }
 
     public string CategoryKey { get; }
@@ -807,17 +875,16 @@ public sealed partial class SecurityFindingItemViewModel : ObservableObject
 
     public string? DeleteUnavailableReason { get; }
 
-    public string LevelKey => Finding.Level switch
-    {
-        ThreatLevel.ConfirmedThreat => "confirmed",
-        ThreatLevel.HighRisk => "high",
-        ThreatLevel.Suspicious => "suspicious",
-        ThreatLevel.Notice => "notice",
-        ThreatLevel.Unknown => "unknown",
-        _ => "clean",
-    };
+    /// <summary>
+    /// 规范化显示用的相对路径：统一为反斜杠、去掉当前目录前缀，并防御性拒绝盘符、
+    /// UNC 根与上跳段；异常输入只保留文件名。与启动前风险确认共用同一规则。
+    /// </summary>
+    private static string FormatRelativePath(string? relativePath) =>
+        SecurityFindingPresentation.FormatRelativePath(relativePath);
 
-    public string LevelText => _localizer.Get($"security.finding.level.{LevelKey}");
+    public string LevelKey => SecurityFindingPresentation.LevelKey(Finding.Level);
+
+    public string LevelText => SecurityFindingPresentation.LevelText(Finding.Level, _localizer);
 
     public string MarkerText => LevelKey switch
     {

@@ -7,13 +7,13 @@
     <UserControl.Resources>
         <!-- 设置行：左侧名称/说明/默认值/来源，右侧按 OptionKind 选择控件。 -->
         <Style x:Key="SettingsOptionRow" TargetType="Border">
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource MdOutlineSubtleBrush}" />
             <Setter Property="BorderThickness" Value="0,0,0,1" />
             <Setter Property="Padding" Value="0,10" />
             <Setter Property="Background" Value="Transparent" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsHighlighted}" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -48,8 +48,8 @@
                              Text="{Binding TextValue, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                              AutomationProperties.Name="{Binding DisplayName}" />
                     <TextBlock Text="{Binding Unit}"
-                               Foreground="{DynamicResource TextMutedBrush}"
-                               FontSize="10"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                               FontSize="12"
                                Margin="8,0,0,0"
                                VerticalAlignment="Center" />
                 </StackPanel>
@@ -120,27 +120,27 @@
                             <Border Style="{StaticResource Badge}"
                                     Visibility="{Binding RequiresRestart, Converter={StaticResource BoolToVisibility}}">
                                 <TextBlock Text="{loc:Loc Key=common.restartRequired}"
-                                           FontSize="9"
-                                           Foreground="{DynamicResource AccentHoverBrush}" />
+                                           FontSize="12"
+                                           Foreground="{DynamicResource MdPrimaryHoverBrush}" />
                             </Border>
                         </StackPanel>
                         <TextBlock Text="{Binding Description}"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                   FontSize="12"
                                    TextWrapping="Wrap"
                                    Margin="0,3,0,0" />
                         <TextBlock Text="{Binding HintText}"
-                                   Foreground="{DynamicResource WarningBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdWarningBrush}"
+                                   FontSize="12"
                                    Visibility="{Binding HasHint, Converter={StaticResource BoolToVisibility}}"
                                    Margin="0,3,0,0" />
                         <TextBlock Text="{Binding ErrorText}"
-                                   Foreground="{DynamicResource DangerBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdErrorBrush}"
+                                   FontSize="12"
                                    TextWrapping="Wrap"
                                    Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}"
                                    Margin="0,3,0,0" />
-                        <TextBlock Foreground="{DynamicResource TextMutedBrush}" FontSize="9" Margin="0,4,0,0">
+                        <TextBlock Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" FontSize="12" Margin="0,4,0,0">
                             <Run Text="{Binding DefaultText, Mode=OneWay}" />
                             <Run Text=" · " />
                             <Run Text="{Binding SourceText, Mode=OneWay}" />
@@ -172,8 +172,8 @@
         </Border>
         <!-- 分组说明：生效范围与固定边界，不是可编辑项。 -->
         <TextBlock Text="{Binding Note}"
-                   Foreground="{DynamicResource TextMutedBrush}"
-                   FontSize="10"
+                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                   FontSize="12"
                    TextWrapping="Wrap"
                    Margin="2,7,0,0"
                    Visibility="{Binding HasNote, Converter={StaticResource BoolToVisibility}}" />

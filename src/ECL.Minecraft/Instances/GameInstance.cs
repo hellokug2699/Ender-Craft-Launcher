@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 namespace Ecl.Minecraft.Instances;
 
@@ -34,6 +34,12 @@ public sealed record GameInstance
     /// 导入既有安装时指向原目录，ECL 不复制、不改写其中的文件。
     /// </summary>
     public string? GameDirectory { get; init; }
+
+    /// <summary>
+    /// 记录所属的受管理根 ID（F-02/F-03）。为空表示主工作区；
+    /// 跨受管理根移动后指向目标根的稳定 ID。旧记录无需迁移。
+    /// </summary>
+    public string? SourceRootId { get; init; }
 
     public DateTimeOffset CreatedAt { get; init; } = DateTimeOffset.UtcNow;
 

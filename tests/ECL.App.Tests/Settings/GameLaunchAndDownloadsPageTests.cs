@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Globalization;
 using System.IO;
@@ -319,12 +319,14 @@ public sealed class GameLaunchAndDownloadsPageTests
                 localizer,
                 NullLogger<SettingsJavaPageViewModel>.Instance);
 
+            var codeSigning = new CodeSigningTrustService(Path.Combine(_root, "signing"));
             ViewModel = new SettingsViewModel(
                 Settings,
                 localizer,
-                new CodeSigningTrustService(Path.Combine(_root, "signing")),
+                codeSigning,
                 Dialogs,
                 javaPage,
+                SettingsGeneralPageFactory.Create(Settings, localizer, Dialogs, codeSigning),
                 new MemoryAllocationService(
                     Settings,
                     probe == true
@@ -383,7 +385,11 @@ public sealed class GameLaunchAndDownloadsPageTests
     {
         public bool ConfirmResult { get; set; } = true;
 
-        public bool Confirm(string title, string message, string? acknowledgementToken = null) => ConfirmResult;
+        public bool Confirm(
+            string title,
+            string message,
+            string? acknowledgementToken = null,
+            ConfirmationKind kind = ConfirmationKind.Mandatory) => ConfirmResult;
 
         public InstanceDeletionChoice ChooseInstanceDeletion(string title, string message, bool canDeleteManagedData) =>
             InstanceDeletionChoice.Cancel;

@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "allowedLicenses": [
+    "Apache-2.0",
+    "MIT"
+  ],
+  "reviewedPackages": [
+    {
+      "id": "xunit.abstractions",
+      "version": "2.0.3",
+      "declaredLicense": "LEGACY LICENSE URL: https://raw.githubusercontent.com/xunit/xunit/master/license.txt",
+      "reviewedLicense": "Apache-2.0",
+      "sourceUrl": "https://raw.githubusercontent.com/xunit/xunit/master/license.txt",
+      "reviewedOn": "2026-12-25",
+      "reason": "The pinned package publishes only the legacy xUnit license URL; its upstream license is Apache-2.0 and the package is test-only."
+    }
+  ],
+  "conditionalPackages": [
+    {
+      "id": "Microsoft.NET.ILLink.Tasks",
+      "version": "10.0.16",
+      "declaredLicense": "MIT",
+      "reviewedLicense": "MIT",
+      "sourceUrl": "https://www.nuget.org/packages/Microsoft.NET.ILLink.Tasks/10.0.16",
+      "reviewedOn": "2026-12-25",
+      "reason": "Resolved only by self-contained single-file publish graphs for the .NET 10.0.16 runtime; it is a build-time linker task and is pinned separately from the ordinary restore closure."
+    }
+  ]
+}

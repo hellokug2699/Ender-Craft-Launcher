@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Diagnostics;
 using System.Runtime.InteropServices;
@@ -10,12 +10,17 @@ using Ecl.Core;
 using Ecl.Core.Json;
 using Ecl.Core.Localization;
 using Ecl.Core.Storage;
+using Ecl.Core.Storage.Discovery;
 using Ecl.Deployment;
+using Ecl.Diagnostics;
+using Ecl.Download;
 using Ecl.Java;
+using Ecl.Minecraft.Content;
 using Ecl.Minecraft.CurseForge;
 using Ecl.Minecraft.Diagnostics;
 using Ecl.Minecraft.Engine.Identity;
 using Ecl.Minecraft.Engine.Inventory;
+using Ecl.Minecraft.Engine.Lifecycle;
 using Ecl.Minecraft.Engine.Snapshots;
 using Ecl.Minecraft.Engine.Transactions;
 using Ecl.Minecraft.Eula;
@@ -56,6 +61,7 @@ internal sealed class CliApplication
         {
             "version" => PrintVersion(),
             "workspace" => await WorkspaceCommandAsync(rest).ConfigureAwait(false),
+            "source" => await SourceCommandAsync(rest).ConfigureAwait(false),
             "session" => await SessionCommandAsync(rest).ConfigureAwait(false),
             "instance" => await InstanceCommandAsync(rest).ConfigureAwait(false),
             "install" => await InstallCommandAsync(rest).ConfigureAwait(false),
@@ -63,9 +69,11 @@ internal sealed class CliApplication
             "loader" => await LoaderCommandAsync(rest).ConfigureAwait(false),
             "mod" => await ModCommandAsync(rest).ConfigureAwait(false),
             "modpack" => await ModpackCommandAsync(rest).ConfigureAwait(false),
+            "content" => await ContentCommandAsync(rest).ConfigureAwait(false),
             "curseforge" => await CurseForgeCommandAsync(rest).ConfigureAwait(false),
             "pack" => await PackCommandAsync(rest).ConfigureAwait(false),
             "crash" => await CrashCommandAsync(rest).ConfigureAwait(false),
+            "diagnose" => await DiagnoseCommandAsync(rest).ConfigureAwait(false),
             "diagnostics" => await DiagnosticsCommandAsync(rest).ConfigureAwait(false),
             "engine" => await EngineCommandAsync(rest).ConfigureAwait(false),
             "security" => await SecurityCommandAsync(rest).ConfigureAwait(false),
@@ -91,7 +99,7 @@ internal sealed class CliApplication
         Console.WriteLine($"OS      : {RuntimeInformation.OSDescription}");
         Console.WriteLine($"Data    : {paths.Root}");
         Console.WriteLine($"Game    : {paths.GameRoot}");
-        Console.WriteLine("License : GPL-3.0-or-later");
+        Console.WriteLine("License : GPL-3.0-only");
         return 0;
     }
 
@@ -273,14 +281,45 @@ internal sealed class CliApplication
                         return UsageError("instance delete 需要实例 ID。");
                     }
 
-                    var planResult = await instances.GetDeletionPlanAsync(instanceId).ConfigureAwait(false);
+                    var mode = _commandLine.HasFlag("keep-data")
+                        ? InstanceDeletionMode.RemoveRecordOnly
+                        : InstanceDeletionMode.DeleteManagedData;
+                    var deletions = _provider.GetRequiredService<IInstanceDeletionService>();
+                    var planResult = await deletions
+                        .PlanAsync(instanceId, _commandLine.HasFlag("delete-snapshots"), mode)
+                        .ConfigureAwait(false);
                     if (!planResult.IsSuccess)
                     {
                         return WriteError(planResult.Error);
                     }
 
                     var plan = planResult.Value!;
-                    PrintDeletionPlan(plan, _commandLine.HasFlag("json"));
+                    if (_commandLine.HasFlag("json"))
+                    {
+                        Console.WriteLine(JsonSerializer.Serialize(plan, EclJson.Indented));
+                    }
+                    else
+                    {
+                        Console.WriteLine($"实例 {plan.InstanceName}（{plan.InstanceId}）");
+                        Console.WriteLine($"  所有权 : {plan.Ownership} · 模式 {plan.Mode}");
+                        Console.WriteLine($"  预计   : {plan.EstimatedFiles} 文件 / {FormatBytes(plan.EstimatedBytes)}");
+                        Console.WriteLine($"  世界   : {(plan.IncludesWorldSaves ? "包含世界存档" : "不含世界存档")}");
+                        Console.WriteLine($"  快照   : {plan.Snapshots.SnapshotCount} 个 / {FormatBytes(plan.Snapshots.TotalBytes)}（{(plan.DeleteSnapshots ? "将删除" : "默认保留")}）");
+                        foreach (var entry in plan.Entries.Where(item => item.Exists))
+                        {
+                            Console.WriteLine($"    [{entry.Role}] {entry.Path} · {(entry.CanDelete ? "删除" : "保留")}");
+                        }
+
+                        foreach (var blocker in plan.Blockers)
+                        {
+                            Console.WriteLine($"  ! {blocker}");
+                        }
+
+                        foreach (var warning in plan.Warnings)
+                        {
+                            Console.WriteLine($"  ? {warning}");
+                        }
+                    }
 
                     if (_commandLine.HasFlag("dry-run"))
                     {
@@ -292,30 +331,1059 @@ internal sealed class CliApplication
                         return UsageError("删除实例需要 --force 确认；使用 --keep-data 可只移除启动器记录。");
                     }
 
-                    var mode = _commandLine.HasFlag("keep-data")
-                        ? InstanceDeletionMode.RemoveRecordOnly
-                        : InstanceDeletionMode.DeleteManagedData;
-                    var result = await instances
-                        .DeleteAsync(instanceId, new InstanceDeleteOptions { Mode = mode })
-                        .ConfigureAwait(false);
+                    if (plan.Blockers.Count > 0)
+                    {
+                        return WriteError(new EclError(
+                            "instance.lifecycle.blocked",
+                            "删除计划存在阻断项，未执行。",
+                            string.Join("; ", plan.Blockers)));
+                    }
+
+                    var result = await deletions.DeleteAsync(plan).ConfigureAwait(false);
                     if (!result.IsSuccess)
                     {
                         return WriteError(result.Error);
                     }
 
-                    var keptGameData = plan.HasManagedGameData && mode == InstanceDeletionMode.RemoveRecordOnly;
-                    Console.WriteLine(keptGameData
-                        ? $"已移除实例记录 {instanceId}，游戏数据保留在 {plan.GameDirectory}"
-                        : plan.HasManagedGameData
-                            ? $"已删除实例 {instanceId}（含 ECL 托管游戏数据）"
-                            : $"已移除实例记录 {instanceId}，外部游戏目录未删除：{plan.GameDirectory}");
-                    return 0;
+                    var journal = result.Value!.Journal;
+                    Console.WriteLine(journal.State switch
+                    {
+                        InstanceDeletionState.Purged when plan.Mode == InstanceDeletionMode.RemoveRecordOnly =>
+                            $"已移除实例记录 {instanceId}；游戏数据保留。",
+                        InstanceDeletionState.Purged =>
+                            $"已删除实例 {instanceId}（含 ECL 托管游戏数据）。",
+                        _ => $"已隔离实例 {instanceId}，清理未完成：{journal.ErrorCode} {journal.ErrorMessage}",
+                    });
+                    if (!string.IsNullOrWhiteSpace(result.Value.DetachedGameDataPath))
+                    {
+                        Console.WriteLine($"  保留的游戏目录：{result.Value.DetachedGameDataPath}");
+                    }
+
+                    foreach (var retained in result.Value.RetainedSnapshots)
+                    {
+                        Console.WriteLine($"  保留快照：{retained}");
+                    }
+
+                    return journal.State == InstanceDeletionState.Purged ? 0 : 1;
                 }
+
+            case "move":
+                return await MoveInstanceAsync(args.ElementAtOrDefault(1)).ConfigureAwait(false);
+
+            case "reconfigure":
+                return await ReconfigureInstanceAsync(args.ElementAtOrDefault(1)).ConfigureAwait(false);
+
+            case "lifecycle":
+                return await LifecycleCommandAsync(args).ConfigureAwait(false);
 
             default:
                 return UsageError($"未知的 instance 子命令：{subCommand}");
         }
     }
+
+    /// <summary>
+    /// F-03 跨受管理根移动：先出计划（含阻断项/空间/快照要求），--dry-run 只显示计划，
+    /// 执行必须 --force 确认；目标根必须已登记为受管理根。
+    /// </summary>
+    private async Task<int> MoveInstanceAsync(string? instanceId)
+    {
+        if (string.IsNullOrWhiteSpace(instanceId))
+        {
+            return UsageError("instance move 需要实例 ID。");
+        }
+
+        var targetRootId = _commandLine.GetValue("target-root") ?? _commandLine.GetValue("target");
+        if (string.IsNullOrWhiteSpace(targetRootId))
+        {
+            return UsageError("instance move 需要 --target-root <rootId>。");
+        }
+
+        var moves = _provider.GetRequiredService<IInstanceMoveService>();
+        var planResult = await moves.PlanAsync(instanceId, targetRootId).ConfigureAwait(false);
+        if (!planResult.IsSuccess)
+        {
+            return WriteError(planResult.Error);
+        }
+
+        var plan = planResult.Value!;
+        if (_commandLine.HasFlag("json"))
+        {
+            Console.WriteLine(JsonSerializer.Serialize(plan, EclJson.Indented));
+        }
+        else
+        {
+            Console.WriteLine($"实例 {plan.InstanceName}（{plan.InstanceId}）");
+            Console.WriteLine($"  所有权 : {plan.Ownership}");
+            Console.WriteLine($"  源根   : {plan.SourceRootPath}");
+            Console.WriteLine($"  目标根 : {plan.TargetRootPath}");
+            Console.WriteLine($"  记录   : {plan.SourceRecordDirectory} → {plan.TargetRecordDirectory}");
+            Console.WriteLine($"  内容   : {plan.FileCount} 文件 / {FormatBytes(plan.ByteCount)}");
+            Console.WriteLine($"  空间   : 可用 {FormatBytes(plan.TargetFreeBytes)}");
+            foreach (var blocker in plan.Blockers)
+            {
+                Console.WriteLine($"  ! {blocker}");
+            }
+
+            foreach (var warning in plan.Warnings)
+            {
+                Console.WriteLine($"  ? {warning}");
+            }
+        }
+
+        if (_commandLine.HasFlag("dry-run"))
+        {
+            return 0;
+        }
+
+        if (!_commandLine.HasFlag("force"))
+        {
+            return UsageError("移动实例需要 --force 确认；先用 --dry-run 检查计划。");
+        }
+
+        if (plan.Blockers.Count > 0)
+        {
+            return WriteError(new EclError(
+                "instance.lifecycle.blocked",
+                "移动计划存在阻断项，未执行。",
+                string.Join("; ", plan.Blockers)));
+        }
+
+        var result = await moves.ExecuteAsync(plan).ConfigureAwait(false);
+        if (!result.IsSuccess)
+        {
+            return WriteError(result.Error);
+        }
+
+        var move = result.Value!;
+        Console.WriteLine($"已把实例 {instanceId} 移动到 {plan.TargetRootPath}");
+        Console.WriteLine($"  目标记录：{move.TargetRecordDirectory}");
+        Console.WriteLine($"  快照    ：{move.SnapshotId ?? "(未创建)"}");
+        Console.WriteLine($"  源退休  ：{move.RetiredSourcePath ?? "(待处理)"}");
+        return 0;
+    }
+
+    /// <summary>
+    /// F-03 重配置：先出计划（目标配置/所有权/阻断项/快照要求），--dry-run 只显示计划，
+    /// 执行必须 --force；共享外部实例默认阻断，外部实例需要 --confirm-external。
+    /// </summary>
+    private async Task<int> ReconfigureInstanceAsync(string? instanceId)
+    {
+        if (string.IsNullOrWhiteSpace(instanceId))
+        {
+            return UsageError("instance reconfigure 需要实例 ID。");
+        }
+
+        var gameVersion = _commandLine.GetValue("game-version") ?? _commandLine.GetValue("version");
+        var loader = _commandLine.GetValue("loader") ?? "vanilla";
+        if (string.IsNullOrWhiteSpace(gameVersion))
+        {
+            return UsageError("instance reconfigure 需要 --game-version <版本> [--loader vanilla|fabric|forge|neoforge|cleanroom]。");
+        }
+
+        var reconfigures = _provider.GetRequiredService<IInstanceReconfigureService>();
+        var planResult = await reconfigures.PlanAsync(
+            instanceId,
+            gameVersion,
+            loader,
+            _commandLine.GetValue("loader-version"),
+            _commandLine.GetValue("fabric-api"),
+            _commandLine.GetValue("optifine"),
+            _commandLine.HasFlag("confirm-external")).ConfigureAwait(false);
+        if (!planResult.IsSuccess)
+        {
+            return WriteError(planResult.Error);
+        }
+
+        var plan = planResult.Value!;
+        if (_commandLine.HasFlag("json"))
+        {
+            Console.WriteLine(JsonSerializer.Serialize(plan, EclJson.Indented));
+        }
+        else
+        {
+            Console.WriteLine($"实例 {plan.InstanceName}（{plan.InstanceId}）· {plan.Ownership}");
+            Console.WriteLine($"  当前   : {plan.CurrentGameVersion} / {plan.TargetLoader} / {plan.CurrentLoaderVersion ?? "-"}");
+            Console.WriteLine($"  目标   : {plan.TargetGameVersion} / {plan.TargetLoader} / {plan.TargetLoaderVersion ?? "-"}（VersionId {plan.TargetVersionId}）");
+            Console.WriteLine($"  快照   : {(plan.RequiresSnapshot ? "必须先创建并校验变更前快照" : "不需要")}");
+            Console.WriteLine($"  计划   : {plan.PlanId} · {plan.PlanHash}");
+            foreach (var evidence in plan.Evidence)
+            {
+                Console.WriteLine($"  · {evidence}");
+            }
+
+            foreach (var blocker in plan.Blockers)
+            {
+                Console.WriteLine($"  ! {blocker}");
+            }
+
+            foreach (var warning in plan.Warnings)
+            {
+                Console.WriteLine($"  ? {warning}");
+            }
+        }
+
+        if (_commandLine.HasFlag("dry-run"))
+        {
+            return 0;
+        }
+
+        if (!_commandLine.HasFlag("force"))
+        {
+            return UsageError("重配置实例需要 --force 确认；先用 --dry-run 检查计划。");
+        }
+
+        if (plan.Blockers.Count > 0)
+        {
+            return WriteError(new EclError(
+                "instance.lifecycle.blocked",
+                "重配置计划存在阻断项，未执行。",
+                string.Join("; ", plan.Blockers)));
+        }
+
+        var result = await reconfigures.ExecuteAsync(plan).ConfigureAwait(false);
+        if (!result.IsSuccess)
+        {
+            return WriteError(result.Error);
+        }
+
+        var reconfigured = result.Value!;
+        Console.WriteLine($"已完成实例 {instanceId} 的重配置：{reconfigured.Instance.GameVersion} / {reconfigured.Instance.Loader} / {reconfigured.Instance.LoaderVersion ?? "-"}");
+        Console.WriteLine($"  快照    : {reconfigured.SnapshotId ?? "(未创建)"}");
+        Console.WriteLine($"  计划    : {reconfigured.PlanId}");
+        foreach (var item in reconfigured.Verification)
+        {
+            Console.WriteLine($"  {item}");
+        }
+
+        return 0;
+    }
+
+    /// <summary>
+    /// F-03 生命周期恢复入口：list / inspect / resume / discard / cleanup-source。
+    /// 只报告与显式执行，不自动前向完成无法证明一致的状态。
+    /// </summary>
+    private async Task<int> LifecycleCommandAsync(string[] args)
+    {
+        var action = args.ElementAtOrDefault(1)?.ToLowerInvariant() ?? "list";
+        var recovery = _provider.GetRequiredService<IInstanceLifecycleRecoveryService>();
+        switch (action)
+        {
+            case "list":
+            case "inspect":
+                {
+                    var instanceId = args.ElementAtOrDefault(2);
+                    var inspected = await recovery.InspectAsync(instanceId).ConfigureAwait(false);
+                    if (!inspected.IsSuccess)
+                    {
+                        return WriteError(inspected.Error);
+                    }
+
+                    var report = inspected.Value!;
+
+                    if (_commandLine.HasFlag("json"))
+                    {
+                        Console.WriteLine(JsonSerializer.Serialize(report, EclJson.Indented));
+                        return 0;
+                    }
+
+                    if (report.Entries.Count == 0 && report.InvalidJournals.Count == 0)
+                    {
+                        Console.WriteLine("没有生命周期 journal。");
+                    }
+
+                    foreach (var entry in report.Entries)
+                    {
+                        var record = entry.Record;
+                        Console.WriteLine($"{record.Kind} · {record.State} · {record.InstanceId} · {record.PlanId}");
+                        Console.WriteLine($"  动作   : {entry.Action}");
+                        Console.WriteLine($"  时间   : {record.CreatedAt.ToLocalTime():yyyy-MM-dd HH:mm} → {record.UpdatedAt.ToLocalTime():yyyy-MM-dd HH:mm}");
+                        foreach (var note in entry.Notes)
+                        {
+                            Console.WriteLine($"  · {note}");
+                        }
+                    }
+
+                    if (report.Orphans.Count > 0)
+                    {
+                        Console.WriteLine($"生命周期残留（{report.Orphans.Count}）：");
+                        foreach (var orphan in report.Orphans)
+                        {
+                            Console.WriteLine($"  [{orphan.Kind}] {orphan.Path}");
+                            Console.WriteLine($"    {orphan.Detail}");
+                        }
+                    }
+
+                    if (report.InvalidJournals.Count > 0)
+                    {
+                        Console.WriteLine($"无法解析的 journal（{report.InvalidJournals.Count}）：");
+                        foreach (var invalid in report.InvalidJournals)
+                        {
+                            Console.WriteLine($"  {invalid.Path}");
+                            Console.WriteLine($"    {invalid.Detail}");
+                        }
+                    }
+
+                    Console.WriteLine(
+                        $"汇总：需要恢复 {report.NeedsRecoveryCount} · 可继续 {report.ResumableCount} · 可清理退休源 {report.CleanableSourceCount} · 残留 {report.OrphanCount} · 无法解析 {report.InvalidJournalCount}");
+                    return report.NeedsRecoveryCount > 0 || report.InvalidJournalCount > 0 ? 1 : 0;
+                }
+
+            case "resume":
+                {
+                    var planId = args.ElementAtOrDefault(2);
+                    if (string.IsNullOrWhiteSpace(planId))
+                    {
+                        return UsageError("instance lifecycle resume <planId>");
+                    }
+
+                    var resumed = await recovery.ResumeAsync(planId).ConfigureAwait(false);
+                    if (!resumed.IsSuccess)
+                    {
+                        return WriteError(resumed.Error);
+                    }
+
+                    Console.WriteLine($"已继续 {resumed.Value!.Kind} 计划 {planId}：{resumed.Value.State}");
+                    return 0;
+                }
+
+            case "discard":
+                {
+                    var planId = args.ElementAtOrDefault(2);
+                    if (string.IsNullOrWhiteSpace(planId))
+                    {
+                        return UsageError("instance lifecycle discard <planId>");
+                    }
+
+                    var discarded = await recovery.DiscardAsync(planId).ConfigureAwait(false);
+                    if (!discarded.IsSuccess)
+                    {
+                        return WriteError(discarded.Error);
+                    }
+
+                    Console.WriteLine($"已丢弃 {discarded.Value!.Kind} 计划 {planId}：{discarded.Value.State}");
+                    return 0;
+                }
+
+            case "cleanup-source":
+                {
+                    var planId = args.ElementAtOrDefault(2);
+                    if (string.IsNullOrWhiteSpace(planId))
+                    {
+                        return UsageError("instance lifecycle cleanup-source <planId>");
+                    }
+
+                    var cleaned = await recovery.CleanupSourceAsync(planId).ConfigureAwait(false);
+                    if (!cleaned.IsSuccess)
+                    {
+                        return WriteError(cleaned.Error);
+                    }
+
+                    Console.WriteLine($"退休源已清理：{cleaned.Value!.DeletedPath ?? "(无)"}");
+                    foreach (var note in cleaned.Value.Notes)
+                    {
+                        Console.WriteLine($"  · {note}");
+                    }
+
+                    return 0;
+                }
+
+            default:
+                return UsageError("instance lifecycle 支持 list|inspect|resume|discard|cleanup-source。");
+        }
+    }
+
+    /// <summary>
+    /// F-06 内容计划/更新策略/更新检查：只生成只读计划与事实，不自动下载或替换内容。
+    /// </summary>
+    private async Task<int> ContentCommandAsync(string[] args)
+    {
+        var action = args.ElementAtOrDefault(0)?.ToLowerInvariant();
+        switch (action)
+        {
+            case "plan":
+                {
+                    var instanceId = args.ElementAtOrDefault(1);
+                    var projectId = _commandLine.GetValue("project");
+                    if (string.IsNullOrWhiteSpace(instanceId) || string.IsNullOrWhiteSpace(projectId))
+                    {
+                        return UsageError("content plan <实例ID> --project <项目ID> [--source modrinth|curseforge] [--version <版本ID>] [--kind mod|resourcepack|shaderpack] [--json]");
+                    }
+
+                    if (!TryParseContentSource(_commandLine.GetValue("source"), out var planSource))
+                    {
+                        return UsageError("--source 只支持 modrinth 或 curseforge。");
+                    }
+
+                    if (!TryParseContentKind(_commandLine.GetValue("kind"), out var planKind))
+                    {
+                        return UsageError("--kind 只支持 mod、resourcepack 或 shaderpack。");
+                    }
+
+                    var planner = _provider.GetRequiredService<IContentInstallPlanner>();
+                    var planned = await planner.PlanAsync(
+                        instanceId,
+                        new ContentInstallPlanRequest(
+                            planSource,
+                            projectId,
+                            _commandLine.GetValue("version"),
+                            Kind: planKind)).ConfigureAwait(false);
+                    if (!planned.IsSuccess)
+                    {
+                        return WriteError(planned.Error);
+                    }
+
+                    var plan = planned.Value!;
+                    if (_commandLine.HasFlag("json"))
+                    {
+                        Console.WriteLine(JsonSerializer.Serialize(plan, EclJson.Indented));
+                        return plan.IsInstallable ? 0 : 1;
+                    }
+
+                    Console.WriteLine($"计划 {plan.PlanId} · 实例 {plan.InstanceId} · MC {plan.GameVersion} / {plan.Loader}");
+                    Console.WriteLine($"  节点   : {plan.Nodes.Count} · 可安装文件 {plan.Files.Count} · {FormatBytes(plan.TotalBytes)}");
+                    foreach (var node in plan.Nodes)
+                    {
+                        Console.WriteLine($"  [{node.Status}] {node.Key} · {node.FileName ?? node.ProjectName ?? "-"}{(node.Required ? " · 必需" : " · 可选")}");
+                        if (!string.IsNullOrWhiteSpace(node.Reason))
+                        {
+                            Console.WriteLine($"      {node.Reason}");
+                        }
+                    }
+
+                    foreach (var edge in plan.Edges)
+                    {
+                        Console.WriteLine($"  依赖 : {edge.FromKey} → {edge.ToKey}{(edge.Required ? string.Empty : "（可选）")}");
+                    }
+
+                    foreach (var blocker in plan.Blockers)
+                    {
+                        Console.WriteLine($"  ! {blocker}");
+                    }
+
+                    foreach (var warning in plan.Warnings)
+                    {
+                        Console.WriteLine($"  ? {warning}");
+                    }
+
+                    return plan.IsInstallable ? 0 : 1;
+                }
+
+            case "install":
+                {
+                    var instanceId = args.ElementAtOrDefault(1);
+                    var projectId = _commandLine.GetValue("project");
+                    if (string.IsNullOrWhiteSpace(instanceId) || string.IsNullOrWhiteSpace(projectId))
+                    {
+                        return UsageError("content install <实例ID> --project <项目ID> [--source modrinth|curseforge] [--version <版本ID>] [--kind mod|resourcepack|shaderpack]");
+                    }
+
+                    if (!TryParseContentSource(_commandLine.GetValue("source"), out var installSource))
+                    {
+                        return UsageError("--source 只支持 modrinth 或 curseforge。");
+                    }
+
+                    if (!TryParseContentKind(_commandLine.GetValue("kind"), out var installKind))
+                    {
+                        return UsageError("--kind 只支持 mod、resourcepack 或 shaderpack。");
+                    }
+
+                    // F-06 S4：CLI 也走“计划 → 唯一执行器”，不直接拼下载地址或选版本。
+                    var planner = _provider.GetRequiredService<IContentInstallPlanner>();
+                    var planned = await planner.PlanAsync(
+                        instanceId,
+                        new ContentInstallPlanRequest(
+                            installSource,
+                            projectId,
+                            _commandLine.GetValue("version"),
+                            Kind: installKind)).ConfigureAwait(false);
+                    if (!planned.IsSuccess)
+                    {
+                        return WriteError(planned.Error);
+                    }
+
+                    var plan = planned.Value!;
+                    if (!plan.IsInstallable)
+                    {
+                        Console.WriteLine($"计划 {plan.PlanId} 存在阻断项，未执行任何写入。");
+                        foreach (var blocker in plan.Blockers)
+                        {
+                            Console.WriteLine($"  ! {blocker}");
+                        }
+
+                        foreach (var warning in plan.Warnings)
+                        {
+                            Console.WriteLine($"  ? {warning}");
+                        }
+
+                        return 1;
+                    }
+
+                    var executed = await _provider.GetRequiredService<IContentPlanExecutor>()
+                        .ExecuteAsync(plan).ConfigureAwait(false);
+                    if (!executed.IsSuccess)
+                    {
+                        return WriteError(executed.Error);
+                    }
+
+                    Console.WriteLine(
+                        $"已按计划 {plan.PlanId} 把 {plan.Kind} 安装到实例 {instanceId}：{string.Join(", ", executed.Value!.InstalledFiles)}");
+                    foreach (var warning in executed.Value.Warnings)
+                    {
+                        Console.WriteLine($"  ? {warning}");
+                    }
+
+                    return 0;
+                }
+
+            case "updates":
+                {
+                    var instanceId = args.ElementAtOrDefault(1);
+                    if (string.IsNullOrWhiteSpace(instanceId))
+                    {
+                        return UsageError("content updates <实例ID> [--json]");
+                    }
+
+                    var updates = _provider.GetRequiredService<IContentUpdateService>();
+                    var checkedResult = await updates.CheckAsync(instanceId).ConfigureAwait(false);
+                    if (!checkedResult.IsSuccess)
+                    {
+                        return WriteError(checkedResult.Error);
+                    }
+
+                    var check = checkedResult.Value!;
+                    if (_commandLine.HasFlag("json"))
+                    {
+                        Console.WriteLine(JsonSerializer.Serialize(check, EclJson.Indented));
+                        return 0;
+                    }
+
+                    Console.WriteLine($"实例 {check.InstanceId} · 策略 {check.Policy} · 可更新 {check.AvailableCount}");
+                    foreach (var candidate in check.Candidates)
+                    {
+                        Console.WriteLine(
+                            $"  {candidate.Installed.FileName} → {candidate.LatestFileName ?? candidate.LatestVersionId}{(candidate.Allowed ? " · 允许" : " · 不可执行")}（{candidate.Reason}）");
+                    }
+
+                    foreach (var skipped in check.Skipped)
+                    {
+                        Console.WriteLine($"  ? {skipped}");
+                    }
+
+                    foreach (var warning in check.Warnings)
+                    {
+                        Console.WriteLine($"  ? {warning}");
+                    }
+
+                    return 0;
+                }
+
+            case "policy":
+                {
+                    var instanceId = args.ElementAtOrDefault(1);
+                    var value = args.ElementAtOrDefault(2);
+                    if (string.IsNullOrWhiteSpace(instanceId))
+                    {
+                        return UsageError("content policy <实例ID> [allow|notify|block]");
+                    }
+
+                    var policies = _provider.GetRequiredService<IInstanceContentUpdatePolicyService>();
+                    if (string.IsNullOrWhiteSpace(value))
+                    {
+                        var current = await policies.GetAsync(instanceId).ConfigureAwait(false);
+                        if (!current.IsSuccess)
+                        {
+                            return WriteError(current.Error);
+                        }
+
+                        Console.WriteLine($"{InstanceContentUpdatePolicyService.ToRaw(current.Value)}");
+                        return 0;
+                    }
+
+                    if (!InstanceContentUpdatePolicyService.TryParse(value, out var policy))
+                    {
+                        return UsageError("更新策略只支持 allow、notify、block。");
+                    }
+
+                    var written = await policies.SetAsync(instanceId, policy).ConfigureAwait(false);
+                    if (!written.IsSuccess)
+                    {
+                        return WriteError(written.Error);
+                    }
+
+                    Console.WriteLine($"已设置实例 {instanceId} 的更新策略为 {InstanceContentUpdatePolicyService.ToRaw(policy)}。");
+                    return 0;
+                }
+
+            case "update":
+                {
+                    var instanceId = args.ElementAtOrDefault(1);
+                    if (string.IsNullOrWhiteSpace(instanceId))
+                    {
+                        return UsageError("content update <实例ID> [--project <项目ID[,项目ID]>] [--apply] [--json]");
+                    }
+
+                    var selection = ParseContentUpdateSelection(_commandLine.GetValue("project"));
+                    if (!selection.IsSuccess)
+                    {
+                        return UsageError(selection.Error!.Message);
+                    }
+
+                    var batch = _provider.GetRequiredService<IContentBatchUpdateService>();
+                    var planned = await batch.PlanAsync(instanceId, selection.Value).ConfigureAwait(false);
+                    if (!planned.IsSuccess)
+                    {
+                        return WriteError(planned.Error);
+                    }
+
+                    var batchPlan = planned.Value!;
+                    if (!_commandLine.HasFlag("apply"))
+                    {
+                        if (_commandLine.HasFlag("json"))
+                        {
+                            Console.WriteLine(JsonSerializer.Serialize(batchPlan, EclJson.Indented));
+                            return 0;
+                        }
+
+                        PrintContentBatchPlan(batchPlan);
+                        Console.WriteLine("这是只读计划：未下载、未写入。使用 --apply 执行。");
+                        return 0;
+                    }
+
+                    var appliedResult = await batch.ApplyAsync(batchPlan).ConfigureAwait(false);
+                    if (!appliedResult.IsSuccess)
+                    {
+                        return WriteError(appliedResult.Error);
+                    }
+
+                    var applied = appliedResult.Value!;
+                    if (_commandLine.HasFlag("json"))
+                    {
+                        Console.WriteLine(JsonSerializer.Serialize(applied, EclJson.Indented));
+                        return applied.AllSucceeded ? 0 : 1;
+                    }
+
+                    PrintContentBatchResult(applied);
+                    return applied.AllSucceeded ? 0 : 1;
+                }
+
+            default:
+                return UsageError("content 支持 plan|install <实例ID> --project <项目ID> [--source modrinth|curseforge] [--version <版本ID>]、updates <实例ID>、update <实例ID> [--project <项目ID[,项目ID]>] [--apply]、policy <实例ID> [allow|notify|block]。");
+        }
+    }
+
+    private static bool TryParseContentSource(string? value, out ContentSourceKind source)
+    {
+        switch (value?.Trim().ToLowerInvariant())
+        {
+            case null or "":
+            case "modrinth":
+                source = ContentSourceKind.Modrinth;
+                return true;
+            case "curseforge":
+            case "cf":
+                source = ContentSourceKind.CurseForge;
+                return true;
+            default:
+                source = ContentSourceKind.Modrinth;
+                return false;
+        }
+    }
+
+    private static bool TryParseContentKind(string? value, out ContentKind kind)
+    {
+        switch (value?.Trim().ToLowerInvariant())
+        {
+            case null or "":
+            case "mod":
+                kind = ContentKind.Mod;
+                return true;
+            case "resourcepack":
+            case "resource-pack":
+                kind = ContentKind.ResourcePack;
+                return true;
+            case "shaderpack":
+            case "shader":
+                kind = ContentKind.ShaderPack;
+                return true;
+            default:
+                kind = ContentKind.Mod;
+                return false;
+        }
+    }
+
+    /// <summary>F-06 S5：批量选择只接受稳定项目 ID（逗号/分号/空格分隔），不接受文件名。</summary>
+    private static Result<ContentBatchUpdateSelection> ParseContentUpdateSelection(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return Result<ContentBatchUpdateSelection>.Ok(new ContentBatchUpdateSelection());
+        }
+
+        var ids = value
+            .Split([',', ';', ' '], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Distinct(StringComparer.Ordinal)
+            .ToArray();
+        if (ids.Length == 0)
+        {
+            return Result<ContentBatchUpdateSelection>.Ok(new ContentBatchUpdateSelection());
+        }
+
+        var invalid = ids.FirstOrDefault(id => !id.All(char.IsAsciiDigit));
+        return invalid is null
+            ? Result<ContentBatchUpdateSelection>.Ok(new ContentBatchUpdateSelection(ids))
+            : Result<ContentBatchUpdateSelection>.Fail(
+                "content.batch.invalid_project",
+                $"--project 只接受数字项目 ID：{invalid}");
+    }
+
+    private static void PrintContentBatchPlan(ContentBatchUpdatePlan plan)
+    {
+        Console.WriteLine(
+            $"批量更新计划 · 实例 {plan.InstanceId} · 策略 {plan.Policy} · 候选 {plan.Items.Count} · 可执行 {plan.ReadyCount}");
+        foreach (var item in plan.Items)
+        {
+            Console.WriteLine(
+                $"  [{item.Status}] {item.FileName} → {item.LatestFileName ?? item.LatestVersionId ?? "-"}（{item.Reason ?? "-"}）");
+            if (!string.IsNullOrWhiteSpace(item.ErrorCode))
+            {
+                Console.WriteLine($"      ! {item.ErrorCode}: {item.ErrorMessage}");
+            }
+
+            foreach (var warning in item.Warnings)
+            {
+                Console.WriteLine($"      ? {warning}");
+            }
+        }
+
+        foreach (var skipped in plan.Skipped)
+        {
+            Console.WriteLine($"  ? {skipped}");
+        }
+
+        foreach (var warning in plan.Warnings)
+        {
+            Console.WriteLine($"  ? {warning}");
+        }
+
+        if (!plan.PolicyAllowsUpdate)
+        {
+            Console.WriteLine($"实例策略为 {plan.Policy}：批量更新不可执行。");
+        }
+    }
+
+    private static void PrintContentBatchResult(ContentBatchUpdateResult result)
+    {
+        Console.WriteLine(
+            $"批量更新完成 · 策略 {result.Policy} · 更新 {result.UpdatedCount} · 失败 {result.FailedCount} · 阻断 {result.BlockedCount} · 未尝试 {result.NotAttemptedCount}{(result.Canceled ? " · 已取消" : string.Empty)}");
+        foreach (var item in result.Items)
+        {
+            var files = item.InstalledFiles.Count == 0
+                ? string.Empty
+                : $" · 写入 {string.Join(", ", item.InstalledFiles)}";
+            var removed = item.RemovedFiles.Count == 0
+                ? string.Empty
+                : $" · 删除 {string.Join(", ", item.RemovedFiles)}";
+            Console.WriteLine($"  [{item.Status}] {item.FileName}（{item.Reason ?? "-"}）{files}{removed}");
+            if (!string.IsNullOrWhiteSpace(item.ErrorCode))
+            {
+                Console.WriteLine($"      ! {item.ErrorCode}: {item.ErrorMessage}");
+            }
+
+            foreach (var warning in item.Warnings)
+            {
+                Console.WriteLine($"      ? {warning}");
+            }
+        }
+
+        foreach (var warning in result.Warnings)
+        {
+            Console.WriteLine($"  ? {warning}");
+        }
+    }
+
+    /// <summary>F-02 来源命令：登记/扫描/目录/重新定位/解绑/导入。</summary>
+    private async Task<int> SourceCommandAsync(string[] args)
+    {
+        var workspace = _provider.GetRequiredService<IWorkspaceService>();
+        var discovery = _provider.GetRequiredService<IInstanceDiscoveryService>();
+        var subCommand = args.ElementAtOrDefault(0)?.ToLowerInvariant();
+        switch (subCommand)
+        {
+            case "list":
+                {
+                    if (_commandLine.HasFlag("json"))
+                    {
+                        Console.WriteLine(JsonSerializer.Serialize(workspace.Roots, EclJson.Indented));
+                        return 0;
+                    }
+
+                    if (workspace.Roots.Count == 0)
+                    {
+                        Console.WriteLine("尚未登记任何实例来源。");
+                        return 0;
+                    }
+
+                    foreach (var root in workspace.Roots)
+                    {
+                        var primary = string.Equals(root.Id, workspace.Primary?.Id, StringComparison.Ordinal)
+                            ? " [主工作区]"
+                            : string.Empty;
+                        Console.WriteLine($"{root.Name}（{root.Id}）· {root.Kind} · {root.Status}{primary}");
+                        Console.WriteLine($"  路径   : {root.Path}");
+                        Console.WriteLine($"  结构   : {root.Structure ?? "未知"} · 扫描 {(root.LastScannedAtUtc is { } time ? time.ToLocalTime().ToString("yyyy-MM-dd HH:mm") : "从未")}");
+                        if (!string.IsNullOrWhiteSpace(root.LastScanErrorCode))
+                        {
+                            Console.WriteLine($"  最近错误: {root.LastScanErrorCode} {root.LastScanError}");
+                        }
+                    }
+
+                    return 0;
+                }
+
+            case "add":
+                {
+                    var path = args.ElementAtOrDefault(1);
+                    if (string.IsNullOrWhiteSpace(path))
+                    {
+                        return UsageError("source add 需要一个已存在的目录路径。");
+                    }
+
+                    Result<WorkspaceRegistrationResult> result;
+                    if (_commandLine.HasFlag("managed"))
+                    {
+                        var added = await workspace.AddManagedRootAsync(path).ConfigureAwait(false);
+                        result = added.IsSuccess
+                            ? Result<WorkspaceRegistrationResult>.Ok(new WorkspaceRegistrationResult(
+                                added.Value!,
+                                workspace.Check(path, WorkspaceCheckMode.RequireExisting),
+                                Created: true))
+                            : Result<WorkspaceRegistrationResult>.Fail(added.Error!);
+                    }
+                    else
+                    {
+                        result = await workspace.RegisterExternalDetailedAsync(path).ConfigureAwait(false);
+                    }
+
+                    if (!result.IsSuccess)
+                    {
+                        return WriteError(result.Error);
+                    }
+
+                    var registration = result.Value!;
+                    Console.WriteLine($"已登记来源 {registration.Root.Name}（{registration.Root.Id}）");
+                    Console.WriteLine($"  路径   : {registration.Root.Path}");
+                    Console.WriteLine($"  类型   : {registration.Root.Kind} · 仅登记引用，未写入来源目录");
+                    foreach (var warning in registration.Check.WarningCodes)
+                    {
+                        Console.WriteLine($"  ? {warning}");
+                    }
+
+                    return 0;
+                }
+
+            case "validate":
+                {
+                    var rootId = args.ElementAtOrDefault(1);
+                    if (string.IsNullOrWhiteSpace(rootId))
+                    {
+                        return UsageError("source validate 需要来源 ID。");
+                    }
+
+                    var check = await workspace.ValidateRootAsync(rootId).ConfigureAwait(false);
+                    if (!check.IsSuccess)
+                    {
+                        return WriteError(check.Error);
+                    }
+
+                    Console.WriteLine($"来源 {rootId}：{check.Value!.Status} · {check.Value.ProblemCode ?? "可用"}");
+                    return check.Value.IsUsable ? 0 : 1;
+                }
+
+            case "relocate":
+                {
+                    var rootId = args.ElementAtOrDefault(1);
+                    var newPath = args.ElementAtOrDefault(2);
+                    if (string.IsNullOrWhiteSpace(rootId) || string.IsNullOrWhiteSpace(newPath))
+                    {
+                        return UsageError("source relocate 需要 <来源 ID> <新路径>。");
+                    }
+
+                    var relocated = await workspace.RelocateRootAsync(rootId, newPath).ConfigureAwait(false);
+                    if (!relocated.IsSuccess)
+                    {
+                        return WriteError(relocated.Error);
+                    }
+
+                    Console.WriteLine($"已重新定位来源 {rootId} → {relocated.Value!.Path}（未移动文件）");
+                    return 0;
+                }
+
+            case "remove":
+                {
+                    var rootId = args.ElementAtOrDefault(1);
+                    if (string.IsNullOrWhiteSpace(rootId))
+                    {
+                        return UsageError("source remove 需要来源 ID。");
+                    }
+
+                    var forget = _commandLine.HasFlag("forget");
+                    var removed = await workspace
+                        .RemoveRootAsync(rootId, forget ? RootRemovalMode.Forget : RootRemovalMode.Unbind)
+                        .ConfigureAwait(false);
+                    if (!removed.IsSuccess)
+                    {
+                        return WriteError(removed.Error);
+                    }
+
+                    if (forget)
+                    {
+                        var entries = await discovery.ForgetRootEntriesAsync(rootId).ConfigureAwait(false);
+                        if (entries.IsSuccess)
+                        {
+                            Console.WriteLine($"已移除来源发现条目：{entries.Value} 条。");
+                        }
+                    }
+
+                    Console.WriteLine("已解除来源登记；未删除磁盘文件或已导入实例记录。");
+                    return 0;
+                }
+
+            case "scan":
+                {
+                    var rootId = args.ElementAtOrDefault(1);
+                    var rootIds = string.IsNullOrWhiteSpace(rootId) ? null : new[] { rootId };
+                    var request = new DiscoveryScanRequest
+                    {
+                        RootIds = rootIds,
+                        MaxEntriesPerRoot = TryParseInt(_commandLine.GetValue("max-entries")),
+                        PerRootTimeout = TryParseInt(_commandLine.GetValue("timeout")) is { } seconds
+                            ? TimeSpan.FromSeconds(seconds)
+                            : null,
+                    };
+                    var report = await discovery.ScanAsync(request).ConfigureAwait(false);
+                    if (!report.IsSuccess)
+                    {
+                        return WriteError(report.Error);
+                    }
+
+                    if (_commandLine.HasFlag("json"))
+                    {
+                        Console.WriteLine(JsonSerializer.Serialize(report.Value, EclJson.Indented));
+                        return report.Value!.IsComplete ? 0 : 1;
+                    }
+
+                    foreach (var root in report.Value!.Roots)
+                    {
+                        Console.WriteLine($"{root.RootId}：{root.Structure} · {root.EntriesFound} 条目 · {(root.IsComplete ? "完整" : "不完整")} · {root.Duration.TotalMilliseconds:0}ms");
+                        if (root.SkippedByLimit > 0 || root.TimedOut || root.Cancelled)
+                        {
+                            Console.WriteLine($"  截断={root.SkippedByLimit} 超时={root.TimedOut} 取消={root.Cancelled}");
+                        }
+
+                        foreach (var error in root.Errors)
+                        {
+                            Console.WriteLine($"  ! {error.Code} {error.Detail}");
+                        }
+                    }
+
+                    return report.Value.IsComplete ? 0 : 1;
+                }
+
+            case "catalog":
+                {
+                    var catalog = await discovery.GetCatalogAsync(_commandLine.HasFlag("all")).ConfigureAwait(false);
+                    if (!catalog.IsSuccess)
+                    {
+                        return WriteError(catalog.Error);
+                    }
+
+                    if (_commandLine.HasFlag("json"))
+                    {
+                        Console.WriteLine(JsonSerializer.Serialize(catalog.Value, EclJson.Indented));
+                        return 0;
+                    }
+
+                    if (catalog.Value!.Entries.Count == 0)
+                    {
+                        Console.WriteLine("发现目录为空；先运行 source scan。");
+                        return 0;
+                    }
+
+                    foreach (var entry in catalog.Value.Entries)
+                    {
+                        var imported = entry.ImportedInstanceId is null ? string.Empty : $" · 已导入 {entry.ImportedInstanceId}";
+                        Console.WriteLine($"{entry.DisplayName}（{entry.DiscoveryId}）· {entry.Kind} · {entry.Status}{imported}");
+                        Console.WriteLine($"  目录   : {entry.GameDirectory}");
+                        Console.WriteLine($"  版本   : {entry.GameVersion ?? "未知"} · {entry.Loader}");
+                        if (!string.IsNullOrWhiteSpace(entry.ProblemCode))
+                        {
+                            Console.WriteLine($"  问题   : {entry.ProblemCode} {entry.ProblemDetail}");
+                        }
+                    }
+
+                    return 0;
+                }
+
+            case "import":
+                {
+                    var discoveryId = args.ElementAtOrDefault(1);
+                    if (string.IsNullOrWhiteSpace(discoveryId))
+                    {
+                        return UsageError("source import 需要发现条目 ID。");
+                    }
+
+                    var imported = await _provider.GetRequiredService<IExternalInstanceImportService>()
+                        .ImportAsync(discoveryId, new ExternalImportOptions { DisplayName = _commandLine.GetValue("name") })
+                        .ConfigureAwait(false);
+                    if (!imported.IsSuccess)
+                    {
+                        return WriteError(imported.Error);
+                    }
+
+                    Console.WriteLine($"已导入实例 {imported.Value!.Name}（{imported.Value.Id}）");
+                    Console.WriteLine($"  游戏目录: {imported.Value.GameDirectory}");
+                    Console.WriteLine("  外部目录未复制、未移动、未写入。");
+                    return 0;
+                }
+
+            case "forget-entry":
+                {
+                    var discoveryId = args.ElementAtOrDefault(1);
+                    if (string.IsNullOrWhiteSpace(discoveryId))
+                    {
+                        return UsageError("source forget-entry 需要发现条目 ID。");
+                    }
+
+                    var forgotten = await discovery.ForgetEntryAsync(discoveryId).ConfigureAwait(false);
+                    return forgotten.IsSuccess ? 0 : WriteError(forgotten.Error);
+                }
+
+            case "resolve-duplicate":
+                {
+                    var discoveryId = args.ElementAtOrDefault(1);
+                    var resolution = args.ElementAtOrDefault(2)?.ToLowerInvariant() switch
+                    {
+                        "keep-separate" => DuplicateResolution.KeepSeparate,
+                        "use-representative" => DuplicateResolution.UseRepresentative,
+                        "forget-duplicate" => DuplicateResolution.ForgetDuplicate,
+                        _ => (DuplicateResolution?)null,
+                    };
+                    if (string.IsNullOrWhiteSpace(discoveryId) || resolution is null)
+                    {
+                        return UsageError("source resolve-duplicate 需要 <条目 ID> keep-separate|use-representative|forget-duplicate。");
+                    }
+
+                    var resolved = await discovery.ResolveDuplicateAsync(discoveryId, resolution.Value).ConfigureAwait(false);
+                    return resolved.IsSuccess ? 0 : WriteError(resolved.Error);
+                }
+
+            default:
+                return UsageError("未知的 source 子命令：list|add|validate|relocate|remove|scan|catalog|import|forget-entry|resolve-duplicate");
+        }
+    }
+
+    private static int? TryParseInt(string? value) =>
+        int.TryParse(value, out var parsed) ? parsed : null;
 
     private async Task<int> ListInstancesAsync()
     {
@@ -817,12 +1885,15 @@ internal sealed class CliApplication
             ? parsedChannel
             : UpdateChannel.Stable;
 
-        var feedValue = _commandLine.GetValue("feed") ??
-                        Environment.GetEnvironmentVariable("ECL_UPDATE_FEED");
+        var feedValue = _commandLine.GetValue("feed");
         if (string.IsNullOrWhiteSpace(feedValue))
         {
-            Console.WriteLine("未配置更新源。设置 ECL_UPDATE_FEED 或传入 --feed <https URL> 后重试。");
-            return 0;
+            feedValue = Environment.GetEnvironmentVariable("ECL_UPDATE_FEED");
+        }
+
+        if (string.IsNullOrWhiteSpace(feedValue))
+        {
+            feedValue = UpdateFeed.OfficialBaseAddress;
         }
 
         if (!Uri.TryCreate(feedValue, UriKind.Absolute, out var feed) ||
@@ -839,7 +1910,8 @@ internal sealed class CliApplication
             return WriteError(trust.Error);
         }
 
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+        using var http = _provider.GetRequiredService<IHttpClientProvider>().CreateUpdateClient();
+        http.Timeout = TimeSpan.FromSeconds(30);
         var client = new UpdateClient(http, new UpdateSignatureVerifier(trust.Value!));
         var check = await client.CheckAsync(feed, channel).ConfigureAwait(false);
         if (!check.IsSuccess)
@@ -1216,36 +2288,47 @@ internal sealed class CliApplication
 
             case "login-microsoft":
                 {
-                    var authentication = _provider.GetRequiredService<IMicrosoftAuthenticationService>();
+                    var sessions = _provider.GetRequiredService<IMicrosoftLoginSessionService>();
                     var clientId = MicrosoftClientIdentity.DefaultClientId;
 
                     // 仅供实机验证的诊断入口：必须由用户主动触发，不会在启动时自动登录。
                     Console.WriteLine($"Microsoft Client ID: {clientId}");
-                    Console.WriteLine("按回车后 ECL 将打开系统默认浏览器；请在浏览器中自行完成 Microsoft 登录。");
+                    Console.WriteLine("按回车后 ECL 将打开系统默认浏览器；请在浏览器中自行完成 Microsoft 登录（按 Ctrl+C 可取消）。");
                     Console.ReadLine();
 
-                    Result<Account> result;
-                    using (var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(5)))
+                    var started = sessions.BeginSignIn(
+                        new MicrosoftAuthenticationOptions { ClientId = clientId },
+                        OpenBrowserAsync);
+                    if (!started.IsSuccess)
                     {
-                        try
-                        {
-                            result = await authentication
-                                .SignInAsync(new MicrosoftAuthenticationOptions { ClientId = clientId }, OpenBrowserAsync, timeout.Token)
-                                .ConfigureAwait(false);
-                        }
-                        catch (OperationCanceledException)
-                        {
-                            return WriteError(new EclError("auth.callback_timeout", "等待浏览器回调超时（5 分钟），未收到授权码。"));
-                        }
+                        return WriteError(started.Error);
                     }
 
-                    if (!result.IsSuccess)
+                    using var session = started.Value!;
+                    ConsoleCancelEventHandler cancelHandler = (_, eventArgs) =>
                     {
-                        return WriteError(result.Error);
+                        // 第一次 Ctrl+C 只取消登录并保留进程；若会话已结束仍未退出，则交回默认的强制退出行为。
+                        eventArgs.Cancel = session.Terminate(MicrosoftLoginStopReason.UserCancelled);
+                    };
+                    Console.CancelKeyPress += cancelHandler;
+
+                    MicrosoftLoginOutcome outcome;
+                    try
+                    {
+                        outcome = await session.Completion.ConfigureAwait(false);
+                    }
+                    finally
+                    {
+                        Console.CancelKeyPress -= cancelHandler;
+                    }
+
+                    if (!session.TryCommit() || outcome.Account is null)
+                    {
+                        return WriteError(MapMicrosoftLoginFailure(outcome));
                     }
 
                     var added = await accounts
-                        .AddAsync(result.Value!, _commandLine.HasFlag("default"))
+                        .AddAsync(outcome.Account, _commandLine.HasFlag("default"))
                         .ConfigureAwait(false);
                     if (!added.IsSuccess)
                     {
@@ -2166,9 +3249,64 @@ internal sealed class CliApplication
                 {
                     var action = args.ElementAtOrDefault(1)?.ToLowerInvariant();
                     var instanceId = args.ElementAtOrDefault(2);
+                    if (action is "groups" or "prune")
+                    {
+                        var maintenance = _provider.GetRequiredService<ISnapshotMaintenanceService>();
+                        if (action == "groups")
+                        {
+                            var groups = await maintenance.ListGroupsAsync().ConfigureAwait(false);
+                            if (!groups.IsSuccess)
+                            {
+                                return WriteError(groups.Error);
+                            }
+
+                            if (_commandLine.HasFlag("json"))
+                            {
+                                Console.WriteLine(JsonSerializer.Serialize(groups.Value, EclJson.Indented));
+                                return 0;
+                            }
+
+                            if (groups.Value!.Count == 0)
+                            {
+                                Console.WriteLine("没有快照组。");
+                                return 0;
+                            }
+
+                            foreach (var group in groups.Value)
+                            {
+                                Console.WriteLine(
+                                    $"  {group.InstanceId} · {group.InstanceName ?? "(实例已删除)"} · {group.SnapshotCount} 个快照 · {FormatBytes(group.TotalBytes)}{(group.Orphaned ? " · 孤儿组" : string.Empty)}");
+                            }
+
+                            return 0;
+                        }
+
+                        var graceMinutes = int.TryParse(_commandLine.GetValue("grace-minutes"), out var minutes)
+                            ? Math.Max(0, minutes)
+                            : 60;
+                        var pruned = await maintenance.PruneOrphansAsync(new SnapshotPruneOptions(
+                                GracePeriod: TimeSpan.FromMinutes(graceMinutes),
+                                DryRun: _commandLine.HasFlag("dry-run")))
+                            .ConfigureAwait(false);
+                        if (!pruned.IsSuccess)
+                        {
+                            return WriteError(pruned.Error);
+                        }
+
+                        var result = pruned.Value!;
+                        Console.WriteLine(
+                            $"{(result.DeletedObjects == 0 ? "没有可回收对象" : $"回收 {result.DeletedObjects} 个对象")} · {FormatBytes(result.FreedBytes)}{(result.RetainedObjects > 0 ? $" · 保留 {result.RetainedObjects}" : string.Empty)}");
+                        foreach (var note in result.Notes)
+                        {
+                            Console.WriteLine($"  ! {note}");
+                        }
+
+                        return 0;
+                    }
+
                     if (string.IsNullOrWhiteSpace(action) || string.IsNullOrWhiteSpace(instanceId))
                     {
-                        return UsageError("engine snapshot <list|create|verify|restore|delete> <实例ID> [快照ID] [--scope full|environment|world] [--world <名称>]");
+                        return UsageError("engine snapshot <list|create|verify|restore|delete|diff|groups|prune> <实例ID> [快照ID] [--scope full|environment|world] [--world <名称>]");
                     }
 
                     var snapshots = _provider.GetRequiredService<IInstanceSnapshotService>();
@@ -2216,7 +3354,8 @@ internal sealed class CliApplication
                                         new SnapshotCreateOptions(
                                             scope,
                                             _commandLine.GetValue("world"),
-                                            _commandLine.HasFlag("allow-running")))
+                                            AllowRunningWorld: _commandLine.HasFlag("allow-running"),
+                                            AllowRunningInstance: _commandLine.HasFlag("allow-running")))
                                     .ConfigureAwait(false);
                                 if (!created.IsSuccess)
                                 {
@@ -2270,7 +3409,28 @@ internal sealed class CliApplication
                                 var snapshotId = args.ElementAtOrDefault(3);
                                 if (string.IsNullOrWhiteSpace(snapshotId))
                                 {
-                                    return UsageError("engine snapshot restore <实例ID> <快照ID> [--keep-extra] [--no-safety]");
+                                    return UsageError(
+                                        "engine snapshot restore <实例ID> <快照ID> [--keep-extra] [--no-safety] [--allow-running] [--allow-external] [--allow-shared]");
+                                }
+
+                                var preview = await snapshots.PreviewRestoreAsync(instanceId, snapshotId)
+                                    .ConfigureAwait(false);
+                                if (!preview.IsSuccess)
+                                {
+                                    return WriteError(preview.Error);
+                                }
+
+                                var plan = preview.Value!;
+                                Console.WriteLine(
+                                    $"预览：写入 {plan.FilesToWrite}，跳过 {plan.FilesToSkip}，删除 {plan.FilesToDelete}，所有权 {plan.Ownership}，空间 {FormatBytes(plan.RequiredBytes)}。");
+                                foreach (var blocker in plan.Blockers)
+                                {
+                                    Console.WriteLine($"  ! {blocker}");
+                                }
+
+                                foreach (var warning in plan.Warnings)
+                                {
+                                    Console.WriteLine($"  ? {warning}");
                                 }
 
                                 var restored = await snapshots.RestoreAsync(
@@ -2278,7 +3438,11 @@ internal sealed class CliApplication
                                         snapshotId,
                                         new SnapshotRestoreOptions(
                                             DeleteExtraFiles: !_commandLine.HasFlag("keep-extra"),
-                                            CreateSafetySnapshot: !_commandLine.HasFlag("no-safety")))
+                                            CreateSafetySnapshot: !_commandLine.HasFlag("no-safety"),
+                                            AllowRunningInstance: _commandLine.HasFlag("allow-running"),
+                                            AllowExternalWrite: _commandLine.HasFlag("allow-external"),
+                                            AllowSharedTarget: _commandLine.HasFlag("allow-shared"),
+                                            PreviewHash: plan.PlanHash))
                                     .ConfigureAwait(false);
                                 if (!restored.IsSuccess)
                                 {
@@ -2286,7 +3450,7 @@ internal sealed class CliApplication
                                 }
 
                                 Console.WriteLine(
-                                    $"已从快照 {snapshotId} 恢复：写入 {restored.Value!.Written}，删除 {restored.Value.Deleted}；恢复前快照 {restored.Value.SafetySnapshotId ?? "无"}。");
+                                    $"已从快照 {snapshotId} 恢复：写入 {restored.Value!.Written}，跳过 {restored.Value.Unchanged}，删除 {restored.Value.Deleted}；恢复前快照 {restored.Value.SafetySnapshotId ?? "无"}。");
                                 foreach (var warning in restored.Value.Warnings)
                                 {
                                     Console.WriteLine($"  ! {warning}");
@@ -2310,6 +3474,37 @@ internal sealed class CliApplication
                                 }
 
                                 Console.WriteLine($"已删除快照 {snapshotId}。");
+                                return 0;
+                            }
+
+                        case "diff":
+                            {
+                                var snapshotId = args.ElementAtOrDefault(3);
+                                if (string.IsNullOrWhiteSpace(snapshotId))
+                                {
+                                    return UsageError("engine snapshot diff <实例ID> <快照ID>");
+                                }
+
+                                var diff = await snapshots.DiffAsync(instanceId, snapshotId).ConfigureAwait(false);
+                                if (!diff.IsSuccess)
+                                {
+                                    return WriteError(diff.Error);
+                                }
+
+                                if (_commandLine.HasFlag("json"))
+                                {
+                                    Console.WriteLine(JsonSerializer.Serialize(diff.Value, EclJson.Indented));
+                                    return 0;
+                                }
+
+                                var summary = diff.Value!;
+                                Console.WriteLine(
+                                    $"新增 {summary.Added} · 删除 {summary.Removed} · 修改 {summary.Modified} · 未变 {summary.Unchanged} · 未知 {summary.Unknown}");
+                                foreach (var entry in summary.Entries.Take(100))
+                                {
+                                    Console.WriteLine($"  {entry.Status} {entry.RelativePath}");
+                                }
+
                                 return 0;
                             }
 
@@ -2341,15 +3536,111 @@ internal sealed class CliApplication
 
             case "transactions":
                 {
+                    var action = args.ElementAtOrDefault(1);
+                    var service = _provider.GetRequiredService<IInstanceTransactionService>();
+                    if (string.Equals(action, "recover-all", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var sweep = await service.RecoverPendingAsync().ConfigureAwait(false);
+                        if (!sweep.IsSuccess)
+                        {
+                            return WriteError(sweep.Error);
+                        }
+
+                        if (_commandLine.HasFlag("json"))
+                        {
+                            Console.WriteLine(JsonSerializer.Serialize(sweep.Value, EclJson.Indented));
+                            return 0;
+                        }
+
+                        var report = sweep.Value!;
+                        Console.WriteLine(
+                            $"扫描 {report.Scanned} · 已回滚 {report.RolledBack} · 需要恢复 {report.NeedsRecovery} · 跳过 {report.Skipped}");
+                        foreach (var problem in report.Problems)
+                        {
+                            Console.WriteLine($"  ! {problem}");
+                        }
+
+                        return report.NeedsRecovery > 0 ? 1 : 0;
+                    }
+
+                    if (string.Equals(action, "recover", StringComparison.OrdinalIgnoreCase))
+                    {
+                        var recoverInstanceId = args.ElementAtOrDefault(2);
+                        if (string.IsNullOrWhiteSpace(recoverInstanceId))
+                        {
+                            return UsageError(
+                                "engine transactions recover <实例ID> [事务ID] [--accept-current|--mark-rolled-back] [--json]");
+                        }
+
+                        var resolution = _commandLine.HasFlag("accept-current")
+                            ? RecoveryResolution.AcceptCurrent
+                            : _commandLine.HasFlag("mark-rolled-back")
+                                ? RecoveryResolution.MarkRolledBack
+                                : RecoveryResolution.Auto;
+                        var transactionId = args.ElementAtOrDefault(3);
+                        if (string.IsNullOrWhiteSpace(transactionId))
+                        {
+                            var pending = await service
+                                .ListAsync(recoverInstanceId, new InstanceTransactionListFilter(IncludeTerminal: false))
+                                .ConfigureAwait(false);
+                            if (!pending.IsSuccess)
+                            {
+                                return WriteError(pending.Error);
+                            }
+
+                            if (pending.Value!.Count == 0)
+                            {
+                                Console.WriteLine("该实例没有未完成事务。");
+                                return 0;
+                            }
+
+                            var failures = 0;
+                            foreach (var record in pending.Value)
+                            {
+                                var recovered = await service
+                                    .RecoverAsync(recoverInstanceId, record.TransactionId, resolution)
+                                    .ConfigureAwait(false);
+                                if (!recovered.IsSuccess)
+                                {
+                                    failures++;
+                                    Console.Error.WriteLine($"{record.TransactionId}: {recovered.Error!.Code} {recovered.Error.Message}");
+                                    continue;
+                                }
+
+                                Console.WriteLine(
+                                    $"  {record.TransactionId} → {recovered.Value!.State}{(recovered.Value.ErrorCode is null ? string.Empty : $" · {recovered.Value.ErrorCode}")}");
+                            }
+
+                            return failures > 0 ? 1 : 0;
+                        }
+
+                        var single = await service
+                            .RecoverAsync(recoverInstanceId, transactionId, resolution)
+                            .ConfigureAwait(false);
+                        if (!single.IsSuccess)
+                        {
+                            return WriteError(single.Error);
+                        }
+
+                        if (_commandLine.HasFlag("json"))
+                        {
+                            Console.WriteLine(JsonSerializer.Serialize(single.Value, EclJson.Indented));
+                            return 0;
+                        }
+
+                        Console.WriteLine(
+                            $"  {single.Value!.TransactionId} → {single.Value.State}{(single.Value.ErrorCode is null ? string.Empty : $" · {single.Value.ErrorCode}")}");
+                        return single.Value.State == InstanceTransactionState.NeedsRecovery ? 1 : 0;
+                    }
+
                     var instanceId = args.ElementAtOrDefault(1);
                     if (string.IsNullOrWhiteSpace(instanceId))
                     {
-                        return UsageError("engine transactions <实例ID> [--json]");
+                        return UsageError(
+                            "engine transactions <实例ID> [--json] | recover <实例ID> [事务ID] | recover-all");
                     }
 
-                    var result = await _provider.GetRequiredService<InstanceTransactionCoordinator>()
-                        .ListAsync(instanceId)
-                        .ConfigureAwait(false);
+                    var result = await service.ListAsync(instanceId).ConfigureAwait(false);
                     if (!result.IsSuccess)
                     {
                         return WriteError(result.Error);
@@ -2364,7 +3655,7 @@ internal sealed class CliApplication
                     foreach (var record in result.Value!)
                     {
                         Console.WriteLine(
-                            $"  {record.TransactionId} · {record.State} · {record.Reason} · {record.UpdatedAt:O}{(record.ErrorMessage is null ? string.Empty : $" · {record.ErrorMessage}")}");
+                            $"  {record.TransactionId} · {record.State} · v{record.SchemaVersion} · {record.Reason} · {record.UpdatedAt:O}{(record.ErrorCode is null ? string.Empty : $" · {record.ErrorCode}")}{(record.ErrorMessage is null ? string.Empty : $" · {record.ErrorMessage}")}");
                     }
 
                     return 0;
@@ -2397,18 +3688,59 @@ internal sealed class CliApplication
                     var path = args.ElementAtOrDefault(2);
                     if (string.IsNullOrWhiteSpace(instanceId) || string.IsNullOrWhiteSpace(path))
                     {
-                        return UsageError("engine relocate <实例ID> <新游戏目录>");
+                        return UsageError("engine relocate <实例ID> <新游戏目录> [--allow-missing-content]");
                     }
 
-                    var result = await _provider.GetRequiredService<IInstanceService>()
-                        .RelocateAsync(instanceId, path)
+                    var relocations = _provider.GetRequiredService<IInstanceRelocationService>();
+                    var plan = await relocations
+                        .PlanAsync(instanceId, path, _commandLine.HasFlag("allow-missing-content"))
                         .ConfigureAwait(false);
+                    if (!plan.IsSuccess)
+                    {
+                        return WriteError(plan.Error);
+                    }
+
+                    if (_commandLine.HasFlag("json"))
+                    {
+                        Console.WriteLine(JsonSerializer.Serialize(plan.Value, EclJson.Indented));
+                    }
+                    else
+                    {
+                        Console.WriteLine(
+                            $"重定位 {plan.Value!.InstanceId}：{plan.Value.SourceDirectory} → {plan.Value.TargetDirectory}");
+                        Console.WriteLine(
+                            $"  文件 : 源 {plan.Value.SourceFiles} / 目标 {plan.Value.TargetFiles}");
+                        foreach (var evidence in plan.Value.Evidence)
+                        {
+                            Console.WriteLine($"  · {evidence}");
+                        }
+
+                        foreach (var blocker in plan.Value.Blockers)
+                        {
+                            Console.WriteLine($"  ! {blocker}");
+                        }
+
+                        foreach (var warning in plan.Value.Warnings)
+                        {
+                            Console.WriteLine($"  ? {warning}");
+                        }
+                    }
+
+                    if (plan.Value!.Blockers.Count > 0)
+                    {
+                        return WriteError(new EclError(
+                            "instance.lifecycle.blocked",
+                            "重定位计划存在阻断项，未执行。",
+                            string.Join("; ", plan.Value.Blockers)));
+                    }
+
+                    var result = await relocations.ExecuteAsync(plan.Value).ConfigureAwait(false);
                     if (!result.IsSuccess)
                     {
                         return WriteError(result.Error);
                     }
 
-                    Console.WriteLine($"实例 {instanceId} 已重新关联到 {result.Value!.GameDirectory}。");
+                    Console.WriteLine($"实例 {instanceId} 已重新关联到 {result.Value!.TargetDirectory}。");
                     return 0;
                 }
 
@@ -2688,16 +4020,22 @@ internal sealed class CliApplication
             return 0;
         }
 
+        var localizer = _provider.GetRequiredService<ILocalizer>();
         Console.WriteLine(analysis.Summary);
         if (!string.IsNullOrWhiteSpace(analysis.SourcePath))
         {
             Console.WriteLine($"Source: {analysis.SourcePath}");
         }
 
+        if (analysis.Suspects.Count > 0)
+        {
+            // 启发式嫌疑排序不是结论：不打印数值分数，避免用户把 score 当成置信度。
+            Console.WriteLine(localizer.Get("diagnostics.cli.suspectRanking"));
+        }
+
         foreach (var suspect in analysis.Suspects)
         {
-            Console.WriteLine(
-                $"  ? {suspect.Name ?? suspect.ModId} ({suspect.ModId}) score={suspect.Score}");
+            Console.WriteLine($"  ? {suspect.Name ?? suspect.ModId} ({suspect.ModId})");
             foreach (var evidence in suspect.Evidence)
             {
                 Console.WriteLine($"    {evidence}");
@@ -2706,6 +4044,218 @@ internal sealed class CliApplication
 
         return 0;
     }
+
+    private async Task<int> DiagnoseCommandAsync(string[] args)
+    {
+        var localizer = _provider.GetRequiredService<ILocalizer>();
+        var instanceId = args.ElementAtOrDefault(0);
+        if (string.IsNullOrWhiteSpace(instanceId))
+        {
+            return UsageError(localizer.Get("diagnostics.cli.usage"));
+        }
+
+        var service = _provider.GetRequiredService<IDiagnosticAnalysisService>();
+        if (_commandLine.HasFlag("history"))
+        {
+            var history = await service.LoadHistoryAsync(instanceId).ConfigureAwait(false);
+            if (!history.IsSuccess)
+            {
+                return WriteError(history.Error);
+            }
+
+            if (_commandLine.HasFlag("json"))
+            {
+                Console.WriteLine(JsonSerializer.Serialize(history.Value, EclJson.Indented));
+                return 0;
+            }
+
+            return PrintDiagnosticHistory(history.Value!, localizer);
+        }
+
+        var options = new DiagnosticAnalysisOptions
+        {
+            SessionId = _commandLine.GetValue("session"),
+            KnowledgeBasePath = _commandLine.GetValue("knowledge"),
+            SaveHistory = !_commandLine.HasFlag("no-save"),
+            IncludeWorldEvents = _commandLine.HasFlag("world"),
+        };
+
+        var result = await service.AnalyzeAsync(instanceId, options).ConfigureAwait(false);
+        if (!result.IsSuccess)
+        {
+            return WriteError(result.Error);
+        }
+
+        var report = result.Value!;
+        if (_commandLine.HasFlag("json"))
+        {
+            Console.WriteLine(JsonSerializer.Serialize(report, EclJson.Indented));
+            return 0;
+        }
+
+        PrintDiagnosticReport(report, localizer);
+        return 0;
+    }
+
+    private static int PrintDiagnosticHistory(
+        IReadOnlyList<DiagnosticReport> reports,
+        ILocalizer localizer)
+    {
+        if (reports.Count == 0)
+        {
+            Console.WriteLine(localizer.Get("diagnostics.cli.historyEmpty"));
+            return 0;
+        }
+
+        Console.WriteLine(localizer.Get("diagnostics.cli.historyTitle", reports.Count));
+        foreach (var report in reports)
+        {
+            var knowledge = report.KnowledgeVersion ?? localizer.Get("diagnostics.cli.noKnowledgeShort");
+            Console.WriteLine(localizer.Get(
+                "diagnostics.cli.historyEntry",
+                report.GeneratedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", localizer.Culture),
+                report.Findings.Count,
+                ConfidenceText(report.OverallConfidence, localizer),
+                knowledge));
+        }
+
+        return 0;
+    }
+
+    private static void PrintDiagnosticReport(DiagnosticReport report, ILocalizer localizer)
+    {
+        Console.WriteLine(localizer.Get(
+            "diagnostics.cli.report",
+            report.ReportId,
+            report.GeneratedAtUtc.ToLocalTime().ToString("yyyy-MM-dd HH:mm", localizer.Culture)));
+
+        if (report.Environment is not null)
+        {
+            Console.WriteLine(localizer.Get("diagnostics.cli.environment", report.Environment.Summary));
+        }
+
+        Console.WriteLine(localizer.Get(
+            "diagnostics.cli.session",
+            report.SessionId ?? localizer.Get("diagnostics.noSession")));
+        Console.WriteLine(report.KnowledgeBase is null
+            ? localizer.Get("diagnostics.cli.noKnowledge")
+            : localizer.Get("diagnostics.cli.knowledge", report.KnowledgeVersion ?? "?"));
+
+        Console.WriteLine(localizer.Get(
+            "diagnostics.cli.findings",
+            report.Findings.Count,
+            ConfidenceText(report.OverallConfidence, localizer)));
+
+        if (report.Findings.Count == 0)
+        {
+            Console.WriteLine(localizer.Get("diagnostics.findings.empty"));
+        }
+
+        foreach (var finding in report.Findings)
+        {
+            Console.WriteLine($"- {finding.Title}");
+            Console.WriteLine(localizer.Get(
+                "diagnostics.cli.findingMeta",
+                SeverityText(finding.Severity, localizer),
+                ConfidenceText(finding.Confidence, localizer),
+                finding.Category,
+                finding.Evidence.Count));
+
+            foreach (var evidence in finding.Evidence)
+            {
+                Console.WriteLine("  " + localizer.Get(
+                    "diagnostics.evidence.line",
+                    evidence.File,
+                    evidence.Line,
+                    evidence.Excerpt));
+            }
+
+            if (!string.IsNullOrWhiteSpace(finding.Explanation))
+            {
+                Console.WriteLine("  " + localizer.Get("diagnostics.cli.explanation", finding.Explanation));
+            }
+
+            if (finding.SuggestedActions.Count > 0)
+            {
+                Console.WriteLine("  " + localizer.Get("diagnostics.cli.actions"));
+                foreach (var action in finding.SuggestedActions)
+                {
+                    Console.WriteLine($"    · {action}");
+                }
+            }
+
+            if (finding.Hypotheses.Count > 0)
+            {
+                Console.WriteLine("  " + localizer.Get("diagnostics.cli.hypotheses"));
+                foreach (var hypothesis in finding.Hypotheses)
+                {
+                    Console.WriteLine(
+                        $"    · {hypothesis.Statement}（{ConfidenceText(hypothesis.Confidence, localizer)}）");
+                }
+            }
+
+            var missingEvidence = finding.Hypotheses
+                .SelectMany(hypothesis => hypothesis.MissingEvidence)
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
+            if (missingEvidence.Length > 0)
+            {
+                Console.WriteLine("  " + localizer.Get("diagnostics.cli.missingEvidence"));
+                foreach (var missing in missingEvidence)
+                {
+                    Console.WriteLine($"    · {missing}");
+                }
+            }
+        }
+
+        if (report.WorldTargets.Count > 0)
+        {
+            Console.WriteLine(localizer.Get("diagnostics.cli.worldTargets", report.WorldTargets.Count));
+            foreach (var target in report.WorldTargets)
+            {
+                var note = target.SupportsMapHighlight
+                    ? localizer.Get("diagnostics.worldTarget.mapAllowed")
+                    : localizer.Get("diagnostics.worldTarget.mapBlocked");
+                Console.WriteLine(localizer.Get(
+                    "diagnostics.cli.worldTargetLine",
+                    target.Describe(),
+                    note));
+            }
+        }
+
+        if (report.Warnings.Count > 0)
+        {
+            Console.WriteLine(localizer.Get("diagnostics.cli.warnings"));
+            foreach (var warning in report.Warnings)
+            {
+                Console.WriteLine($"  · {warning}");
+            }
+        }
+
+        if (report.InputIssues.Count > 0)
+        {
+            Console.WriteLine(localizer.Get("diagnostics.cli.inputIssues"));
+            foreach (var issue in report.InputIssues)
+            {
+                Console.WriteLine($"  [{issue.Code}] {issue.File}: {issue.Message}");
+            }
+        }
+    }
+
+    private static string ConfidenceText(DiagnosticConfidence confidence, ILocalizer localizer) => confidence switch
+    {
+        DiagnosticConfidence.DirectEvidence => localizer.Get("diagnostics.confidence.directEvidence"),
+        DiagnosticConfidence.HighlyLikely => localizer.Get("diagnostics.confidence.highlyLikely"),
+        _ => localizer.Get("diagnostics.confidence.undetermined"),
+    };
+
+    private static string SeverityText(DiagnosticSeverity severity, ILocalizer localizer) => severity switch
+    {
+        DiagnosticSeverity.Critical => localizer.Get("diagnostics.severity.critical"),
+        DiagnosticSeverity.Error => localizer.Get("diagnostics.severity.error"),
+        DiagnosticSeverity.Warning => localizer.Get("diagnostics.severity.warning"),
+        _ => localizer.Get("diagnostics.severity.info"),
+    };
 
     private async Task<int> DiagnosticsCommandAsync(string[] args)
     {
@@ -3217,6 +4767,12 @@ internal sealed class CliApplication
                     Console.WriteLine($"创建      : {session.Manifest.CreatedAtUtc.ToLocalTime():yyyy-MM-dd HH:mm:ss}");
                     Console.WriteLine($"进程      : {session.Manifest.ProcessId?.ToString() ?? "未知"}");
                     Console.WriteLine($"日志隔离  : {session.Manifest.LogIsolation}");
+                    // F-09 S3/S9：采集方式与字节计量——控制台模式或丢弃字节都不能显示成完整采集。
+                    Console.WriteLine(
+                        $"采集方式  : {session.Manifest.CaptureMode}" +
+                        (session.Manifest.CaptureAccountedAtUtc is null
+                            ? "（尚未记录计量）"
+                            : $" · 写入 {session.Manifest.CaptureWrittenBytes} 字节 · 丢弃 {session.Manifest.CaptureDroppedBytes} 字节"));
                     Console.WriteLine($"证据      : {session.Manifest.Artifacts.Count} 项");
                     foreach (var artifact in session.Manifest.Artifacts)
                     {
@@ -3314,6 +4870,69 @@ internal sealed class CliApplication
                     return pruned.IsSuccess ? 0 : WriteError(pruned.Error);
                 }
 
+            case "stages":
+                {
+                    var sessionId = args.ElementAtOrDefault(1);
+                    if (string.IsNullOrWhiteSpace(sessionId))
+                    {
+                        return UsageError("session stages 需要会话 ID。");
+                    }
+
+                    var session = sessions.Get(sessionId);
+                    if (session is null)
+                    {
+                        return WriteError(new EclError("session.not_found", $"会话不存在：{sessionId}"));
+                    }
+
+                    // F-09 S2：阶段时间线只读自会话 journal；缺失阶段不推断为成功。
+                    var stages = sessions.ReadEvents(sessionId)
+                        .Where(entry => !string.IsNullOrWhiteSpace(entry.StepId))
+                        .ToArray();
+                    if (json)
+                    {
+                        WriteJson(new
+                        {
+                            session = session.Manifest,
+                            stages = stages.Select(entry => new
+                            {
+                                entry.Sequence,
+                                entry.TimestampUtc,
+                                entry.StepId,
+                                entry.Phase,
+                                entry.Index,
+                                entry.Total,
+                                entry.Status,
+                                entry.DurationMs,
+                                entry.Detail,
+                            }),
+                        });
+                        return 0;
+                    }
+
+                    if (stages.Length == 0)
+                    {
+                        Console.WriteLine($"会话 {sessionId} 没有启动阶段记录。");
+                        return 0;
+                    }
+
+                    Console.WriteLine($"会话 {sessionId} · {session.Manifest.State} · 启动阶段：");
+                    foreach (var stage in stages)
+                    {
+                        var position = $"[{(stage.Index ?? 0) + 1}/{(stage.Total ?? 0)}]";
+                        if (string.Equals(stage.Phase, LaunchStageEvent.PhaseStarted, StringComparison.Ordinal))
+                        {
+                            Console.WriteLine($"{position} {stage.StepId} …");
+                            continue;
+                        }
+
+                        var duration = stage.DurationMs is { } milliseconds ? $" {milliseconds} ms" : string.Empty;
+                        var message = string.IsNullOrWhiteSpace(stage.Detail) ? string.Empty : $"  {stage.Detail}";
+                        Console.WriteLine($"{position} {stage.StepId} {stage.Status}{duration}{message}");
+                    }
+
+                    return 0;
+                }
+
             case "recover":
                 {
                     var report = sessions.Recover();
@@ -3333,7 +4952,7 @@ internal sealed class CliApplication
                 }
 
             default:
-                return UsageError("session 支持 list、show、export、recover 与 prune。");
+                return UsageError("session 支持 list、show、stages、export、recover 与 prune。");
         }
     }
 
@@ -3391,9 +5010,40 @@ internal sealed class CliApplication
         return 2;
     }
 
-    private static int WriteError(EclError? error, int exitCode = 1)
+    /// <summary>
+    /// 把登录会话的停止原因翻译成稳定错误码与中文文案。命令行与 GUI 使用同一份原因语义，
+    /// 但 CLI 不依赖本地化资源，避免在无界面环境读取界面语言配置。
+    /// </summary>
+    private static EclError MapMicrosoftLoginFailure(MicrosoftLoginOutcome outcome) => outcome.StopReason switch
     {
-        Console.Error.WriteLine($"[{error?.Code ?? "error"}] {error?.Message ?? "未知错误"}");
+        MicrosoftLoginStopReason.UserCancelled => new EclError("auth.login_cancelled", "已取消 Microsoft 登录。"),
+        MicrosoftLoginStopReason.TimedOut => new EclError("auth.login_timeout", "等待浏览器回调超时（5 分钟），未收到授权码。"),
+        MicrosoftLoginStopReason.StateMismatch => new EclError(
+            "auth.state_mismatch",
+            "Microsoft 登录状态校验失败，已放弃本次登录。"),
+        MicrosoftLoginStopReason.CallbackRejected => new EclError(
+            "auth.microsoft_denied",
+            "Microsoft 未授权本次登录。"),
+        MicrosoftLoginStopReason.TokenExchangeFailed => new EclError(
+            "auth.login_token_failed",
+            "Microsoft 登录未能换取有效凭据。",
+            outcome.Error?.Code),
+        MicrosoftLoginStopReason.ListenerUnavailable => new EclError(
+            "auth.callback_listener_unavailable",
+            "无法启动本机登录回调监听（端口被占用或缺少权限）。"),
+        MicrosoftLoginStopReason.ProtocolViolation => new EclError(
+            "auth.login_protocol_violation",
+            "Microsoft 登录回调无效，已放弃本次登录。"),
+        _ => new EclError("auth.login_terminated", "Microsoft 登录已终止，未添加账户。"),
+    };
+
+    private int WriteError(EclError? error, int exitCode = 1)
+    {
+        var localizer = _provider.GetService<ILocalizer>();
+        var message = localizer is null
+            ? error?.Message ?? "未知错误"
+            : UserFacingErrorText.Format(localizer, error, "未知错误");
+        Console.Error.WriteLine($"[{error?.Code ?? "error"}] {message}");
         if (!string.IsNullOrWhiteSpace(error?.Detail))
         {
             Console.Error.WriteLine(error.Detail);

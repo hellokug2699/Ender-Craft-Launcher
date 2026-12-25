@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Net;
 using System.Security.Cryptography;
@@ -14,6 +14,82 @@ namespace Ecl.Tests.Download;
 
 public sealed class DownloadServiceTests
 {
+    [Fact]
+    public async Task RejectsConflictingRequestsForTheSameDestinationWithoutStartingNetworkWork()
+    {
+        using var environment = new TestEnvironment();
+        using var provider = environment.CreateServices();
+        var handler = new StubHandler();
+        var service = CreateService(provider.GetRequiredService<ISettingsService>(), handler);
+        var destination = Path.Combine(environment.Root, "downloads", "conflict.bin");
+        var first = new DownloadRequest(
+            destination,
+            [new Uri("https://example.com/first.bin")],
+            new string('a', 40),
+            Size: 1);
+        var second = new DownloadRequest(
+            destination,
+            [new Uri("https://example.com/second.bin")],
+            new string('b', 40),
+            Size: 2);
+
+        var exception = await Assert.ThrowsAsync<DownloadException>(
+            () => service.DownloadAsync([first, second]));
+
+        Assert.Equal(OperationErrorKind.Configuration, exception.Kind);
+        Assert.Contains(destination, Assert.Single(exception.Failures), StringComparison.Ordinal);
+        Assert.Equal(0, handler.Calls);
+        Assert.False(File.Exists(destination));
+    }
+
+    [Fact]
+    public async Task FailedFileCarriesCallerSuppliedCategoryInDiagnostics()
+    {
+        using var environment = new TestEnvironment();
+        using var provider = environment.CreateServices();
+        var settings = provider.GetRequiredService<ISettingsService>();
+        Assert.True(settings.TrySetRaw("network.autoRetry", "false", null, out var retryError), retryError);
+        var handler = new StubHandler();
+        var service = CreateService(settings, handler);
+        var request = new DownloadRequest(
+            Path.Combine(environment.Root, "downloads", "library.jar"),
+            [new Uri("https://example.com/library.jar")],
+            Size: 1,
+            DisplayName: "library.jar")
+        {
+            FailureContext = "依赖库",
+        };
+
+        var exception = await Assert.ThrowsAsync<DownloadException>(
+            () => service.DownloadAsync([request]));
+
+        Assert.Contains("依赖库 / library.jar", Assert.Single(exception.Failures), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task UnifiedBatchHonorsConfiguredConcurrencyLimit()
+    {
+        using var environment = new TestEnvironment();
+        using var provider = environment.CreateServices();
+        var settings = provider.GetRequiredService<ISettingsService>();
+        Assert.True(
+            settings.TrySetRaw("network.maxConcurrentDownloads", "2", null, out var concurrencyError),
+            concurrencyError);
+        var handler = new ConcurrencyHandler();
+        var service = CreateService(settings, handler);
+        var requests = Enumerable.Range(0, 8)
+            .Select(index => new DownloadRequest(
+                Path.Combine(environment.Root, "downloads", $"parallel-{index}.bin"),
+                [new Uri($"https://example.com/parallel-{index}.bin")],
+                Size: 4))
+            .ToArray();
+
+        var result = await service.DownloadAsync(requests);
+
+        Assert.Equal(8, result.DownloadedFiles);
+        Assert.Equal(2, handler.MaximumConcurrentRequests);
+    }
+
     [Fact]
     public async Task NestedBusinessOperationKeepsASingleTaskAndStillReportsProgress()
     {
@@ -710,7 +786,7 @@ public sealed class DownloadServiceTests
 
     private static DownloadService CreateService(
         ISettingsService settings,
-        StubHandler handler,
+        HttpMessageHandler handler,
         IOperationService? operations = null) =>
         new(new StubHttpClientProvider(handler), settings, NullLogger<DownloadService>.Instance, operations);
 
@@ -751,6 +827,43 @@ public sealed class DownloadServiceTests
         {
             Timeout = TimeSpan.FromSeconds(5),
         };
+    }
+
+    private sealed class ConcurrencyHandler : HttpMessageHandler
+    {
+        private int _active;
+        private int _maximum;
+
+        public int MaximumConcurrentRequests => Volatile.Read(ref _maximum);
+
+        protected override async Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            var active = Interlocked.Increment(ref _active);
+            UpdateMaximum(active);
+            try
+            {
+                await Task.Delay(60, cancellationToken);
+                return Ok(Encoding.UTF8.GetBytes("data"));
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _active);
+            }
+        }
+
+        private void UpdateMaximum(int active)
+        {
+            while (true)
+            {
+                var current = Volatile.Read(ref _maximum);
+                if (active <= current || Interlocked.CompareExchange(ref _maximum, active, current) == current)
+                {
+                    return;
+                }
+            }
+        }
     }
 
     private sealed class StubHandler : HttpMessageHandler

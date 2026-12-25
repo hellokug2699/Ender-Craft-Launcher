@@ -5,7 +5,7 @@
         版本导入弹窗内容（ADR 0052）：多选列表 + 批量导入。标题与关闭入口由 Dialog Engine 提供；
         执行状态登记在统一 Operation 中，因此这里只显示忙碌态与条级结果。
     -->
-    <Grid Margin="20,0,20,18" MinWidth="440">
+    <Grid Margin="{StaticResource DialogBodyMargin}" MinWidth="440">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
@@ -13,8 +13,8 @@
         </Grid.RowDefinitions>
 
         <TextBlock Text="{Binding Hint}"
-                   Foreground="{DynamicResource TextMutedBrush}"
-                   FontSize="10"
+                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                   FontSize="12"
                    TextWrapping="Wrap" />
 
         <ListBox Grid.Row="1"
@@ -31,8 +31,8 @@
                         <StackPanel Margin="4,2,0,2">
                             <TextBlock Text="{Binding Title}" FontSize="12" />
                             <TextBlock Text="{Binding Detail}"
-                                       Foreground="{DynamicResource TextMutedBrush}"
-                                       FontSize="10"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                       FontSize="12"
                                        TextWrapping="Wrap" />
                         </StackPanel>
                     </CheckBox>
@@ -53,7 +53,7 @@
                              Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
                 <TextBlock Text="{Binding StatusText}"
                            VerticalAlignment="Center"
-                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                            FontSize="11"
                            TextWrapping="Wrap" />
             </StackPanel>

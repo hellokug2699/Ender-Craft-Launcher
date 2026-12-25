@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Net;
 using System.Text;
@@ -97,6 +97,67 @@ public sealed class CurseForgeClientTests
     }
 
     [Fact]
+    public async Task CloudflareDailyQuotaIsAnIndependentErrorWithoutRetry()
+    {
+        var handler = new StubHandler
+        {
+            ResponseFactory = () => HtmlResponse(
+                """
+                <!DOCTYPE html><html><head><title>Error 1027 | api.wikifactory.top</title></head>
+                <body><h1>Error 1027</h1><p>You have exceeded your daily request quota for this website. Please try again later.</p>
+                <footer>Cloudflare Ray ID</footer></body></html>
+                """,
+                HttpStatusCode.Forbidden),
+        };
+        using var client = CreateClient(handler);
+
+        var result = await client.SearchModsAsync(new CurseForgeSearchQuery());
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("curseforge.quota_exhausted", result.Error?.Code);
+        Assert.Equal(1, handler.Calls);
+        Assert.DoesNotContain("HTTP", result.Error?.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task ArbitraryBodyMentioningQuotaTermsIsNotMisclassified()
+    {
+        var handler = new StubHandler
+        {
+            ResponseFactory = () => HtmlResponse(
+                "<html><body>Error 1027 / daily request quota / cloudflare / 429</body></html>",
+                HttpStatusCode.Forbidden),
+        };
+        using var client = CreateClient(handler);
+
+        var result = await client.SearchModsAsync(new CurseForgeSearchQuery());
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal("curseforge.unauthorized", result.Error?.Code);
+        Assert.Equal(1, handler.Calls);
+    }
+
+    [Fact]
+    public async Task OrdinaryTooManyRequestsStillUsesBoundedRetryAfter()
+    {
+        var handler = new StubHandler
+        {
+            ResponseFactory = () =>
+            {
+                var response = JsonResponse("""{"error":"ordinary rate limit"}""", HttpStatusCode.TooManyRequests);
+                response.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.Zero);
+                return response;
+            },
+        };
+        using var client = CreateClient(handler);
+
+        var result = await client.SearchModsAsync(new CurseForgeSearchQuery());
+
+        Assert.Equal("curseforge.rate_limited", result.Error?.Code);
+        Assert.Equal(3, handler.Calls);
+    }
+
+    [Fact]
     public async Task BatchFilesUsesPostBodyAndParsesHashes()
     {
         var handler = new StubHandler
@@ -166,6 +227,12 @@ public sealed class CurseForgeClientTests
             Timeout = TimeSpan.FromSeconds(5),
         };
     }
+
+    private static HttpResponseMessage HtmlResponse(string html, HttpStatusCode statusCode) =>
+        new(statusCode)
+        {
+            Content = new StringContent(html, Encoding.UTF8, "text/html"),
+        };
 
     private sealed class StubHandler : HttpMessageHandler
     {

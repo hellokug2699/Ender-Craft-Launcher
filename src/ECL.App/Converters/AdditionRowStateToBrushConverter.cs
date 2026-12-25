@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Globalization;
 using System.Windows.Data;
@@ -15,10 +15,10 @@ public sealed class AdditionRowStateToBrushConverter : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value switch
     {
-        AdditionRowState.Enabled => Resolve("SuccessBrush", Color.FromRgb(0x3D, 0xDC, 0x97)),
-        AdditionRowState.MissingDependency => Resolve("WarningBrush", Color.FromRgb(0xF2, 0xC1, 0x4E)),
-        AdditionRowState.Incompatible => Resolve("DangerBrush", Color.FromRgb(0xF0, 0x6A, 0x6A)),
-        _ => Resolve("TextMutedBrush", Color.FromRgb(0x6B, 0x74, 0x85)),
+        AdditionRowState.Enabled => Resolve("MdSuccessBrush", Color.FromRgb(0x3D, 0xDC, 0x97)),
+        AdditionRowState.MissingDependency => Resolve("MdWarningBrush", Color.FromRgb(0xF2, 0xC1, 0x4E)),
+        AdditionRowState.Incompatible => Resolve("MdErrorBrush", Color.FromRgb(0xF0, 0x6A, 0x6A)),
+        _ => Resolve("MdOnSurfaceSubtleBrush", Color.FromRgb(0x6B, 0x74, 0x85)),
     };
 
     private static Brush Resolve(string resourceKey, Color fallback) =>

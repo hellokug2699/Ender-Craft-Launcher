@@ -43,6 +43,16 @@ ECL 启动后由 `GameSessionService.Recover()` 处理遗留会话：
 - PID 单独不足以证明身份，避免 PID 复用导致的错误附着；
 - 若采集宿主已退出（记录的主机 PID 不存在），保留 `Running` 并标记 `session.recovered.hostUnverified`，同时把会话独立 `game.log` 登记为 `Direct` 证据；
 - 恢复幂等：重复执行不会重复登记文件或破坏证据。
+- 恢复后的 `Running` 会话会在 Shell 侧边栏「运行中的游戏」中显示（来源标注“ECL 重启前已运行”），可强制终止；
+  强制终止只结束游戏进程，不结束独立日志宿主，会话随后由采集收尾（或以 `Interrupted` 结束）。
+
+### 采集降级与故障的区分
+
+- 独立 LogHost 不可用时降级为进程内重定向：manifest 写 `captureDegraded` 与 `session.capture.degraded`，
+  **采集仍然正常**（仍有 stdout/stderr 证据），只是 ECL 退出后采集会中断；
+- 只有队列丢包、写入失败或采集宿主异常退出才写 `captureFault` 与 `session.capture.fault`；
+- 日志页分别显示“采集降级”和“采集故障”；历史会话里以 `LogHost 不可用` 开头的旧 `captureFault`
+  按降级展示，不误报为故障。
 
 ## 4. 证据与置信度
 
@@ -71,6 +81,9 @@ ECL 启动后由 `GameSessionService.Recover()` 处理遗留会话：
 
 - 日志页：多会话列表、增量读取文件、跟随/暂停、清空视图、打开目录、导出；关闭页面或重启 ECL 不删除会话。
 - 新启动只会让界面聚焦最新会话，不删除旧证据。
+- 来源按实际可用性逐步出现：游戏运行期就优先显示本会话的 `<session>/game.log`，不等待退出后的隔离复核；
+  共享 `latest.log` 只有在**本次会话创建之后被写入**时才作为歧义来源出现，上一次启动遗留的内容不会被当成本次日志；
+  退出后登记的证据优先保留其归属置信度与采集说明。
 
 ```powershell
 ecl session list [--json]
@@ -88,6 +101,8 @@ ecl session prune --older-than-days <N> [--apply] [--json]
 - 把文件 appender 指向 `<session>/game.log`，轮转目录指向 `<session>/rolled/`；
 - 不改写共享实例文件、不覆盖整合包或用户自定义配置；其他配置保持 `shared` 并继续标记归属歧义；
 - 记录配置指纹（SHA-256 前 32 位）与隔离方式；`pending` 会在进程启动后由 LogHost（或进程内退出路径）确认文件是否真正创建，未确认则降级为 `shared` 并写入警告；
+- `pending` 只影响退出后的最终标记，不影响归属：只要 `<session>/game.log` 存在，日志页就以 `Direct` 呈现它（会话专属路径本身就是证据）；
+  空文件按“已创建但尚未写入内容”处理，不显示为可用来源；
 - 隔离成功时证据以 `Direct` 归属登记为会话日志，不再复制共享 `latest.log`。
 
 ## 8. 保留策略

@@ -9,10 +9,10 @@
             <Setter Property="StrokeThickness" Value="4" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding RingState}" Value="low">
-                    <Setter Property="Stroke" Value="{DynamicResource DangerBrush}" />
+                    <Setter Property="Stroke" Value="{DynamicResource MdErrorBrush}" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding RingState}" Value="unknown">
-                    <Setter Property="Stroke" Value="{DynamicResource TextMutedBrush}" />
+                    <Setter Property="Stroke" Value="{DynamicResource MdOnSurfaceSubtleBrush}" />
                     <Setter Property="StrokeDashArray" Value="3,3" />
                 </DataTrigger>
             </Style.Triggers>
@@ -37,8 +37,8 @@
                 <StackPanel>
                     <TextBlock Text="{Binding StatusMessage}" Style="{StaticResource SectionText}" />
                     <TextBlock Text="{Binding ScanProgressText}"
-                               FontSize="10"
-                               Foreground="{DynamicResource TextMutedBrush}"
+                               FontSize="12"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                TextWrapping="Wrap"
                                Margin="0,6,0,8" />
                     <ProgressBar Height="4" Minimum="0" Maximum="1" Value="{Binding ScanProgress}" />
@@ -47,22 +47,22 @@
 
             <Border Margin="0,0,0,10"
                     Padding="12,9"
-                    CornerRadius="10"
-                    Background="{DynamicResource WarningSoftBrush}"
-                    BorderBrush="{DynamicResource WarningBorderBrush}"
+                    CornerRadius="{StaticResource MdShapeMedium}"
+                    Background="{DynamicResource MdWarningContainerBrush}"
+                    BorderBrush="{DynamicResource MdOutlineWarningBrush}"
                     BorderThickness="1"
                     Visibility="{Binding HasWarnings, Converter={StaticResource BoolToVisibility}}">
                 <TextBlock Text="{Binding WarningText}"
                            FontSize="11"
-                           Foreground="{DynamicResource WarningBrush}"
+                           Foreground="{DynamicResource MdWarningBrush}"
                            TextWrapping="Wrap" />
             </Border>
 
             <Border Margin="0,0,0,10"
                     Padding="12,8"
-                    CornerRadius="10"
-                    Background="{DynamicResource AccentSoftBrush}"
-                    BorderBrush="{DynamicResource AccentBorderBrush}"
+                    CornerRadius="{StaticResource MdShapeMedium}"
+                    Background="{DynamicResource MdPrimaryContainerBrush}"
+                    BorderBrush="{DynamicResource MdOutlinePrimaryBrush}"
                     BorderThickness="1"
                     Visibility="{Binding HasInstanceFocus, Converter={StaticResource BoolToVisibility}}">
                 <Grid>
@@ -72,7 +72,7 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="{Binding InstanceFocusMessage}"
                                FontSize="11"
-                               Foreground="{DynamicResource AccentHoverBrush}"
+                               Foreground="{DynamicResource MdPrimaryHoverBrush}"
                                TextWrapping="Wrap"
                                VerticalAlignment="Center" />
                     <Button Grid.Column="1"
@@ -90,16 +90,16 @@
                         <TextBlock Text="{loc:Loc Key=storage.diskOverview}" Style="{StaticResource SectionText}" />
                         <TextBlock Text="{Binding SummaryText}"
                                    FontSize="11"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                    TextWrapping="Wrap"
                                    Margin="0,4,0,0" />
                         <TextBlock Text="{Binding ScanDateText}"
-                                   FontSize="10"
-                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                    Margin="0,2,0,0" />
                         <TextBlock Text="{Binding StatusMessage}"
-                                   FontSize="10"
-                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                    TextWrapping="Wrap"
                                    Margin="0,4,0,0" />
                     </StackPanel>
@@ -112,10 +112,10 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Background="{DynamicResource SurfaceAltBrush}"
-                                        BorderBrush="{DynamicResource BorderSoftBrush}"
+                                <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                                        BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                                         BorderThickness="1"
-                                        CornerRadius="12"
+                                        CornerRadius="{StaticResource MdShapeMedium}"
                                         Padding="14,12"
                                         Margin="0,0,10,10"
                                         Width="350">
@@ -126,22 +126,22 @@
                                         </Grid.ColumnDefinitions>
                                         <Grid Width="108" Height="108" HorizontalAlignment="Left">
                                             <Ellipse Style="{StaticResource StorageDiskRingStyle}"
-                                                     Fill="{DynamicResource SurfaceBrush}" />
+                                                     Fill="{DynamicResource MdSurfaceBrush}" />
                                             <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center">
                                                 <TextBlock Text="{Binding DisplayName}"
                                                            FontSize="20"
                                                            FontWeight="Bold"
                                                            HorizontalAlignment="Center" />
                                                 <TextBlock Text="{Binding TotalText}"
-                                                           FontSize="10"
-                                                           Foreground="{DynamicResource TextMutedBrush}"
+                                                           FontSize="12"
+                                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                            HorizontalAlignment="Center" />
                                             </StackPanel>
                                         </Grid>
                                         <StackPanel Grid.Column="1" Margin="6,4,0,0">
                                             <TextBlock Text="{Binding AvailableText}"
-                                                       FontSize="10"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       FontSize="12"
+                                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                                        TextWrapping="Wrap" />
                                             <ItemsControl ItemsSource="{Binding Segments}" Margin="0,8,0,0">
                                                 <ItemsControl.ItemsPanel>
@@ -172,8 +172,8 @@
                                                                      Fill="{Binding BrushKey, Converter={StaticResource StorageSegmentBrush}}"
                                                                      VerticalAlignment="Center" />
                                                             <TextBlock Text="{Binding Label}"
-                                                                       FontSize="9"
-                                                                       Foreground="{DynamicResource TextMutedBrush}"
+                                                                       FontSize="12"
+                                                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                                        Margin="4,0,0,0" />
                                                         </StackPanel>
                                                     </DataTemplate>
@@ -187,8 +187,8 @@
                     </ItemsControl>
 
                     <TextBlock Text="{loc:Loc Key=storage.diskSelection}"
-                               FontSize="10"
-                               Foreground="{DynamicResource TextMutedBrush}"
+                               FontSize="12"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                Margin="0,2,0,6" />
                     <ItemsControl ItemsSource="{Binding Disks}">
                         <ItemsControl.ItemsPanel>
@@ -214,7 +214,7 @@
                     <TextBlock Text="{loc:Loc Key=storage.empty.title}" Style="{StaticResource SectionText}" />
                     <TextBlock Text="{loc:Loc Key=storage.empty.description}"
                                FontSize="11"
-                               Foreground="{DynamicResource TextMutedBrush}"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                TextWrapping="Wrap"
                                Margin="0,6,0,0" />
                 </StackPanel>
@@ -245,16 +245,16 @@
                                                                    FontSize="12"
                                                                    TextWrapping="Wrap" />
                                                         <TextBlock Text="{Binding Note}"
-                                                                   FontSize="10"
-                                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                                   FontSize="12"
+                                                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                                    TextWrapping="Wrap"
                                                                    Margin="0,3,0,0"
                                                                    Visibility="{Binding HasNote, Converter={StaticResource BoolToVisibility}}" />
                                                     </StackPanel>
                                                     <TextBlock Grid.Column="1"
                                                                Text="{Binding TotalSizeText}"
-                                                               FontSize="10"
-                                                               Foreground="{DynamicResource TextMutedBrush}"
+                                                               FontSize="12"
+                                                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                                VerticalAlignment="Center"
                                                                Margin="10,0,12,0" />
                                                     <Button Grid.Column="2"
@@ -266,7 +266,7 @@
                                                 </Grid>
 
                                                 <Border Height="1"
-                                                        Background="{DynamicResource BorderSoftBrush}"
+                                                        Background="{DynamicResource MdOutlineVariantBrush}"
                                                         Margin="0,10,0,2" />
 
                                                 <ItemsControl ItemsSource="{Binding Groups}"
@@ -289,8 +289,8 @@
                                                                                VerticalAlignment="Center" />
                                                                     <TextBlock Grid.Column="1"
                                                                                Text="{Binding SummaryText}"
-                                                                               FontSize="10"
-                                                                               Foreground="{DynamicResource TextMutedBrush}"
+                                                                               FontSize="12"
+                                                                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                                                VerticalAlignment="Center"
                                                                                Margin="8,0,10,0" />
                                                                     <CheckBox Grid.Column="2"
@@ -320,30 +320,30 @@
                                                                                                TextTrimming="CharacterEllipsis"
                                                                                                ToolTip="{Binding FileName}"
                                                                                                VerticalAlignment="Center" />
-                                                                                    <Border Background="{DynamicResource SurfaceAltBrush}"
-                                                                                            BorderBrush="{DynamicResource BorderSoftBrush}"
+                                                                                    <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                                                                                            BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                                                                                             BorderThickness="1"
-                                                                                            CornerRadius="4"
+                                                                                            CornerRadius="{StaticResource MdShapeExtraSmall}"
                                                                                             Padding="5,1"
                                                                                             Margin="8,0,0,0"
                                                                                             VerticalAlignment="Center"
                                                                                             Visibility="{Binding HasKindTag, Converter={StaticResource BoolToVisibility}}">
                                                                                         <TextBlock Text="{Binding KindTag}"
-                                                                                                   FontSize="9"
-                                                                                                   Foreground="{DynamicResource TextMutedBrush}" />
+                                                                                                   FontSize="12"
+                                                                                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
                                                                                     </Border>
                                                                                 </StackPanel>
                                                                                 <TextBlock Grid.Column="1"
                                                                                            Text="{Binding SuggestionText}"
-                                                                                           FontSize="10"
-                                                                                           Foreground="{DynamicResource TextMutedBrush}"
+                                                                                           FontSize="12"
+                                                                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                                                            VerticalAlignment="Center"
                                                                                            Margin="10,0,10,0"
                                                                                            Visibility="{Binding IsSelectable, Converter={StaticResource InverseBoolToVisibility}}" />
                                                                                 <TextBlock Grid.Column="2"
                                                                                            Text="{Binding SizeText}"
-                                                                                           FontSize="10"
-                                                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                                           FontSize="12"
+                                                                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                                                                            HorizontalAlignment="Right"
                                                                                            VerticalAlignment="Center" />
                                                                                 <CheckBox Grid.Column="3"
@@ -361,8 +361,8 @@
                                                     </ItemsControl.ItemTemplate>
                                                 </ItemsControl>
                                                 <TextBlock Text="{Binding EmptyText}"
-                                                           FontSize="10"
-                                                           Foreground="{DynamicResource TextMutedBrush}"
+                                                           FontSize="12"
+                                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                            Margin="4,10,0,2"
                                                            Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}" />
                                             </StackPanel>
@@ -376,8 +376,8 @@
             </ItemsControl>
 
             <TextBlock Text="{loc:Loc Key=storage.privacy.note}"
-                       FontSize="10"
-                       Foreground="{DynamicResource TextMutedBrush}"
+                       FontSize="12"
+                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                        TextWrapping="Wrap"
                        Margin="2,8,2,24" />
         </StackPanel>

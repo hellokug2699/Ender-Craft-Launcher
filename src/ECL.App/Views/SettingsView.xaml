@@ -10,7 +10,7 @@
             <Setter Property="IsEnabled" Value="{Binding IsAvailable}" />
             <Style.Triggers>
                 <Trigger Property="IsEnabled" Value="False">
-                    <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceSubtleBrush}" />
                 </Trigger>
                 <DataTrigger Binding="{Binding IsAvailable}" Value="False">
                     <Setter Property="ToolTip" Value="{Binding UnavailableReason}" />
@@ -45,7 +45,7 @@
         <Border Grid.Column="0"
                 Width="176"
                 Padding="0,0,14,0"
-                BorderBrush="{DynamicResource BorderSoftBrush}"
+                BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                 BorderThickness="0,0,1,0"
                 Visibility="{Binding IsNavigationCollapsed, Converter={StaticResource InverseBoolToVisibility}}">
             <Grid>
@@ -59,7 +59,7 @@
                                Style="{StaticResource EmphasisText}"
                                FontSize="14" />
                     <TextBlock Text="{loc:Loc Key=settings.shell.subtitle}"
-                               Foreground="{DynamicResource TextMutedBrush}"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                FontSize="11"
                                TextWrapping="Wrap"
                                Margin="0,3,0,0" />
@@ -83,8 +83,8 @@
                                            ToolTip="{Binding Title}"
                                            AutomationProperties.Name="{Binding Title}" />
                                 <TextBlock Text="{loc:Loc Key=settings.nav.unavailable.badge}"
-                                           Foreground="{DynamicResource TextMutedBrush}"
-                                           FontSize="9"
+                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                           FontSize="12"
                                            Margin="0,2,0,0"
                                            Visibility="{Binding IsAvailable, Converter={StaticResource InverseBoolToVisibility}}" />
                             </StackPanel>
@@ -123,8 +123,8 @@
                                        ToolTip="{Binding Title}" />
                             <TextBlock Grid.Column="1"
                                        Text="{loc:Loc Key=settings.nav.unavailable.badge}"
-                                       Foreground="{DynamicResource TextMutedBrush}"
-                                       FontSize="9"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                       FontSize="12"
                                        Margin="10,0,0,0"
                                        VerticalAlignment="Center"
                                        Visibility="{Binding IsAvailable, Converter={StaticResource InverseBoolToVisibility}}" />
@@ -143,7 +143,7 @@
                     <TextBox Text="{Binding SearchText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                              AutomationProperties.Name="{loc:Loc Key=settings.search.placeholder}" />
                     <TextBlock Text="{loc:Loc Key=settings.search.placeholder}"
-                               Foreground="{DynamicResource TextMutedBrush}"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                FontSize="11"
                                Margin="10,0,0,0"
                                VerticalAlignment="Center"
@@ -194,7 +194,7 @@
                 </Grid.RowDefinitions>
 
                 <TextBlock Text="{Binding SearchSummary}"
-                           Foreground="{DynamicResource TextMutedBrush}"
+                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                            FontSize="11"
                            Margin="0,0,0,8"
                            Visibility="{Binding HasSearchResults, Converter={StaticResource BoolToVisibility}}" />
@@ -217,14 +217,14 @@
                                                        FontSize="12"
                                                        Style="{StaticResource EmphasisText}" />
                                             <TextBlock Text="{Binding PageTitle}"
-                                                       Foreground="{DynamicResource TextMutedBrush}"
-                                                       FontSize="10"
+                                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                                       FontSize="12"
                                                        Margin="8,0,0,0"
                                                        VerticalAlignment="Center" />
                                         </StackPanel>
                                         <TextBlock Text="{Binding Description}"
-                                                   Foreground="{DynamicResource TextMutedBrush}"
-                                                   FontSize="10"
+                                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                                   FontSize="12"
                                                    TextWrapping="Wrap"
                                                    Margin="0,3,0,0" />
                                     </StackPanel>
@@ -236,7 +236,7 @@
 
                 <TextBlock Grid.Row="1"
                            Text="{loc:Loc Key=settings.search.empty}"
-                           Foreground="{DynamicResource TextMutedBrush}"
+                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                            FontSize="11"
                            TextWrapping="Wrap"
                            Visibility="{Binding HasNoSearchResults, Converter={StaticResource BoolToVisibility}}" />

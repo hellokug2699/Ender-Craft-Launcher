@@ -8,19 +8,17 @@
         详情、目标确认与条级进度都由页面状态与统一弹窗承载，不在视图里做业务判断。
     -->
     <StackPanel>
-        <StackPanel Margin="0,0,0,4">
-            <TextBlock Text="{Binding Title}" Style="{StaticResource SectionText}" />
+        <StackPanel Margin="{StaticResource MdContentCompactSpacing}">
+            <TextBlock Text="{Binding Title}" Style="{StaticResource MdTitleLargeText}" />
             <TextBlock Text="{Binding Subtitle}"
-                       Foreground="{DynamicResource TextSecondaryBrush}"
-                       FontSize="11"
-                       TextWrapping="Wrap"
+                       Style="{StaticResource MdSupportingText}"
                        Margin="0,6,0,0" />
         </StackPanel>
 
         <!-- 能力未接入的分类如实显示原因，不放伪入口。当前五类均有真实入口。 -->
         <StackPanel>
             <!-- ==================== 第一行：搜索 ==================== -->
-            <Border Style="{StaticResource Card}" Margin="0,12,0,0">
+            <Border Style="{StaticResource Card}" Margin="0,12,0,0" Padding="{StaticResource MdContentCardPadding}">
                 <StackPanel>
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -28,13 +26,13 @@
                             <ColumnDefinition Width="10" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <Border CornerRadius="11" BorderThickness="1">
+                        <Border CornerRadius="{StaticResource MdShapeMedium}" BorderThickness="1">
                             <Border.Style>
                                 <Style TargetType="Border">
                                     <Setter Property="BorderBrush" Value="Transparent" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsSearchInputInvalid}" Value="True">
-                                            <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource MdErrorBrush}" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -50,15 +48,12 @@
                                 IsEnabled="{Binding CanSearch}" />
                     </Grid>
                     <TextBlock Text="{Binding EnglishOnlyHint}"
-                               FontSize="10"
-                               TextWrapping="Wrap"
                                Margin="0,6,0,0">
                         <TextBlock.Style>
-                            <Style TargetType="TextBlock">
-                                <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource MdSupportingText}">
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding IsSearchInputInvalid}" Value="True">
-                                        <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+                                        <Setter Property="Foreground" Value="{DynamicResource MdErrorBrush}" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -68,7 +63,7 @@
                     <!-- 来源切换：全部 / CurseForge / Modrinth（不跨来源合并）。 -->
                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                         <TextBlock Text="{Binding SourceLabel}"
-                                   Style="{StaticResource LabelText}"
+                                   Style="{StaticResource MdLabelMediumText}"
                                    VerticalAlignment="Center"
                                    Margin="0,0,10,0" />
                         <ListBox ItemsSource="{Binding Sources}"
@@ -85,8 +80,7 @@
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
                                     <TextBlock Text="{Binding Title}"
-                                               FontSize="10"
-                                               Style="{StaticResource EmphasisText}" />
+                                               Style="{StaticResource MdLabelMediumText}" />
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
                         </ListBox>
@@ -106,7 +100,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="{Binding TargetInstanceLabel}" Style="{StaticResource LabelText}" />
+                            <TextBlock Text="{Binding TargetInstanceLabel}" Style="{StaticResource MdLabelMediumText}" />
                             <ComboBox ItemsSource="{Binding TargetInstances}"
                                       SelectedItem="{Binding SelectedInstance, Mode=TwoWay}"
                                       ItemTemplate="{StaticResource NameItemTemplate}"
@@ -115,17 +109,15 @@
                         </StackPanel>
                         <TextBlock Grid.Column="2"
                                    Text="{Binding InstanceHint}"
-                                   FontSize="10"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   TextWrapping="Wrap"
+                                   Style="{StaticResource MdSupportingText}"
                                    MaxWidth="260"
                                    VerticalAlignment="Bottom"
                                    Margin="0,0,0,6" />
                     </Grid>
 
                     <TextBlock Text="{Binding NoInstancesText}"
-                               FontSize="10"
-                               Foreground="{DynamicResource WarningBrush}"
+                               Foreground="{DynamicResource MdErrorBrush}"
+                               FontSize="12"
                                TextWrapping="Wrap"
                                Margin="0,8,0,0"
                                Visibility="{Binding ShowNoInstances, Converter={StaticResource BoolToVisibility}}" />
@@ -139,7 +131,7 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="{Binding WorldLabel}" Style="{StaticResource LabelText}" />
+                            <TextBlock Text="{Binding WorldLabel}" Style="{StaticResource MdLabelMediumText}" />
                             <ComboBox ItemsSource="{Binding Worlds}"
                                       SelectedItem="{Binding SelectedWorld, Mode=TwoWay}"
                                       AutomationProperties.Name="{Binding WorldLabel}"
@@ -147,10 +139,9 @@
                                 <ComboBox.ItemTemplate>
                                     <DataTemplate>
                                         <StackPanel>
-                                            <TextBlock Text="{Binding Name}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Name}" Style="{StaticResource MdLabelMediumText}" TextTrimming="CharacterEllipsis" />
                                             <TextBlock Text="{Binding Detail}"
-                                                       FontSize="9"
-                                                       Foreground="{DynamicResource TextMutedBrush}"
+                                                       Style="{StaticResource MdSupportingText}"
                                                        TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
                                     </DataTemplate>
@@ -159,9 +150,7 @@
                         </StackPanel>
                         <TextBlock Grid.Column="2"
                                    Text="{Binding WorldHint}"
-                                   FontSize="10"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   TextWrapping="Wrap"
+                                   Style="{StaticResource MdSupportingText}"
                                    MaxWidth="300"
                                    VerticalAlignment="Bottom"
                                    Margin="0,0,0,6" />
@@ -171,14 +160,14 @@
                                  Margin="0,8,0,0"
                                  Visibility="{Binding IsLoadingWorlds, Converter={StaticResource BoolToVisibility}}" />
                     <TextBlock Text="{Binding NoWorldsText}"
-                               FontSize="10"
-                               Foreground="{DynamicResource WarningBrush}"
+                               Foreground="{DynamicResource MdErrorBrush}"
+                               FontSize="12"
                                TextWrapping="Wrap"
                                Margin="0,8,0,0"
                                Visibility="{Binding ShowNoWorlds, Converter={StaticResource BoolToVisibility}}" />
                     <TextBlock Text="{Binding WorldWarnings}"
-                               FontSize="10"
-                               Foreground="{DynamicResource WarningBrush}"
+                               Foreground="{DynamicResource MdErrorBrush}"
+                               FontSize="12"
                                TextWrapping="Wrap"
                                Margin="0,6,0,0"
                                Visibility="{Binding WorldWarnings, Converter={StaticResource StringToVisibility}}" />
@@ -186,19 +175,28 @@
                     <Grid Margin="0,10,0,0"
                           Visibility="{Binding ShowsCustomFilters, Converter={StaticResource BoolToVisibility}}">
                         <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*" />
-                            <ColumnDefinition Width="12" />
-                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="2*" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="1*" />
+                            <ColumnDefinition Width="10" />
+                            <ColumnDefinition Width="1.2*" />
                         </Grid.ColumnDefinitions>
                         <StackPanel>
-                            <TextBlock Text="{Binding GameVersionLabel}" Style="{StaticResource LabelText}" />
+                            <TextBlock Text="{Binding GameVersionLabel}" Style="{StaticResource MdLabelMediumText}" />
                             <ComboBox ItemsSource="{Binding GameVersions}"
                                       SelectedItem="{Binding SelectedGameVersion, Mode=TwoWay}"
                                       ItemTemplate="{StaticResource DisplayNameItemTemplate}"
                                       AutomationProperties.Name="{Binding GameVersionLabel}" />
                         </StackPanel>
                         <StackPanel Grid.Column="2">
-                            <TextBlock Text="{Binding LoaderLabel}" Style="{StaticResource LabelText}" />
+                            <TextBlock Text="{Binding VersionTypeLabel}" Style="{StaticResource MdLabelMediumText}" />
+                            <ComboBox ItemsSource="{Binding VersionTypes}"
+                                      SelectedItem="{Binding SelectedVersionType, Mode=TwoWay}"
+                                      ItemTemplate="{StaticResource TitleItemTemplate}"
+                                      AutomationProperties.Name="{Binding VersionTypeLabel}" />
+                        </StackPanel>
+                        <StackPanel Grid.Column="4">
+                            <TextBlock Text="{Binding LoaderLabel}" Style="{StaticResource MdLabelMediumText}" />
                             <ComboBox ItemsSource="{Binding LoaderChoices}"
                                       SelectedItem="{Binding SelectedLoader, Mode=TwoWay}"
                                       ItemTemplate="{StaticResource TitleItemTemplate}"
@@ -207,23 +205,19 @@
                     </Grid>
 
                     <TextBlock Text="{Binding InstanceHint}"
-                               FontSize="10"
-                               Foreground="{DynamicResource TextMutedBrush}"
-                               TextWrapping="Wrap"
+                               Style="{StaticResource MdSupportingText}"
                                Margin="0,8,0,0"
                                Visibility="{Binding ShowsCustomFilters, Converter={StaticResource BoolToVisibility}}" />
 
-                    <Border Background="{DynamicResource SurfaceAltBrush}"
-                            BorderBrush="{DynamicResource BorderSoftBrush}"
+                    <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                            BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                             BorderThickness="1"
-                            CornerRadius="8"
-                            Padding="10,8"
+                            CornerRadius="{StaticResource MdShapeSmall}"
+                            Padding="12,10"
                             Margin="0,10,0,0"
                             Visibility="{Binding ShowsShaderSupport, Converter={StaticResource BoolToVisibility}}">
                         <TextBlock Text="{Binding ShaderSupportNote}"
-                                   FontSize="10"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   TextWrapping="Wrap" />
+                                   Style="{StaticResource MdSupportingText}" />
                     </Border>
                 </StackPanel>
             </Border>
@@ -234,11 +228,11 @@
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
-                <TextBlock Text="{Binding ResultSummary}" Style="{StaticResource SectionText}" />
+                <TextBlock Text="{Binding ResultSummary}" Style="{StaticResource MdTitleMediumText}" />
                 <TextBlock Grid.Column="1"
                            Text="{Binding StatusMessage}"
-                           Foreground="{DynamicResource TextMutedBrush}"
-                           FontSize="10"
+                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                           FontSize="12"
                            VerticalAlignment="Center"
                            TextWrapping="Wrap"
                            MaxWidth="360" />
@@ -246,15 +240,14 @@
             <ProgressBar Height="3" IsIndeterminate="True"
                          Visibility="{Binding IsSearching, Converter={StaticResource BoolToVisibility}}" />
             <TextBlock Text="{Binding SearchWarnings}"
-                       Foreground="{DynamicResource WarningBrush}"
-                       FontSize="10"
+                       Foreground="{DynamicResource MdErrorBrush}"
+                       FontSize="12"
                        TextWrapping="Wrap"
                        Margin="0,4,0,0"
                        Visibility="{Binding SearchWarnings, Converter={StaticResource StringToVisibility}}" />
 
             <TextBlock Text="{Binding ListHint}"
-                       FontSize="10"
-                       Foreground="{DynamicResource TextMutedBrush}"
+                       Style="{StaticResource MdSupportingText}"
                        Margin="0,4,0,8"
                        Visibility="{Binding HasResults, Converter={StaticResource BoolToVisibility}}" />
 
@@ -270,80 +263,98 @@
                                     <ColumnDefinition Width="44" />
                                     <ColumnDefinition Width="12" />
                                     <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="104" />
-                                    <ColumnDefinition Width="96" />
-                                    <ColumnDefinition Width="80" />
-                                    <ColumnDefinition Width="84" />
                                 </Grid.ColumnDefinitions>
-                                <Border Width="40" Height="40" CornerRadius="10"
-                                        Background="{DynamicResource InputBrush}"
-                                        BorderBrush="{DynamicResource BorderSoftBrush}"
+                                <Border Width="44" Height="44" CornerRadius="{StaticResource MdShapeMedium}"
+                                        Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                                        BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                                         BorderThickness="1"
                                         VerticalAlignment="Center">
-                                    <Image Source="{Binding IconUrl}" Stretch="Uniform" Margin="3" />
-                                </Border>
-                                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,12,0">
-                                    <TextBlock Text="{Binding Name}"
-                                               FontSize="13"
-                                               Style="{StaticResource EmphasisText}"
-                                               TextTrimming="CharacterEllipsis" />
-                                    <TextBlock Text="{Binding Summary}"
-                                               Foreground="{DynamicResource TextSecondaryBrush}"
-                                               FontSize="10"
-                                               TextTrimming="CharacterEllipsis"
-                                               Margin="0,4,0,0" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="3" VerticalAlignment="Center">
-                                    <TextBlock Text="{loc:Loc Key=downloads.discovery.columns.versionRange}"
-                                               FontSize="9"
-                                               Foreground="{DynamicResource TextMutedBrush}" />
-                                    <TextBlock Text="{Binding VersionRangeText}"
-                                               FontSize="10"
-                                               Foreground="{DynamicResource TextSecondaryBrush}"
-                                               TextTrimming="CharacterEllipsis"
-                                               ToolTip="{Binding VersionRangeText}"
-                                               Margin="0,3,0,0" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="4" VerticalAlignment="Center"
-                                            Visibility="{Binding ShowLoader, Converter={StaticResource BoolToVisibility}}">
-                                    <TextBlock Text="{loc:Loc Key=downloads.discovery.columns.loader}"
-                                               FontSize="9"
-                                               Foreground="{DynamicResource TextMutedBrush}" />
-                                    <TextBlock Text="{Binding LoaderText}"
-                                               FontSize="10"
-                                               Foreground="{DynamicResource TextSecondaryBrush}"
-                                               TextTrimming="CharacterEllipsis"
-                                               ToolTip="{Binding LoaderText}"
-                                               Margin="0,3,0,0" />
-                                </StackPanel>
-                                <StackPanel Grid.Column="5" VerticalAlignment="Center">
-                                    <TextBlock Text="{loc:Loc Key=downloads.discovery.columns.source}"
-                                               FontSize="9"
-                                               Foreground="{DynamicResource TextMutedBrush}" />
-                                    <Border Style="{StaticResource Badge}" HorizontalAlignment="Left" Margin="0,3,0,0">
-                                        <TextBlock Text="{Binding SourceLabel}" FontSize="9">
-                                            <TextBlock.Style>
-                                                <Style TargetType="TextBlock">
-                                                    <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+                                    <Grid>
+                                        <Image Source="{Binding IconUrl}" Stretch="Uniform" Margin="3">
+                                            <Image.Style>
+                                                <Style TargetType="Image">
+                                                    <Setter Property="Visibility" Value="Visible" />
                                                     <Style.Triggers>
-                                                        <DataTrigger Binding="{Binding IsModrinth}" Value="True">
-                                                            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+                                                        <DataTrigger Binding="{Binding IconUrl}" Value="{x:Null}">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Image.Style>
+                                        </Image>
+                                        <TextBlock Text="{Binding CoverFallback}"
+                                                   HorizontalAlignment="Center"
+                                                   VerticalAlignment="Center">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource MdTitleMediumText}">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IconUrl}" Value="{x:Null}">
+                                                            <Setter Property="Visibility" Value="Visible" />
                                                         </DataTrigger>
                                                     </Style.Triggers>
                                                 </Style>
                                             </TextBlock.Style>
                                         </TextBlock>
-                                    </Border>
-                                </StackPanel>
-                                <StackPanel Grid.Column="6" VerticalAlignment="Center">
-                                    <TextBlock Text="{loc:Loc Key=downloads.discovery.columns.size}"
-                                               FontSize="9"
-                                               Foreground="{DynamicResource TextMutedBrush}" />
-                                    <TextBlock Text="{Binding SizeText}"
-                                               FontSize="10"
-                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                    </Grid>
+                                </Border>
+                                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                                    <TextBlock Text="{Binding Name}"
+                                               Style="{StaticResource MdLabelLargeText}"
+                                               TextWrapping="Wrap"
                                                TextTrimming="CharacterEllipsis"
-                                               Margin="0,3,0,0" />
+                                               MaxHeight="42"
+                                               ToolTip="{Binding Name}" />
+                                    <TextBlock Text="{Binding Summary}"
+                                               Style="{StaticResource MdSupportingText}"
+                                               TextTrimming="CharacterEllipsis"
+                                               MaxHeight="40"
+                                               ToolTip="{Binding Summary}"
+                                               Margin="0,4,0,0" />
+                                    <WrapPanel Margin="0,6,0,0">
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,16,4">
+                                            <TextBlock Text="{loc:Loc Key=downloads.discovery.columns.versionRange}"
+                                                       Style="{StaticResource MdLabelMediumText}"
+                                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                                            <TextBlock Text="{Binding VersionRangeText}"
+                                                       Style="{StaticResource MdSupportingText}"
+                                                       Margin="6,0,0,0" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,16,4"
+                                                    Visibility="{Binding ShowLoader, Converter={StaticResource BoolToVisibility}}">
+                                            <TextBlock Text="{loc:Loc Key=downloads.discovery.columns.loader}"
+                                                       Style="{StaticResource MdLabelMediumText}"
+                                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                                            <TextBlock Text="{Binding LoaderText}"
+                                                       Style="{StaticResource MdSupportingText}"
+                                                       Margin="6,0,0,0" />
+                                        </StackPanel>
+                                        <Border Background="{DynamicResource MdPrimaryContainerBrush}"
+                                                CornerRadius="{StaticResource MdShapeExtraSmall}"
+                                                Padding="8,3"
+                                                Margin="0,0,16,4">
+                                            <TextBlock Text="{Binding SourceLabel}">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource MdLabelMediumText}">
+                                                        <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceVariantBrush}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsModrinth}" Value="True">
+                                                                <Setter Property="Foreground" Value="{DynamicResource MdOnPrimaryContainerBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </Border>
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,16,4">
+                                            <TextBlock Text="{loc:Loc Key=downloads.discovery.columns.size}"
+                                                       Style="{StaticResource MdLabelMediumText}"
+                                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                                            <TextBlock Text="{Binding SizeText}"
+                                                       Style="{StaticResource MdSupportingText}"
+                                                       Margin="6,0,0,0" />
+                                        </StackPanel>
+                                    </WrapPanel>
                                 </StackPanel>
                             </Grid>
                         </Button>
@@ -352,16 +363,15 @@
             </ItemsControl>
 
             <Border Style="{StaticResource Card}"
+                    Padding="{StaticResource MdContentCardPadding}"
                     Visibility="{Binding IsEmptyResult, Converter={StaticResource BoolToVisibility}}">
                 <StackPanel VerticalAlignment="Center">
                     <TextBlock Text="{Binding EmptyResultText}"
-                               FontSize="12"
-                               Style="{StaticResource EmphasisText}"
+                               Style="{StaticResource MdTitleSmallText}"
                                TextAlignment="Center"
                                TextWrapping="Wrap" />
                     <TextBlock Text="{Binding StatusMessage}"
-                               FontSize="10"
-                               Foreground="{DynamicResource TextMutedBrush}"
+                               Style="{StaticResource MdSupportingText}"
                                TextAlignment="Center"
                                TextWrapping="Wrap"
                                Margin="0,8,0,0" />

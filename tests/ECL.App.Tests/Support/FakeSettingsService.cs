@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using Ecl.Configuration;
 using Ecl.Configuration.Settings;
@@ -18,6 +18,28 @@ internal sealed class FakeSettingsService : ISettingsService
     {
         ["launcher.checkUpdates"] = "true",
         ["launcher.updateChannel"] = "main",
+        // F-12：桌面生命周期键的默认值必须与 LauncherOptionsProvider 一致，
+        // 否则测试会隐式依赖“未配置 = false”这种与真实设置不同的行为。
+        ["launcher.startWithWindows"] = "false",
+        ["launcher.startMinimizedToTray"] = "false",
+        ["launcher.showHomeOnStartup"] = "true",
+        ["launcher.closeButtonAction"] = "ask",
+        ["launcher.minimizeAction"] = "taskbar",
+        ["launcher.confirmOnClose"] = "true",
+        ["launcher.updateCheckInterval"] = "startup",
+        ["launcher.notifyTaskCompleted"] = "true",
+        ["launcher.notifyTaskFailed"] = "true",
+        ["launcher.notifyBackgroundTasks"] = "true",
+        ["launcher.showOperationHints"] = "true",
+        ["launcher.confirmOrdinaryActions"] = "true",
+        ["launcher.autoCloseSuccessDialogs"] = "false",
+        ["launcher.update.lastCheckedAt"] = string.Empty,
+        ["launcher.update.lastCheckedChannel"] = string.Empty,
+        // ADR 0056：Rail 默认折叠、默认 Inspector。
+        ["shell.auxiliaryRail.expanded"] = "false",
+        ["shell.auxiliaryRail.mode"] = "inspector",
+        // ADR 0073：主题模式默认跟随系统。
+        ["launcher.themeMode"] = "system",
     };
 
     public IReadOnlyList<OptionDefinition> GetDefinitions(OptionScope? scope = null) => [];
@@ -77,9 +99,9 @@ internal sealed class FakeSettingsService : ISettingsService
         return true;
     }
 
-    public event EventHandler<SettingsChangedEventArgs>? Changed
-    {
-        add { }
-        remove { }
-    }
+    public event EventHandler<SettingsChangedEventArgs>? Changed;
+
+    /// <summary>模拟设置服务在写入成功后触发的变更通知。</summary>
+    public void RaiseChanged(string key, string? instanceId = null) =>
+        Changed?.Invoke(this, new SettingsChangedEventArgs(key, instanceId));
 }

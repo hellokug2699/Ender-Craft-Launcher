@@ -13,27 +13,27 @@
         <Style x:Key="ModeFullButton" TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsFullMode}" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
-                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource MdPrimaryBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource MdPrimaryBrush}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
         <Style x:Key="ModeCustomButton" TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsCustomMode}" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
-                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource MdPrimaryBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource MdPrimaryBrush}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
         <Style x:Key="ModeDiagnosticsButton" TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsDiagnosticsMode}" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
-                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource MdPrimaryBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource MdPrimaryBrush}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -42,19 +42,19 @@
             <Setter Property="Height" Value="6" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsCompleted}" Value="True">
-                    <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource MdSuccessBrush}" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IsPartialResult}" Value="True">
-                    <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource MdWarningBrush}" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding IsFailed}" Value="True">
-                    <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource MdErrorBrush}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
 
         <DataTemplate x:Key="ExportCategoryRow">
-            <Border BorderBrush="{DynamicResource BorderSoftBrush}"
+            <Border BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                     BorderThickness="0,0,0,1"
                     Padding="0,10">
                 <Grid>
@@ -76,13 +76,13 @@
                                    FontSize="12"
                                    FontFamily="{DynamicResource UiMediumFontFamily}" />
                         <TextBlock Text="{Binding Description}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                   FontSize="12"
                                    TextWrapping="Wrap"
                                    Margin="0,2,0,0" />
                         <TextBlock Text="{Binding RiskText}"
-                                   Foreground="{DynamicResource WarningBrush}"
-                                   FontSize="9"
+                                   Foreground="{DynamicResource MdWarningBrush}"
+                                   FontSize="12"
                                    TextWrapping="Wrap"
                                    Margin="0,4,0,0"
                                    Visibility="{Binding HasRisk, Converter={StaticResource BoolToVisibility}}" />
@@ -90,8 +90,8 @@
 
                     <TextBlock Grid.Column="2"
                                Text="{Binding Summary}"
-                               Foreground="{DynamicResource TextMutedBrush}"
-                               FontSize="10"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                               FontSize="12"
                                VerticalAlignment="Top"
                                Margin="12,2,0,0" />
                 </Grid>
@@ -124,20 +124,20 @@
                                 Style="{StaticResource ModeDiagnosticsButton}" />
                     </StackPanel>
                     <TextBlock Text="{Binding FullModeHint}"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               FontSize="10"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                               FontSize="12"
                                TextWrapping="Wrap"
                                Margin="0,10,0,0"
                                Visibility="{Binding IsFullMode, Converter={StaticResource BoolToVisibility}}" />
                     <TextBlock Text="{Binding CustomModeHint}"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               FontSize="10"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                               FontSize="12"
                                TextWrapping="Wrap"
                                Margin="0,10,0,0"
                                Visibility="{Binding IsCustomMode, Converter={StaticResource BoolToVisibility}}" />
                     <TextBlock Text="{Binding DiagnosticsModeHint}"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               FontSize="10"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                               FontSize="12"
                                TextWrapping="Wrap"
                                Margin="0,10,0,0"
                                Visibility="{Binding IsDiagnosticsMode, Converter={StaticResource BoolToVisibility}}" />
@@ -157,8 +157,8 @@
                         <TextBlock Text="{loc:Loc Key=export.categories.title}" Style="{StaticResource SectionText}" VerticalAlignment="Center" />
                         <TextBlock Grid.Column="1"
                                    Text="{Binding SelectedFilesText}"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                   FontSize="12"
                                    VerticalAlignment="Center" />
                     </Grid>
 
@@ -167,8 +167,8 @@
                                   Margin="0,6,0,0" />
 
                     <TextBlock Text="{Binding PermanentExclusionNote}"
-                               Foreground="{DynamicResource TextMutedBrush}"
-                               FontSize="9"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                               FontSize="12"
                                TextWrapping="Wrap"
                                Margin="0,10,0,0" />
                 </StackPanel>
@@ -181,33 +181,33 @@
                 <StackPanel>
                     <TextBlock Text="{loc:Loc Key=export.diagnostics.title}" Style="{StaticResource SectionText}" />
                     <TextBlock Text="{Binding DiagnosticsNote}"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               FontSize="10"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                               FontSize="12"
                                TextWrapping="Wrap"
                                Margin="0,8,0,0" />
                     <TextBlock Text="{Binding PermanentExclusionNote}"
-                               Foreground="{DynamicResource TextMutedBrush}"
-                               FontSize="9"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                               FontSize="12"
                                TextWrapping="Wrap"
                                Margin="0,8,0,0" />
                 </StackPanel>
             </Border>
 
             <TextBlock Text="{Binding PlanWarning}"
-                       Foreground="{DynamicResource WarningBrush}"
-                       FontSize="10"
+                       Foreground="{DynamicResource MdWarningBrush}"
+                       FontSize="12"
                        TextWrapping="Wrap"
                        Margin="0,0,0,10"
                        Visibility="{Binding PlanWarning, Converter={StaticResource StringToVisibility}}" />
             <TextBlock Text="{Binding ErrorMessage}"
-                       Foreground="{DynamicResource DangerBrush}"
-                       FontSize="10"
+                       Foreground="{DynamicResource MdErrorBrush}"
+                       FontSize="12"
                        TextWrapping="Wrap"
                        Margin="0,0,0,10"
                        Visibility="{Binding ErrorMessage, Converter={StaticResource StringToVisibility}}" />
             <TextBlock Text="{Binding StatusMessage}"
-                       Foreground="{DynamicResource TextSecondaryBrush}"
-                       FontSize="10"
+                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                       FontSize="12"
                        TextWrapping="Wrap"
                        Margin="0,0,0,10"
                        Visibility="{Binding StatusMessage, Converter={StaticResource StringToVisibility}}" />
@@ -222,16 +222,16 @@
                         </Grid.ColumnDefinitions>
                         <StackPanel VerticalAlignment="Center">
                             <TextBlock Text="{Binding EstimateText}"
-                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                        FontSize="11" />
                             <TextBlock Text="{Binding ProgressStage}"
-                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       Foreground="{DynamicResource MdOnSurfaceBrush}"
                                        FontSize="11"
                                        Margin="0,4,0,0"
                                        Visibility="{Binding ProgressStage, Converter={StaticResource StringToVisibility}}" />
                             <TextBlock Text="{Binding ProgressDetail}"
-                                       Foreground="{DynamicResource TextMutedBrush}"
-                                       FontSize="9"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                       FontSize="12"
                                        Margin="0,2,0,0"
                                        Visibility="{Binding ProgressDetail, Converter={StaticResource StringToVisibility}}" />
                         </StackPanel>
@@ -257,19 +257,19 @@
                                 Visibility="{Binding HasResult, Converter={StaticResource BoolToVisibility}}">
                         <TextBlock Text="{Binding ResultTitle}" Style="{StaticResource SectionText}" />
                         <TextBlock Text="{Binding ResultSummary}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                   FontSize="12"
                                    TextWrapping="Wrap"
                                    Margin="0,4,0,0" />
                         <TextBlock Text="{Binding ResultPath}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                   FontSize="12"
                                    TextWrapping="Wrap"
                                    Margin="0,4,0,0" />
                         <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
-                            <TextBlock Text="{Binding ResultSize}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" />
-                            <TextBlock Text=" · " FontSize="10" Foreground="{DynamicResource TextMutedBrush}" />
-                            <TextBlock Text="{Binding ResultFiles}" FontSize="10" Foreground="{DynamicResource TextMutedBrush}" />
+                            <TextBlock Text="{Binding ResultSize}" FontSize="12" Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
+                            <TextBlock Text=" · " FontSize="12" Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
+                            <TextBlock Text="{Binding ResultFiles}" FontSize="12" Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
                         </StackPanel>
                         <Button Content="{Binding OpenFolderText}"
                                 Command="{Binding OpenFolderCommand}"
@@ -280,24 +280,24 @@
                         <StackPanel Margin="0,12,0,0"
                                     Visibility="{Binding HasSkipped, Converter={StaticResource BoolToVisibility}}">
                             <TextBlock Text="{Binding SkippedTitle}"
-                                       Foreground="{DynamicResource WarningBrush}"
-                                       FontSize="10"
+                                       Foreground="{DynamicResource MdWarningBrush}"
+                                       FontSize="12"
                                        FontFamily="{DynamicResource UiMediumFontFamily}" />
                             <ItemsControl ItemsSource="{Binding Skipped}" Margin="0,4,0,0">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <StackPanel Margin="0,2,0,0">
                                             <TextBlock Text="{Binding RelativePath}"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                                       FontSize="10"
+                                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                                       FontSize="12"
                                                        TextTrimming="CharacterEllipsis" />
                                             <TextBlock Text="{Binding ReasonText}"
-                                                       Foreground="{DynamicResource WarningBrush}"
-                                                       FontSize="9"
+                                                       Foreground="{DynamicResource MdWarningBrush}"
+                                                       FontSize="12"
                                                        TextWrapping="Wrap" />
                                             <TextBlock Text="{Binding DetailText}"
-                                                       Foreground="{DynamicResource TextMutedBrush}"
-                                                       FontSize="9"
+                                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                                       FontSize="12"
                                                        TextWrapping="Wrap"
                                                        Visibility="{Binding HasDetail, Converter={StaticResource BoolToVisibility}}" />
                                         </StackPanel>

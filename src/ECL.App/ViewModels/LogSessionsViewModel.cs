@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -13,7 +13,9 @@ using Ecl.App.Dialogs;
 using Ecl.App.Dialogs.ViewModels;
 using Ecl.App.Services;
 using Ecl.App.Shell.Inspector;
+using Ecl.App.ViewModels.Home;
 using Ecl.App.ViewModels.LogSessions;
+using Ecl.Configuration.Settings;
 using Ecl.Core;
 using Ecl.Core.Diagnostics;
 using Ecl.Core.Localization;
@@ -55,24 +57,43 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
     private readonly IDialogEngine _dialogs;
     private readonly IDialogService _dialogService;
     private readonly IAppPaths _paths;
+    private readonly ISettingsService _settings;
     private readonly ILogger<LogSessionsViewModel> _logger;
     private readonly DispatcherTimer _timer;
     private readonly List<LogLineViewModel> _allLines = [];
     private readonly List<LogLineViewModel> _matches = [];
     private readonly List<LogSessionRowViewModel> _rows = [];
+    private readonly List<LogLineViewModel> _selectedLines = [];
 
     private int _maxLines = MaxLines;
     private bool _disposed;
     private bool _polling;
+    private bool _loadingDisplayPreferences;
     private long _sourceOffset;
     private long _sourceWindowStart;
     private SessionArtifact? _evidenceArtifact;
+    /// <summary>当前证据窗口的锚点：崩溃类证据从开头读，其余从末尾读。</summary>
+    private SessionEvidenceAnchor _evidenceAnchor = SessionEvidenceAnchor.Tail;
     private string? _targetSessionId;
     private string? _instanceFocusId;
     private string? _instanceFocusName;
     private bool _suppressFilterRefresh;
     private int _currentMatchIndex = -1;
+    private Task _sessionsLoad = Task.CompletedTask;
+    private Task _sessionSourcesLoad = Task.CompletedTask;
     private Task _sourceLoad = Task.CompletedTask;
+    /// <summary>最近一次描述到的来源状态；轮询用它比较变化，也供停滞提示使用，避免每秒回调磁盘。</summary>
+    private IReadOnlyList<SessionLogSourceInfo> _sourceStates = [];
+    /// <summary>来源/证据身份签名：只有身份字段变化才重建列表，不把每秒的文件大小当成变化。</summary>
+    private string _sourceSignature = string.Empty;
+    private string _evidenceSignature = string.Empty;
+    private CancellationTokenSource? _searchCancellation;
+    private int _searchVersion;
+    /// <summary>来源/会话切换代次：异步读取返回时若代次已变，丢弃过期结果，避免旧来源覆盖新视图。</summary>
+    private int _loadGeneration;
+    private CancellationTokenSource? _filterDebounce;
+    // 小集合直接同步搜索（测试与低延迟），大集合才移出 UI 线程，避免每次键入都等待全量扫描。
+    private const int SynchronousSearchThreshold = 4000;
 
     public LogSessionsViewModel(
         IGameSessionService sessions,
@@ -84,6 +105,7 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         IDialogEngine dialogs,
         IDialogService dialogService,
         IAppPaths paths,
+        ISettingsService settings,
         ILogger<LogSessionsViewModel> logger)
     {
         _sessions = sessions;
@@ -95,6 +117,7 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         _dialogs = dialogs;
         _dialogService = dialogService;
         _paths = paths;
+        _settings = settings;
         _logger = logger;
 
         SessionsView = CollectionViewSource.GetDefaultView(Sessions);
@@ -131,6 +154,7 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         _selectedStateFilter = StateFilterOptions[0];
         _selectedTimeFilter = TimeFilterOptions[0];
         _selectedInstanceFilter = InstanceFilterOptions[0];
+        LoadDisplayPreferences();
     }
 
     public ObservableCollection<LogSessionRowViewModel> Sessions { get; } = [];
@@ -188,11 +212,26 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private bool _hasOlderLines;
 
+    /// <summary>已加载窗口之前/之后都还有内容：证据可以双向翻阅，不能用“更早内容”冒充更晚内容。</summary>
+    [ObservableProperty]
+    private bool _hasNewerLines;
+
+    /// <summary>搜索与过滤默认收进浮动面板，不占用日志正文的垂直空间。</summary>
+    [ObservableProperty]
+    private bool _isFilterPanelOpen;
+
     [ObservableProperty]
     private bool _isBusy;
 
     [ObservableProperty]
     private bool _isNarrow;
+
+    /// <summary>
+    /// 中央阅读区放不下“多行来源页签 + 工具栏”时改用单行来源选择器。
+    /// 只压缩来源选择器，不改变会话栏的折叠策略（那是 <see cref="IsNarrow"/> 的职责）。
+    /// </summary>
+    [ObservableProperty]
+    private bool _isCompactSources;
 
     [ObservableProperty]
     private string _statusMessage = string.Empty;
@@ -263,15 +302,51 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private string _loadedRangeText = string.Empty;
 
+    /// <summary>
+    /// F-09 S5：运行期停滞提示。它是**不确定**提示：只有“已运行较久 + 一段时间的来源没有增长”
+    /// 同时成立才出现，并且永远不表述为“卡死”；控制台模式等采集空洞会说明“静默不代表无输出”。
+    /// </summary>
+    [ObservableProperty]
+    private string _stallHint = string.Empty;
+
+    /// <summary>F-09 S4：启动失败后自动打开日志工作区（只影响导航，不影响采集）。</summary>
+    [ObservableProperty]
+    private bool _autoOpenOnFailure;
+
+    /// <summary>F-09 S8：当前多选的行数；0 表示只有单选行或没有选择。</summary>
+    [ObservableProperty]
+    private int _selectedLineCount;
+
+    public bool HasStallHint => !string.IsNullOrWhiteSpace(StallHint);
+
+    public bool HasSelection => SelectedLine is not null || _selectedLines.Count > 0;
+
+    public string CopySelectedText => SelectedLineCount > 1
+        ? _localizer.Get("logs.copySelectedCount", SelectedLineCount)
+        : _localizer.Get("logs.copySelected");
+
+    public string AutoOpenText => _localizer.Get(
+        "logs.autoOpen.toggle",
+        _localizer.Get(AutoOpenOnFailure ? "logs.autoOpen.on" : "logs.autoOpen.off"));
+
     public bool HasTargetUnavailable => !string.IsNullOrWhiteSpace(TargetUnavailableMessage);
 
     public bool HasInstanceFocus => !string.IsNullOrWhiteSpace(InstanceFocusMessage);
 
     public bool CanLoadOlder => HasOlderLines &&
-                                SelectedSource is { IsAvailable: true, IsEvidence: false } &&
+                                SelectedSource is { IsAvailable: true } &&
                                 _allLines.Count < _maxLines;
 
+    /// <summary>证据窗口之后还有内容时可继续向下读取；崩溃报告的开头窗口通常就停在这里。</summary>
+    public bool CanLoadNewer => IsEvidenceSource && HasNewerLines && _allLines.Count < _maxLines;
+
     public bool IsEvidenceSource => SelectedSource?.IsEvidence == true;
+
+    /// <summary>当前证据是否按开头锚点显示（崩溃报告/JVM 致命错误日志的默认行为）。</summary>
+    public bool IsEvidenceHead => IsEvidenceSource && _evidenceAnchor == SessionEvidenceAnchor.Head;
+
+    /// <summary>跟随只对“最新内容在末尾”的视图有意义；按开头阅读证据时不能把人拽到末尾。</summary>
+    public bool FollowsTail => Follow && !IsEvidenceHead;
 
     public bool ShowSessionSplitter => IsSessionListOpen && !IsNarrow;
 
@@ -301,7 +376,9 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
 
     public void Activate()
     {
-        RefreshSessions(_targetSessionId is null);
+        // 会话清单来自磁盘（每个会话一个 manifest），不能在 UI 线程同步枚举；
+        // 首屏先呈现加载状态，清单在后台读取完成后统一回填（logs.md §9 生命周期）。
+        _sessionsLoad = RefreshSessionsAsync(_targetSessionId is null);
         _timer.Start();
     }
 
@@ -316,9 +393,13 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         var target = string.IsNullOrWhiteSpace(sessionId) ? null : sessionId;
         _targetSessionId = target;
         SetTargetUnavailable(string.Empty);
+        _sessionsLoad = FocusSessionAsync(target);
+    }
 
-        RefreshSessions(selectFallback: target is null);
-        if (target is null)
+    private async Task FocusSessionAsync(string? target)
+    {
+        await RefreshSessionsAsync(selectFallback: target is null).ConfigureAwait(true);
+        if (target is null || _disposed)
         {
             return;
         }
@@ -350,7 +431,16 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         SetInstanceFocus(_localizer.Get("logs.instanceFocus", instanceName ?? instanceId));
         _targetSessionId = null;
         SetTargetUnavailable(string.Empty);
-        RefreshSessions(selectFallback: true);
+        _sessionsLoad = FocusInstanceAsync();
+    }
+
+    private async Task FocusInstanceAsync()
+    {
+        await RefreshSessionsAsync(selectFallback: false).ConfigureAwait(true);
+        if (_disposed)
+        {
+            return;
+        }
 
         // 实例快捷入口的默认选中项必须来自筛选后的可见会话；
         // 没有该实例的会话时保持空选择，由空状态说明实例上下文。
@@ -384,13 +474,29 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void RefreshSessions()
     {
-        RefreshSessions(selectFallback: _targetSessionId is null);
+        _sessionsLoad = RefreshSessionsAsync(selectFallback: _targetSessionId is null);
     }
 
-    private void RefreshSessions(bool selectFallback)
+    private async Task RefreshSessionsAsync(bool selectFallback)
     {
         var selectedId = SelectedSession?.Id;
-        var sessions = _sessions.List();
+        IReadOnlyList<GameLogSession> sessions;
+        try
+        {
+            // 目录枚举与 manifest 反序列化在后台完成；UI 线程只做集合回填。
+            sessions = await Task.Run(() => _sessions.List()).ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(exception, "读取游戏日志会话失败。");
+            return;
+        }
+
+        if (_disposed)
+        {
+            return;
+        }
+
         _rows.Clear();
         foreach (var session in sessions)
         {
@@ -550,30 +656,92 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
 
     partial void OnMetadataSearchChanged(string value) => ApplySessionFilter();
 
-    partial void OnFilterTraceChanged(bool value) => ApplyLineFilter();
+    partial void OnFilterTraceChanged(bool value)
+    {
+        SaveHiddenLevels();
+        ApplyLineFilter();
+    }
 
-    partial void OnFilterDebugChanged(bool value) => ApplyLineFilter();
+    partial void OnFilterDebugChanged(bool value)
+    {
+        SaveHiddenLevels();
+        ApplyLineFilter();
+    }
 
-    partial void OnFilterInfoChanged(bool value) => ApplyLineFilter();
+    partial void OnFilterInfoChanged(bool value)
+    {
+        SaveHiddenLevels();
+        ApplyLineFilter();
+    }
 
-    partial void OnFilterWarnChanged(bool value) => ApplyLineFilter();
+    partial void OnFilterWarnChanged(bool value)
+    {
+        SaveHiddenLevels();
+        ApplyLineFilter();
+    }
 
-    partial void OnFilterErrorChanged(bool value) => ApplyLineFilter();
+    partial void OnFilterErrorChanged(bool value)
+    {
+        SaveHiddenLevels();
+        ApplyLineFilter();
+    }
 
-    partial void OnFilterFatalChanged(bool value) => ApplyLineFilter();
+    partial void OnFilterFatalChanged(bool value)
+    {
+        SaveHiddenLevels();
+        ApplyLineFilter();
+    }
 
-    partial void OnOnlyWarningsAndErrorsChanged(bool value) => ApplyLineFilter();
+    partial void OnOnlyWarningsAndErrorsChanged(bool value)
+    {
+        SavePreference(LogDisplayKeys.OnlyWarningsAndErrors, value);
+        ApplyLineFilter();
+    }
 
-    partial void OnThreadFilterChanged(string value) => ApplyLineFilter();
+    // 线程/Logger 过滤是逐字输入框：合并快速连击，只重建一次可见集合，
+    // 避免每键入一个字符就清空并重新填充上千行（logs.md §6.2 输入必须即时响应）。
+    partial void OnThreadFilterChanged(string value)
+    {
+        if (_suppressFilterRefresh)
+        {
+            return;
+        }
 
-    partial void OnSearchCaseSensitiveChanged(bool value) => ReapplySearch();
+        _filterDebounce?.Cancel();
+        _filterDebounce?.Dispose();
+        var cancellation = new CancellationTokenSource();
+        _filterDebounce = cancellation;
+        _ = DebounceFilterAsync(cancellation);
+    }
 
-    partial void OnSearchUseRegexChanged(bool value) => ReapplySearch();
+    private async Task DebounceFilterAsync(CancellationTokenSource cancellation)
+    {
+        try
+        {
+            await Task.Delay(180, cancellation.Token).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (_disposed || cancellation.IsCancellationRequested)
+        {
+            return;
+        }
+
+        RebuildVisibleLines();
+        await ReapplySearchAsync().ConfigureAwait(true);
+    }
+
+    partial void OnSearchCaseSensitiveChanged(bool value) => _ = ReapplySearchAsync();
+
+    partial void OnSearchUseRegexChanged(bool value) => _ = ReapplySearchAsync();
 
     private void ApplyLineFilter()
     {
         RebuildVisibleLines();
-        ReapplySearch();
+        _ = ReapplySearchAsync();
     }
 
     partial void OnSelectedSessionChanged(LogSessionRowViewModel? value)
@@ -590,9 +758,18 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         ClearLoadedLines();
         Evidence.Clear();
         Sources.Clear();
+        // 来源/证据签名与快照属于上一个会话，必须一起清空，否则新会话会被误判为“没有变化”。
+        _sourceStates = [];
+        _sourceSignature = string.Empty;
+        _evidenceSignature = string.Empty;
         _evidenceArtifact = null;
+        _evidenceAnchor = SessionEvidenceAnchor.Tail;
+        NotifyEvidenceAnchorChanged();
         SelectedEvidence = null;
         SearchText = string.Empty;
+        // F-09 S5：切换会话后停滞提示必须重新判定，不能沿用上一个会话的静默状态。
+        SetStallHint(string.Empty);
+        UpdateLineSelection([]);
 
         if (value is null)
         {
@@ -603,16 +780,144 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         }
 
         SessionSummary = $"{value.InstanceName} · {value.StartedText} · {value.StateText}";
-        BuildSources(value);
+        _sessionSourcesLoad = LoadSourcesAsync(value);
         UpdateInspector(value);
     }
 
-    private void BuildSources(LogSessionRowViewModel row)
+    private bool IsCurrentSession(LogSessionRowViewModel row) =>
+        ReferenceEquals(SelectedSession, row);
+
+    /// <summary>
+    /// 读取来源/证据清单需要访问磁盘（文件存在性、大小与写入时间）。放到后台线程，
+    /// 避免在会话切换时阻塞 UI；返回后再回到 UI 线程填充集合。
+    /// </summary>
+    private async Task LoadSourcesAsync(LogSessionRowViewModel row)
     {
-        var sources = _reader.DescribeSources(row.Session);
+        IReadOnlyList<SessionLogSourceInfo> sources;
+        IReadOnlyList<SessionEvidenceItem> evidence;
+        try
+        {
+            (sources, evidence) = await Task.Run(() => (
+                _reader.DescribeSources(row.Session),
+                _reader.DescribeEvidence(row.Session))).ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(exception, "读取会话来源失败：{SessionId}", row.Id);
+            return;
+        }
+
+        if (_disposed || !IsCurrentSession(row))
+        {
+            return;
+        }
+
+        ApplyEvidence(evidence, force: true);
+        ApplySources(sources, evidence, selectPreferred: true);
+    }
+
+    /// <summary>
+    /// 运行期来源刷新（logs.md §3.3：来源按实际可用性逐步出现）。会话开始时隔离日志可能
+    /// 还没有写入、stdout 可能还是空文件、证据要等退出后才登记——这些变化都不会改
+    /// manifest，所以必须按文件状态重新描述来源。否则页面会一直停在进入时的快照上，
+    /// 表现为“游戏在跑，日志页却仍然显示上一次启动的共享 latest.log”。
+    /// </summary>
+    private async Task RefreshSourceStateAsync(LogSessionRowViewModel row, bool forceEvidence)
+    {
+        IReadOnlyList<SessionLogSourceInfo> sources;
+        IReadOnlyList<SessionEvidenceItem> evidence;
+        try
+        {
+            (sources, evidence) = await Task.Run(() => (
+                _reader.DescribeSources(row.Session),
+                _reader.DescribeEvidence(row.Session))).ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogDebug(exception, "刷新会话来源失败：{SessionId}", row.Id);
+            return;
+        }
+
+        if (_disposed || !IsCurrentSession(row))
+        {
+            return;
+        }
+
+        var sourcesChanged = !string.Equals(
+            BuildSourceSignature(sources),
+            _sourceSignature,
+            StringComparison.Ordinal);
+        var evidenceChanged = forceEvidence ||
+                              !string.Equals(
+                                  BuildEvidenceSignature(evidence),
+                                  _evidenceSignature,
+                                  StringComparison.Ordinal);
+        if (!sourcesChanged && !evidenceChanged)
+        {
+            _sourceStates = sources;
+            return;
+        }
+
+        if (evidenceChanged)
+        {
+            ApplyEvidence(evidence, force: true);
+        }
+
+        ApplySources(sources, evidence, selectPreferred: false);
+    }
+
+    /// <summary>来源身份签名：只包含决定“这是哪份日志、是否可用”的字段，不含每秒变化的大小。</summary>
+    private static string BuildSourceSignature(IReadOnlyList<SessionLogSourceInfo> sources) =>
+        string.Join(
+            "|",
+            sources.Select(source =>
+                $"{source.Kind}/{source.Ownership}/{source.Availability}/{source.Path}/{source.Warning}"));
+
+    private static string BuildEvidenceSignature(IReadOnlyList<SessionEvidenceItem> evidence) =>
+        string.Join(
+            "|",
+            evidence.Select(item =>
+                $"{item.Artifact.Id}/{item.Availability}/{item.Size}/{item.Detail}"));
+
+    /// <summary>回填证据清单；仅在身份变化时重建，并按 Artifact Id 保留当前选中证据。</summary>
+    private void ApplyEvidence(IReadOnlyList<SessionEvidenceItem> evidence, bool force)
+    {
+        var signature = BuildEvidenceSignature(evidence);
+        if (!force && string.Equals(signature, _evidenceSignature, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        _evidenceSignature = signature;
+        var selectedId = SelectedEvidence?.Artifact.Id;
+        Evidence.Clear();
+        foreach (var item in evidence)
+        {
+            Evidence.Add(new LogEvidenceRowViewModel(item, _localizer));
+        }
+
+        SelectedEvidence = selectedId is null
+            ? null
+            : Evidence.FirstOrDefault(item =>
+                string.Equals(item.Artifact.Id, selectedId, StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// 用当前文件状态回填来源栏。身份未变的条目保留原实例，避免重建集合让选中项失效；
+    /// 身份变化的条目就地替换，使选中来源切换到新的真实文件并重新读取正文。
+    /// </summary>
+    private void ApplySources(
+        IReadOnlyList<SessionLogSourceInfo> sources,
+        IReadOnlyList<SessionEvidenceItem> evidence,
+        bool selectPreferred)
+    {
+        _sourceStates = sources;
+        _sourceSignature = BuildSourceSignature(sources);
+
+        var desired = new List<LogSourceViewModel>(sources.Count + 1);
         foreach (var source in sources)
         {
-            Sources.Add(new LogSourceViewModel(
+            desired.Add(new LogSourceViewModel(
                 source.Kind,
                 _localizer.Get("logs.source." + SourceKey(source.Kind)),
                 source.Availability == SessionSourceAvailability.Available,
@@ -622,13 +927,7 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
                 source.Ownership));
         }
 
-        var evidence = _reader.DescribeEvidence(row.Session);
-        foreach (var item in evidence)
-        {
-            Evidence.Add(new LogEvidenceRowViewModel(item, _localizer));
-        }
-
-        Sources.Add(new LogSourceViewModel(
+        desired.Add(new LogSourceViewModel(
             SessionLogSourceKind.Evidence,
             _localizer.Get("logs.source.evidence"),
             evidence.Count > 0,
@@ -638,19 +937,63 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
             evidence.Count == 0 ? _localizer.Get("logs.evidence.none") : null,
             null));
 
-        var preferred = Sources.FirstOrDefault(source =>
-                            source.IsGameLog &&
-                            source.IsAvailable)
-                        ?? Sources.FirstOrDefault(source => source.IsAvailable)
-                        ?? Sources[0];
-        SelectedSource = preferred;
+        var previousKind = selectPreferred ? (SessionLogSourceKind?)null : SelectedSource?.Kind;
+        for (var index = 0; index < desired.Count; index++)
+        {
+            var item = desired[index];
+            if (index >= Sources.Count)
+            {
+                Sources.Add(item);
+                continue;
+            }
+
+            // 值相等的条目沿用原实例：来源栏不闪动，正文也不会被无谓重读。
+            if (Equals(Sources[index], item))
+            {
+                continue;
+            }
+
+            var wasSelected = Equals(SelectedSource, Sources[index]);
+            Sources[index] = item;
+            if (wasSelected)
+            {
+                // 选中的来源换成了新的真实文件：跟随新实例，触发正文重读。
+                SelectedSource = item;
+            }
+        }
+
+        while (Sources.Count > desired.Count)
+        {
+            Sources.RemoveAt(Sources.Count - 1);
+        }
+
+        if (selectPreferred)
+        {
+            SelectedSource = Sources.FirstOrDefault(source => source.IsGameLog && source.IsAvailable)
+                             ?? Sources.FirstOrDefault(source => source.IsAvailable)
+                             ?? Sources.FirstOrDefault();
+            return;
+        }
+
+        if (SelectedSource is null || !Sources.Contains(SelectedSource))
+        {
+            // 选中的条目被替换或消失：按原来源种类回到新实例，绝不停留在已移除的对象上。
+            SelectedSource =
+                (previousKind is { } kind ? Sources.FirstOrDefault(source => source.Kind == kind) : null)
+                ?? Sources.FirstOrDefault(source => source.IsAvailable)
+                ?? Sources.FirstOrDefault();
+        }
     }
 
     partial void OnSelectedSourceChanged(LogSourceViewModel? value)
     {
         OnPropertyChanged(nameof(IsEvidenceSource));
         OnPropertyChanged(nameof(CanLoadOlder));
+        NotifyEvidenceAnchorChanged();
         SetSourceWarning(value?.Warning ?? string.Empty);
+
+        // F-09 S5：换来源重新判定，避免把另一个来源的静默算到当前来源上。
+        SetStallHint(string.Empty);
 
         if (value is null)
         {
@@ -661,8 +1004,29 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         _sourceLoad = LoadSourceAsync(value);
     }
 
-    /// <summary>等待当前来源的首屏读取完成；供测试与需要确定时序的调用方使用。</summary>
-    public Task WaitForSourceLoadAsync() => _sourceLoad;
+    /// <summary>
+    /// 等待当前来源的首屏读取完成；供测试与需要确定时序的调用方使用。
+    /// 先等会话清单（磁盘枚举），再等来源清单（文件状态），最后等来源正文读取。
+    /// </summary>
+    public async Task WaitForSourceLoadAsync()
+    {
+        // 会话清单与来源清单可能因一次刷新/切换而替换，逐层等待当前链路完成。
+        for (var attempt = 0; attempt < 64; attempt++)
+        {
+            var sessions = _sessionsLoad;
+            var sources = _sessionSourcesLoad;
+            var content = _sourceLoad;
+            await sessions.ConfigureAwait(true);
+            await sources.ConfigureAwait(true);
+            await content.ConfigureAwait(true);
+            if (ReferenceEquals(sessions, _sessionsLoad)
+                && ReferenceEquals(sources, _sessionSourcesLoad)
+                && ReferenceEquals(content, _sourceLoad))
+            {
+                return;
+            }
+        }
+    }
 
     private async Task LoadSourceAsync(LogSourceViewModel source)
     {
@@ -671,6 +1035,7 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
             return;
         }
 
+        var generation = ++_loadGeneration;
         ClearLoadedLines();
         _evidenceArtifact = null;
 
@@ -696,26 +1061,16 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
                     return;
                 }
 
-                _evidenceArtifact = evidence.Artifact;
-                var chunk = await _reader.ReadEvidenceAsync(row.Session, evidence.Artifact, InitialChunkBytes);
-                if (!IsCurrent(row, source))
-                {
-                    return;
-                }
-
-                _sourceWindowStart = 0;
-                _sourceOffset = 0;
-                HasOlderLines = false;
-                AppendLines(chunk.Lines, initial: true);
-                RequestScrollToEnd();
-                StatusMessage = evidence.Size is { } size && chunk.EndOffset < size
-                    ? _localizer.Get("logs.evidence.truncated")
-                    : _localizer.Get("logs.evidence.preview", evidence.KindText);
+                await LoadEvidenceWindowAsync(
+                    row,
+                    source,
+                    evidence,
+                    DefaultEvidenceAnchor(evidence.Artifact)).ConfigureAwait(true);
                 return;
             }
 
             var loaded = await _reader.ReadLatestAsync(row.Session, source.Kind, InitialChunkBytes);
-            if (!IsCurrent(row, source))
+            if (generation != _loadGeneration || !IsCurrent(row, source))
             {
                 return;
             }
@@ -723,7 +1078,12 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
             _sourceWindowStart = loaded.StartOffset;
             _sourceOffset = loaded.EndOffset;
             HasOlderLines = loaded.HasMoreBefore;
-            AppendLines(loaded.Lines, initial: true);
+            await AppendLinesAsync(loaded.Lines, initial: true).ConfigureAwait(true);
+            if (generation != _loadGeneration)
+            {
+                return;
+            }
+
             StatusMessage = loaded.Error is not null
                 ? _localizer.Get("logs.readError", loaded.Error)
                 : loaded.SkippedPartialLine
@@ -740,6 +1100,105 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
             _logger.LogWarning(exception, "读取日志来源失败：{SessionId}", row.Id);
             StatusMessage = _localizer.Get("logs.readError", exception.Message);
         }
+    }
+
+    /// <summary>
+    /// 崩溃报告与 JVM 致命错误日志（hs_err）把结论写在开头：描述、异常类型、问题帧、信号/内存信息。
+    /// 这些证据默认从开头读；其它证据（游戏日志、stdout/stderr、轮转归档）仍以最新内容为准。
+    /// </summary>
+    private static SessionEvidenceAnchor DefaultEvidenceAnchor(SessionArtifact artifact) =>
+        artifact.Kind is SessionArtifactKinds.ClientCrashReport
+            or SessionArtifactKinds.ServerCrashReport
+            or SessionArtifactKinds.JvmFatalError
+            ? SessionEvidenceAnchor.Head
+            : SessionEvidenceAnchor.Tail;
+
+    /// <summary>
+    /// 读取证据的一段窗口。两种锚点都保留真实的字节偏移：可以继续向更早或更新翻阅，
+    /// 也能从末尾直接跳到开头，不需要把整份证据载入内存。
+    /// </summary>
+    private async Task LoadEvidenceWindowAsync(
+        LogSessionRowViewModel row,
+        LogSourceViewModel source,
+        LogEvidenceRowViewModel evidence,
+        SessionEvidenceAnchor anchor)
+    {
+        var generation = ++_loadGeneration;
+        ClearLoadedLines();
+        SelectedEvidence = evidence;
+        _evidenceArtifact = evidence.Artifact;
+        _evidenceAnchor = anchor;
+        NotifyEvidenceAnchorChanged();
+
+        try
+        {
+            var chunk = await _reader
+                .ReadEvidenceAsync(row.Session, evidence.Artifact, InitialChunkBytes, anchor)
+                .ConfigureAwait(true);
+            if (generation != _loadGeneration || !IsCurrent(row, source))
+            {
+                return;
+            }
+
+            _sourceWindowStart = chunk.StartOffset;
+            _sourceOffset = chunk.EndOffset;
+            HasOlderLines = chunk.HasMoreBefore;
+            HasNewerLines = chunk.HasMoreAfter;
+            await AppendLinesAsync(chunk.Lines, initial: true).ConfigureAwait(true);
+            if (generation != _loadGeneration)
+            {
+                return;
+            }
+
+            UpdateLoadedRangeText();
+            StatusMessage = DescribeEvidenceStatus(evidence, chunk, anchor);
+            if (anchor == SessionEvidenceAnchor.Head)
+            {
+                RequestScrollToStart();
+            }
+            else
+            {
+                RequestScrollToEnd();
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(
+                exception,
+                "读取证据失败：{SessionId} {Kind}",
+                row.Id,
+                evidence.Artifact.Kind);
+            StatusMessage = _localizer.Get("logs.readError", exception.Message);
+        }
+    }
+
+    private string DescribeEvidenceStatus(
+        LogEvidenceRowViewModel evidence,
+        SessionLogChunk chunk,
+        SessionEvidenceAnchor anchor)
+    {
+        if (chunk.Error is not null)
+        {
+            return _localizer.Get("logs.readError", chunk.Error);
+        }
+
+        if (anchor == SessionEvidenceAnchor.Head)
+        {
+            return chunk.HasMoreAfter || HasNewerLines
+                ? _localizer.Get("logs.evidence.truncatedHead")
+                : _localizer.Get("logs.evidence.previewHead", evidence.KindText);
+        }
+
+        return chunk.HasMoreBefore
+            ? _localizer.Get("logs.evidence.truncatedTail")
+            : _localizer.Get("logs.evidence.preview", evidence.KindText);
+    }
+
+    private void NotifyEvidenceAnchorChanged()
+    {
+        OnPropertyChanged(nameof(IsEvidenceHead));
+        OnPropertyChanged(nameof(FollowsTail));
+        OnPropertyChanged(nameof(CanLoadNewer));
     }
 
     private static string SourceKey(SessionLogSourceKind kind) =>
@@ -763,13 +1222,18 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         _currentMatchIndex = -1;
         SearchStatus = string.Empty;
         HasOlderLines = false;
+        HasNewerLines = false;
         HasNewLines = false;
         _sourceOffset = 0;
         _sourceWindowStart = 0;
         LoadedRangeText = string.Empty;
     }
 
-    private void AppendLines(IReadOnlyList<string> rawLines, bool initial)
+    /// <summary>
+    /// 增量追加日志行。解析（每行最多 4 个正则）放到后台线程；UI 线程只做有界增量插入，
+    /// 不再每次清空并重建整个可见集合，也不逐行 <c>RemoveAt(0)</c>（logs.md §9 背压与锚点）。
+    /// </summary>
+    private async Task AppendLinesAsync(IReadOnlyList<string> rawLines, bool initial)
     {
         if (rawLines.Count == 0)
         {
@@ -777,29 +1241,90 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         }
 
         var createdAt = SelectedSession?.Manifest.CreatedAtUtc ?? DateTimeOffset.UtcNow;
-        var added = new List<LogLineViewModel>(rawLines.Count);
-        foreach (var raw in rawLines)
+        var startNumber = _allLines.Count + 1;
+        var generation = _loadGeneration;
+
+        var parsed = await Task.Run(() =>
         {
-            var parsed = LogLineParser.Parse(raw, createdAt);
-            added.Add(new LogLineViewModel(_allLines.Count + added.Count + 1, parsed));
+            var list = new List<LogLineViewModel>(rawLines.Count);
+            var number = startNumber;
+            foreach (var raw in rawLines)
+            {
+                list.Add(new LogLineViewModel(number++, LogLineParser.Parse(raw, createdAt)));
+            }
+
+            return list;
+        }).ConfigureAwait(true);
+
+        // 读取期间会话/来源可能已切换：过期结果直接丢弃，不能写进新视图。
+        if (_disposed || generation != _loadGeneration)
+        {
+            return;
         }
 
-        _allLines.AddRange(added);
+        _allLines.AddRange(parsed);
+        var excess = _allLines.Count - _maxLines;
+        HashSet<LogLineViewModel>? removed = null;
         var trimmed = false;
-        while (_allLines.Count > _maxLines)
+        if (excess > 0)
         {
-            _allLines.RemoveAt(0);
+            // 显示上限按阅读方向裁剪：常规日志保留最近内容，按开头阅读的证据必须保留开头
+            // （崩溃描述与问题帧就在开头），否则大文件会把错因裁掉。
+            var keepHead = IsEvidenceHead;
+            removed = keepHead
+                ? new HashSet<LogLineViewModel>(_allLines.Skip(_maxLines))
+                : new HashSet<LogLineViewModel>(_allLines.Take(excess));
+            if (keepHead)
+            {
+                _allLines.RemoveRange(_maxLines, _allLines.Count - _maxLines);
+            }
+            else
+            {
+                _allLines.RemoveRange(0, excess);
+            }
+
+            for (var index = Lines.Count - 1; index >= 0; index--)
+            {
+                if (removed.Contains(Lines[index]))
+                {
+                    Lines.RemoveAt(index);
+                }
+            }
+
             trimmed = true;
+            RenumberLines();
+        }
+
+        foreach (var line in parsed)
+        {
+            if (removed is not null && removed.Contains(line))
+            {
+                continue;
+            }
+
+            if (MatchesFilters(line))
+            {
+                Lines.Add(line);
+            }
         }
 
         if (trimmed)
         {
-            HasOlderLines = false;
-            StatusMessage = _localizer.Get("logs.trimmed", _allLines.Count);
+            if (IsEvidenceHead)
+            {
+                HasNewerLines = true;
+            }
+            else
+            {
+                HasOlderLines = false;
+            }
+
+            StatusMessage = IsEvidenceHead
+                ? _localizer.Get("logs.trimmedHead", _allLines.Count)
+                : _localizer.Get("logs.trimmed", _allLines.Count);
         }
 
-        RenumberLines();
-        RebuildVisibleLines();
+        OnPropertyChanged(nameof(CanLoadOlder));
 
         if (!initial && !Follow)
         {
@@ -811,7 +1336,7 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         }
 
         UpdateLoadedRangeText();
-        ReapplySearch();
+        await ReapplySearchAsync().ConfigureAwait(true);
     }
 
     private void RenumberLines()
@@ -899,6 +1424,10 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void ToggleWrap() => AutoWrap = !AutoWrap;
 
+    /// <summary>F-09 S4：切换“启动失败后自动打开日志”。只改导航偏好，不影响采集。</summary>
+    [RelayCommand]
+    private void ToggleAutoOpenOnFailure() => AutoOpenOnFailure = !AutoOpenOnFailure;
+
     [RelayCommand]
     private void ToggleSessionList()
     {
@@ -939,15 +1468,21 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private async Task SearchAsync()
-    {
-        ReapplySearch();
-        await Task.CompletedTask;
-    }
+    private async Task SearchAsync() => await ReapplySearchAsync().ConfigureAwait(true);
 
-    private void ReapplySearch()
+    /// <summary>
+    /// 重新计算命中。小集合同步完成（保持低延迟与确定性），大集合移出 UI 线程并支持取消；
+    /// 新查询到来时旧查询被取消，旧结果不会写回（logs.md §6.2）。
+    /// </summary>
+    private async Task ReapplySearchAsync()
     {
-        foreach (var line in _allLines)
+        var version = ++_searchVersion;
+        _searchCancellation?.Cancel();
+        _searchCancellation?.Dispose();
+        _searchCancellation = null;
+
+        // 只清除上一轮命中标记（O(命中数)），不要每次追加都遍历全部已加载行。
+        foreach (var line in _matches)
         {
             line.IsMatch = false;
             line.IsCurrentMatch = false;
@@ -994,22 +1529,60 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         }
         else
         {
-            predicate = text => text.Contains(
-                query,
-                SearchCaseSensitive ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase);
+            var comparison = SearchCaseSensitive
+                ? StringComparison.Ordinal
+                : StringComparison.OrdinalIgnoreCase;
+            predicate = text => text.Contains(query, comparison);
         }
 
-        foreach (var line in _allLines)
+        var snapshot = _allLines.ToArray();
+        LogLineViewModel[] hits;
+        if (snapshot.Length <= SynchronousSearchThreshold)
         {
-            if (!MatchesFilters(line) || !predicate(line.Raw))
+            hits = snapshot
+                .Where(line => MatchesFilters(line) && predicate(line.Raw))
+                .ToArray();
+        }
+        else
+        {
+            var cancellation = new CancellationTokenSource();
+            _searchCancellation = cancellation;
+            try
             {
-                continue;
-            }
+                hits = await Task.Run(
+                    () =>
+                    {
+                        var result = new List<LogLineViewModel>();
+                        foreach (var line in snapshot)
+                        {
+                            cancellation.Token.ThrowIfCancellationRequested();
+                            if (MatchesFilters(line) && predicate(line.Raw))
+                            {
+                                result.Add(line);
+                            }
+                        }
 
-            line.IsMatch = true;
-            _matches.Add(line);
+                        return result.ToArray();
+                    },
+                    cancellation.Token).ConfigureAwait(true);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
         }
 
+        if (version != _searchVersion || _disposed)
+        {
+            return;
+        }
+
+        foreach (var line in hits)
+        {
+            line.IsMatch = true;
+        }
+
+        _matches.AddRange(hits);
         SearchStatus = _matches.Count == 0
             ? _localizer.Get("logs.search.none")
             : HasOlderLines || _maxLines < MaxLines
@@ -1071,8 +1644,13 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
 
         try
         {
+            // 证据同样按真实字节偏移分页；重新读取末尾会重复追加同一段内容。
             var chunk = source.IsEvidence
-                ? await _reader.ReadEvidenceAsync(row.Session, _evidenceArtifact!, InitialChunkBytes)
+                ? await _reader.ReadEvidenceBeforeAsync(
+                    row.Session,
+                    _evidenceArtifact!,
+                    _sourceWindowStart,
+                    InitialChunkBytes)
                 : await _reader.ReadBeforeAsync(row.Session, source.Kind, _sourceWindowStart, InitialChunkBytes);
             if (chunk.Lines.Count == 0)
             {
@@ -1082,15 +1660,25 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
 
             _sourceWindowStart = chunk.StartOffset;
             HasOlderLines = chunk.HasMoreBefore;
+            if (source.IsEvidence)
+            {
+                HasNewerLines = chunk.HasMoreAfter;
+            }
+
             var createdAt = row.Manifest.CreatedAtUtc;
-            var prepended = chunk.Lines
+            var prepended = await Task.Run(() => chunk.Lines
                 .Select(raw => LogLineParser.Parse(raw, createdAt))
-                .Select((parsed, _) => new LogLineViewModel(0, parsed))
-                .ToList();
+                .Select(parsed => new LogLineViewModel(0, parsed))
+                .ToList()).ConfigureAwait(true);
+            if (SelectedSession != row || SelectedSource != source)
+            {
+                return;
+            }
+
             _allLines.InsertRange(0, prepended);
             RenumberLines();
             RebuildVisibleLines();
-            ReapplySearch();
+            await ReapplySearchAsync().ConfigureAwait(true);
             UpdateLoadedRangeText();
             StatusMessage = _localizer.Get("logs.loadedOlder", prepended.Count);
         }
@@ -1100,10 +1688,94 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>证据向更新方向继续读取（从开头锚点读起时，调用栈在末尾）。</summary>
+    [RelayCommand]
+    private async Task LoadNewerAsync()
+    {
+        if (!CanLoadNewer ||
+            SelectedSession is not { } row ||
+            SelectedSource is not { IsEvidence: true } source ||
+            _evidenceArtifact is not { } artifact)
+        {
+            return;
+        }
+
+        try
+        {
+            var chunk = await _reader
+                .ReadEvidenceAfterAsync(row.Session, artifact, _sourceOffset, InitialChunkBytes)
+                .ConfigureAwait(true);
+            if (!IsCurrent(row, source))
+            {
+                return;
+            }
+
+            if (chunk.Lines.Count == 0)
+            {
+                HasNewerLines = false;
+                return;
+            }
+
+            _sourceOffset = chunk.EndOffset;
+            HasNewerLines = chunk.HasMoreAfter;
+            var beforeCount = _allLines.Count;
+            await AppendLinesAsync(chunk.Lines, initial: false).ConfigureAwait(true);
+            if (!IsCurrent(row, source))
+            {
+                return;
+            }
+
+            // 证据分页不是实时日志：“有新日志”提示与跟随暂停无关。
+            HasNewLines = false;
+            UpdateLoadedRangeText();
+            RequestScrollToEnd();
+            // 显示上限已经裁掉刚读到的内容时，不要把上限说明改写成“已加载 N 行”。
+            if (beforeCount + chunk.Lines.Count <= _maxLines)
+            {
+                StatusMessage = _localizer.Get("logs.loadedNewer", chunk.Lines.Count);
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            StatusMessage = _localizer.Get("logs.readError", exception.Message);
+        }
+    }
+
+    /// <summary>证据直接跳到开头：崩溃报告的关键信息在第一屏，不必逐段向更早翻阅。</summary>
+    [RelayCommand]
+    private Task JumpEvidenceToHeadAsync() => JumpEvidenceAsync(SessionEvidenceAnchor.Head);
+
+    /// <summary>证据直接跳到末尾：长调用栈的尾部仍可一次到达。</summary>
+    [RelayCommand]
+    private Task JumpEvidenceToTailAsync() => JumpEvidenceAsync(SessionEvidenceAnchor.Tail);
+
+    private async Task JumpEvidenceAsync(SessionEvidenceAnchor anchor)
+    {
+        if (IsEvidenceHead == (anchor == SessionEvidenceAnchor.Head) &&
+            _allLines.Count > 0 &&
+            !HasOlderLines &&
+            !HasNewerLines)
+        {
+            // 已经完整显示整份证据：重复读取没有必要。
+            return;
+        }
+
+        if (SelectedSession is not { } row ||
+            SelectedSource is not { IsEvidence: true } source ||
+            SelectedEvidence is not { IsReadable: true } evidence)
+        {
+            return;
+        }
+
+        await LoadEvidenceWindowAsync(row, source, evidence, anchor).ConfigureAwait(true);
+    }
+
     [RelayCommand]
     private async Task PreviewEvidenceAsync(LogEvidenceRowViewModel? evidence)
     {
-        if (evidence is null || SelectedSession is not { } row)
+        if (evidence is null ||
+            SelectedSession is not { } row ||
+            SelectedSource is not { IsEvidence: true } source)
         {
             return;
         }
@@ -1115,19 +1787,8 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
             return;
         }
 
-        try
-        {
-            var chunk = await _reader.ReadEvidenceAsync(row.Session, evidence.Artifact, InitialChunkBytes);
-            ClearLoadedLines();
-            _evidenceArtifact = evidence.Artifact;
-            AppendLines(chunk.Lines, initial: true);
-            RequestScrollToEnd();
-            StatusMessage = _localizer.Get("logs.evidence.preview", evidence.KindText);
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            StatusMessage = _localizer.Get("logs.readError", exception.Message);
-        }
+        await LoadEvidenceWindowAsync(row, source, evidence, DefaultEvidenceAnchor(evidence.Artifact))
+            .ConfigureAwait(true);
     }
 
     [RelayCommand]
@@ -1343,16 +2004,68 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
     [RelayCommand]
     private void CopyLines()
     {
-        LogLineViewModel[] selected = SelectedLine is null ? [] : [SelectedLine];
-        if (selected.Length == 0)
+        var text = SelectionCopyText();
+        if (text.Length == 0)
         {
+            StatusMessage = _localizer.Get("logs.selectionHint");
             return;
         }
 
+        CopyToClipboard(text, SelectedLines().Count);
+    }
+
+    /// <summary>F-09 S8：复制当前可见范围（过滤/搜索后的视图范围），不改动原始日志。</summary>
+    [RelayCommand]
+    private void CopyVisibleLines()
+    {
+        if (Lines.Count == 0)
+        {
+            StatusMessage = _localizer.Get("logs.selectionHint");
+            return;
+        }
+
+        CopyToClipboard(VisibleCopyText(), Lines.Count);
+    }
+
+    /// <summary>多选取中的原始文本（按显示顺序）；没有多选时退回当前单行。</summary>
+    public string SelectionCopyText() =>
+        string.Join(Environment.NewLine, SelectedLines().Select(line => line.CopyText));
+
+    /// <summary>当前可见范围的原始文本（按显示顺序）。</summary>
+    public string VisibleCopyText() =>
+        string.Join(Environment.NewLine, Lines.Select(line => line.CopyText));
+
+    /// <summary>
+    /// F-09 S8：视图的多选结果。WPF <c>SelectedItems</c> 不可直接绑定，由视图的
+    /// <c>SelectionChanged</c> 推进来；单选仍更新 <see cref="SelectedLine"/> 以保持既有语义。
+    /// </summary>
+    public void UpdateLineSelection(IReadOnlyList<LogLineViewModel> lines)
+    {
+        _selectedLines.Clear();
+        _selectedLines.AddRange(lines);
+        SelectedLineCount = _selectedLines.Count;
+        SelectedLine = _selectedLines.Count > 0 ? _selectedLines[^1] : null;
+        OnPropertyChanged(nameof(HasSelection));
+        OnPropertyChanged(nameof(CopySelectedText));
+    }
+
+    /// <summary>多选结果按显示顺序返回；没有多选时退回当前单行。</summary>
+    private List<LogLineViewModel> SelectedLines()
+    {
+        if (_selectedLines.Count > 0)
+        {
+            return _selectedLines.OrderBy(line => line.DisplayNumber).ToList();
+        }
+
+        return SelectedLine is { } line ? [line] : [];
+    }
+
+    private void CopyToClipboard(string text, int count)
+    {
         try
         {
-            System.Windows.Clipboard.SetText(string.Join(Environment.NewLine, selected.Select(line => line.CopyText)));
-            StatusMessage = _localizer.Get("logs.copiedLines", selected.Length);
+            System.Windows.Clipboard.SetText(text);
+            StatusMessage = _localizer.Get("logs.copiedLines", count);
         }
         catch (Exception exception) when (exception is System.Runtime.InteropServices.COMException or System.Threading.ThreadStateException)
         {
@@ -1368,7 +2081,7 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
     /// <summary>测试与定时器共用的增量轮询入口。</summary>
     public async Task PollAsync()
     {
-        if (_disposed || _polling || SelectedSession is not { } row)
+        if (_disposed || _polling || !_sourceLoad.IsCompleted || SelectedSession is not { } row)
         {
             return;
         }
@@ -1384,12 +2097,22 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            if (current.Manifest.UpdatedAtUtc != row.Manifest.UpdatedAtUtc ||
-                current.Manifest.State != row.Manifest.State)
+            var manifestChanged = current.Manifest.UpdatedAtUtc != row.Manifest.UpdatedAtUtc ||
+                                  current.Manifest.State != row.Manifest.State;
+            if (manifestChanged)
             {
                 row.Refresh(current.Manifest, current.DirectoryPath);
                 SessionSummary = $"{row.InstanceName} · {row.StartedText} · {row.StateText}";
                 UpdateInspector(row);
+            }
+
+            // 来源可用性会随文件状态变化（隔离日志开始写入、stdout 产生输出、退出后登记证据），
+            // 这些变化不改 manifest，必须按文件状态刷新，不能停在进入页面时的快照。
+            await RefreshSourceStateAsync(row, forceEvidence: manifestChanged);
+            if (!_sourceLoad.IsCompleted)
+            {
+                // 选中的来源刚被替换，正文正在重新读取；此时按偏移增量读取会重复追加整份文件。
+                return;
             }
 
             if (SelectedSource is not { IsAvailable: true, IsEvidence: false } source)
@@ -1398,12 +2121,233 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
             }
 
             await DrainPendingAsync();
+            UpdateStallHint(row, source);
         }
         finally
         {
             _polling = false;
         }
     }
+
+    /// <summary>
+    /// F-09 S5：运行期停滞提示。只用两个信号：来源文件的最后写入时间（证据）与该会话已运行较久。
+    /// 静默本身不是卡死证据（加载、暂停、GC 都会静默），因此提示必须带不确定性；
+    /// 控制台模式没有 stdout/stderr 采集时更要说清“静默不代表无输出”。
+    /// </summary>
+    private void UpdateStallHint(LogSessionRowViewModel row, LogSourceViewModel source)
+    {
+        var manifest = row.Manifest;
+        if (manifest.State is not (GameSessionState.Running or GameSessionState.Starting))
+        {
+            SetStallHint(string.Empty);
+            return;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var startedAt = manifest.ProcessStartedAtUtc ?? manifest.CreatedAtUtc;
+        if (now - startedAt < HomeLaunchPresentation.LongRunningAfter)
+        {
+            SetStallHint(string.Empty);
+            return;
+        }
+
+        // 来源状态来自最近一次轮询描述，不在 UI 线程上再做一次磁盘探测（性能交接 §4）。
+        var info = _sourceStates.FirstOrDefault(item => item.Kind == source.Kind);
+
+        var consoleMode = string.Equals(manifest.CaptureMode, SessionCaptureModes.Console, StringComparison.Ordinal);
+        if (consoleMode && info is not { Availability: SessionSourceAvailability.Available })
+        {
+            // 没有进程输出采集：静默不代表进程没有输出，不能把空洞说成“无输出”。
+            SetStallHint(_localizer.Get("logs.stall.captureGap"));
+            return;
+        }
+
+        if (info?.LastWriteTimeUtc is not { } lastWrite)
+        {
+            SetStallHint(string.Empty);
+            return;
+        }
+
+        var silentFor = now - lastWrite;
+        if (silentFor < HomeLaunchPresentation.SilentOutputAfter)
+        {
+            SetStallHint(string.Empty);
+            return;
+        }
+
+        var seconds = (int)silentFor.TotalSeconds;
+        if (consoleMode)
+        {
+            SetStallHint(_localizer.Get("logs.stall.captureGap"));
+            return;
+        }
+
+        SetStallHint(manifest.ProcessId is null
+            ? _localizer.Get("logs.stall.unverified", seconds)
+            : _localizer.Get("logs.stall.silent", seconds));
+    }
+
+    private void SetStallHint(string hint)
+    {
+        if (string.Equals(StallHint, hint, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        StallHint = hint;
+        OnPropertyChanged(nameof(HasStallHint));
+    }
+
+    #region 显示偏好（F-09 S4/S8）
+
+    private void LoadDisplayPreferences()
+    {
+        _loadingDisplayPreferences = true;
+        try
+        {
+            AutoWrap = ReadPreference(LogDisplayKeys.AutoWrap, defaultValue: false);
+            Follow = ReadPreference(LogDisplayKeys.Follow, defaultValue: true);
+            OnlyWarningsAndErrors = ReadPreference(LogDisplayKeys.OnlyWarningsAndErrors, defaultValue: false);
+            AutoOpenOnFailure = ReadPreference(LogDisplayKeys.AutoOpenOnFailure, defaultValue: false);
+
+            var hidden = ParseHiddenLevels(_settings.GetRawString(LogDisplayKeys.HiddenLevels));
+            FilterTrace = !hidden.Contains(Microsoft.Extensions.Logging.LogLevel.Trace);
+            FilterDebug = !hidden.Contains(Microsoft.Extensions.Logging.LogLevel.Debug);
+            FilterInfo = !hidden.Contains(Microsoft.Extensions.Logging.LogLevel.Information);
+            FilterWarn = !hidden.Contains(Microsoft.Extensions.Logging.LogLevel.Warning);
+            FilterError = !hidden.Contains(Microsoft.Extensions.Logging.LogLevel.Error);
+            FilterFatal = !hidden.Contains(Microsoft.Extensions.Logging.LogLevel.Critical);
+        }
+        finally
+        {
+            _loadingDisplayPreferences = false;
+        }
+    }
+
+    /// <summary>未显式保存时使用页面默认值：不把“从未设置”解释成 false。</summary>
+    private bool ReadPreference(string key, bool defaultValue) =>
+        _settings.GetSource(key) == SettingsValueSource.Default
+            ? defaultValue
+            : _settings.Get<bool>(key);
+
+    private void SavePreference(string key, bool value)
+    {
+        if (_loadingDisplayPreferences)
+        {
+            return;
+        }
+
+        try
+        {
+            _settings.TrySetRaw(key, value ? "true" : "false", null, out _);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(exception, "保存日志显示偏好失败：{Key}", key);
+        }
+    }
+
+    private void SaveHiddenLevels()
+    {
+        if (_loadingDisplayPreferences)
+        {
+            return;
+        }
+
+        var hidden = new List<string>();
+        if (!FilterTrace)
+        {
+            hidden.Add(nameof(Microsoft.Extensions.Logging.LogLevel.Trace));
+        }
+
+        if (!FilterDebug)
+        {
+            hidden.Add(nameof(Microsoft.Extensions.Logging.LogLevel.Debug));
+        }
+
+        if (!FilterInfo)
+        {
+            hidden.Add(nameof(Microsoft.Extensions.Logging.LogLevel.Information));
+        }
+
+        if (!FilterWarn)
+        {
+            hidden.Add(nameof(Microsoft.Extensions.Logging.LogLevel.Warning));
+        }
+
+        if (!FilterError)
+        {
+            hidden.Add(nameof(Microsoft.Extensions.Logging.LogLevel.Error));
+        }
+
+        if (!FilterFatal)
+        {
+            hidden.Add(nameof(Microsoft.Extensions.Logging.LogLevel.Critical));
+        }
+
+        try
+        {
+            _settings.TrySetRaw(
+                LogDisplayKeys.HiddenLevels,
+                string.Join(LogDisplayKeys.HiddenLevelsSeparator, hidden),
+                null,
+                out _);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(exception, "保存日志显示偏好失败：{Key}", LogDisplayKeys.HiddenLevels);
+        }
+    }
+
+    /// <summary>未知级别名被忽略：旧配置或手工编辑不得让过滤器失效。</summary>
+    private static HashSet<Microsoft.Extensions.Logging.LogLevel> ParseHiddenLevels(string? raw)
+    {
+        var hidden = new HashSet<Microsoft.Extensions.Logging.LogLevel>();
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return hidden;
+        }
+
+        foreach (var part in raw.Split(
+                     LogDisplayKeys.HiddenLevelsSeparator,
+                     StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            if (Enum.TryParse<Microsoft.Extensions.Logging.LogLevel>(part, ignoreCase: true, out var level) &&
+                Enum.IsDefined(level))
+            {
+                hidden.Add(level);
+            }
+        }
+
+        return hidden;
+    }
+
+    partial void OnAutoWrapChanged(bool value)
+    {
+        SavePreference(LogDisplayKeys.AutoWrap, value);
+        OnPropertyChanged(nameof(WrapText));
+    }
+
+    partial void OnFollowChanged(bool value)
+    {
+        SavePreference(LogDisplayKeys.Follow, value);
+        OnPropertyChanged(nameof(FollowText));
+        OnPropertyChanged(nameof(FollowsTail));
+    }
+
+    partial void OnHasOlderLinesChanged(bool value) => OnPropertyChanged(nameof(CanLoadOlder));
+
+    partial void OnHasNewerLinesChanged(bool value) => OnPropertyChanged(nameof(CanLoadNewer));
+
+    partial void OnAutoOpenOnFailureChanged(bool value)
+    {
+        SavePreference(LogDisplayKeys.AutoOpenOnFailure, value);
+        OnPropertyChanged(nameof(AutoOpenText));
+    }
+
+    partial void OnSelectedLineCountChanged(int value) => OnPropertyChanged(nameof(CopySelectedText));
+
+    #endregion
 
     private async Task DrainPendingAsync()
     {
@@ -1443,7 +2387,7 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
                 if (chunk.Lines.Count > 0)
                 {
                     _sourceOffset = chunk.EndOffset;
-                    AppendLines(chunk.Lines, initial: false);
+                    await AppendLinesAsync(chunk.Lines, initial: false).ConfigureAwait(true);
                 }
                 else
                 {
@@ -1495,13 +2439,43 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
             return;
         }
 
-        _allLines.RemoveRange(0, _allLines.Count - _maxLines);
-        HasOlderLines = false;
+        var excess = _allLines.Count - _maxLines;
+        var keepHead = IsEvidenceHead;
+        var removed = keepHead
+            ? new HashSet<LogLineViewModel>(_allLines.Skip(_maxLines))
+            : new HashSet<LogLineViewModel>(_allLines.Take(excess));
+        if (keepHead)
+        {
+            _allLines.RemoveRange(_maxLines, excess);
+        }
+        else
+        {
+            _allLines.RemoveRange(0, excess);
+        }
+
+        for (var index = Lines.Count - 1; index >= 0; index--)
+        {
+            if (removed.Contains(Lines[index]))
+            {
+                Lines.RemoveAt(index);
+            }
+        }
+
+        if (keepHead)
+        {
+            HasNewerLines = true;
+        }
+        else
+        {
+            HasOlderLines = false;
+        }
+
         RenumberLines();
-        RebuildVisibleLines();
-        ReapplySearch();
+        _ = ReapplySearchAsync();
         UpdateLoadedRangeText();
-        StatusMessage = _localizer.Get("logs.trimmed", _allLines.Count);
+        StatusMessage = keepHead
+            ? _localizer.Get("logs.trimmedHead", _allLines.Count)
+            : _localizer.Get("logs.trimmed", _allLines.Count);
     }
 
     private void SetTargetUnavailable(string message)
@@ -1553,9 +2527,18 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
             new(_localizer.Get("logs.inspector.evidenceCount"), manifest.Artifacts.Count.ToString()),
         };
 
-        if (!string.IsNullOrWhiteSpace(manifest.CaptureFault))
+        AddCaptureFields(manifest, fields);
+
+        AddLaunchStageFields(manifest.SessionId, fields);
+
+        if (SessionCaptureStatus.DegradedReason(manifest) is { } degradedReason)
         {
-            fields.Add(new(_localizer.Get("logs.inspector.captureFault"), manifest.CaptureFault));
+            fields.Add(new(_localizer.Get("logs.inspector.captureDegraded"), degradedReason));
+        }
+
+        if (SessionCaptureStatus.FaultOrNull(manifest) is { } captureFault)
+        {
+            fields.Add(new(_localizer.Get("logs.inspector.captureFault"), captureFault));
         }
 
         foreach (var warning in manifest.Warnings)
@@ -1595,6 +2578,81 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
             row.InstanceName,
             $"{row.StateText} · {manifest.MinecraftVersion ?? _localizer.Get("logs.unknownVersion")}",
             fields);
+    }
+
+    /// <summary>
+    /// F-09 S3/S9：采集方式与字节计量。没有记录过计量时只显示采集方式（若已知），
+    /// 不把 0 字节显示成“采集完成”。
+    /// </summary>
+    private void AddCaptureFields(SessionManifest manifest, List<InspectorSelectionField> fields)
+    {
+        if (!string.Equals(manifest.CaptureMode, SessionCaptureModes.Unknown, StringComparison.Ordinal))
+        {
+            fields.Add(new(_localizer.Get("logs.inspector.captureMode"), DescribeCaptureMode(manifest.CaptureMode)));
+        }
+
+        if (manifest.CaptureAccountedAtUtc is null)
+        {
+            return;
+        }
+
+        fields.Add(new(
+            _localizer.Get("logs.inspector.captureWritten"),
+            _localizer.Get("logs.capture.bytes", manifest.CaptureWrittenBytes)));
+        fields.Add(new(
+            _localizer.Get("logs.inspector.captureDropped"),
+            _localizer.Get("logs.capture.bytes", manifest.CaptureDroppedBytes)));
+    }
+
+    private string DescribeCaptureMode(string mode) => mode switch
+    {
+        SessionCaptureModes.LogHost => _localizer.Get("logs.capture.mode.loghost"),
+        SessionCaptureModes.Redirect => _localizer.Get("logs.capture.mode.redirect"),
+        SessionCaptureModes.Console => _localizer.Get("logs.capture.mode.console"),
+        _ => _localizer.Get("logs.capture.mode.unknown"),
+    };
+
+    /// <summary>
+    /// F-09 S2：启动阶段事实来自会话 journal，不属于面板状态。没有阶段事件的旧会话
+    /// 不显示这一组字段（不伪造“0 步”）。
+    /// </summary>
+    private void AddLaunchStageFields(string sessionId, List<InspectorSelectionField> fields)
+    {
+        var stages = _sessions.ReadEvents(sessionId)
+            .Where(entry => !string.IsNullOrWhiteSpace(entry.StepId))
+            .ToArray();
+        if (stages.Length == 0)
+        {
+            return;
+        }
+
+        var completed = stages
+            .Where(entry => string.Equals(entry.Phase, LaunchStageEvent.PhaseCompleted, StringComparison.Ordinal))
+            .ToArray();
+        var failed = completed
+            .Where(entry => string.Equals(entry.Status, "Failed", StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        fields.Add(new(
+            _localizer.Get("logs.inspector.launchStages"),
+            _localizer.Get("logs.inspector.launchStagesSummary", completed.Length, failed.Length)));
+
+        var slowest = completed
+            .Where(entry => entry.DurationMs is not null)
+            .OrderByDescending(entry => entry.DurationMs)
+            .FirstOrDefault();
+        if (slowest is not null)
+        {
+            fields.Add(new(
+                _localizer.Get("logs.inspector.launchSlowest"),
+                $"{slowest.StepId} · {slowest.DurationMs} ms"));
+        }
+
+        if (failed.Length > 0)
+        {
+            fields.Add(new(
+                _localizer.Get("logs.inspector.launchFailed"),
+                string.Join(_localizer.Get("logs.listSeparator"), failed.Select(entry => entry.StepId))));
+        }
     }
 
     private string DescribeIsolation(SessionManifest manifest)
@@ -1649,10 +2707,15 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
 
     private void RequestScrollToEnd() => ScrollToEndRequested?.Invoke(this, EventArgs.Empty);
 
+    private void RequestScrollToStart() => ScrollToStartRequested?.Invoke(this, EventArgs.Empty);
+
     private void RequestScrollToLine(LogLineViewModel line) => ScrollToLineRequested?.Invoke(this, line);
 
     /// <summary>视图订阅：跟随模式或恢复跟随时滚动到最新行。</summary>
     public event EventHandler? ScrollToEndRequested;
+
+    /// <summary>视图订阅：按开头阅读证据时滚动到第一行。</summary>
+    public event EventHandler? ScrollToStartRequested;
 
     /// <summary>视图订阅：搜索命中导航时滚动到指定行。</summary>
     public event EventHandler<LogLineViewModel>? ScrollToLineRequested;
@@ -1673,6 +2736,12 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>
+    /// 来源页签需要约 400px 才不会再折行堆高。页面变窄时改用单行选择器，
+    /// 让工具栏与来源选择器保持在同一行，而不是把正文挤成一条缝。
+    /// </summary>
+    public void SetCompactSources(bool compact) => IsCompactSources = compact || IsNarrow;
+
     public void Dispose()
     {
         if (_disposed)
@@ -1684,6 +2753,12 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         _timer.Stop();
         _timer.Tick -= OnTimerTick;
         _pressure.LevelChanged -= OnPressureChanged;
+        _searchCancellation?.Cancel();
+        _searchCancellation?.Dispose();
+        _searchCancellation = null;
+        _filterDebounce?.Cancel();
+        _filterDebounce?.Dispose();
+        _filterDebounce = null;
         _allLines.Clear();
         Lines.Clear();
         Evidence.Clear();

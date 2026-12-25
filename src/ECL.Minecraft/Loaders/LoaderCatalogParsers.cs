@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Globalization;
 using System.Text.Json;
@@ -208,6 +208,7 @@ public static class LoaderCatalogParsers
 
         versions.Reverse();
         return versions
+            .Where(IsSupportedCleanroomVersion)
             .Select(version =>
             {
                 var releasedAt = releaseDates is not null && releaseDates.TryGetValue(version, out var date)
@@ -219,6 +220,86 @@ public static class LoaderCatalogParsers
                     releasedAt);
             })
             .ToArray();
+    }
+
+    /// <summary>
+    /// Cleanroom 的 Maven metadata 曾长期停在 0.3.15；正式安装器持续发布在 GitHub Releases。
+    /// 只接受带该版本 installer 资产且属于 1.12.2 兼容分支（当前为 0.x，x &lt; 7）的发布。
+    /// </summary>
+    public static IReadOnlyList<LoaderVersionInfo> ParseCleanroomReleases(string json)
+    {
+        using var document = JsonDocument.Parse(json);
+        if (document.RootElement.ValueKind != JsonValueKind.Array)
+        {
+            return [];
+        }
+
+        var versions = new List<LoaderVersionInfo>();
+        foreach (var release in document.RootElement.EnumerateArray())
+        {
+            if (release.ValueKind != JsonValueKind.Object ||
+                !release.TryGetProperty("tag_name", out var tagElement) ||
+                tagElement.ValueKind != JsonValueKind.String)
+            {
+                continue;
+            }
+
+            var version = tagElement.GetString()?.Trim();
+            if (string.IsNullOrWhiteSpace(version) || !IsSupportedCleanroomVersion(version))
+            {
+                continue;
+            }
+
+            var installerName = $"cleanroom-{version}-installer.jar";
+            if (!release.TryGetProperty("assets", out var assets) ||
+                assets.ValueKind != JsonValueKind.Array ||
+                !assets.EnumerateArray().Any(asset =>
+                    asset.ValueKind == JsonValueKind.Object &&
+                    asset.TryGetProperty("name", out var name) &&
+                    name.ValueKind == JsonValueKind.String &&
+                    string.Equals(name.GetString(), installerName, StringComparison.Ordinal)))
+            {
+                continue;
+            }
+
+            DateTimeOffset? releasedAt = null;
+            if (release.TryGetProperty("published_at", out var published) &&
+                published.ValueKind == JsonValueKind.String &&
+                published.TryGetDateTimeOffset(out var date))
+            {
+                releasedAt = date;
+            }
+
+            versions.Add(new LoaderVersionInfo(
+                version,
+                !version.Contains("alpha", StringComparison.OrdinalIgnoreCase) &&
+                !version.Contains("beta", StringComparison.OrdinalIgnoreCase) &&
+                !version.Contains("infdev", StringComparison.OrdinalIgnoreCase),
+                releasedAt));
+        }
+
+        return versions
+            .OrderByDescending(version => version.ReleasedAt ?? DateTimeOffset.MinValue)
+            .ThenByDescending(version => version.Version, StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    public static bool IsSupportedCleanroomVersion(string version)
+    {
+        var normalized = version.Trim();
+        if (!normalized.StartsWith("0.", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var separator = normalized.IndexOf('.', 2);
+        return separator > 2 &&
+               int.TryParse(
+                   normalized.AsSpan(2, separator - 2),
+                   NumberStyles.None,
+                   CultureInfo.InvariantCulture,
+                   out var minor) &&
+               minor < 7;
     }
 
     public static IReadOnlyList<FabricApiVersionInfo> ParseFabricApiVersions(string json)

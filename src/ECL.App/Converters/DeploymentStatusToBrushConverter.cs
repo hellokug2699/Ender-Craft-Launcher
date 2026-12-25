@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Globalization;
 using System.Windows.Data;
@@ -15,10 +15,10 @@ public sealed class DeploymentStatusToBrushConverter : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value switch
     {
-        DeploymentItemStatus.Completed => Resolve("SuccessBrush", Color.FromRgb(0x4B, 0xDA, 0x9F)),
-        DeploymentItemStatus.Downloading => Resolve("TextPrimaryBrush", Color.FromRgb(0xF3, 0xF2, 0xF7)),
-        DeploymentItemStatus.Queued => Resolve("TextMutedBrush", Color.FromRgb(0x71, 0x6C, 0x82)),
-        DeploymentItemStatus.Failed => Resolve("DangerBrush", Color.FromRgb(0xF4, 0x79, 0x7F)),
+        DeploymentItemStatus.Completed => Resolve("MdSuccessBrush", Color.FromRgb(0x4B, 0xDA, 0x9F)),
+        DeploymentItemStatus.Downloading => Resolve("MdOnSurfaceBrush", Color.FromRgb(0xF3, 0xF2, 0xF7)),
+        DeploymentItemStatus.Queued => Resolve("MdOnSurfaceSubtleBrush", Color.FromRgb(0x71, 0x6C, 0x82)),
+        DeploymentItemStatus.Failed => Resolve("MdErrorBrush", Color.FromRgb(0xF4, 0x79, 0x7F)),
         _ => Brushes.Transparent,
     };
 

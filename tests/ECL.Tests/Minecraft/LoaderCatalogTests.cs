@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.IO.Compression;
 using System.Text;
@@ -90,7 +90,7 @@ public sealed class LoaderCatalogTests
     }
 
     [Fact]
-    public void ParsesCleanroomVersionsNewestFirst()
+    public void ParsesLegacyCleanroomXmlNewestFirstAndExcludesUnsupported07Line()
     {
         const string xml = """
             <?xml version="1.0" encoding="UTF-8"?>
@@ -99,6 +99,7 @@ public sealed class LoaderCatalogTests
               <artifactId>cleanroom</artifactId>
               <versioning>
                 <versions>
+                  <version>0.6.10-alpha</version>
                   <version>0.6.13-alpha</version>
                   <version>0.7.12-alpha</version>
                 </versions>
@@ -108,9 +109,60 @@ public sealed class LoaderCatalogTests
 
         var versions = LoaderCatalogParsers.ParseCleanroomVersions(xml);
 
-        Assert.Equal("0.7.12-alpha", versions[0].Version);
+        Assert.Equal("0.6.13-alpha", versions[0].Version);
         Assert.False(versions[0].Stable);
-        Assert.Equal("0.6.13-alpha", versions[1].Version);
+        Assert.Equal("0.6.10-alpha", versions[1].Version);
+        Assert.DoesNotContain(versions, version => version.Version.StartsWith("0.7.", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void ParsesCleanroomGitHubReleasesAndRequiresMatchingInstallerAsset()
+    {
+        const string json = """
+            [
+              {
+                "tag_name": "0.7.21-alpha",
+                "published_at": "2026-12-16T13:33:00Z",
+                "assets": [{"name":"cleanroom-0.7.21-alpha-installer.jar"}]
+              },
+              {
+                "tag_name": "0.6.13-alpha",
+                "published_at": "2026-09-12T13:25:19Z",
+                "assets": [
+                  {"name":"cleanroom-0.6.13-alpha-installer.jar"},
+                  {"name":"cleanroom-0.6.13-alpha-universal.jar"}
+                ]
+              },
+              {
+                "tag_name": "0.6.12-alpha",
+                "published_at": "2026-08-26T08:14:30Z",
+                "assets": [{"name":"cleanroom-0.6.12-alpha-universal.jar"}]
+              },
+              {
+                "tag_name": "0.3.35-alpha",
+                "published_at": "2026-01-17T14:11:34Z",
+                "assets": [{"name":"cleanroom-0.3.35-alpha-installer.jar"}]
+              }
+            ]
+            """;
+
+        var versions = LoaderCatalogParsers.ParseCleanroomReleases(json);
+
+        Assert.Equal(["0.6.13-alpha", "0.3.35-alpha"], versions.Select(version => version.Version));
+        Assert.Equal(DateTimeOffset.Parse("2026-09-12T13:25:19Z"), versions[0].ReleasedAt);
+        Assert.All(versions, version => Assert.False(version.Stable));
+    }
+
+    [Theory]
+    [InlineData("0.3.15-alpha", true)]
+    [InlineData("0.3.35-alpha", true)]
+    [InlineData("0.6.13-alpha", true)]
+    [InlineData("0.7.0-alpha", false)]
+    [InlineData("0.7.21-alpha", false)]
+    [InlineData("1.12.2", false)]
+    public void ChecksCleanroom1122CompatibilityLine(string version, bool supported)
+    {
+        Assert.Equal(supported, LoaderCatalogParsers.IsSupportedCleanroomVersion(version));
     }
 
     [Fact]

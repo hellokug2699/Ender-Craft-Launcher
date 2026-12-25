@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Security.Cryptography;
 using System.Text;
@@ -245,7 +245,9 @@ public sealed class AuthlibInjectorLaunchTests
             AuthServer server,
             string accessToken,
             string clientToken,
-            CancellationToken cancellationToken = default) =>
+            CancellationToken cancellationToken = default,
+            string? expectedPlayerName = null,
+            string? expectedUuid = null) =>
             Task.FromResult(Result<AuthlibSession>.Fail("unexpected", "tests must not refresh"));
     }
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using Ecl.Operations;
 
@@ -16,7 +16,11 @@ public sealed record DownloadRequest(
     string? Hash = null,
     HashingAlgorithm Algorithm = HashingAlgorithm.Sha1,
     long? Size = null,
-    string? DisplayName = null);
+    string? DisplayName = null)
+{
+    /// <summary>文件语义类别；下载失败时与文件名一起进入诊断。</summary>
+    public string? FailureContext { get; init; }
+}
 
 public sealed record DownloadProgress(
     int CompletedFiles,
@@ -46,6 +50,9 @@ public sealed record DownloadProgress(
     public int MaxRetryAttempts { get; init; }
 
     public string? RetryReason { get; init; }
+
+    /// <summary>当前文件的稳定目标路径，供上层把统一批次进度映射回文件类别。</summary>
+    public string? DestinationPath { get; init; }
 }
 
 /// <summary>全局下载暂停/恢复控制，供 UI 与下载服务共享。</summary>

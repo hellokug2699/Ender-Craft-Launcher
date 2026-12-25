@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Collections.Concurrent;
 using System.IO.Compression;
@@ -55,6 +55,74 @@ public sealed class InstallServiceTests
         Assert.Contains(InstallStage.Completed, stages);
         Assert.Contains(fake.Requests, request => request.DisplayName == "1.21.1.jar");
         Assert.Contains(fake.Requests, request => request.DisplayName == "demo-1.0.jar");
+    }
+
+    [Fact]
+    public async Task MainFilesUseOneDownloadBatchAndKeepCategoryAndAggregateProgress()
+    {
+        using var environment = new TestEnvironment();
+        var fake = new FakeDownloadService(reportProgress: true);
+        await using var provider = environment.CreateServices(services =>
+            services.AddSingleton<IDownloadService>(fake));
+        var instance = (await provider.GetRequiredService<IInstanceService>()
+            .CreateAsync("Unified", "1.21.1")).Value!;
+        var updates = new List<InstallProgress>();
+
+        var result = await provider.GetRequiredService<IVersionInstallService>()
+            .InstallAsync(instance.Id, new InlineProgress<InstallProgress>(updates.Add));
+
+        Assert.True(result.IsSuccess, result.Error?.ToString());
+        var batch = Assert.Single(fake.Batches);
+        Assert.Contains(batch, request => request.DisplayName == "1.21.1.jar");
+        Assert.Contains(batch, request => request.DisplayName == "demo-1.0.jar");
+        Assert.Contains(batch, request => request.DisplayName?.EndsWith(
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            StringComparison.Ordinal) == true);
+        Assert.Contains(batch, request => request.DisplayName == "client-1.12.xml");
+        Assert.All(batch, request => Assert.False(string.IsNullOrWhiteSpace(request.FailureContext)));
+
+        var fileUpdates = updates
+            .Where(update => update.Stage == InstallStage.Download && update.CurrentFileCategory is not null)
+            .ToArray();
+        Assert.Equal(
+            ["客户端", "依赖库", "资源文件", "日志配置"],
+            fileUpdates
+                .Select(update => update.CurrentFileCategory!)
+                .Distinct(StringComparer.Ordinal)
+                .ToArray());
+        Assert.Equal(20, fileUpdates.Length); // 4 files, five tracker reports each in the fake.
+        Assert.All(fileUpdates, update => Assert.Equal(batch.Length, update.TotalFiles));
+        Assert.Equal(
+            new[] { 1, 2, 3, 4 }.SelectMany(value => Enumerable.Repeat(value, 5)),
+            fileUpdates.Select(update => update.CompletedFiles));
+
+        var aggregate = updates
+            .Where(update => update.Stage == InstallStage.Download && update.CurrentFileCategory is null)
+            .ToArray();
+        Assert.NotEmpty(aggregate);
+        Assert.All(aggregate, update => Assert.Equal(batch.Length, update.TotalFiles));
+        Assert.True(aggregate[0].TotalBytes > 0);
+    }
+
+    [Fact]
+    public async Task CancelledUnifiedBatchExitsBeforeRollbackRemovesPartialFiles()
+    {
+        using var environment = new TestEnvironment();
+        using var cancellation = new CancellationTokenSource();
+        var fake = new FakeDownloadService(afterFirstRequest: cancellation.Cancel);
+        await using var provider = environment.CreateServices(services =>
+            services.AddSingleton<IDownloadService>(fake));
+        var instance = (await provider.GetRequiredService<IInstanceService>()
+            .CreateAsync("Cancelled Unified", "1.21.1")).Value!;
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(
+            () => provider.GetRequiredService<IVersionInstallService>()
+                .InstallAsync(instance.Id, cancellationToken: cancellation.Token));
+
+        Assert.True(fake.ExitedAfterCancellation);
+        Assert.False(File.Exists(VersionFilePlanner.GetClientJarPath(environment.Paths, instance.VersionId)));
+        Assert.False(File.Exists(VersionFilePlanner.GetVersionJsonPath(environment.Paths, "1.21.1")));
+        Assert.False(File.Exists(VersionFilePlanner.GetAssetIndexPath(environment.Paths, "1.21")));
     }
 
     [Fact]
@@ -176,6 +244,35 @@ public sealed class InstallServiceTests
     }
 
     [Fact]
+    public async Task InstallsSupportedCleanroomAndDownloadsItsBundledForgeRuntimeArtifact()
+    {
+        using var environment = new TestEnvironment();
+        var fake = new FakeDownloadService();
+        var catalog = new FakeLoaderCatalog { CleanroomVersion = "0.6.13-alpha" };
+        await using var provider = environment.CreateServices(services =>
+        {
+            services.AddSingleton<IDownloadService>(fake);
+            services.AddSingleton<ILoaderCatalog>(catalog);
+        });
+        var instance = (await provider.GetRequiredService<IInstanceService>()
+            .CreateAsync("Cleanroom", "1.12.2", "cleanroom", "0.6.13-alpha")).Value!;
+
+        var result = await provider.GetRequiredService<IVersionInstallService>().InstallAsync(instance.Id);
+
+        Assert.True(result.IsSuccess, result.Error?.ToString());
+        Assert.Contains(fake.Requests, request => request.DisplayName == "cleanroom-0.6.13-alpha.jar");
+        var bundledRuntime = Path.Combine(
+            environment.Paths.LibrariesDirectory,
+            "com/cleanroommc/cleanroom/0.6.13-alpha/cleanroom-0.6.13-alpha.jar"
+                .Replace('/', Path.DirectorySeparatorChar));
+        Assert.True(File.Exists(bundledRuntime));
+        var versionJson = await File.ReadAllTextAsync(
+            VersionFilePlanner.GetVersionJsonPath(environment.Paths, instance.VersionId));
+        Assert.Contains("com.cleanroommc:cleanroom:0.6.13-alpha", versionJson, StringComparison.Ordinal);
+        Assert.Contains("top.outlands.foundation.boot.Foundation", versionJson, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task InstallsLegacyForgeWithoutJavaOrProcessors()
     {
         using var environment = new TestEnvironment();
@@ -283,7 +380,9 @@ public sealed class InstallServiceTests
         Assert.False(outcome.IsSuccess);
         Assert.Equal("install.download_failed", outcome.Error?.Code);
         var failure = outcome.Failure!;
-        Assert.True(failure.Rollback.IsComplete);
+        Assert.True(
+            failure.Rollback.IsComplete,
+            $"rollback failures: {string.Join(" | ", failure.Rollback.Failures)}; actions: {string.Join(" | ", failure.Rollback.Actions)}");
         Assert.False(failure.RecoveryRequired);
 
         // 回滚必须写回原始字节，而不是留下官方 JSON。
@@ -553,6 +652,8 @@ public sealed class InstallServiceTests
 
     private sealed class FakeLoaderCatalog : ILoaderCatalog
     {
+        public string? CleanroomVersion { get; init; }
+
         private const string FabricProfile = """
             {
               "id": "fabric-loader-0.16.0-1.21.1",
@@ -583,7 +684,10 @@ public sealed class InstallServiceTests
         public Task<Result<IReadOnlyList<LoaderVersionInfo>>> GetCleanroomVersionsAsync(
             string gameVersion,
             CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result<IReadOnlyList<LoaderVersionInfo>>.Ok([]));
+            Task.FromResult(Result<IReadOnlyList<LoaderVersionInfo>>.Ok(
+                CleanroomVersion is null
+                    ? []
+                    : [new LoaderVersionInfo(CleanroomVersion, false, null)]));
 
         public Task<Result<IReadOnlyList<LoaderVersionInfo>>> GetForgeVersionsAsync(
             string gameVersion,
@@ -699,26 +803,39 @@ public sealed class InstallServiceTests
 
     private sealed class FakeDownloadService(
         bool legacyForgeInstaller = false,
-        string? failOnDisplayName = null) : IDownloadService
+        string? failOnDisplayName = null,
+        bool reportProgress = false,
+        Action? afterFirstRequest = null) : IDownloadService
     {
+        private bool _afterFirstRequestInvoked;
+
         public ConcurrentBag<DownloadRequest> Requests { get; } = [];
+
+        public ConcurrentQueue<DownloadRequest[]> Batches { get; } = [];
+
+        public bool ExitedAfterCancellation { get; private set; }
 
         public Task<DownloadBatchResult> DownloadAsync(
             IReadOnlyList<DownloadRequest> requests,
             IProgress<DownloadProgress>? progress = null,
             CancellationToken cancellationToken = default)
         {
-            if (failOnDisplayName is not null &&
-                requests.Any(request => string.Equals(request.DisplayName, failOnDisplayName, StringComparison.Ordinal)))
-            {
-                throw new DownloadException("fake download failure", [failOnDisplayName])
-                {
-                    Kind = OperationErrorKind.Network,
-                };
-            }
+            var snapshot = requests.ToArray();
+            Batches.Enqueue(snapshot);
 
-            foreach (var request in requests)
+            var completed = 0;
+            long bytes = 0;
+            foreach (var request in snapshot)
             {
+                if (failOnDisplayName is not null &&
+                    string.Equals(request.DisplayName, failOnDisplayName, StringComparison.Ordinal))
+                {
+                    throw new DownloadException("fake download failure", [failOnDisplayName])
+                    {
+                        Kind = OperationErrorKind.Network,
+                    };
+                }
+
                 Requests.Add(request);
                 var directory = Path.GetDirectoryName(request.DestinationPath);
                 if (!string.IsNullOrEmpty(directory))
@@ -728,7 +845,11 @@ public sealed class InstallServiceTests
 
                 if (request.DestinationPath.EndsWith("-installer.jar", StringComparison.OrdinalIgnoreCase))
                 {
-                    if (legacyForgeInstaller)
+                    if (request.DisplayName?.StartsWith("cleanroom-", StringComparison.OrdinalIgnoreCase) == true)
+                    {
+                        WriteCleanroomInstaller(request.DestinationPath);
+                    }
+                    else if (legacyForgeInstaller)
                     {
                         WriteLegacyInstaller(request.DestinationPath);
                     }
@@ -740,6 +861,36 @@ public sealed class InstallServiceTests
                 else
                 {
                     File.WriteAllBytes(request.DestinationPath, Encoding.UTF8.GetBytes("x"));
+                }
+
+                if (reportProgress)
+                {
+                    completed++;
+                    bytes += request.Size ?? 1;
+                    var file = request.DisplayName ?? Path.GetFileName(request.DestinationPath);
+                    for (var report = 0; report < 5; report++)
+                    {
+                        progress?.Report(new DownloadProgress(
+                            completed,
+                            snapshot.Length,
+                            bytes,
+                            snapshot.Sum(item => item.Size ?? 0),
+                            file)
+                        {
+                            DestinationPath = Path.GetFullPath(request.DestinationPath),
+                        });
+                    }
+                }
+
+                if (!_afterFirstRequestInvoked && afterFirstRequest is not null)
+                {
+                    _afterFirstRequestInvoked = true;
+                    afterFirstRequest();
+                    if (cancellationToken.IsCancellationRequested)
+                    {
+                        ExitedAfterCancellation = true;
+                        cancellationToken.ThrowIfCancellationRequested();
+                    }
                 }
             }
 
@@ -824,6 +975,39 @@ public sealed class InstallServiceTests
                   "libraries": []
                 }
                 """);
+        }
+
+        private static void WriteCleanroomInstaller(string path)
+        {
+            using var archive = ZipFile.Open(path, ZipArchiveMode.Create);
+            WriteEntry(archive, "version.json", """
+                {
+                  "id": "cleanroom-0.6.13-alpha",
+                  "inheritsFrom": "1.12.2",
+                  "type": "release",
+                  "mainClass": "top.outlands.foundation.boot.Foundation",
+                  "downloads": {
+                    "client": {
+                      "url": "https://piston-data.mojang.com/v1/objects/abc/client.jar",
+                      "sha1": "0000000000000000000000000000000000000000",
+                      "size": 1
+                    }
+                  },
+                  "assetIndex": {
+                    "id": "1.21",
+                    "url": "https://piston-meta.mojang.com/v1/packages/def/1.21.json",
+                    "sha1": "0000000000000000000000000000000000000000",
+                    "size": 1
+                  },
+                  "libraries": [
+                    {
+                      "name": "com.cleanroommc:cleanroom:0.6.13-alpha",
+                      "url": "https://repo.cleanroommc.com/releases/"
+                    }
+                  ]
+                }
+                """);
+            WriteEntry(archive, "install_profile.json", """{"repositories":{}}""");
         }
 
         private static void WriteEntry(ZipArchive archive, string name, string content)

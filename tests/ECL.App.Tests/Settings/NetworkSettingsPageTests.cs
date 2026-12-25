@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Globalization;
 using System.IO;
@@ -335,7 +335,11 @@ public sealed class NetworkSettingsPageTests
     {
         public bool ConfirmResult { get; set; } = true;
 
-        public bool Confirm(string title, string message, string? acknowledgementToken = null) =>
+        public bool Confirm(
+            string title,
+            string message,
+            string? acknowledgementToken = null,
+            ConfirmationKind kind = ConfirmationKind.Mandatory) =>
             ConfirmResult;
 
         public InstanceDeletionChoice ChooseInstanceDeletion(

@@ -7,7 +7,7 @@
         MinWidth="900"
         MinHeight="640"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource BackgroundBrush}"
+        Background="{DynamicResource MdSurfaceBrush}"
         FontFamily="{DynamicResource UiFontFamily}">
     <Grid Margin="24">
         <Grid.RowDefinitions>
@@ -57,8 +57,8 @@
                                         <StackPanel Margin="4,5">
                                             <TextBlock Text="{Binding Name}" Style="{StaticResource EmphasisText}" />
                                             <TextBlock Text="{Binding Meta}"
-                                                       Foreground="{DynamicResource TextMutedBrush}"
-                                                       FontSize="9"
+                                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                                       FontSize="12"
                                                        TextWrapping="Wrap" />
                                         </StackPanel>
                                     </DataTemplate>
@@ -72,13 +72,13 @@
                             <StackPanel>
                                 <TextBlock Text="{Binding SelectedWorld.Name}" Style="{StaticResource SectionText}" FontSize="18" />
                                 <TextBlock Text="{Binding SelectedWorld.Path}"
-                                           Foreground="{DynamicResource TextMutedBrush}"
-                                           FontSize="9"
+                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                           FontSize="12"
                                            Margin="0,4,0,0"
                                            TextWrapping="Wrap" />
                                 <TextBlock Text="{Binding SelectedWorld.Error}"
-                                           Foreground="{DynamicResource WarningBrush}"
-                                           FontSize="10"
+                                           Foreground="{DynamicResource MdWarningBrush}"
+                                           FontSize="12"
                                            Margin="0,4,0,0"
                                            TextWrapping="Wrap" />
                                 <WrapPanel Margin="0,10,0,0">
@@ -88,7 +88,7 @@
                                     <Button Content="删除存档" Command="{Binding DeleteSelectedWorldCommand}" Style="{StaticResource DangerButton}" Margin="0,0,8,8" />
                                 </WrapPanel>
 
-                                <Border Height="1" Background="{DynamicResource BorderSoftBrush}" Margin="0,8,0,12" />
+                                <Border Height="1" Background="{DynamicResource MdOutlineVariantBrush}" Margin="0,8,0,12" />
                                 <TextBlock Text="只读地图" Style="{StaticResource EmphasisText}" />
                                 <Grid Margin="0,8,0,0">
                                     <Grid.ColumnDefinitions>
@@ -112,26 +112,26 @@
                                             Margin="8,0,0,0" />
                                 </Grid>
                                 <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <TextBlock Text="中心 Chunk X" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" VerticalAlignment="Center" />
+                                    <TextBlock Text="中心 Chunk X" Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" FontSize="12" VerticalAlignment="Center" />
                                     <TextBox Text="{Binding MapCenterChunkX, UpdateSourceTrigger=PropertyChanged}"
                                              Width="72" Margin="6,0,12,0" />
-                                    <TextBlock Text="Z" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" VerticalAlignment="Center" />
+                                    <TextBlock Text="Z" Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" FontSize="12" VerticalAlignment="Center" />
                                     <TextBox Text="{Binding MapCenterChunkZ, UpdateSourceTrigger=PropertyChanged}"
                                              Width="72" Margin="6,0,12,0" />
-                                    <TextBlock Text="缩放" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" VerticalAlignment="Center" />
+                                    <TextBlock Text="缩放" Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" FontSize="12" VerticalAlignment="Center" />
                                     <Slider x:Name="MapZoomSlider" Minimum="1" Maximum="4" Value="1" Width="110"
                                             VerticalAlignment="Center" Margin="6,0,0,0"
                                             ValueChanged="OnMapZoomChanged" />
                                 </StackPanel>
                                 <TextBlock Text="{Binding MapSummary}"
-                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                           FontSize="9"
+                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                           FontSize="12"
                                            Margin="0,6,0,6"
                                            TextWrapping="Wrap" />
-                                <Border Background="{DynamicResource SurfaceAltBrush}"
-                                        BorderBrush="{DynamicResource BorderSoftBrush}"
+                                <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                                        BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                                         BorderThickness="1"
-                                        CornerRadius="8"
+                                        CornerRadius="{StaticResource MdShapeSmall}"
                                         Padding="6"
                                         MinHeight="260">
                                     <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" MaxHeight="420">
@@ -148,8 +148,8 @@
                                     </ScrollViewer>
                                 </Border>
                                 <TextBlock Text="地图来自磁盘上实际保存的区块。未知生物群系/方块使用独立颜色，不会冒充原版内容；诊断标记以红框叠加。"
-                                           Foreground="{DynamicResource TextMutedBrush}"
-                                           FontSize="9"
+                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                           FontSize="12"
                                            Margin="0,6,0,0"
                                            TextWrapping="Wrap" />
                             </StackPanel>
@@ -167,8 +167,8 @@
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                         <Button Content="查询服务器状态" Command="{Binding PingServersCommand}" Style="{StaticResource PrimaryButton}" />
                         <TextBlock Text="查询只读取 servers.dat 并连接服务器，不会启动 Minecraft。"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                   FontSize="12"
                                    VerticalAlignment="Center"
                                    Margin="12,0,0,0" />
                     </StackPanel>
@@ -185,15 +185,15 @@
                                         </Grid.ColumnDefinitions>
                                         <StackPanel>
                                             <TextBlock Text="{Binding Name}" Style="{StaticResource EmphasisText}" />
-                                            <TextBlock Text="{Binding Address}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" />
-                                            <TextBlock Text="{Binding Motd}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="9" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding Address}" Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" FontSize="12" />
+                                            <TextBlock Text="{Binding Motd}" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" FontSize="12" TextWrapping="Wrap" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Status}" FontSize="10" />
-                                            <TextBlock Text="{Binding Version}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9" />
+                                            <TextBlock Text="{Binding Status}" FontSize="12" />
+                                            <TextBlock Text="{Binding Version}" Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" FontSize="12" />
                                         </StackPanel>
-                                        <TextBlock Grid.Column="2" Text="{Binding Players}" FontSize="10" VerticalAlignment="Center" />
-                                        <TextBlock Grid.Column="3" Text="{Binding Latency}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="2" Text="{Binding Players}" FontSize="12" VerticalAlignment="Center" />
+                                        <TextBlock Grid.Column="3" Text="{Binding Latency}" Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" FontSize="12" VerticalAlignment="Center" />
                                     </Grid>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
@@ -211,8 +211,8 @@
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                         <Button Content="分析日志与崩溃报告" Command="{Binding AnalyzeDiagnosticsCommand}" Style="{StaticResource PrimaryButton}" />
                         <TextBlock Text="日志异常不等于存档损坏；定位可信度与风险等级分开显示。"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                   FontSize="12"
                                    VerticalAlignment="Center"
                                    Margin="12,0,0,0" />
                     </StackPanel>
@@ -227,10 +227,10 @@
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
                                             <TextBlock Text="{Binding Summary}" Style="{StaticResource EmphasisText}" TextWrapping="Wrap" />
-                                            <TextBlock Grid.Column="1" Text="{Binding Risk}" Foreground="{DynamicResource WarningBrush}" FontSize="10" Margin="10,0,0,0" />
+                                            <TextBlock Grid.Column="1" Text="{Binding Risk}" Foreground="{DynamicResource MdWarningBrush}" FontSize="12" Margin="10,0,0,0" />
                                         </Grid>
-                                        <TextBlock Text="{Binding Location}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="9" Margin="0,3,0,0" />
-                                        <TextBlock Text="{Binding Hypotheses}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9" Margin="0,3,0,0" TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding Location}" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" FontSize="12" Margin="0,3,0,0" />
+                                        <TextBlock Text="{Binding Hypotheses}" Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" FontSize="12" Margin="0,3,0,0" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </DataTemplate>
                             </ListBox.ItemTemplate>
@@ -248,8 +248,8 @@
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                         <Button Content="清空最近访问" Command="{Binding ClearRecentCommand}" Style="{StaticResource GhostButton}" />
                         <TextBlock Text="仅保存在本机，不写入游戏存档，也不上传。"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                   FontSize="12"
                                    VerticalAlignment="Center"
                                    Margin="12,0,0,0" />
                     </StackPanel>
@@ -262,10 +262,10 @@
                                             <ColumnDefinition Width="60" />
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{Binding Kind}" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" />
+                                        <TextBlock Text="{Binding Kind}" Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" FontSize="12" />
                                         <StackPanel Grid.Column="1">
                                             <TextBlock Text="{Binding Name}" Style="{StaticResource EmphasisText}" />
-                                            <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource TextMutedBrush}" FontSize="9" />
+                                            <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" FontSize="12" />
                                         </StackPanel>
                                     </Grid>
                                 </DataTemplate>
@@ -278,8 +278,8 @@
 
         <TextBlock Grid.Row="2"
                    Text="{Binding Status}"
-                   Foreground="{DynamicResource TextSecondaryBrush}"
-                   FontSize="10"
+                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                   FontSize="12"
                    Margin="0,12,0,0"
                    TextWrapping="Wrap" />
     </Grid>

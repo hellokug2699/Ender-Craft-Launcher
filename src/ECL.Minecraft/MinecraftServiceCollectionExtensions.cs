@@ -1,7 +1,9 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using Ecl.Configuration;
 using Ecl.Core;
+using Ecl.Core.Storage;
+using Ecl.Diagnostics;
 using Ecl.Java;
 using Ecl.Minecraft.Content;
 using Ecl.Minecraft.CurseForge;
@@ -9,6 +11,7 @@ using Ecl.Minecraft.Diagnostics;
 using Ecl.Minecraft.Engine.Files;
 using Ecl.Minecraft.Engine.Identity;
 using Ecl.Minecraft.Engine.Inventory;
+using Ecl.Minecraft.Engine.Lifecycle;
 using Ecl.Minecraft.Engine.Snapshots;
 using Ecl.Minecraft.Engine.Transactions;
 using Ecl.Minecraft.Eula;
@@ -36,6 +39,7 @@ using Ecl.World.Diagnostics;
 using Ecl.World.Recent;
 using Ecl.World.Servers;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace Ecl.Minecraft;
 
@@ -50,11 +54,34 @@ public static class MinecraftServiceCollectionExtensions
         services.AddSingleton<InstanceIdentityService>();
         services.AddSingleton<InstanceFileAccessService>();
         services.AddSingleton<IInstanceInventoryService, InstanceInventoryScanner>();
+        services.AddSingleton<IInstanceWriteGate, InstanceWriteGate>();
+        services.AddSingleton<InstanceDataGeneration>();
+        services.AddSingleton<IInstancePathPolicy, InstancePathPolicy>();
+        services.AddSingleton<IInstanceOwnershipClassifier, InstanceOwnershipClassifier>();
+        services.AddSingleton<IInstanceActivityGuard, InstanceActivityGuard>();
+        services.AddSingleton<IInstanceLifecycleLock, InstanceLifecycleLock>();
+        services.AddSingleton<InstanceLifecycleJournalStore>();
+        services.AddSingleton<IInstanceDeletionService, InstanceDeletionService>();
+        services.AddSingleton<IInstanceRelocationService, InstanceRelocationService>();
+        services.AddSingleton<IInstanceMoveService, InstanceMoveService>();
+        services.AddSingleton<IInstanceReconfigureService, InstanceReconfigureService>();
+        services.AddSingleton<IInstanceLifecycleRecoveryService, InstanceLifecycleRecoveryService>();
         services.AddSingleton<InstanceTransactionCoordinator>();
+        services.AddSingleton<IInstanceTransactionService>(provider =>
+            provider.GetRequiredService<InstanceTransactionCoordinator>());
+        services.AddSingleton<SharedJsonTransactionCoordinator>();
+        services.AddSingleton<ISharedJsonTransactionService>(provider =>
+            provider.GetRequiredService<SharedJsonTransactionCoordinator>());
         services.AddSingleton<InstanceSnapshotService>();
         services.AddSingleton<IInstanceSnapshotService>(provider =>
             provider.GetRequiredService<InstanceSnapshotService>());
+        services.AddSingleton<ISnapshotMaintenanceService>(provider =>
+            provider.GetRequiredService<InstanceSnapshotService>());
+        services.AddSingleton<ISnapshotProtectionService>(provider =>
+            provider.GetRequiredService<InstanceSnapshotService>());
         services.AddSingleton<IInstanceService, InstanceService>();
+        services.AddSingleton<IExternalInstanceImportService, ExternalInstanceImportService>();
+        services.AddSingleton<IInstanceSourceActivityProbe, InstanceSourceActivityProbe>();
         services.AddSingleton<IVersionResolver, VersionResolver>();
         services.AddSingleton<IVersionCatalog, MojangVersionCatalog>();
         services.AddSingleton<IVersionDownloadSizeEstimator, VersionDownloadSizeEstimator>();
@@ -63,7 +90,11 @@ public static class MinecraftServiceCollectionExtensions
         services.AddSingleton<IProcessLauncher, HybridProcessLauncher>();
         services.AddSingleton<ILoaderCatalog, LoaderCatalog>();
         services.AddSingleton<IForgeProcessorRunner, ForgeProcessorRunner>();
-        services.AddSingleton<IVersionInstallService, VanillaInstallService>();
+        services.AddSingleton<VanillaInstallService>();
+        services.AddSingleton<IVersionInstallService>(provider =>
+            provider.GetRequiredService<VanillaInstallService>());
+        services.AddSingleton<IInstanceConfigurationInstaller>(provider =>
+            provider.GetRequiredService<VanillaInstallService>());
         services.AddSingleton<IJavaSelectionService, JavaSelectionService>();
         services.AddSingleton<IJavaRequirementProvider, ModJavaRequirementProvider>();
         services.AddSingleton<IMemoryAllocationService, MemoryAllocationService>();
@@ -76,11 +107,17 @@ public static class MinecraftServiceCollectionExtensions
         services.AddSingleton<IModDependencyInstaller, ModDependencyInstaller>();
         services.AddSingleton<IModpackService, ModpackService>();
         services.AddSingleton<ICurseForgeClient, CurseForgeClient>();
+        services.AddSingleton<ICurseForgeInstallRecordStore, CurseForgeInstallRecordStore>();
         services.AddSingleton<ICurseForgeService, CurseForgeService>();
         services.AddSingleton<IModrinthClient, ModrinthClient>();
         services.AddSingleton<IContentSearchService, ContentSearchService>();
         services.AddSingleton<IContentVersionCatalog, ContentVersionCatalog>();
         services.AddSingleton<IDependencyResolver, DependencyResolver>();
+        services.AddSingleton<IContentInstallPlanner, ContentInstallPlanner>();
+        services.AddSingleton<IContentPlanExecutor, ContentPlanExecutor>();
+        services.AddSingleton<IInstanceContentUpdatePolicyService, InstanceContentUpdatePolicyService>();
+        services.AddSingleton<IContentUpdateService, ContentUpdateService>();
+        services.AddSingleton<IContentBatchUpdateService, ContentBatchUpdateService>();
         services.AddSingleton<IContentInstallService, ContentInstallService>();
         services.AddSingleton<IContentPackService, ContentPackService>();
         services.AddSingleton<IDatapackService, DatapackService>();
@@ -112,6 +149,17 @@ public static class MinecraftServiceCollectionExtensions
         services.AddSingleton(provider => new DiagnosticReportStore(
             Path.Combine(provider.GetRequiredService<IAppPaths>().ConfigDirectory, "diagnostics")));
         services.AddSingleton<WorldWorkbenchService>();
+
+        // F-10 本地诊断：引擎与历史存储只读本地会话证据；用 TryAdd 避免与宿主重复注册冲突。
+        services.TryAddSingleton<DiagnosticEngine>();
+        services.TryAddSingleton(_ => new DiagnosticInputLoader());
+        services.TryAddSingleton(provider => new DiagnosticHistoryStore(
+            Path.Combine(provider.GetRequiredService<IAppPaths>().ConfigDirectory, "diagnostics")));
+        // F-10 S4/S9：会话 manifest 与 Mod 关系事实源各注册一次；TryAddEnumerable 按实现类型去重。
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IDiagnosticFactSource, SessionFactSource>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IDiagnosticFactSource, ModRelationshipFactSource>());
+        services.TryAddSingleton<IDiagnosticWorldFactSource, WorldEventFactSource>();
+        services.TryAddSingleton<IDiagnosticAnalysisService, DiagnosticAnalysisService>();
 
         services.AddSingleton<ILaunchStep, ValidateInstanceStep>();
         services.AddSingleton<ILaunchStep, ResolveJavaStep>();

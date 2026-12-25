@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.IO.Compression;
 using System.Security.Cryptography;
@@ -231,6 +231,7 @@ public sealed class SessionExportService : ISessionExportService
         builder.AppendLine($"日志隔离: {manifest.LogIsolation}");
         builder.AppendLine($"退出码: {manifest.ExitCode?.ToString() ?? "未知"}");
         builder.AppendLine($"采集故障: {manifest.CaptureFault ?? "无"}");
+        builder.AppendLine($"采集降级: {manifest.CaptureDegraded ?? "无"}");
         builder.AppendLine();
         builder.AppendLine("缺失或无法关联的证据:");
         if (missing.Count == 0)
@@ -296,8 +297,18 @@ public sealed class SessionExportService : ISessionExportService
         }
     }
 
+    /// <summary>
+    /// 导出副本脱敏（F-09 S7）：先按密钥规则脱敏，再把本地绝对路径替换为占位符。
+    /// 只影响导出副本；原始 manifest 与日志文件保持不变。
+    /// </summary>
     private static string Sanitize(string text, SessionExportOptions options) =>
-        options.Redact ? SecretRedaction.Text(text) : text;
+        options.Redact ? RedactLocalPaths(SecretRedaction.Text(text)) : text;
+
+    /// <summary>
+    /// 路径规则已提取到 <see cref="LocalPathRedaction"/>，与用户可见通知共用同一份实现，
+    /// 避免两处规则漂移导致同一路径在导出里脱敏、在通知里泄漏。
+    /// </summary>
+    internal static string RedactLocalPaths(string text) => LocalPathRedaction.Redact(text);
 
     private static bool IsTextEvidence(string path)
     {

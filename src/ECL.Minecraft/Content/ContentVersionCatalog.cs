@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using Ecl.Core;
 using Ecl.Minecraft.CurseForge;
@@ -226,7 +226,8 @@ public static class ContentLoaders
 
     public static string Normalize(string? value) => value?.Trim().ToLowerInvariant() switch
     {
-        "forge" or "cleanroom" => "forge",
+        "forge" => "forge",
+        "cleanroom" => "cleanroom",
         "fabric" => "fabric",
         "neoforge" => "neoforge",
         "quilt" => "quilt",
@@ -239,7 +240,8 @@ public static class ContentLoaders
 
     public static string DisplayName(string value) => Normalize(value) switch
     {
-        "forge" => "Forge / Cleanroom",
+        "forge" => "Forge",
+        "cleanroom" => "Cleanroom",
         "fabric" => "Fabric",
         "neoforge" => "NeoForge",
         "quilt" => "Quilt",

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Globalization;
 using System.IO;
@@ -425,6 +425,57 @@ public sealed class InstanceVersionPageTests
         Assert.Equal("Fancy Pack", vm.InstanceName);
         Assert.True(vm.CanStartDownload);
         Assert.Equal(DeploymentItemStatus.Completed, vm.ModpackItem.Status);
+    }
+
+    [Fact]
+    public async Task CleanroomPackShowsOnlyCleanroomAndNeverForgeCleanroom()
+    {
+        using var harness = new Harness();
+        var vm = harness.ViewModel;
+        harness.ContentInstall.PrepareResult = Result<ModpackPreparation>.Ok(
+            Preparation("Cleanroom Pack", "1.12.2", "cleanroom", "0.6.13-alpha"));
+        await vm.EnsureLoadedAsync();
+
+        await vm.EnterModpackModeAsync(ModpackDeploymentSource.FromOnline(ModpackHit(), ModpackVersion()));
+
+        Assert.Equal("Cleanroom（仅 1.12.2）", vm.ModpackLoader);
+        Assert.DoesNotContain("Forge", vm.ModpackLoader, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Cleanroom", vm.LoaderItem.VersionText, StringComparison.Ordinal);
+        Assert.DoesNotContain("Forge / Cleanroom", vm.LoaderItem.VersionText, StringComparison.Ordinal);
+        Assert.True(vm.CanStartDownload);
+    }
+
+    [Fact]
+    public async Task Cleanroom07PackIsRejectedAsIncompatibleWithMinecraft1122()
+    {
+        using var harness = new Harness();
+        var vm = harness.ViewModel;
+        harness.ContentInstall.PrepareResult = Result<ModpackPreparation>.Ok(
+            Preparation("Broken Cleanroom Pack", "1.12.2", "cleanroom", "0.7.21-alpha"));
+        await vm.EnsureLoadedAsync();
+
+        await vm.EnterModpackModeAsync(ModpackDeploymentSource.FromOnline(ModpackHit(), ModpackVersion()));
+
+        Assert.False(vm.CanStartDownload);
+        Assert.Equal(DeploymentItemStatus.Failed, vm.ModpackItem.Status);
+        Assert.Contains("0.7.21-alpha", vm.ModpackStatus, StringComparison.Ordinal);
+        Assert.Contains("低于 0.7", vm.ModpackStatus, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task OrdinaryForgePackIsNotDisplayedAsCleanroom()
+    {
+        using var harness = new Harness();
+        var vm = harness.ViewModel;
+        harness.ContentInstall.PrepareResult = Result<ModpackPreparation>.Ok(
+            Preparation("Forge Pack", "1.12.2", "forge", "14.23.5.2864"));
+        await vm.EnsureLoadedAsync();
+
+        await vm.EnterModpackModeAsync(ModpackDeploymentSource.FromOnline(ModpackHit(), ModpackVersion()));
+
+        Assert.Equal("Forge", vm.ModpackLoader);
+        Assert.DoesNotContain("Cleanroom", vm.ModpackLoader, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Forge / Cleanroom", vm.LoaderItem.VersionText, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1330,11 +1381,30 @@ public sealed class InstanceVersionPageTests
         public WorkspacePathCheck Check(string path, bool createIfMissing) =>
             new(path, true, WorkspaceStatus.Ready, null, null, null, []);
 
+        public WorkspacePathCheck Check(string path, WorkspaceCheckMode mode) => Check(path, true);
+
         public Task<Result<WorkspaceRoot>> InitializeAsync(string path, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
 
         public Task<Result<WorkspaceRoot>> RegisterExternalAsync(
             string path,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<Result<WorkspaceRegistrationResult>> RegisterExternalDetailedAsync(
+            string path,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<Result<WorkspaceRoot>> AddManagedRootAsync(
+            string path,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<Result<WorkspaceRoot>> RelocateRootAsync(
+            string rootId,
+            string newPath,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+        public Task<Result<WorkspacePathCheck>> ValidateRootAsync(
+            string rootId,
             CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         public Task<Result<WorkspacePathCheck>> ValidatePrimaryAsync(CancellationToken cancellationToken = default) =>
@@ -1347,6 +1417,11 @@ public sealed class InstanceVersionPageTests
 
         public Task<Result<bool>> RemoveRootAsync(string id, CancellationToken cancellationToken = default) =>
             throw new NotSupportedException();
+
+        public Task<Result<bool>> RemoveRootAsync(
+            string id,
+            RootRemovalMode mode,
+            CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
         public WorkspaceLegacyInfo DetectLegacy() => new(false, string.Empty, 0, 0);
 
@@ -1379,7 +1454,11 @@ public sealed class InstanceVersionPageTests
     {
         public List<(string Title, string Message)> Errors { get; } = [];
 
-        public bool Confirm(string title, string message, string? acknowledgementToken = null) => false;
+        public bool Confirm(
+            string title,
+            string message,
+            string? acknowledgementToken = null,
+            ConfirmationKind kind = ConfirmationKind.Mandatory) => false;
 
         public InstanceDeletionChoice ChooseInstanceDeletion(
             string title,

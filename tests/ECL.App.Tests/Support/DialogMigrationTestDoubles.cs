@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Collections.ObjectModel;
 using Ecl.Additions;
@@ -117,8 +117,27 @@ internal sealed class FakeWorkspaceService : IWorkspaceService
         return Task.FromResult(InitializeResult);
     }
 
+    public WorkspacePathCheck Check(string path, WorkspaceCheckMode mode) => Check(path, mode != WorkspaceCheckMode.ReadOnlyExisting);
+
     public Task<Result<WorkspaceRoot>> RegisterExternalAsync(string path, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
+
+    public Task<Result<WorkspaceRegistrationResult>> RegisterExternalDetailedAsync(
+        string path,
+        CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+    public Task<Result<WorkspaceRoot>> AddManagedRootAsync(
+        string path,
+        CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+    public Task<Result<WorkspaceRoot>> RelocateRootAsync(
+        string rootId,
+        string newPath,
+        CancellationToken cancellationToken = default) => throw new NotSupportedException();
+
+    public Task<Result<WorkspacePathCheck>> ValidateRootAsync(
+        string rootId,
+        CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
     public Task<Result<WorkspacePathCheck>> ValidatePrimaryAsync(CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
@@ -134,6 +153,11 @@ internal sealed class FakeWorkspaceService : IWorkspaceService
 
     public Task<Result<bool>> RemoveRootAsync(string id, CancellationToken cancellationToken = default) =>
         throw new NotSupportedException();
+
+    public Task<Result<bool>> RemoveRootAsync(
+        string id,
+        RootRemovalMode mode,
+        CancellationToken cancellationToken = default) => throw new NotSupportedException();
 
     public WorkspaceLegacyInfo DetectLegacy() => Legacy;
 
@@ -162,11 +186,18 @@ internal sealed class FakeInstanceService : IInstanceService
 
     public List<string> ImportedIds { get; } = [];
 
-    public Task<IReadOnlyList<GameInstance>> GetInstancesAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult<IReadOnlyList<GameInstance>>(Instances.ToArray());
+    /// <summary>最近一次 <see cref="GetInstancesAsync"/> 实际执行线程；用于验证扫描不在 UI 线程枚举。</summary>
+    public int GetInstancesThreadId { get; private set; }
 
+    public Task<IReadOnlyList<GameInstance>> GetInstancesAsync(CancellationToken cancellationToken = default)
+    {
+        GetInstancesThreadId = Environment.CurrentManagedThreadId;
+        return Task.FromResult<IReadOnlyList<GameInstance>>(Instances.ToArray());
+    }
+
+    /// <summary>按 <see cref="Instances"/> 返回；列表默认为空，既有用例仍然读到 null。</summary>
     public Task<GameInstance?> GetAsync(string instanceId, CancellationToken cancellationToken = default) =>
-        Task.FromResult<GameInstance?>(null);
+        Task.FromResult(Instances.FirstOrDefault(instance => instance.Id == instanceId));
 
     public Task<Result<GameInstance>> CreateAsync(
         string name,
@@ -287,6 +318,16 @@ internal sealed class FakeAccountService : IAccountService
 {
     public List<string> Calls { get; } = [];
 
+    public Account? DefaultAccount { get; set; }
+
+    public List<Account> StoredAccounts { get; } = [];
+
+    public Result<Account>? EnsureResult { get; set; }
+
+    public int EnsureFreshCalls { get; private set; }
+
+    public int EnsureThirdPartyCalls { get; private set; }
+
     public Result<Account> SignInResult { get; set; } =
         Result<Account>.Ok(Account("signed-in"));
 
@@ -305,10 +346,18 @@ internal sealed class FakeAccountService : IAccountService
         Result<Account>.Ok(Account("applied"));
 
     public Task<IReadOnlyList<Account>> GetAccountsAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult<IReadOnlyList<Account>>([]);
+        Task.FromResult<IReadOnlyList<Account>>(
+            StoredAccounts.Count > 0
+                ? StoredAccounts.ToArray()
+                : DefaultAccount is null ? [] : [DefaultAccount]);
 
     public Task<Account?> GetDefaultAccountAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult<Account?>(null);
+        Task.FromResult(DefaultAccount);
+
+    public Task<Account?> GetAccountAsync(string accountId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(
+            StoredAccounts.FirstOrDefault(account => string.Equals(account.Id, accountId, StringComparison.Ordinal))
+            ?? (string.Equals(DefaultAccount?.Id, accountId, StringComparison.Ordinal) ? DefaultAccount : null));
 
     public Task<Result<Account>> AddOfflineAsync(
         string name,
@@ -347,11 +396,19 @@ internal sealed class FakeAccountService : IAccountService
         Account account,
         MicrosoftAuthenticationOptions options,
         TimeSpan margin,
-        CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        CancellationToken cancellationToken = default)
+    {
+        EnsureFreshCalls++;
+        return Task.FromResult(EnsureResult ?? Result<Account>.Ok(account));
+    }
 
     public Task<Result<Account>> EnsureThirdPartyFreshAsync(
         Account account,
-        CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        CancellationToken cancellationToken = default)
+    {
+        EnsureThirdPartyCalls++;
+        return Task.FromResult(EnsureResult ?? Result<Account>.Ok(account));
+    }
 
     public Task<Result<Account>> SignInThirdPartyAsync(
         string authServerId,

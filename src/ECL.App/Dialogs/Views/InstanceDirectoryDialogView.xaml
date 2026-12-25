@@ -7,7 +7,7 @@
         添加入口是紫色虚线框；本次选择无效时变红，成功添加后恢复紫色。
         页面不自行绘制模态层或遮罩，全部由 Dialog Engine 提供。
     -->
-    <Grid Margin="20,0,20,18">
+    <Grid Margin="{StaticResource DialogBodyMargin}">
         <Grid.RowDefinitions>
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
@@ -25,10 +25,10 @@
                 <ItemsControl ItemsSource="{Binding Directories}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Border Background="{DynamicResource SurfaceAltBrush}"
-                                    BorderBrush="{DynamicResource BorderSoftBrush}"
+                            <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                                    BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                                     BorderThickness="1"
-                                    CornerRadius="10"
+                                    CornerRadius="{StaticResource MdShapeMedium}"
                                     Padding="12,10"
                                     Margin="0,0,0,8">
                                 <Grid>
@@ -42,13 +42,13 @@
                                                    Style="{StaticResource EmphasisText}"
                                                    TextTrimming="CharacterEllipsis" />
                                         <TextBlock Text="{Binding Path}"
-                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                                    FontSize="11"
                                                    TextTrimming="CharacterEllipsis"
                                                    ToolTip="{Binding Path}"
                                                    Margin="0,3,0,0" />
                                         <TextBlock Text="{Binding CountText}"
-                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                    FontSize="11"
                                                    Margin="0,3,0,0" />
                                     </StackPanel>
@@ -94,10 +94,10 @@
                                            Fill="Transparent">
                                     <Rectangle.Style>
                                         <Style TargetType="Rectangle">
-                                            <Setter Property="Stroke" Value="{DynamicResource AccentBrush}" />
+                                            <Setter Property="Stroke" Value="{DynamicResource MdPrimaryBrush}" />
                                             <Style.Triggers>
                                                 <DataTrigger Binding="{Binding HasSelectionError}" Value="True">
-                                                    <Setter Property="Stroke" Value="{DynamicResource DangerBrush}" />
+                                                    <Setter Property="Stroke" Value="{DynamicResource MdErrorBrush}" />
                                                 </DataTrigger>
                                             </Style.Triggers>
                                         </Style>
@@ -107,11 +107,11 @@
                                     <TextBlock Text="+"
                                                FontSize="20"
                                                HorizontalAlignment="Center"
-                                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
                                     <TextBlock Text="{Binding PickHint}"
                                                FontSize="11"
                                                HorizontalAlignment="Center"
-                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                                Margin="0,4,0,0" />
                                 </StackPanel>
                             </Grid>
@@ -131,7 +131,7 @@
                 </Button>
 
                 <TextBlock Text="{Binding ErrorText}"
-                           Foreground="{DynamicResource DangerBrush}"
+                           Foreground="{DynamicResource MdErrorBrush}"
                            FontSize="11"
                            TextWrapping="Wrap"
                            Margin="0,8,0,0"
@@ -139,10 +139,10 @@
             </StackPanel>
         </ScrollViewer>
 
-        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,14,0,0">
+        <StackPanel Grid.Row="1" Orientation="Horizontal" HorizontalAlignment="Right" Margin="{StaticResource DialogFooterSpacing}">
             <TextBlock Text="{loc:Loc Key=instanceDirectories.footnote}"
-                       Foreground="{DynamicResource TextMutedBrush}"
-                       FontSize="10"
+                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                       FontSize="12"
                        TextWrapping="Wrap"
                        MaxWidth="320"
                        VerticalAlignment="Center"

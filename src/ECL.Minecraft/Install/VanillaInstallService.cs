@@ -1,12 +1,16 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Diagnostics;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Ecl.Core;
 using Ecl.Core.Json;
 using Ecl.Core.Localization;
+using Ecl.Core.Storage;
 using Ecl.Download;
+using Ecl.Minecraft.Engine.Snapshots;
+using Ecl.Minecraft.Engine.Transactions;
 using Ecl.Minecraft.Instances;
 using Ecl.Minecraft.Java;
 using Ecl.Minecraft.Loaders;
@@ -16,12 +20,12 @@ using Microsoft.Extensions.Logging;
 
 namespace Ecl.Minecraft.Install;
 
-public sealed class VanillaInstallService : IVersionInstallService
+public sealed class VanillaInstallService : IVersionInstallService, IInstanceConfigurationInstaller
 {
     private const string OfficialLibrariesRoot = "https://libraries.minecraft.net/";
     private const string OfficialAssetsRoot = "https://resources.download.minecraft.net/";
-    private const string CleanroomMavenRoot =
-        "https://repo.cleanroommc.com/releases/com/cleanroommc/cleanroom";
+    private const string CleanroomReleasesRoot =
+        "https://github.com/CleanroomMC/Cleanroom/releases/download";
     private const string OptiFineRoot = "https://bmclapi2.bangbang93.com/optifine";
 
     private readonly IInstanceService _instances;
@@ -34,6 +38,8 @@ public sealed class VanillaInstallService : IVersionInstallService
     private readonly ILocalizer _localizer;
     private readonly IOperationService? _operations;
     private readonly ILogger<VanillaInstallService> _logger;
+    private readonly ISharedJsonTransactionService? _sharedJson;
+    private readonly ISnapshotProtectionService? _snapshotProtection;
 
     public VanillaInstallService(
         IInstanceService instances,
@@ -45,7 +51,9 @@ public sealed class VanillaInstallService : IVersionInstallService
         IForgeProcessorRunner forgeRunner,
         ILocalizer localizer,
         ILogger<VanillaInstallService> logger,
-        IOperationService? operations = null)
+        IOperationService? operations = null,
+        ISharedJsonTransactionService? sharedJson = null,
+        ISnapshotProtectionService? snapshotProtection = null)
     {
         _instances = instances;
         _paths = paths;
@@ -57,6 +65,8 @@ public sealed class VanillaInstallService : IVersionInstallService
         _localizer = localizer;
         _operations = operations;
         _logger = logger;
+        _sharedJson = sharedJson;
+        _snapshotProtection = snapshotProtection;
     }
 
     public async Task<Result<InstallReport>> InstallAsync(
@@ -95,54 +105,100 @@ public sealed class VanillaInstallService : IVersionInstallService
             return Failed("install.instance_missing", _localizer.Get("install.error.instanceMissing", instanceId));
         }
 
-        var update = await _instances.UpdateConfigurationAsync(
-            instanceId, gameVersion, loader, loaderVersion, fabricApiVersion, optiFineVersion, cancellationToken)
-            .ConfigureAwait(false);
-        if (!update.IsSuccess)
+        // F-04 §8.8：先准备目标配置（不写元数据），文件/共享 JSON 事务提交后再写元数据。
+        var target = InstanceService.PreviewConfiguration(
+            original,
+            gameVersion,
+            loader,
+            loaderVersion,
+            fabricApiVersion,
+            optiFineVersion);
+        if (!target.IsSuccess)
         {
-            // 配置没有写成，本次变更还没有开始写入任何文件。
-            return Failed(update.Error!);
+            return Failed(target.Error!);
         }
+
+        if (_snapshotProtection is not null)
+        {
+            var protection = await _snapshotProtection.EnsureAsync(
+                instanceId,
+                SnapshotProtectionRequirement.Required,
+                SnapshotOrigin.PreChange,
+                cancellationToken).ConfigureAwait(false);
+            if (!protection.IsSuccess)
+            {
+                return Failed(protection.Error!);
+            }
+        }
+
+        return await ApplyConfigurationAsync(instanceId, target.Value!, progress, cancellationToken)
+            .ConfigureAwait(false);
+    }
+
+    /// <summary>
+    /// 已确定目标配置后的文件安装与元数据提交（F-03 §3.4 唯一允许的顺序）：
+    /// 共享 JSON/文件事务提交 → 实例元数据提交 → 失败时元数据保持旧值。
+    /// 调用方负责快照、生命周期 journal 与提交后校验。
+    /// </summary>
+    public async Task<InstallOutcome> ApplyConfigurationAsync(
+        string instanceId,
+        GameInstance target,
+        IProgress<InstallProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(target);
 
         InstallOutcome outcome;
         try
         {
-            outcome = await RunInstallAsync(instanceId, progress, cancellationToken).ConfigureAwait(false);
+            outcome = await RunInstallAsync(instanceId, progress, cancellationToken, target)
+                .ConfigureAwait(false);
         }
         catch (Exception exception)
         {
-            // 未被安装事务捕获的异常无法证明文件级回滚是否发生；只恢复已知的元数据，
-            // 并如实报告“回滚状态未知”，由调用方按需要恢复处理。
-            var restored = await RestoreConfigurationAsync(original).ConfigureAwait(false);
+            // 文件级回滚状态未知；元数据尚未提交，实例仍指向旧配置。
             var error = new EclError("install.failed", _localizer.Get("install.failed", exception.Message));
             var rollback = new InstallRollbackResult(
                 [],
                 [$"rollback state unknown: {exception.Message}"]);
             return InstallOutcome.Fail(new InstallFailure(
                 error,
-                restored ? rollback : WithMetadataFailure(rollback, "failed to restore instance configuration"),
-                MetadataRestored: restored,
+                rollback,
+                MetadataRestored: true,
                 DiagnosticPath: null));
         }
 
-        if (outcome.IsSuccess)
+        if (!outcome.IsSuccess)
         {
-            _logger.LogInformation(
-                "实例 {InstanceId} 已完成原地配置变更；旧版本文件保留以便安全回退。",
-                instanceId);
+            // 安装失败时共享 JSON 已由安装事务撤销；元数据从未写入，实例仍使用旧配置。
             return outcome;
         }
 
-        var metadataRestored = await RestoreConfigurationAsync(original).ConfigureAwait(false);
-        var failure = outcome.Failure!;
-        var rollbackResult = metadataRestored
-            ? failure.Rollback
-            : WithMetadataFailure(failure.Rollback, "failed to restore instance configuration");
-        return InstallOutcome.Fail(failure with
+        var metadata = await _instances.UpdateConfigurationAsync(
+            instanceId,
+            target.GameVersion,
+            target.Loader,
+            target.LoaderVersion,
+            target.FabricApiVersion,
+            target.OptiFineVersion,
+            cancellationToken).ConfigureAwait(false);
+        if (!metadata.IsSuccess)
         {
-            Rollback = rollbackResult,
-            MetadataRestored = metadataRestored,
-        });
+            var failure = new InstallFailure(
+                new EclError(
+                    "install.metadata_failed",
+                    "文件已安装，但实例配置未能提交；当前实例仍使用旧配置。",
+                    metadata.Error?.Message),
+                InstallRollbackResult.Empty,
+                MetadataRestored: true,
+                DiagnosticPath: null);
+            return InstallOutcome.Fail(failure);
+        }
+
+        _logger.LogInformation(
+            "实例 {InstanceId} 已完成原地配置变更；旧版本文件保留以便安全回退。",
+            instanceId);
+        return outcome;
     }
 
     /// <summary>
@@ -152,9 +208,10 @@ public sealed class VanillaInstallService : IVersionInstallService
     private async Task<InstallOutcome> RunInstallAsync(
         string instanceId,
         IProgress<InstallProgress>? progress,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        GameInstance? configurationOverride = null)
     {
-        var instance = await _instances.GetAsync(instanceId, cancellationToken).ConfigureAwait(false);
+        var instance = configurationOverride ?? await _instances.GetAsync(instanceId, cancellationToken).ConfigureAwait(false);
         if (instance is null)
         {
             return Failed("install.instance_missing", _localizer.Get("install.error.instanceMissing", instanceId));
@@ -202,18 +259,36 @@ public sealed class VanillaInstallService : IVersionInstallService
 
             if (result.IsSuccess)
             {
+                var sharedTransactions = transaction.SharedTransactions.ToArray();
                 transaction.Commit();
+                if (_sharedJson is not null)
+                {
+                    foreach (var sharedTransaction in sharedTransactions)
+                    {
+                        var confirmed = await _sharedJson
+                            .ConfirmAsync(sharedTransaction, CancellationToken.None)
+                            .ConfigureAwait(false);
+                        if (!confirmed.IsSuccess)
+                        {
+                            _logger.LogWarning(
+                                "安装成功后清理共享事务 {TransactionId} 的恢复材料失败：{Code}",
+                                sharedTransaction,
+                                confirmed.Error!.Code);
+                        }
+                    }
+                }
+
                 operation.Complete();
                 return InstallOutcome.Ok(result.Value!);
             }
 
-            return FailedWithRollback(instance, transaction, operation, result.Error!);
+            return await FailedWithRollbackAsync(instance, transaction, operation, result.Error!).ConfigureAwait(false);
         }
         catch (OperationCanceledException)
         {
             operation.Cancel();
             var error = new EclError("install.cancelled", _localizer.Get("install.cancelled"));
-            return FailedWithRollback(instance, transaction, operation, error, failOperation: false);
+            return await FailedWithRollbackAsync(instance, transaction, operation, error, failOperation: false).ConfigureAwait(false);
         }
         catch (DownloadException exception)
         {
@@ -227,7 +302,17 @@ public sealed class VanillaInstallService : IVersionInstallService
                 "install.download_failed",
                 _localizer.Get("install.downloadFailed", exception.Message),
                 string.Join("; ", exception.Failures.Take(5)));
-            return FailedWithRollback(instance, transaction, operation, error, failOperation: false);
+            return await FailedWithRollbackAsync(instance, transaction, operation, error, failOperation: false).ConfigureAwait(false);
+        }
+        catch (SharedJsonInstallException exception)
+        {
+            operation.Fail(ToOperationError(exception.Error));
+            _logger.LogError(
+                "安装实例 {InstanceId} 时共享 JSON 事务失败：{Code} {Message}",
+                instance.Id,
+                exception.Error.Code,
+                exception.Error.Message);
+            return await FailedWithRollbackAsync(instance, transaction, operation, exception.Error, failOperation: false).ConfigureAwait(false);
         }
         catch (Exception exception) when (exception is JsonException or IOException or UnauthorizedAccessException
                                               or InvalidOperationException or InvalidDataException
@@ -236,12 +321,12 @@ public sealed class VanillaInstallService : IVersionInstallService
             operation.Fail(OperationErrors.FromException("install.failed", exception));
             _logger.LogError(exception, "安装实例 {InstanceId} 失败。", instance.Id);
             var error = new EclError("install.failed", _localizer.Get("install.failed", exception.Message));
-            return FailedWithRollback(instance, transaction, operation, error, failOperation: false);
+            return await FailedWithRollbackAsync(instance, transaction, operation, error, failOperation: false).ConfigureAwait(false);
         }
     }
 
     /// <summary>回滚并提供可验证的失败结果；诊断文件路径与回滚失败项一并返回。</summary>
-    private InstallOutcome FailedWithRollback(
+    private async Task<InstallOutcome> FailedWithRollbackAsync(
         GameInstance instance,
         InstallTransaction transaction,
         OperationProgressBridge<InstallProgress> operation,
@@ -249,6 +334,36 @@ public sealed class VanillaInstallService : IVersionInstallService
         bool failOperation = true)
     {
         var rollback = transaction.Rollback();
+        var actions = rollback.Actions.ToList();
+        var failures = rollback.Failures.ToList();
+        if (_sharedJson is not null)
+        {
+            foreach (var transactionId in transaction.SharedTransactions)
+            {
+                var reverted = await _sharedJson.RevertAsync(transactionId, CancellationToken.None)
+                    .ConfigureAwait(false);
+                if (!reverted.IsSuccess)
+                {
+                    failures.Add($"shared {transactionId}: {reverted.Error!.Code}");
+                }
+                else if (reverted.Value!.State == SharedJsonTransactionState.NeedsRecovery)
+                {
+                    failures.Add(
+                        $"shared {transactionId}: needs recovery ({reverted.Value.ErrorCode}: {reverted.Value.ErrorMessage})");
+                }
+                else
+                {
+                    foreach (var target in reverted.Value!.Targets)
+                    {
+                        actions.Add($"reverted shared {target.TargetPath}");
+                    }
+                }
+            }
+
+            transaction.ClearSharedTransactions();
+        }
+
+        rollback = new InstallRollbackResult(actions, failures);
         var diagnosticPath = WriteDiagnostics(instance, error, rollback.Actions);
         if (failOperation)
         {
@@ -258,7 +373,7 @@ public sealed class VanillaInstallService : IVersionInstallService
         return InstallOutcome.Fail(new InstallFailure(
             error,
             rollback,
-            MetadataRestored: true,
+            MetadataRestored: failures.Count == 0,
             diagnosticPath));
     }
 
@@ -360,30 +475,19 @@ public sealed class VanillaInstallService : IVersionInstallService
         var skippedFiles = 0;
         long bytes = 0;
 
-        var clientResult = await InstallClientAsync(instance, version, transaction, progress, cancellationToken)
+        var mainFiles = await InstallMainFilesAsync(
+                instance,
+                version,
+                transaction,
+                progress,
+                cancellationToken)
             .ConfigureAwait(false);
-        if (clientResult is null)
+        if (!mainFiles.IsSuccess)
         {
-            return Result<InstallReport>.Fail("install.client_missing", _localizer.Get("install.error.clientMissing"));
+            return Result<InstallReport>.Fail(mainFiles.Error!);
         }
 
-        Add(clientResult, ref downloadedFiles, ref skippedFiles, ref bytes);
-
-        var libraryResult = await InstallLibrariesAsync(version, transaction, progress, cancellationToken)
-            .ConfigureAwait(false);
-        Add(libraryResult, ref downloadedFiles, ref skippedFiles, ref bytes);
-
-        var assetResult = await InstallAssetsAsync(version, transaction, progress, cancellationToken).ConfigureAwait(false);
-        if (assetResult is null)
-        {
-            return Result<InstallReport>.Fail("install.assets_missing", _localizer.Get("install.error.assetsMissing"));
-        }
-
-        Add(assetResult, ref downloadedFiles, ref skippedFiles, ref bytes);
-
-        var loggingResult = await InstallLoggingAsync(version, transaction, progress, cancellationToken)
-            .ConfigureAwait(false);
-        Add(loggingResult, ref downloadedFiles, ref skippedFiles, ref bytes);
+        Add(mainFiles.Value!, ref downloadedFiles, ref skippedFiles, ref bytes);
 
         var components = new List<string>();
 
@@ -575,7 +679,16 @@ public sealed class VanillaInstallService : IVersionInstallService
 
         version.Id = instance.VersionId;
         version.InheritsFrom = instance.GameVersion;
-        WriteVersionJson(instance.VersionId, version, transaction);
+        var jsonWritten = await WriteVersionJsonAsync(
+            instance.Id,
+            instance.VersionId,
+            version,
+            transaction,
+            cancellationToken).ConfigureAwait(false);
+        if (!jsonWritten.IsSuccess)
+        {
+            return Result<MinecraftVersion>.Fail(jsonWritten.Error!);
+        }
 
         var merged = VersionMerger.Merge(baseVersion, version);
         return Result<MinecraftVersion>.Ok(merged);
@@ -590,7 +703,7 @@ public sealed class VanillaInstallService : IVersionInstallService
         var loaderVersion = instance.LoaderVersion!;
         var installerName = $"cleanroom-{loaderVersion}-installer.jar";
         var installerPath = Path.Combine(_paths.CacheDirectory, "cleanroom", installerName);
-        var installerUrl = $"{CleanroomMavenRoot}/{loaderVersion}/{installerName}";
+        var installerUrl = $"{CleanroomReleasesRoot}/{loaderVersion}/{installerName}";
 
         Report(progress, InstallStage.Loader, "install.stage.loader", 0, 0, 0, 0, null);
 
@@ -613,8 +726,15 @@ public sealed class VanillaInstallService : IVersionInstallService
         {
             var content = CleanroomInstallerReader.Read(installerPath);
             content.Version.Id = instance.VersionId;
-            WriteVersionJson(instance.VersionId, content.Version, transaction);
-            return Result<MinecraftVersion>.Ok(content.Version);
+            var jsonWritten = await WriteVersionJsonAsync(
+                instance.Id,
+                instance.VersionId,
+                content.Version,
+                transaction,
+                cancellationToken).ConfigureAwait(false);
+            return jsonWritten.IsSuccess
+                ? Result<MinecraftVersion>.Ok(content.Version)
+                : Result<MinecraftVersion>.Fail(jsonWritten.Error!);
         }
         catch (Exception exception) when (exception is InvalidDataException or IOException or JsonException)
         {
@@ -656,7 +776,16 @@ public sealed class VanillaInstallService : IVersionInstallService
             var version = content.Version;
             version.Id = instance.VersionId;
             version.InheritsFrom = instance.GameVersion;
-            WriteVersionJson(instance.VersionId, version, transaction);
+            var jsonWritten = await WriteVersionJsonAsync(
+                instance.Id,
+                instance.VersionId,
+                version,
+                transaction,
+                cancellationToken).ConfigureAwait(false);
+            if (!jsonWritten.IsSuccess)
+            {
+                return Result<ForgeInstallPlan>.Fail(jsonWritten.Error!);
+            }
 
             _logger.LogInformation(
                 "已解析 {Loader} 安装器：spec {Spec}，processors {Processors}，libraries {Libraries}。",
@@ -817,12 +946,118 @@ public sealed class VanillaInstallService : IVersionInstallService
         return merged;
     }
 
-    private async Task<DownloadBatchResult?> InstallClientAsync(
+    /// <summary>
+    /// 将已知的 Client、Libraries、Assets Objects 与 Logging 组织为一个下载计划。
+    /// Asset Index 是计划的输入，必须先校验并解析；其余目标在执行前一次登记，
+    /// 下载引擎再统一并发，避免多个旧批次争用事务与连接生命周期。
+    /// </summary>
+    private async Task<Result<DownloadBatchResult>> InstallMainFilesAsync(
         GameInstance instance,
         MinecraftVersion version,
         InstallTransaction transaction,
         IProgress<InstallProgress>? progress,
         CancellationToken cancellationToken)
+    {
+        var planned = new List<PlannedInstallDownload>();
+
+        var clientRequest = CreateClientRequest(instance, version);
+        if (clientRequest is null)
+        {
+            return Result<DownloadBatchResult>.Fail(
+                "install.client_missing",
+                _localizer.Get("install.error.clientMissing"));
+        }
+
+        planned.Add(PrepareDownload(clientRequest, InstallStage.Client, "install.download.client"));
+        planned.AddRange(CreateLibraryRequests(version)
+            .Select(request => PrepareDownload(request, InstallStage.Libraries, "install.download.libraries")));
+
+        var assetRequests = await CreateAssetRequestsAsync(version, transaction, cancellationToken)
+            .ConfigureAwait(false);
+        if (assetRequests is null)
+        {
+            return Result<DownloadBatchResult>.Fail(
+                "install.assets_missing",
+                _localizer.Get("install.error.assetsMissing"));
+        }
+
+        planned.AddRange(assetRequests.Select(
+            request => PrepareDownload(request, InstallStage.Assets, "install.download.assets")));
+
+        var loggingRequest = CreateLoggingRequest(version);
+        if (loggingRequest is not null)
+        {
+            planned.Add(PrepareDownload(loggingRequest, InstallStage.Logging, "install.download.logging"));
+        }
+
+        var plan = InstallDownloadPlanner.Merge(planned);
+        if (plan.Items is null)
+        {
+            var conflict = plan.Conflict!;
+            var destination = Path.GetFullPath(conflict.Incoming.Request.DestinationPath);
+            return Result<DownloadBatchResult>.Fail(
+                "install.download_conflict",
+                _localizer.Get(
+                    "install.error.downloadConflict",
+                    destination,
+                    _localizer.Get(conflict.Existing.CategoryMessageKey),
+                    _localizer.Get(conflict.Incoming.CategoryMessageKey)));
+        }
+
+        var items = plan.Items;
+        foreach (var item in items)
+        {
+            transaction.TrackFile(item.Request.DestinationPath);
+        }
+
+        var requests = items.Select(item => item.Request).ToArray();
+        var lookup = items.ToDictionary(
+            item => Path.GetFullPath(item.Request.DestinationPath),
+            StringComparer.OrdinalIgnoreCase);
+        var totalBytes = requests.Sum(request => request.Size ?? 0);
+        var message = _localizer.Get("install.stage.download");
+        progress?.Report(new InstallProgress(
+            InstallStage.Download,
+            message,
+            0,
+            requests.Length,
+            0,
+            totalBytes,
+            null)
+        {
+            IsTotalBytesKnown = requests.All(request => request.Size.HasValue),
+        });
+
+        var forwarding = new ForwardingProgress<DownloadProgress>(download =>
+        {
+            PlannedInstallDownload? current = null;
+            if (!string.IsNullOrWhiteSpace(download.DestinationPath))
+            {
+                lookup.TryGetValue(download.DestinationPath, out current);
+            }
+
+            progress?.Report(new InstallProgress(
+                InstallStage.Download,
+                message,
+                download.CompletedFiles,
+                download.TotalFiles,
+                download.CompletedBytes,
+                download.TotalBytes,
+                download.CurrentFile)
+            {
+                BytesPerSecond = download.BytesPerSecond,
+                IsPaused = download.IsPaused,
+                CurrentFileStage = current?.Stage,
+                CurrentFileCategory = current is null ? null : _localizer.Get(current.CategoryMessageKey),
+                IsTotalBytesKnown = download.IsTotalBytesKnown,
+            });
+        });
+
+        return Result<DownloadBatchResult>.Ok(
+            await _downloads.DownloadAsync(requests, forwarding, cancellationToken).ConfigureAwait(false));
+    }
+
+    private DownloadRequest? CreateClientRequest(GameInstance instance, MinecraftVersion version)
     {
         var client = version.Downloads?.Client;
         if (string.IsNullOrWhiteSpace(client?.Url))
@@ -830,35 +1065,21 @@ public sealed class VanillaInstallService : IVersionInstallService
             return null;
         }
 
-        var request = CreateRequest(
+        return CreateRequest(
             VersionFilePlanner.GetClientJarPath(_paths, instance.VersionId),
             client.Url,
             client.Sha1,
             client.Size,
             $"{instance.VersionId}.jar");
-
-        return await DownloadBatchAsync(
-                InstallStage.Client,
-                "install.stage.client",
-                [request],
-                transaction,
-                progress,
-                cancellationToken)
-            .ConfigureAwait(false);
     }
 
-    private async Task<DownloadBatchResult> InstallLibrariesAsync(
-        MinecraftVersion version,
-        InstallTransaction transaction,
-        IProgress<InstallProgress>? progress,
-        CancellationToken cancellationToken)
+    private IEnumerable<DownloadRequest> CreateLibraryRequests(MinecraftVersion version)
     {
         var plan = PlatformLibrarySelector.Plan(
             version.Libraries,
             LibraryRules.CurrentOsName,
             LibraryRules.CurrentArch);
 
-        var requests = new List<DownloadRequest>();
         foreach (var artifact in PlatformLibrarySelector.GetDownloadArtifacts(plan))
         {
             if (artifact.Path is null)
@@ -872,28 +1093,18 @@ public sealed class VanillaInstallService : IVersionInstallService
                 url = new Uri(new Uri(OfficialLibrariesRoot), artifact.Path.Replace('\\', '/')).ToString();
             }
 
-            requests.Add(CreateRequest(
+            yield return CreateRequest(
                 VersionFilePlanner.GetLibraryPath(_paths, artifact),
                 url,
                 artifact.Sha1,
                 artifact.Size,
-                Path.GetFileName(artifact.Path)));
+                Path.GetFileName(artifact.Path));
         }
-
-        return await DownloadBatchAsync(
-                InstallStage.Libraries,
-                "install.stage.libraries",
-                requests,
-                transaction,
-                progress,
-                cancellationToken)
-            .ConfigureAwait(false);
     }
 
-    private async Task<DownloadBatchResult?> InstallAssetsAsync(
+    private async Task<IReadOnlyList<DownloadRequest>?> CreateAssetRequestsAsync(
         MinecraftVersion version,
         InstallTransaction transaction,
-        IProgress<InstallProgress>? progress,
         CancellationToken cancellationToken)
     {
         var assetIndex = version.AssetIndex;
@@ -920,7 +1131,6 @@ public sealed class VanillaInstallService : IVersionInstallService
 
         var requests = new List<DownloadRequest>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
         foreach (var asset in index.Objects.Values)
         {
             if (string.IsNullOrWhiteSpace(asset.Hash) || !seen.Add(asset.Hash))
@@ -929,49 +1139,41 @@ public sealed class VanillaInstallService : IVersionInstallService
             }
 
             var relative = $"{asset.Hash[..2]}/{asset.Hash}";
-            var officialUrl = OfficialAssetsRoot + relative;
-            var destination = VersionFilePlanner.GetAssetObjectPath(_paths, asset.Hash);
-            requests.Add(CreateRequest(destination, officialUrl, asset.Hash, asset.Size, relative));
+            requests.Add(CreateRequest(
+                VersionFilePlanner.GetAssetObjectPath(_paths, asset.Hash),
+                OfficialAssetsRoot + relative,
+                asset.Hash,
+                asset.Size,
+                relative));
         }
 
-        return await DownloadBatchAsync(
-                InstallStage.Assets,
-                "install.stage.assets",
-                requests,
-                transaction,
-                progress,
-                cancellationToken)
-            .ConfigureAwait(false);
+        return requests;
     }
 
-    private async Task<DownloadBatchResult> InstallLoggingAsync(
-        MinecraftVersion version,
-        InstallTransaction transaction,
-        IProgress<InstallProgress>? progress,
-        CancellationToken cancellationToken)
+    private DownloadRequest? CreateLoggingRequest(MinecraftVersion version)
     {
         var file = version.Logging?.Client?.File;
         if (file is null || string.IsNullOrWhiteSpace(file.Id) || string.IsNullOrWhiteSpace(file.Url))
         {
-            return new DownloadBatchResult(0, 0, 0);
+            return null;
         }
 
-        var request = CreateRequest(
+        return CreateRequest(
             VersionFilePlanner.GetLoggingFilePath(_paths, file.Id),
             file.Url,
             file.Sha1,
             file.Size,
             file.Id);
-
-        return await DownloadBatchAsync(
-                InstallStage.Logging,
-                "install.stage.logging",
-                [request],
-                transaction,
-                progress,
-                cancellationToken)
-            .ConfigureAwait(false);
     }
+
+    private PlannedInstallDownload PrepareDownload(
+        DownloadRequest request,
+        InstallStage stage,
+        string categoryMessageKey) =>
+        new(
+            request with { FailureContext = _localizer.Get(categoryMessageKey) },
+            stage,
+            categoryMessageKey);
 
     private async Task<Result<(DownloadBatchResult Result, string Version)>> InstallFabricApiAsync(
         GameInstance instance,
@@ -1136,6 +1338,7 @@ public sealed class VanillaInstallService : IVersionInstallService
             {
                 BytesPerSecond = download.BytesPerSecond,
                 IsPaused = download.IsPaused,
+                IsTotalBytesKnown = download.IsTotalBytesKnown,
             }));
 
         return await _downloads
@@ -1143,21 +1346,46 @@ public sealed class VanillaInstallService : IVersionInstallService
             .ConfigureAwait(false);
     }
 
-    private void WriteVersionJson(string versionId, MinecraftVersion version, InstallTransaction transaction)
+    private async Task<Result> WriteVersionJsonAsync(
+        string instanceId,
+        string versionId,
+        MinecraftVersion version,
+        InstallTransaction transaction,
+        CancellationToken cancellationToken)
     {
         var path = VersionFilePlanner.GetVersionJsonPath(_paths, versionId);
-        transaction.TrackFileWithBackup(path);
-        transaction.TrackDirectory(Path.GetDirectoryName(path)!);
-
-        var directory = Path.GetDirectoryName(path);
-        if (!string.IsNullOrEmpty(directory))
+        if (_sharedJson is null)
         {
-            Directory.CreateDirectory(directory);
+            transaction.TrackFileWithBackup(path);
+            transaction.TrackDirectory(Path.GetDirectoryName(path)!);
+            var directory = Path.GetDirectoryName(path);
+            if (!string.IsNullOrEmpty(directory))
+            {
+                Directory.CreateDirectory(directory);
+            }
+
+            var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
+            File.WriteAllText(temporary, JsonSerializer.Serialize(version, EclJson.Default));
+            File.Move(temporary, path, overwrite: true);
+            return Result.Ok();
         }
 
-        var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
-        File.WriteAllText(temporary, JsonSerializer.Serialize(version, EclJson.Default));
-        File.Move(temporary, path, overwrite: true);
+        var written = await _sharedJson.ExecuteAsync(
+            new SharedJsonTransactionPlan(
+                [new SharedJsonWrite(
+                    SharedJsonTargetKind.VersionManifest,
+                    path,
+                    JsonSerializer.SerializeToUtf8Bytes(version, EclJson.Default))],
+                $"安装/重配置版本清单 {versionId}",
+                InstanceId: instanceId,
+                KeepRecoveryOnCommit: true),
+            cancellationToken).ConfigureAwait(false);
+        if (written.IsSuccess)
+        {
+            transaction.TrackSharedTransaction(written.Value!.TransactionId);
+        }
+
+        return written.IsSuccess ? Result.Ok() : Result.Fail(written.Error!);
     }
 
     /// <summary>
@@ -1185,6 +1413,29 @@ public sealed class VanillaInstallService : IVersionInstallService
             .DownloadTextAsync(urls, expectedHash, expectedSize, HashingAlgorithm.Sha1, cancellationToken)
             .ConfigureAwait(false);
 
+        if (_sharedJson is not null && IsSharedJsonTarget(destination))
+        {
+            // 共享版本 JSON / 资产索引必须经过独立事务：journal + 备份 + E2-1 所有权检查。
+            var kind = WorkspacePathValidator.IsUnder(
+                destination,
+                Path.Combine(_paths.AssetsDirectory, "indexes"))
+                ? SharedJsonTargetKind.AssetIndex
+                : SharedJsonTargetKind.VersionManifest;
+            var written = await _sharedJson.ExecuteAsync(
+                new SharedJsonTransactionPlan(
+                    [new SharedJsonWrite(kind, destination, Encoding.UTF8.GetBytes(text))],
+                    $"安装共享 JSON {Path.GetFileName(destination)}",
+                    KeepRecoveryOnCommit: true),
+                cancellationToken).ConfigureAwait(false);
+            if (!written.IsSuccess)
+            {
+                throw new SharedJsonInstallException(written.Error!);
+            }
+
+            transaction.TrackSharedTransaction(written.Value!.TransactionId);
+            return text;
+        }
+
         var directory = Path.GetDirectoryName(destination);
         var existed = File.Exists(destination);
         if (existed)
@@ -1207,6 +1458,13 @@ public sealed class VanillaInstallService : IVersionInstallService
         await File.WriteAllTextAsync(temporary, text, cancellationToken).ConfigureAwait(false);
         File.Move(temporary, destination, overwrite: true);
         return text;
+    }
+
+    private bool IsSharedJsonTarget(string path)
+    {
+        var full = Path.GetFullPath(path);
+        return WorkspacePathValidator.IsUnder(full, _paths.VersionsDirectory) ||
+               WorkspacePathValidator.IsUnder(full, Path.Combine(_paths.AssetsDirectory, "indexes"));
     }
 
     private static bool MatchesHash(string path, string? expectedHash, long? expectedSize)
@@ -1260,12 +1518,14 @@ public sealed class VanillaInstallService : IVersionInstallService
     private static OperationProgressUpdate MapInstallProgress(InstallProgress progress) => new()
     {
         StageId = InstallStageId(progress.Stage),
-        StageText = progress.Message,
+        StageText = progress.CurrentFileCategory is null
+            ? progress.Message
+            : $"{progress.Message} · {progress.CurrentFileCategory}",
         CurrentItem = progress.CurrentFile,
         Completed = progress.CompletedFiles,
         Total = progress.TotalFiles > 0 ? progress.TotalFiles : null,
         BytesDownloaded = progress.CompletedBytes,
-        TotalBytes = progress.TotalBytes > 0 ? progress.TotalBytes : null,
+        TotalBytes = progress.IsTotalBytesKnown && progress.TotalBytes > 0 ? progress.TotalBytes : null,
         BytesPerSecond = progress.BytesPerSecond > 0 ? progress.BytesPerSecond : null,
         IsPaused = progress.IsPaused,
     };
@@ -1283,6 +1543,7 @@ public sealed class VanillaInstallService : IVersionInstallService
         InstallStage.FabricApi => "install.fabric-api",
         InstallStage.OptiFine => "install.optifine",
         InstallStage.Completed => "install.completed",
+        InstallStage.Download => "install.download",
         _ => "install",
     };
 
@@ -1294,6 +1555,11 @@ public sealed class VanillaInstallService : IVersionInstallService
         ForgeInstallProfile Profile,
         string InstallerPath,
         string MavenRoot);
+
+    private sealed class SharedJsonInstallException(EclError error) : Exception(error.Message)
+    {
+        public EclError Error { get; } = error;
+    }
 
     private sealed class ForwardingProgress<T>(Action<T> callback) : IProgress<T>
     {

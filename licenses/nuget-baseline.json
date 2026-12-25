@@ -1,0 +1,281 @@
+{
+  "schemaVersion": 1,
+  "scope": "Resolved NuGet dependency closure restored from project.assets.json files.",
+  "packages": [
+    {
+      "id": "CommunityToolkit.Mvvm",
+      "version": "8.4.2",
+      "declaredLicense": "MIT",
+      "reviewedLicense": "MIT",
+      "licenseMetadataType": "expression",
+      "copyright": "(c) .NET Foundation and Contributors. All rights reserved.",
+      "packageSha512": "WadCzGEc2U+3e20avRLng4qNtt4zoOGWrdUISqJWrHe3/FSnrYjuM5Sb4yQb09LhkBXrrI4Zt3dLKgRMbItsrg==",
+      "noticeFiles": [
+        "License.md"
+      ],
+      "reviewReference": null
+    },
+    {
+      "id": "Microsoft.CodeCoverage",
+      "version": "18.11.0",
+      "declaredLicense": "MIT",
+      "reviewedLicense": "MIT",
+      "licenseMetadataType": "expression",
+      "copyright": "© Microsoft Corporation. All rights reserved.",
+      "packageSha512": "MhN9wpvL1Es4hfIYslrsVgIsUdDFxuOBTbAl9mGIMvFo8PP5CLf4DrGdNrfwWSyn0lqi6sssm+I/qkkLL3MU+g==",
+      "noticeFiles": [],
+      "reviewReference": null
+    },
+    {
+      "id": "Microsoft.Extensions.DependencyInjection",
+      "version": "10.0.14",
+      "declaredLicense": "MIT",
+      "reviewedLicense": "MIT",
+      "licenseMetadataType": "expression",
+      "copyright": "© Microsoft Corporation. All rights reserved.",
+      "packageSha512": "2LzcuVjemeXR+WdY9wGIr8iGb7fYsDAit+IScxXX2XJnX0b++mWcE/WO6fEGIqhdMfSQM2ZS5JGMHYZix7YXZg==",
+      "noticeFiles": [],
+      "reviewReference": null
+    },
+    {
+      "id": "Microsoft.Extensions.DependencyInjection.Abstractions",
+      "version": "10.0.14",
+      "declaredLicense": "MIT",
+      "reviewedLicense": "MIT",
+      "licenseMetadataType": "expression",
+      "copyright": "© Microsoft Corporation. All rights reserved.",
+      "packageSha512": "QtpQzuSZVyTPCuHW058yCs9Nj0394uUkNyFHS813nOmK9UgUdBdaprJ5PPsBgsQIpxADTsTkbaMMonykem6qdw==",
+      "noticeFiles": [],
+      "reviewReference": null
+    },
+    {
+      "id": "Microsoft.Extensions.Logging",
+      "version": "10.0.14",
+      "declaredLicense": "MIT",
+      "reviewedLicense": "MIT",
+      "licenseMetadataType": "expression",
+      "copyright": "© Microsoft Corporation. All rights reserved.",
+      "packageSha512": "O2fXL6JmtkFwkigxS8fPTQpLXxGDjgZco5D+h88s++Cl0bDCs023PVkpNoifciJ+f30I82jnp8tpwF0wCLdFtA==",
+      "noticeFiles": [],
+      "reviewReference": null
+    },
+    {
+      "id": "Microsoft.Extensions.Logging.Abstractions",
+      "version": "10.0.14",
+      "declaredLicense": "MIT",
+      "reviewedLicense": "MIT",
+      "licenseMetadataType": "expression",
+      "copyright": "© Microsoft Corporation. All rights reserved.",
+      "packageSha512": "SwcbEBtkECq3D2oywvHkm46fyrX9Dd2JPWphDnHUc2+cUWR1Mdo41atAjh/9iZjgQxuvbKfZKXqostT/LZfefA==",
+      "noticeFiles": [],
+      "reviewReference": null
+    },
+    {
+      "id": "Microsoft.Extensions.Options",
+      "version": "10.0.14",
+      "declaredLicense": "MIT",
+      "reviewedLicense": "MIT",
+      "licenseMetadataType": "expression",
+      "copyright": "© Microsoft Corporation. All rights reserved.",
+      "packageSha512": "EeN/33S418m9oWEaZY4N5T+BNxtOqNTIFoFbIgBKwylh4OJPKIWFAzbIhpTdNbwUs26MhkmbLCAbdY+YCJ1dIQ==",
+      "noticeFiles": [],
+      "reviewReference": null
+    },
+    {
+      "id": "Microsoft.Extensions.Primitives",
+      "version": "10.0.14",
+      "declaredLicense": "MIT",
+      "reviewedLicense": "MIT",
+      "licenseMetadataType": "expression",
+      "copyright": "© Microsoft Corporation. All rights reserved.",
+      "packageSha512": "1bbZqqCJTPba3inTADExbp/9PsGVyvGOX3zr6tFr7ySCgVkX9Lpw7BV0TizktNItd3SsbUu1sQfSAYm1GZMoNw==",
+      "noticeFiles": [],
+      "reviewReference": null
+    },
+    {
+      "id": "Microsoft.NET.Test.Sdk",
+      "version": "18.11.0",
+      "declaredLicense": "MIT",
+      "reviewedLicense": "MIT",
+      "licenseMetadataType": "expression",
+      "copyright": "© Microsoft Corporation. All rights reserved.",
+      "packageSha512": "xf/bR0LNkhK0SnadDRlZIQmC4sac5Wk0e1WAdiQjRN3MSo6gQ9M2c4c1XRNnVGjfOvckh704W5CJ19AL0/Xsdg==",
+      "noticeFiles": [],
+      "reviewReference": null
+    },
+    {
+      "id": "Microsoft.TestPlatform.ObjectModel",
+      "version": "18.11.0",
+      "declaredLicense": "MIT",
+      "reviewedLicense": "MIT",
+      "licenseMetadataType": "expression",
+      "copyright": "© Microsoft Corporation. All rights reserved.",
+      "packageSha512": "BXBHYnwSOljKute8UYCMXOLAdB7awxEMppPSpqOF1ZxLD/W/OH+vTBgFaXA7q0aditJTVXSMVenel+wOkEIyNg==",
+      "noticeFiles": [],
+      "reviewReference": null
+    },
+    {
+      "id": "Microsoft.TestPlatform.TestHost",
+      "version": "18.11.0",
+      "declaredLicense": "MIT",
+      "reviewedLicense": "MIT",
+      "licenseMetadataType": "expression",
+      "copyright": "© Microsoft Corporation. All rights reserved.",
+      "packageSha512": "AKjwKpyRBwoQFQmpcchtoYlfJEBlaY/40uxBRi+qXP4NR7xT8t+XTJtOyEyumfvfJcH5pASs75LwNdXYRr4XNA==",
+      "noticeFiles": [],
+      "reviewReference": null
+    },
+    {
+      "id": "Serilog",
+      "version": "4.4.0",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "licenseMetadataType": "expression",
+      "copyright": "Copyright © Serilog Contributors",
+      "packageSha512": "ZC6Le3rr4TVJJjS4KsQAesxeF1EhW9qcZmmG7eP5Y2G3+gTGkJEUXkq4+tZNPtyp05I0wWOxnIjwtxFweJsObw==",
+      "noticeFiles": [],
+      "reviewReference": null
+    },
+    {
+      "id": "Serilog.Extensions.Logging",
+      "version": "10.0.0",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "licenseMetadataType": "expression",
+      "copyright": "",
+      "packageSha512": "vx0kABKl2dWbBhhqAfTOk53/i8aV/5VaT3a6il9gn72Wqs2pM7EK2OB6No6xdqK2IaY6Zf9gdjLuK9BVa2rT+Q==",
+      "noticeFiles": [],
+      "reviewReference": null
+    },
+    {
+      "id": "Serilog.Sinks.Console",
+      "version": "6.1.1",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "licenseMetadataType": "expression",
+      "copyright": "",
+      "packageSha512": "8jbqgjUyZlfCuSTaJk6lOca465OndqOz3KZP6Cryt/IqZYybyBu7GP0fE/AXBzrrQB3EBmQntBFAvMVz1COvAA==",
+      "noticeFiles": [],
+      "reviewReference": null
+    },
+    {
+      "id": "Serilog.Sinks.Debug",
+      "version": "3.0.0",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "licenseMetadataType": "expression",
+      "copyright": "",
+      "packageSha512": "4BzXcdrgRX7wde9PmHuYd9U6YqycCC28hhpKonK7hx0wb19eiuRj16fPcPSVp0o/Y1ipJuNLYQ00R3q2Zs8FDA==",
+      "noticeFiles": [],
+      "reviewReference": null
+    },
+    {
+      "id": "Serilog.Sinks.File",
+      "version": "7.0.0",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "licenseMetadataType": "expression",
+      "copyright": "",
+      "packageSha512": "fKL7mXv7qaiNBUC71ssvn/dU0k9t0o45+qm2XgKAlSt19xF+ijjxyA3R6HmCgfKEKwfcfkwWjayuQtRueZFkYw==",
+      "noticeFiles": [],
+      "reviewReference": null
+    },
+    {
+      "id": "xunit",
+      "version": "2.9.3",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "licenseMetadataType": "expression",
+      "copyright": "Copyright (C) .NET Foundation",
+      "packageSha512": "TlXQBinK35LpOPKHAqbLY4xlEen9TBafjs0V5KnA4wZsoQLQJiirCR4CbIXvOH8NzkW4YeJKP5P/Bnrodm0h9Q==",
+      "noticeFiles": [],
+      "reviewReference": null
+    },
+    {
+      "id": "xunit.abstractions",
+      "version": "2.0.3",
+      "declaredLicense": "LEGACY LICENSE URL: https://raw.githubusercontent.com/xunit/xunit/master/license.txt",
+      "reviewedLicense": "Apache-2.0",
+      "licenseMetadataType": "legacy-url",
+      "copyright": "",
+      "packageSha512": "pot1I4YOxlWjIb5jmwvvQNbTrZ3lJQ+jUGkGjWE3hEFM0l5gOnBWS+H3qsex68s5cO52g+44vpGzhAt+42vwKg==",
+      "noticeFiles": [],
+      "reviewReference": "https://raw.githubusercontent.com/xunit/xunit/master/license.txt"
+    },
+    {
+      "id": "xunit.analyzers",
+      "version": "1.18.0",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "licenseMetadataType": "expression",
+      "copyright": "Copyright (C) .NET Foundation",
+      "packageSha512": "OtFMHN8yqIcYP9wcVIgJrq01AfTxijjAqVDy/WeQVSyrDC1RzBWeQPztL49DN2syXRah8TYnfvk035s7L95EZQ==",
+      "noticeFiles": [],
+      "reviewReference": null
+    },
+    {
+      "id": "xunit.assert",
+      "version": "2.9.3",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "licenseMetadataType": "expression",
+      "copyright": "Copyright (C) .NET Foundation",
+      "packageSha512": "/Kq28fCE7MjOV42YLVRAJzRF0WmEqsmflm0cfpMjGtzQ2lR5mYVj1/i0Y8uDAOLczkL3/jArrwehfMD0YogMAA==",
+      "noticeFiles": [],
+      "reviewReference": null
+    },
+    {
+      "id": "xunit.core",
+      "version": "2.9.3",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "licenseMetadataType": "expression",
+      "copyright": "Copyright (C) .NET Foundation",
+      "packageSha512": "BiAEvqGvyme19wE0wTKdADH+NloYqikiU0mcnmiNyXaF9HyHmE6sr/3DC5vnBkgsWaE6yPyWszKSPSApWdRVeQ==",
+      "noticeFiles": [],
+      "reviewReference": null
+    },
+    {
+      "id": "xunit.extensibility.core",
+      "version": "2.9.3",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "licenseMetadataType": "expression",
+      "copyright": "Copyright (C) .NET Foundation",
+      "packageSha512": "kf3si0YTn2a8J8eZNb+zFpwfoyvIrQ7ivNk5ZYA5yuYk1bEtMe4DxJ2CF/qsRgmEnDr7MnW1mxylBaHTZ4qErA==",
+      "noticeFiles": [],
+      "reviewReference": null
+    },
+    {
+      "id": "xunit.extensibility.execution",
+      "version": "2.9.3",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "licenseMetadataType": "expression",
+      "copyright": "Copyright (C) .NET Foundation",
+      "packageSha512": "yMb6vMESlSrE3Wfj7V6cjQ3S4TXdXpRqYeNEI3zsX31uTsGMJjEw6oD5F5u1cHnMptjhEECnmZSsPxB6ChZHDQ==",
+      "noticeFiles": [],
+      "reviewReference": null
+    },
+    {
+      "id": "xunit.runner.visualstudio",
+      "version": "3.1.5",
+      "declaredLicense": "Apache-2.0",
+      "reviewedLicense": "Apache-2.0",
+      "licenseMetadataType": "expression",
+      "copyright": "Copyright (C) .NET Foundation",
+      "packageSha512": "tKi7dSTwP4m5m9eXPM2Ime4Kn7xNf4x4zT9sdLO/G4hZVnQCRiMTWoSZqI/pYTVeI27oPPqHBKYI/DjJ9GsYgA==",
+      "noticeFiles": [],
+      "reviewReference": null
+    }
+  ],
+  "conditionalPackages": [
+    {
+      "id": "Microsoft.NET.ILLink.Tasks",
+      "version": "10.0.16",
+      "reviewedLicense": "MIT",
+      "sourceUrl": "https://www.nuget.org/packages/Microsoft.NET.ILLink.Tasks/10.0.16",
+      "context": "self-contained single-file publish"
+    }
+  ]
+}

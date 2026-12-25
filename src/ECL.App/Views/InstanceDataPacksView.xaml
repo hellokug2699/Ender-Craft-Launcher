@@ -27,7 +27,7 @@
         </Style>
 
         <Style x:Key="DataPackTableHeaderText" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceSubtleBrush}" />
             <Setter Property="FontFamily" Value="{DynamicResource UiMediumFontFamily}" />
             <Setter Property="FontSize" Value="9" />
             <Setter Property="VerticalAlignment" Value="Center" />
@@ -57,8 +57,8 @@
                                TextTrimming="CharacterEllipsis"
                                ToolTip="{Binding Title}" />
                     <TextBlock Text="{Binding Description}"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               FontSize="10"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                               FontSize="12"
                                TextAlignment="Center"
                                TextWrapping="Wrap"
                                MaxHeight="30"
@@ -68,8 +68,8 @@
 
                 <TextBlock Grid.Column="2"
                            Text="{Binding VersionRangeText}"
-                           Foreground="{DynamicResource TextSecondaryBrush}"
-                           FontSize="10"
+                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                           FontSize="12"
                            VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis"
                            ToolTip="{Binding VersionRangeText}"
@@ -86,7 +86,7 @@
                             Command="{Binding DataContext.DeleteDatapackCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
                             CommandParameter="{Binding}"
                             Style="{StaticResource DataPackRowToolButton}"
-                            Foreground="{DynamicResource DangerBrush}"
+                            Foreground="{DynamicResource MdErrorBrush}"
                             Margin="0"
                             AutomationProperties.Name="{loc:Loc Key=datapacks.deleteTitle}" />
                 </StackPanel>
@@ -119,16 +119,16 @@
                                     <StackPanel>
                                         <TextBlock Text="{Binding Name}" FontSize="12" TextTrimming="CharacterEllipsis" />
                                         <TextBlock Text="{Binding Detail}"
-                                                   FontSize="9"
-                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                    TextTrimming="CharacterEllipsis" />
                                     </StackPanel>
                                 </DataTemplate>
                             </ComboBox.ItemTemplate>
                         </ComboBox>
                         <TextBlock Text="{Binding WorldHint}"
-                                   FontSize="10"
-                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                    TextWrapping="Wrap"
                                    MaxWidth="720"
                                    HorizontalAlignment="Left"
@@ -139,14 +139,14 @@
                                  Margin="0,8,0,0"
                                  Visibility="{Binding IsLoadingWorlds, Converter={StaticResource BoolToVisibility}}" />
                     <TextBlock Text="{Binding NoWorldsText}"
-                               FontSize="10"
-                               Foreground="{DynamicResource WarningBrush}"
+                               FontSize="12"
+                               Foreground="{DynamicResource MdWarningBrush}"
                                TextWrapping="Wrap"
                                Margin="0,8,0,0"
                                Visibility="{Binding ShowNoWorlds, Converter={StaticResource BoolToVisibility}}" />
                     <TextBlock Text="{Binding WorldScanWarning}"
-                               FontSize="10"
-                               Foreground="{DynamicResource WarningBrush}"
+                               FontSize="12"
+                               Foreground="{DynamicResource MdWarningBrush}"
                                TextWrapping="Wrap"
                                Margin="0,6,0,0"
                                Visibility="{Binding WorldScanWarning, Converter={StaticResource StringToVisibility}}" />
@@ -174,8 +174,8 @@
                     </WrapPanel>
 
                     <TextBlock Text="{Binding DragHint}"
-                               Foreground="{DynamicResource TextMutedBrush}"
-                               FontSize="9"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                               FontSize="12"
                                Margin="0,10,0,0"
                                TextWrapping="Wrap" />
 
@@ -199,9 +199,9 @@
                                 <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding HasPendingChanges}" Value="True">
-                                            <Setter Property="Background" Value="{DynamicResource SuccessBrush}" />
-                                            <Setter Property="BorderBrush" Value="{DynamicResource SuccessBrush}" />
-                                            <Setter Property="Foreground" Value="{DynamicResource AccentTextBrush}" />
+                                            <Setter Property="Background" Value="{DynamicResource MdSuccessBrush}" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource MdSuccessBrush}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource MdOnPrimaryBrush}" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -212,10 +212,10 @@
                     <!-- 窄窗口（1080×720）下列表在表格内部横向滚动，页面本身不横向溢出。 -->
                     <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                     <Border MinWidth="520"
-                            BorderBrush="{DynamicResource BorderSoftBrush}"
+                            BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                             BorderThickness="1"
-                            CornerRadius="8"
-                            Background="{DynamicResource SurfaceBrush}">
+                            CornerRadius="{StaticResource MdShapeSmall}"
+                            Background="{DynamicResource MdSurfaceBrush}">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
@@ -223,8 +223,8 @@
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
 
-                            <Border Background="{DynamicResource InputBrush}"
-                                    BorderBrush="{DynamicResource BorderSoftBrush}"
+                            <Border Background="{DynamicResource MdSurfaceContainerLowestBrush}"
+                                    BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                                     BorderThickness="0,0,0,1"
                                     CornerRadius="8,8,0,0"
                                     Padding="10,7">
@@ -260,7 +260,7 @@
                                     <ListBox.Tag>enabled</ListBox.Tag>
                                 </ListBox>
                                 <TextBlock Text="{Binding EmptyEnabledMessage}"
-                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                            FontSize="11"
                                            HorizontalAlignment="Center"
                                            VerticalAlignment="Center"
@@ -272,11 +272,11 @@
 
                             <Border Grid.Row="2"
                                     Padding="10,6"
-                                    BorderBrush="{DynamicResource BorderSoftBrush}"
+                                    BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                                     BorderThickness="0,1,0,0">
                                 <TextBlock Text="{Binding EnabledCountText}"
-                                           Foreground="{DynamicResource TextMutedBrush}"
-                                           FontSize="10" />
+                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                           FontSize="12" />
                             </Border>
                         </Grid>
                     </Border>
@@ -288,10 +288,10 @@
                                Margin="0,18,0,8" />
                     <ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
                     <Border MinWidth="520"
-                            BorderBrush="{DynamicResource BorderSoftBrush}"
+                            BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                             BorderThickness="1"
-                            CornerRadius="8"
-                            Background="{DynamicResource SurfaceBrush}">
+                            CornerRadius="{StaticResource MdShapeSmall}"
+                            Background="{DynamicResource MdSurfaceBrush}">
                         <Grid>
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="Auto" />
@@ -299,8 +299,8 @@
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
 
-                            <Border Background="{DynamicResource InputBrush}"
-                                    BorderBrush="{DynamicResource BorderSoftBrush}"
+                            <Border Background="{DynamicResource MdSurfaceContainerLowestBrush}"
+                                    BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                                     BorderThickness="0,0,0,1"
                                     CornerRadius="8,8,0,0"
                                     Padding="10,7">
@@ -336,7 +336,7 @@
                                     <ListBox.Tag>disabled</ListBox.Tag>
                                 </ListBox>
                                 <TextBlock Text="{Binding EmptyDisabledMessage}"
-                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                            FontSize="11"
                                            HorizontalAlignment="Center"
                                            VerticalAlignment="Center"
@@ -348,31 +348,31 @@
 
                             <Border Grid.Row="2"
                                     Padding="10,6"
-                                    BorderBrush="{DynamicResource BorderSoftBrush}"
+                                    BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                                     BorderThickness="0,1,0,0">
                                 <TextBlock Text="{Binding DisabledCountText}"
-                                           Foreground="{DynamicResource TextMutedBrush}"
-                                           FontSize="10" />
+                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                           FontSize="12" />
                             </Border>
                         </Grid>
                     </Border>
                     </ScrollViewer>
 
                     <TextBlock Text="{Binding DisabledOrderHint}"
-                               Foreground="{DynamicResource TextMutedBrush}"
-                               FontSize="9"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                               FontSize="12"
                                Margin="0,8,0,0"
                                TextWrapping="Wrap" />
 
                     <TextBlock Text="{Binding WarningText}"
-                               Foreground="{DynamicResource WarningBrush}"
-                               FontSize="9"
+                               Foreground="{DynamicResource MdWarningBrush}"
+                               FontSize="12"
                                Margin="0,10,0,0"
                                TextWrapping="Wrap"
                                Visibility="{Binding WarningText, Converter={StaticResource StringToVisibility}}" />
                     <TextBlock Text="{Binding StatusMessage}"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               FontSize="10"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                               FontSize="12"
                                Margin="0,10,0,0"
                                TextWrapping="Wrap" />
                 </StackPanel>

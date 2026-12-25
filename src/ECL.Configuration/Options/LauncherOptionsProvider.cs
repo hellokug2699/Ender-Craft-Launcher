@@ -1,6 +1,7 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using Ecl.Configuration.Network;
+using Ecl.Configuration.Settings;
 
 namespace Ecl.Configuration.Options;
 
@@ -90,9 +91,36 @@ internal sealed class LauncherOptionsProvider : IOptionProvider
             Order = 60,
         };
 
-        // 界面偏好（settings-interface-preferences.md §3–§6）。ECL 品牌主题固定，
-        // 这里只有字体族、字号档位、界面缩放与动效开关，不存在主题色或浅色模式键。
+        // F-12：主程序设置与桌面生命周期。
         //
+        // 这些键全部登记为 IsHidden：本切片只提供领域契约（自动启动注册、关闭/最小化行为、
+        // 更新检查周期、通知与确认策略），设置中心“常规”页的重排由后续 UI 切片完成。
+        // 隐藏只影响通用编辑器的自动渲染，不影响 GetDefinition / IsVisible / 真实消费。
+        foreach (var definition in DesktopLifecycleOptions())
+        {
+            yield return definition;
+        }
+
+        // 界面偏好（settings-interface-preferences.md §2.1–§6）。ADR 0073：主题模式只选择
+        // System/Light/Dark，持久化的是模式字符串而非解析后的主题；不提供主题包或自定义强调色。
+        yield return new OptionDefinition<string>
+        {
+            Key = LauncherKeys.ThemeMode,
+            Kind = OptionKind.Select,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.launcher",
+            DisplayNameKey = "option.launcher.themeMode.name",
+            DescriptionKey = "option.launcher.themeMode.desc",
+            Default = LauncherKeys.ThemeModes.System,
+            Order = 48,
+            Choices =
+            [
+                new OptionChoice(LauncherKeys.ThemeModes.System, "option.launcher.themeMode.system"),
+                new OptionChoice(LauncherKeys.ThemeModes.Light, "option.launcher.themeMode.light"),
+                new OptionChoice(LauncherKeys.ThemeModes.Dark, "option.launcher.themeMode.dark"),
+            ],
+        };
+
         // 字体族只允许随包提供且已完成内部家族名/字面验证的资源；当前版本只随包提供
         // HarmonyOS Sans SC（Regular / Medium / Bold），因此选项表只有这一项。
         // 新增字体必须先随包资源与验证一起提交，不能只在这里加一个字符串。
@@ -539,6 +567,365 @@ internal sealed class LauncherOptionsProvider : IOptionProvider
             DescriptionKey = "option.game.extraArguments.desc",
             Default = string.Empty,
             Order = 60,
+        };
+
+        // F-09 S4/S8：日志阅读器显示偏好。由日志页工具栏直接切换，故标记为隐藏项，
+        // 不在通用设置编辑器中重复出现；仍需注册才能持久化与校验。
+        foreach (var definition in LogDisplayOptions())
+        {
+            yield return definition;
+        }
+
+        // ADR 0056 §4：Right Auxiliary Rail 的展开状态与模式是 Shell 布局偏好，
+        // 由 Rail 自身切换，故隐藏于通用设置编辑器；不属于 Workspace Snapshot 或业务 Session。
+        foreach (var definition in ShellLayoutOptions())
+        {
+            yield return definition;
+        }
+    }
+
+    /// <summary>
+    /// ADR 0056 §4：Right Auxiliary Rail 的 Shell 布局偏好。
+    /// 只保存“用户上次的展开状态与模式”，不保存工具进程、后台任务或未保存文档。
+    /// </summary>
+    private static IEnumerable<OptionDefinition> ShellLayoutOptions()
+    {
+        yield return new OptionDefinition<bool>
+        {
+            Key = LauncherKeys.AuxiliaryRailExpanded,
+            Kind = OptionKind.Boolean,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.launcher",
+            DisplayNameKey = "option.shell.auxiliaryRail.expanded.name",
+            DescriptionKey = "option.shell.auxiliaryRail.expanded.desc",
+            Default = false,
+            IsHidden = true,
+            Order = 92,
+        };
+
+        yield return new OptionDefinition<string>
+        {
+            Key = LauncherKeys.AuxiliaryRailMode,
+            Kind = OptionKind.Select,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.launcher",
+            DisplayNameKey = "option.shell.auxiliaryRail.mode.name",
+            DescriptionKey = "option.shell.auxiliaryRail.mode.desc",
+            Default = LauncherKeys.AuxiliaryRailModes.Inspector,
+            IsHidden = true,
+            Order = 94,
+            Choices =
+            [
+                new OptionChoice(
+                    LauncherKeys.AuxiliaryRailModes.Inspector,
+                    "option.shell.auxiliaryRail.mode.inspector"),
+                new OptionChoice(
+                    LauncherKeys.AuxiliaryRailModes.Tools,
+                    "option.shell.auxiliaryRail.mode.tools"),
+            ],
+        };
+    }
+
+    /// <summary>
+    /// F-12 桌面生命周期偏好：启动、窗口关闭/最小化、更新检查周期、通知与确认策略。
+    ///
+    /// 默认值刻意保守：不在未经用户同意时写注册表（<c>startWithWindows=false</c>）、
+    /// 不自动关闭结果弹窗（<c>autoCloseSuccessDialogs=false</c>）、普通操作默认确认。
+    /// 只有“是否启用更新检查”是既有键，其余键第一次由本切片登记。
+    /// </summary>
+    private static IEnumerable<OptionDefinition> DesktopLifecycleOptions()
+    {
+        yield return new OptionDefinition<bool>
+        {
+            Key = LauncherKeys.StartWithWindows,
+            Kind = OptionKind.Boolean,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.launcher",
+            DisplayNameKey = "option.launcher.startWithWindows.name",
+            DescriptionKey = "option.launcher.startWithWindows.desc",
+            Default = false,
+            IsHidden = true,
+            Order = 62,
+        };
+
+        yield return new OptionDefinition<bool>
+        {
+            Key = LauncherKeys.StartMinimizedToTray,
+            Kind = OptionKind.Boolean,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.launcher",
+            DisplayNameKey = "option.launcher.startMinimizedToTray.name",
+            DescriptionKey = "option.launcher.startMinimizedToTray.desc",
+            Default = false,
+            IsHidden = true,
+            Order = 64,
+        };
+
+        yield return new OptionDefinition<bool>
+        {
+            Key = LauncherKeys.ShowHomeOnStartup,
+            Kind = OptionKind.Boolean,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.launcher",
+            DisplayNameKey = "option.launcher.showHomeOnStartup.name",
+            DescriptionKey = "option.launcher.showHomeOnStartup.desc",
+            Default = true,
+            IsHidden = true,
+            Order = 66,
+        };
+
+        // “询问”是默认值：未明确选择前不猜测用户意图，关闭主窗口必须经过确认。
+        yield return new OptionDefinition<string>
+        {
+            Key = LauncherKeys.CloseButtonAction,
+            Kind = OptionKind.Select,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.launcher",
+            DisplayNameKey = "option.launcher.closeButtonAction.name",
+            DescriptionKey = "option.launcher.closeButtonAction.desc",
+            Default = LauncherKeys.CloseButtonActions.Ask,
+            IsHidden = true,
+            Order = 68,
+            Choices =
+            [
+                new OptionChoice(LauncherKeys.CloseButtonActions.Ask, "option.launcher.closeButtonAction.ask"),
+                new OptionChoice(
+                    LauncherKeys.CloseButtonActions.MinimizeToTray,
+                    "option.launcher.closeButtonAction.minimizeToTray"),
+                new OptionChoice(LauncherKeys.CloseButtonActions.Exit, "option.launcher.closeButtonAction.exit"),
+            ],
+        };
+
+        yield return new OptionDefinition<string>
+        {
+            Key = LauncherKeys.MinimizeAction,
+            Kind = OptionKind.Select,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.launcher",
+            DisplayNameKey = "option.launcher.minimizeAction.name",
+            DescriptionKey = "option.launcher.minimizeAction.desc",
+            Default = LauncherKeys.MinimizeActions.Taskbar,
+            IsHidden = true,
+            Order = 70,
+            Choices =
+            [
+                new OptionChoice(LauncherKeys.MinimizeActions.Taskbar, "option.launcher.minimizeAction.taskbar"),
+                new OptionChoice(LauncherKeys.MinimizeActions.Tray, "option.launcher.minimizeAction.tray"),
+            ],
+        };
+
+        yield return new OptionDefinition<bool>
+        {
+            Key = LauncherKeys.ConfirmOnClose,
+            Kind = OptionKind.Boolean,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.launcher",
+            DisplayNameKey = "option.launcher.confirmOnClose.name",
+            DescriptionKey = "option.launcher.confirmOnClose.desc",
+            Default = true,
+            IsHidden = true,
+            Order = 72,
+        };
+
+        // 默认“启动时”：崩溃或长时间未运行后，用户仍然希望第一时间知道有新版本。
+        yield return new OptionDefinition<string>
+        {
+            Key = LauncherKeys.UpdateCheckInterval,
+            Kind = OptionKind.Select,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.launcher",
+            DisplayNameKey = "option.launcher.updateCheckInterval.name",
+            DescriptionKey = "option.launcher.updateCheckInterval.desc",
+            Default = LauncherKeys.UpdateCheckIntervals.Startup,
+            IsHidden = true,
+            Order = 74,
+            Choices =
+            [
+                new OptionChoice(
+                    LauncherKeys.UpdateCheckIntervals.Startup,
+                    "option.launcher.updateCheckInterval.startup"),
+                new OptionChoice(LauncherKeys.UpdateCheckIntervals.Daily, "option.launcher.updateCheckInterval.daily"),
+                new OptionChoice(LauncherKeys.UpdateCheckIntervals.Weekly, "option.launcher.updateCheckInterval.weekly"),
+            ],
+        };
+
+        yield return new OptionDefinition<bool>
+        {
+            Key = LauncherKeys.NotifyTaskCompleted,
+            Kind = OptionKind.Boolean,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.launcher",
+            DisplayNameKey = "option.launcher.notifyTaskCompleted.name",
+            DescriptionKey = "option.launcher.notifyTaskCompleted.desc",
+            Default = true,
+            IsHidden = true,
+            Order = 76,
+        };
+
+        // 失败提示默认开启：关闭只影响呈现，不改变任务结果与日志记录。
+        yield return new OptionDefinition<bool>
+        {
+            Key = LauncherKeys.NotifyTaskFailed,
+            Kind = OptionKind.Boolean,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.launcher",
+            DisplayNameKey = "option.launcher.notifyTaskFailed.name",
+            DescriptionKey = "option.launcher.notifyTaskFailed.desc",
+            Default = true,
+            IsHidden = true,
+            Order = 78,
+        };
+
+        yield return new OptionDefinition<bool>
+        {
+            Key = LauncherKeys.NotifyBackgroundTasks,
+            Kind = OptionKind.Boolean,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.launcher",
+            DisplayNameKey = "option.launcher.notifyBackgroundTasks.name",
+            DescriptionKey = "option.launcher.notifyBackgroundTasks.desc",
+            Default = true,
+            IsHidden = true,
+            Order = 80,
+        };
+
+        yield return new OptionDefinition<bool>
+        {
+            Key = LauncherKeys.ShowOperationHints,
+            Kind = OptionKind.Boolean,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.launcher",
+            DisplayNameKey = "option.launcher.showOperationHints.name",
+            DescriptionKey = "option.launcher.showOperationHints.desc",
+            Default = true,
+            IsHidden = true,
+            Order = 82,
+        };
+
+        yield return new OptionDefinition<bool>
+        {
+            Key = LauncherKeys.ConfirmOrdinaryActions,
+            Kind = OptionKind.Boolean,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.launcher",
+            DisplayNameKey = "option.launcher.confirmOrdinaryActions.name",
+            DescriptionKey = "option.launcher.confirmOrdinaryActions.desc",
+            Default = true,
+            IsHidden = true,
+            Order = 84,
+        };
+
+        yield return new OptionDefinition<bool>
+        {
+            Key = LauncherKeys.AutoCloseSuccessDialogs,
+            Kind = OptionKind.Boolean,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.launcher",
+            DisplayNameKey = "option.launcher.autoCloseSuccessDialogs.name",
+            DescriptionKey = "option.launcher.autoCloseSuccessDialogs.desc",
+            Default = false,
+            IsHidden = true,
+            Order = 86,
+        };
+
+        // 调度状态：只由 UpdateCheckScheduler 写入；清空表示“从未成功检查”。
+        // 空字符串是合法值（EmptyIsNull 不开启），与“键未写入”语义一致。
+        yield return new OptionDefinition<string>
+        {
+            Key = LauncherKeys.UpdateLastCheckedAt,
+            Kind = OptionKind.Text,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.launcher",
+            DisplayNameKey = "option.launcher.updateLastCheckedAt.name",
+            DescriptionKey = "option.launcher.updateLastCheckedAt.desc",
+            Default = string.Empty,
+            IsHidden = true,
+            Order = 88,
+        };
+
+        yield return new OptionDefinition<string>
+        {
+            Key = LauncherKeys.UpdateLastCheckedChannel,
+            Kind = OptionKind.Text,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.launcher",
+            DisplayNameKey = "option.launcher.updateLastCheckedChannel.name",
+            DescriptionKey = "option.launcher.updateLastCheckedChannel.desc",
+            Default = string.Empty,
+            IsHidden = true,
+            Order = 90,
+        };
+    }
+
+    /// <summary>
+    /// 日志阅读器的显示偏好（F-09 S4/S8）。隐藏项只承载持久化，呈现入口在日志页工具栏；
+    /// 任何一项都不得影响会话采集、日志写盘或证据归属。
+    /// </summary>
+    private static IEnumerable<OptionDefinition> LogDisplayOptions()
+    {
+        yield return new OptionDefinition<bool>
+        {
+            Key = LogDisplayKeys.AutoOpenOnFailure,
+            Kind = OptionKind.Boolean,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.logs",
+            DisplayNameKey = "option.logs.autoOpenOnFailure.name",
+            DescriptionKey = "option.logs.autoOpenOnFailure.desc",
+            Default = false,
+            IsHidden = true,
+            Order = 10,
+        };
+
+        yield return new OptionDefinition<bool>
+        {
+            Key = LogDisplayKeys.AutoWrap,
+            Kind = OptionKind.Boolean,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.logs",
+            DisplayNameKey = "option.logs.autoWrap.name",
+            DescriptionKey = "option.logs.autoWrap.desc",
+            Default = false,
+            IsHidden = true,
+            Order = 20,
+        };
+
+        yield return new OptionDefinition<bool>
+        {
+            Key = LogDisplayKeys.Follow,
+            Kind = OptionKind.Boolean,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.logs",
+            DisplayNameKey = "option.logs.follow.name",
+            DescriptionKey = "option.logs.follow.desc",
+            Default = true,
+            IsHidden = true,
+            Order = 30,
+        };
+
+        yield return new OptionDefinition<bool>
+        {
+            Key = LogDisplayKeys.OnlyWarningsAndErrors,
+            Kind = OptionKind.Boolean,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.logs",
+            DisplayNameKey = "option.logs.onlyWarningsAndErrors.name",
+            DescriptionKey = "option.logs.onlyWarningsAndErrors.desc",
+            Default = false,
+            IsHidden = true,
+            Order = 40,
+        };
+
+        yield return new OptionDefinition<string>
+        {
+            Key = LogDisplayKeys.HiddenLevels,
+            Kind = OptionKind.Text,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.logs",
+            DisplayNameKey = "option.logs.hiddenLevels.name",
+            DescriptionKey = "option.logs.hiddenLevels.desc",
+            Default = string.Empty,
+            IsHidden = true,
+            Order = 50,
         };
     }
 }

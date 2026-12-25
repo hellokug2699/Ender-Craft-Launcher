@@ -12,7 +12,7 @@
     -->
     <UserControl.Resources>
         <Style x:Key="ModifyValueText" TargetType="TextBlock">            <Setter Property="FontSize" Value="11" />
-            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceBrush}" />
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
@@ -33,17 +33,17 @@
         <Style x:Key="ModifyPlanImpactText" TargetType="TextBlock">
             <Setter Property="FontSize" Value="9" />
             <Setter Property="FontFamily" Value="{DynamicResource UiMediumFontFamily}" />
-            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceSubtleBrush}" />
             <Setter Property="VerticalAlignment" Value="Top" />
             <Style.Triggers>
                 <DataTrigger Binding="{Binding Impact}" Value="{x:Static wsvm:ModifyPlanImpact.Certain}">
-                    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceBrush}" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Impact}" Value="{x:Static wsvm:ModifyPlanImpact.Possible}">
-                    <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceVariantBrush}" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Impact}" Value="{x:Static wsvm:ModifyPlanImpact.Warning}">
-                    <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource MdWarningBrush}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -53,11 +53,11 @@
             <Border Padding="8,3,0,3" Margin="0,0,0,4">
                 <Border.Style>
                     <Style TargetType="Border">
-                        <Setter Property="BorderBrush" Value="{DynamicResource WarningBrush}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource MdWarningBrush}" />
                         <Setter Property="BorderThickness" Value="2,0,0,0" />
                     </Style>
                 </Border.Style>
-                <TextBlock Text="{Binding}" FontSize="10" TextWrapping="Wrap" />
+                <TextBlock Text="{Binding}" FontSize="12" TextWrapping="Wrap" />
             </Border>
         </DataTemplate>
     </UserControl.Resources>
@@ -73,17 +73,17 @@
                                Style="{StaticResource EmphasisText}"
                                TextWrapping="Wrap" />
                     <TextBlock Text="{Binding InstanceMeta}"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                FontSize="11"
                                Margin="0,4,0,0" />
                     <TextBlock Text="{loc:Loc Key=instance.modify.fixedTargetNote}"
-                               Foreground="{DynamicResource TextMutedBrush}"
-                               FontSize="10"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                               FontSize="12"
                                Margin="0,6,0,0"
                                TextWrapping="Wrap" />
                     <TextBlock Text="{Binding CurrentPath}"
-                               Foreground="{DynamicResource TextMutedBrush}"
-                               FontSize="10"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                               FontSize="12"
                                Margin="0,4,0,0"
                                TextTrimming="CharacterEllipsis"
                                ToolTip="{Binding CurrentPath}" />
@@ -114,13 +114,13 @@
 
                         <TextBlock Grid.Column="1"
                                    Text="{loc:Loc Key=instance.modify.column.current}"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   FontSize="9"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                   FontSize="12"
                                    Margin="0,0,0,6" />
                         <TextBlock Grid.Column="3"
                                    Text="{loc:Loc Key=instance.modify.column.target}"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   FontSize="9"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                   FontSize="12"
                                    Margin="0,0,0,6" />
 
                         <!-- Minecraft 版本 -->
@@ -191,8 +191,8 @@
                             <TextBlock Text="{Binding CurrentComponentsText}"
                                        Style="{StaticResource ModifyValueText}" />
                             <TextBlock Text="{loc:Loc Key=instance.modify.components.hint}"
-                                       Foreground="{DynamicResource TextMutedBrush}"
-                                       FontSize="9"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                       FontSize="12"
                                        TextWrapping="Wrap"
                                        Margin="0,4,0,0" />
                         </StackPanel>
@@ -201,8 +201,8 @@
                             <!-- Fabric API 是只读组件行：默认最新兼容版本，不提供无依据的版本输入。 -->
                             <StackPanel Visibility="{Binding ShowFabricApiRow, Converter={StaticResource BoolToVisibility}}">
                                 <TextBlock Text="{loc:Loc Key=instance.modify.components.fabricApi}"
-                                           Foreground="{DynamicResource TextMutedBrush}"
-                                           FontSize="9"
+                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                           FontSize="12"
                                            Margin="0,0,0,4" />
                                 <TextBlock Text="{Binding TargetFabricApiText}"
                                            Style="{StaticResource ModifyValueText}" />
@@ -212,8 +212,8 @@
                             <StackPanel Margin="0,6,0,0"
                                         Visibility="{Binding ShowOptiFineRow, Converter={StaticResource BoolToVisibility}}">
                                 <TextBlock Text="{loc:Loc Key=instance.modify.components.optiFine}"
-                                           Foreground="{DynamicResource TextMutedBrush}"
-                                           FontSize="9"
+                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                           FontSize="12"
                                            Margin="0,0,0,4" />
                                 <ComboBox ItemsSource="{Binding OptiFineVersions}"
                                           SelectedItem="{Binding SelectedTargetOptiFine, Mode=TwoWay}"
@@ -226,8 +226,8 @@
                                            Style="{StaticResource ModifyValueText}"
                                            Visibility="{Binding ShowOptiFineControl, Converter={StaticResource InverseBoolToVisibility}}" />
                                 <TextBlock Text="{Binding OptiFineNote}"
-                                           Foreground="{DynamicResource WarningBrush}"
-                                           FontSize="9"
+                                           Foreground="{DynamicResource MdWarningBrush}"
+                                           FontSize="12"
                                            Margin="0,4,0,0"
                                            TextWrapping="Wrap"
                                            Visibility="{Binding HasOptiFineNote, Converter={StaticResource BoolToVisibility}}" />
@@ -237,20 +237,20 @@
 
                     <!-- 目标组合的真实说明：Cleanroom 过滤、Fabric API、读取状态。 -->
                     <TextBlock Text="{Binding LoaderFilterNote}"
-                               Foreground="{DynamicResource TextMutedBrush}"
-                               FontSize="9"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                               FontSize="12"
                                Margin="0,10,0,0"
                                TextWrapping="Wrap"
                                Visibility="{Binding HasLoaderFilterNote, Converter={StaticResource BoolToVisibility}}" />
                     <TextBlock Text="{Binding FabricApiText}"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               FontSize="9"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                               FontSize="12"
                                Margin="0,4,0,0"
                                TextWrapping="Wrap"
                                Visibility="{Binding HasFabricApiNote, Converter={StaticResource BoolToVisibility}}" />
                     <TextBlock Text="{Binding TargetStatus}"
-                               Foreground="{DynamicResource TextMutedBrush}"
-                               FontSize="9"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                               FontSize="12"
                                Margin="0,4,0,0"
                                TextWrapping="Wrap"
                                Visibility="{Binding HasTargetStatus, Converter={StaticResource BoolToVisibility}}" />
@@ -260,40 +260,40 @@
             <!-- 状态与计划：状态用文字 + 颜色双重表达，不只靠颜色。 -->
             <Border Style="{StaticResource Card}" Margin="0,0,0,14">
                 <StackPanel>
-                    <Border Padding="12,10" CornerRadius="4">
+                    <Border Padding="12,10" CornerRadius="{StaticResource MdShapeExtraSmall}">
                         <Border.Style>
                             <Style TargetType="Border">
-                                <Setter Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
-                                <Setter Property="BorderBrush" Value="{DynamicResource BorderSoftBrush}" />
+                                <Setter Property="Background" Value="{DynamicResource MdSurfaceContainerLowBrush}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource MdOutlineVariantBrush}" />
                                 <Setter Property="BorderThickness" Value="1" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding PlanState}" Value="{x:Static wsvm:InstanceModifyPlanState.Executable}">
-                                        <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBorderBrush}" />
+                                        <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource MdOutlinePrimaryBrush}" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding PlanState}" Value="{x:Static wsvm:InstanceModifyPlanState.Executing}">
-                                        <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBorderBrush}" />
+                                        <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource MdOutlinePrimaryBrush}" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding PlanState}" Value="{x:Static wsvm:InstanceModifyPlanState.Succeeded}">
-                                        <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBorderBrush}" />
+                                        <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource MdOutlinePrimaryBrush}" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding PlanState}" Value="{x:Static wsvm:InstanceModifyPlanState.NeedsAction}">
-                                        <Setter Property="Background" Value="{DynamicResource WarningSoftBrush}" />
-                                        <Setter Property="BorderBrush" Value="{DynamicResource WarningBorderBrush}" />
+                                        <Setter Property="Background" Value="{DynamicResource MdWarningContainerBrush}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource MdOutlineWarningBrush}" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding PlanState}" Value="{x:Static wsvm:InstanceModifyPlanState.FailedBeforeChange}">
-                                        <Setter Property="Background" Value="{DynamicResource WarningSoftBrush}" />
-                                        <Setter Property="BorderBrush" Value="{DynamicResource WarningBorderBrush}" />
+                                        <Setter Property="Background" Value="{DynamicResource MdWarningContainerBrush}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource MdOutlineWarningBrush}" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding PlanState}" Value="{x:Static wsvm:InstanceModifyPlanState.NotExecutable}">
-                                        <Setter Property="Background" Value="{DynamicResource DangerSoftBrush}" />
-                                        <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}" />
+                                        <Setter Property="Background" Value="{DynamicResource MdErrorContainerBrush}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource MdOutlineErrorBrush}" />
                                     </DataTrigger>
                                     <DataTrigger Binding="{Binding PlanState}" Value="{x:Static wsvm:InstanceModifyPlanState.FailedNeedsRecovery}">
-                                        <Setter Property="Background" Value="{DynamicResource DangerSoftBrush}" />
-                                        <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}" />
+                                        <Setter Property="Background" Value="{DynamicResource MdErrorContainerBrush}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource MdOutlineErrorBrush}" />
                                     </DataTrigger>
                                 </Style.Triggers>
                             </Style>
@@ -303,31 +303,31 @@
                                        Style="{StaticResource EmphasisText}"
                                        FontSize="13" />
                             <TextBlock Text="{Binding PlanStateDetail}"
-                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                       FontSize="10"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                       FontSize="12"
                                        Margin="0,4,0,0"
                                        TextWrapping="Wrap" />
                             <TextBlock Text="{Binding ExecutionStage}"
-                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                       FontSize="10"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                       FontSize="12"
                                        Margin="0,6,0,0"
                                        TextWrapping="Wrap"
                                        Visibility="{Binding HasExecutionStage, Converter={StaticResource BoolToVisibility}}" />
                             <TextBlock Text="{Binding ExecutionResult}"
-                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                       FontSize="10"
+                                       Foreground="{DynamicResource MdOnSurfaceBrush}"
+                                       FontSize="12"
                                        Margin="0,6,0,0"
                                        TextWrapping="Wrap"
                                        Visibility="{Binding HasExecutionResult, Converter={StaticResource BoolToVisibility}}" />
                             <TextBlock Text="{Binding SnapshotSummary}"
-                                       Foreground="{DynamicResource TextMutedBrush}"
-                                       FontSize="9"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                       FontSize="12"
                                        Margin="0,6,0,0"
                                        TextWrapping="Wrap"
                                        Visibility="{Binding HasSnapshotSummary, Converter={StaticResource BoolToVisibility}}" />
                             <TextBlock Text="{Binding RestoreStatus}"
-                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                       FontSize="9"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                       FontSize="12"
                                        Margin="0,6,0,0"
                                        TextWrapping="Wrap"
                                        Visibility="{Binding HasRestoreStatus, Converter={StaticResource BoolToVisibility}}" />
@@ -338,8 +338,8 @@
                                         Style="{StaticResource GhostButton}"
                                         Margin="0,0,10,0" />
                                 <TextBlock Text="{loc:Loc Key=instance.modify.restore.hint}"
-                                           Foreground="{DynamicResource TextMutedBrush}"
-                                           FontSize="9"
+                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                           FontSize="12"
                                            MaxWidth="430"
                                            TextWrapping="Wrap"
                                            VerticalAlignment="Center" />
@@ -376,14 +376,14 @@
                                    FontSize="11"
                                    Margin="0,0,0,6" />
                         <TextBlock Text="{loc:Loc Key=instance.modify.section.planEmpty}"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                   FontSize="12"
                                    TextWrapping="Wrap"
                                    Visibility="{Binding HasPlan, Converter={StaticResource InverseBoolToVisibility}}" />
                         <ItemsControl ItemsSource="{Binding PlanItems}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Border BorderBrush="{DynamicResource BorderSoftBrush}"
+                                    <Border BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                                             BorderThickness="0,0,0,1"
                                             Padding="0,7">
                                         <Grid>
@@ -399,8 +399,8 @@
                                                            Style="{StaticResource EmphasisText}"
                                                            FontSize="11" />
                                                 <TextBlock Text="{Binding Detail}"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                                           FontSize="10"
+                                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                                           FontSize="12"
                                                            Margin="0,3,0,0"
                                                            TextWrapping="Wrap" />
                                             </StackPanel>
@@ -436,8 +436,8 @@
                         Margin="0,0,12,8"
                         Visibility="{Binding HasDiagnosticFile, Converter={StaticResource BoolToVisibility}}" />
                 <TextBlock Text="{loc:Loc Key=instance.modify.action.executeNote}"
-                           Foreground="{DynamicResource TextMutedBrush}"
-                           FontSize="9"
+                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                           FontSize="12"
                            MaxWidth="420"
                            TextWrapping="Wrap"
                            VerticalAlignment="Center"
@@ -445,8 +445,8 @@
             </WrapPanel>
 
             <TextBlock Text="{Binding DiagnosticNote}"
-                       Foreground="{DynamicResource TextMutedBrush}"
-                       FontSize="9"
+                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                       FontSize="12"
                        TextWrapping="Wrap"
                        Margin="0,0,0,4"
                        Visibility="{Binding HasDiagnosticNote, Converter={StaticResource BoolToVisibility}}" />

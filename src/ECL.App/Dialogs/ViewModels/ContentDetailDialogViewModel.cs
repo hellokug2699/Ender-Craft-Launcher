@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -183,7 +183,7 @@ public sealed partial class ContentDetailDialogViewModel : ObservableObject, IDi
             {
                 LoadError = Localizer.Get(
                     "downloads.discovery.versionsFailed",
-                    result.Error?.Message ?? string.Empty);
+                    UserFacingErrorText.Format(Localizer, result.Error));
                 return;
             }
 

@@ -6,10 +6,10 @@
         Authlib-Injector 账户弹窗内容（ADR 0052、ADR 0065）。
         密码输入沿用 PasswordBox 边界：不通过绑定属性，也不进入页面状态。
     -->
-    <StackPanel Margin="20,0,20,18" MinWidth="420">
+    <StackPanel Margin="{StaticResource DialogBodyMargin}" MinWidth="420">
         <TextBlock Text="{Binding IntroText}"
-                   Foreground="{DynamicResource TextMutedBrush}"
-                   FontSize="10"
+                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                   FontSize="12"
                    TextWrapping="Wrap" />
 
         <TextBlock Text="{loc:Loc Key=authlib.serverUrl}"
@@ -20,8 +20,8 @@
                  Margin="0,6,0,0"
                  IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolean}}" />
         <TextBlock Text="{loc:Loc Key=authlib.serverUrlHint}"
-                   Foreground="{DynamicResource TextMutedBrush}"
-                   FontSize="10"
+                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                   FontSize="12"
                    Margin="0,4,0,0"
                    TextWrapping="Wrap" />
 
@@ -44,8 +44,8 @@
                     Margin="8,0,0,0" />
         </Grid>
         <TextBlock Text="{loc:Loc Key=authlib.registerUrlHint}"
-                   Foreground="{DynamicResource TextMutedBrush}"
-                   FontSize="10"
+                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                   FontSize="12"
                    Margin="0,4,0,0"
                    TextWrapping="Wrap" />
 
@@ -65,18 +65,18 @@
                      IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolean}}"
                      Margin="0,6,0,0" />
         <TextBlock Text="{Binding PasswordHintText}"
-                   Foreground="{DynamicResource TextMutedBrush}"
-                   FontSize="10"
+                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                   FontSize="12"
                    Margin="0,4,0,0"
                    TextWrapping="Wrap" />
 
         <TextBlock Text="{Binding StatusText}"
-                   Foreground="{DynamicResource TextSecondaryBrush}"
+                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                    FontSize="11"
                    Margin="0,10,0,0"
                    TextWrapping="Wrap" />
 
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="{StaticResource DialogFooterSpacing}">
             <Button x:Name="ConfirmButton"
                     Content="{Binding ConfirmText}"
                     Style="{StaticResource PrimaryButton}"

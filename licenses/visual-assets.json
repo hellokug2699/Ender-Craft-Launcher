@@ -1,0 +1,103 @@
+{
+  "schemaVersion": 1,
+  "policy": "docs/adr/0076-separate-licensing-for-visual-assets-and-brand-identity.md",
+  "assets": [
+    {
+      "id": "ecl-brand-vector",
+      "path": "src/ECL.App/Themes/Brand.xaml",
+      "name": "ECL vector brand mark",
+      "kind": "vector-artwork",
+      "rightsHolder": "ECL project contributors",
+      "source": "Original WPF vector geometry authored in this repository",
+      "original": true,
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "evidence": "docs/adr/0076-separate-licensing-for-visual-assets-and-brand-identity.md",
+      "sha256": "d0ade17187bf78ff20e1f42ea4bab8764628417a4bc350d8042375bcfb16f5df"
+    },
+    {
+      "id": "ecl-application-icon",
+      "path": "src/ECL.App/ECL.ico",
+      "name": "ECL application icon",
+      "kind": "generated-icon",
+      "rightsHolder": "ECL project contributors",
+      "source": "Generated in repository history from the ECL Brand.xaml vector mark",
+      "original": true,
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "evidence": "THIRD-PARTY-LICENSES.md",
+      "sha256": "99813f1c112c14314c588d3909e36ca72fbc4d1fd1decec9e3493f7d926c90a6"
+    },
+    {
+      "id": "harmonyos-sans-sc-regular",
+      "path": "src/ECL.App/Fonts/HarmonyOS_Sans_SC_Regular.ttf",
+      "name": "HarmonyOS Sans SC Regular",
+      "kind": "font",
+      "rightsHolder": "Huawei Device Co., Ltd.",
+      "source": "Private Core HarmonyOS Sans distribution; unmodified copy recorded by docs/typography.md",
+      "original": false,
+      "license": "HarmonyOS Sans Fonts License Agreement",
+      "licenseUrl": "src/ECL.App/Fonts/HarmonyOS_Sans_LICENSE.txt",
+      "evidence": "docs/typography.md",
+      "noticePath": "src/ECL.App/Fonts/HarmonyOS_Sans_LICENSE.txt",
+      "noticeSha256": "b2ffec0e6269ee41c3b5fc0345ab37600b46d66ebea6c9c58ff37f517bdfa164",
+      "sha256": "297b088424be212207df2ce8b98e335468b782aa6b96832af0b8b773d711e2b1"
+    },
+    {
+      "id": "harmonyos-sans-sc-medium",
+      "path": "src/ECL.App/Fonts/HarmonyOS_Sans_SC_Medium.ttf",
+      "name": "HarmonyOS Sans SC Medium",
+      "kind": "font",
+      "rightsHolder": "Huawei Device Co., Ltd.",
+      "source": "Private Core HarmonyOS Sans distribution; unmodified copy recorded by docs/typography.md",
+      "original": false,
+      "license": "HarmonyOS Sans Fonts License Agreement",
+      "licenseUrl": "src/ECL.App/Fonts/HarmonyOS_Sans_LICENSE.txt",
+      "evidence": "docs/typography.md",
+      "noticePath": "src/ECL.App/Fonts/HarmonyOS_Sans_LICENSE.txt",
+      "noticeSha256": "b2ffec0e6269ee41c3b5fc0345ab37600b46d66ebea6c9c58ff37f517bdfa164",
+      "sha256": "6ed1553edccddc48eb27ff25d134a4a715cf54211238d4840b3038576cba1944"
+    },
+    {
+      "id": "harmonyos-sans-sc-bold",
+      "path": "src/ECL.App/Fonts/HarmonyOS_Sans_SC_Bold.ttf",
+      "name": "HarmonyOS Sans SC Bold",
+      "kind": "font",
+      "rightsHolder": "Huawei Device Co., Ltd.",
+      "source": "Private Core HarmonyOS Sans distribution; unmodified copy recorded by docs/typography.md",
+      "original": false,
+      "license": "HarmonyOS Sans Fonts License Agreement",
+      "licenseUrl": "src/ECL.App/Fonts/HarmonyOS_Sans_LICENSE.txt",
+      "evidence": "docs/typography.md",
+      "noticePath": "src/ECL.App/Fonts/HarmonyOS_Sans_LICENSE.txt",
+      "noticeSha256": "b2ffec0e6269ee41c3b5fc0345ab37600b46d66ebea6c9c58ff37f517bdfa164",
+      "sha256": "43a424b85e47fb53a17b3b32026a71801f86f8e022ca6798d186b47d39fa5f01"
+    },
+    {
+      "id": "typography-before-home",
+      "path": "docs/images/typography/before-home.png",
+      "name": "ECL typography comparison before change",
+      "kind": "documentation-screenshot",
+      "rightsHolder": "ECL project contributors",
+      "source": "Project-generated screenshot of the ECL interface",
+      "original": true,
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "evidence": "docs/typography.md",
+      "sha256": "bf8914f4d7083293559dbf65146569ffc1d30f9c4194b4e910c839622ec04e66"
+    },
+    {
+      "id": "typography-after-home",
+      "path": "docs/images/typography/after-home.png",
+      "name": "ECL typography comparison after change",
+      "kind": "documentation-screenshot",
+      "rightsHolder": "ECL project contributors",
+      "source": "Project-generated screenshot of the ECL interface",
+      "original": true,
+      "license": "CC BY-SA 4.0",
+      "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "evidence": "docs/typography.md",
+      "sha256": "a075865e277082df249e43686ecbdfed1e5cbe37a6fe763eff7ebd6d090e9f3e"
+    }
+  ]
+}

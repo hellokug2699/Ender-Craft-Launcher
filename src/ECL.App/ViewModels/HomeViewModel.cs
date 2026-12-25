@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -9,6 +9,7 @@ using Ecl.Additions;
 using Ecl.App.Services;
 using Ecl.App.Shell.Output;
 using Ecl.App.ViewModels.Home;
+using Ecl.Configuration.Settings;
 using Ecl.Core.Localization;
 using Ecl.Minecraft.Launch;
 
@@ -39,11 +40,13 @@ public sealed partial class HomeViewModel : ObservableObject
         AppLogBuffer logBuffer,
         IAdditionsService additions,
         ILocalizer localizer,
+        ISettingsService settings,
         Dispatcher dispatcher)
     {
         ArgumentNullException.ThrowIfNull(launcher);
         ArgumentNullException.ThrowIfNull(additions);
         ArgumentNullException.ThrowIfNull(localizer);
+        ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(dispatcher);
 
         Launcher = launcher;
@@ -54,6 +57,7 @@ public sealed partial class HomeViewModel : ObservableObject
             new InstancesLaunchHost(launcher),
             launchService,
             launchStatuses,
+            settings,
             logBuffer,
             localizer,
             dispatcher);
@@ -154,6 +158,15 @@ public sealed partial class HomeViewModel : ObservableObject
     public void Activate()
     {
         Switcher.Load();
+        Launch.Activate();
+        RefreshMultiplayerState();
+        RaiseAccountStateChanged();
+    }
+
+    /// <summary>重新进入主页时从磁盘重新对账实例；外部删除/移动后不能继续显示旧卡片。</summary>
+    public async Task ActivateAsync(CancellationToken cancellationToken = default)
+    {
+        await Switcher.RefreshAsync(cancellationToken).ConfigureAwait(true);
         Launch.Activate();
         RefreshMultiplayerState();
         RaiseAccountStateChanged();

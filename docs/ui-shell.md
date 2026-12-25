@@ -27,6 +27,18 @@
 布局尺寸同样来自令牌：`PageInset`（页面外围内边距，只由 `PageHost` 使用）、`SidebarWidth`、
 `InspectorWidth`、`PageMaxContentWidth`、`SectionSpacing`。Shell 不再直接写死 248 / 296 / `28,22,28,18`。
 
+### 1.1 运行中的游戏（全局，维护者显式需求）
+
+- 侧边栏底部、版本信息**上方**展示「运行中的游戏」；有游戏进程运行时才出现，所有页面可见
+  （导航折叠时随之隐藏，展开后恢复）。
+- 每条显示：实例名（以用户设定的实例名为准，实例记录缺失时回退会话快照）、已运行时长（由游戏进程启动
+  时间推导）、PID，以及来源「本次启动 / ECL 重启前已运行」。
+- 「强制终止」必须二次确认；只结束游戏进程，不结束独立日志宿主，也不在 UI 中伪造业务结果；
+  会话由采集宿主收尾（通常 `CaptureCompleted` 且退出码非 0）或标记为 `Interrupted`。
+- ECL 启动时执行会话恢复扫描，把仍存活且身份匹配的游戏进程重新列出来（PID 复用通过进程启动时间排除）；
+  ECL 中途退出不会结束游戏，重启后会继续显示并可终止。
+- 多个实例同时运行时逐条列出；监视器每 3 秒扫描一次会话 manifest，运行时长每秒刷新。
+
 ## 2. 导航与工作区
 
 - 全局导航只选择高层目的地，不再承担标签或布局职责。
@@ -624,17 +636,31 @@ Java 管理的运行时清单/优先级/验证/卸载已由 §2.12 完成。
   重复提示、验证所选、扫描失败空状态、释放后停止、搜索定位）；
   `SettingsPageTests` 断言设置中心不再在构造时扫描 Java，且 Java 页不是元数据分组页。
 
-### 2.13 界面偏好页（B3 步骤 2）
+### 2.13 界面偏好页（B3 步骤 2；2026-11-30 主题模式接入）
 
-页面规格：`settings-interface-preferences.md` §2–§10；ADR 0002（元数据配置）、ADR 0021（动效）、
-ADR 0050 §2/§5/§6（字体、排版与 DPI）。设置中心「界面偏好」从“语言 + 能力缺口”替换为真实页面，
-字体、字号档位、界面缩放、语言与动效偏好全部接入；品牌主题固定，页面不提供主题色、主题包或浅色模式。
+页面规格：`settings-interface-preferences.md` §2–§11；ADR 0002（元数据配置）、ADR 0021（动效）、
+ADR 0050 §2/§5/§6（字体、排版与 DPI）、ADR 0073（Light/Dark/System 主题模式）。设置中心「界面偏好」
+包含主题、字体与文字、界面缩放、语言、动效五组偏好；主题模式写入 `launcher.themeMode`，由应用级
+`ThemeService` 应用，页面不直接替换资源字典。
 
 - **页面对象**：`SettingsInterfacePageViewModel`（实现 `ISettingsPage`）+ `Views/SettingsInterfacePageView.xaml`
-  （`App.xaml` DataTemplate 注册）。四组偏好：字体与文字、界面缩放、语言、动效；另有一组
-  「界面偏好的固定边界」如实列出不提供的能力（主题色/浅色模式、逐控件字号与间距、字体导入、
+  （`App.xaml` DataTemplate 注册）。五组偏好：主题、字体与文字、界面缩放、语言、动效；另有一组
+  「界面偏好的固定边界」如实列出不提供的能力（自定义主题色/主题包、逐控件字号与间距、字体导入、
   Windows 显示设置、游戏内语言、逐项动画参数）。
+- **主题模式（ADR 0073）**：`launcher.themeMode` 支持 `system` / `light` / `dark`，默认跟随系统；
+  系统偏好无法读取时回退 Dark。显式 Light/Dark 不跟随系统变化，切换立即生效，不重启、不导航、
+  不重载数据；主题只改变颜色令牌，字体、缩放、语言与动效保持独立。
+- **主题资源层**：`Themes/ThemeColors.Dark.xaml` 与 `Themes/ThemeColors.Light.xaml` 定义键名一致的
+  语义颜色、阴影色与变体标记；`Themes/Theme.xaml` 只保留共享画刷与控件样式，画刷与阴影绑定到
+  `ThemePalette` 的语义颜色索引器。样式密封不会冻结带 binding 的画刷，因此转换器、
+  `StaticResource` 消费者与自绘控件都能随主题实时更新。交互控件使用独立的 `ControlBorder`
+  令牌并达到 3:1；装饰性卡片/菜单边框保持弱化。
+- **启动顺序**：`ThemeBootstrap` 在显示 Splash 前读取持久化模式与 Windows 应用主题并应用颜色字典，
+  DI 容器建立后再由 `ThemeService` 接管设置变更与系统主题监听；Splash、独立窗口、弹窗与页面统一使用
+  语义画刷，不再写死深色色值。
 - **新增配置键（ADR 0002，默认与校验都在元数据里）**：
+  - `launcher.themeMode`：主题模式 `system` / `light` / `dark`，默认 `system`；只持久化模式，
+    不写回解析后的主题。
   - `launcher.interfaceFont`：字体族，默认 `harmonyos-sans-sc`；选项表只包含随包且已验证的字体族，
     当前版本只有 HarmonyOS Sans SC（`Fonts/` 下 Regular / Medium / Bold 三个静态字面）。
   - `launcher.fontSize`：字号档位 `standard` / `large` / `xlarge`（1.0 / 1.1 / 1.25）；
@@ -665,10 +691,12 @@ ADR 0050 §2/§5/§6（字体、排版与 DPI）。设置中心「界面偏好�
   `UserInterfacePreferences` 在选择非默认字体族时覆盖应用级资源，默认字体族则移除覆盖；
   当前只有一个随包字体族，因此默认情况下资源保持主题原值，机制已为后续字体扩展就绪。
 - **保存失败与恢复默认**：滑块类设置保存失败时回到最后一次有效值并显示真实原因；
-  「恢复默认」只清除界面缩放键（默认值以后调整仍然生效），「恢复本分类默认值」只清本页五个键。
-- 测试：`tests/ECL.App.Tests/Settings/InterfacePreferencesPageTests.cs`（9 项：四组与随包字体、
-  无主题/逐控件字号设置、字体族与字号档位即时保存、缩放步进与恢复默认、保存失败回退、
+  「恢复默认」只清除界面缩放键（默认值以后调整仍然生效），「恢复本分类默认值」只清本页六个键。
+- 测试：`tests/ECL.App.Tests/Settings/InterfacePreferencesPageTests.cs`（五组与随包字体、
+  主题模式与无自定义主题色、字体族与字号档位即时保存、缩放步进与恢复默认、保存失败回退、
   语言“跟随系统 + 需重启”与实际语言、动效开关驱动策略、按分类恢复默认、搜索定位与高亮）；
+  `tests/ECL.App.Tests/Themes/ThemeServiceTests.cs`（模式解析与回退、系统跟随、显式模式忽略系统变化、
+  解析结果不写回、两套字典键名一致、替换颜色字典后既有画刷同步更新、Splash/状态圆无硬编码颜色）；
   `tests/ECL.App.Tests/Shell/UserInterfacePreferencesTests.cs`（23 项：档位倍率与未知值回退、
   缩放松紧与边界、字号取整、界面树换算/还原/新增元素/数据绑定跳过、窗口与最小尺寸缩放、
   屏幕限制后的往返恢复、字体资源覆盖与移除）；核心 `SettingsServiceTests` 增加默认值、
@@ -933,14 +961,18 @@ ADR 0039（应用生命周期）、ADR 0041（性能监测）；日志入口契�
   **准确 SessionId**。`LogSessionsViewModel.FocusSession` 优先定位目标会话；目标不存在时在页面顶部显示
   "目标会话不可用"，保持没有选中会话，**不静默改看最新会话**。失败但没有会话时显示原因说明，不放不可用按钮。
   新一次启动开始时按钮立即隐藏。
-- **中央实例切换栏**：`HomeInstanceSwitcherViewModel` + `HomeInstanceSwitcherViewModel` 的排列存储
-  `IHomeLayoutStore`（`config/home-layout.json`，只保存"位置 → 实例 ID"，`null` 表示空位）。
-  - 折叠态显示主页默认前四个实例（3号名称、2号加载器信息、右上角加载器名称、底部加载器色条：
-    Forge 红 / NeoForge 橙 / Fabric 蓝 / Cleanroom 绿 / 未知灰），展开按钮与实例项等高。
-  - 展开态显示全部已识别实例形成的位置布局（空位可见）：拖动整理时拖到已有实例=位置互换、拖到空位=移动过去；
+- **中央实例切换栏**：`HomeInstanceSwitcherViewModel` + 排列存储 `IHomeLayoutStore`
+  （`config/home-layout.json`，只保存实例 ID 的排列顺序）。
+  - **一格一实例**（2026-11-21 按维护者要求修正）：格子数量等于已识别实例数量，不补齐固定四个位置、
+    不保留空位；折叠态显示排列中的前四个实例（不足四个按实际数量）。旧版本布局文件里的空位/重复项/
+    非法 ID 在读取时被丢弃并立即回写，避免历史空洞重新变成格子。
+  - 折叠态（3号名称、2号加载器信息、右上角加载器名称、底部加载器色条：Forge 红 / NeoForge 橙 /
+    Fabric 蓝 / Cleanroom 绿 / 未知灰），展开按钮与实例项等高。
+  - 展开态显示全部已识别实例形成的有序布局：拖动整理时拖到已有实例=位置互换；越界位置不产生新格子；
     键盘可用 Ctrl+←/Ctrl+→ 移动当前实例。编辑模式只改排列，不改变实例本身。
-  - 删除模式的红色圆形 X 按钮走与实例页完全相同的删除确认流程；删除后原位置保持为空位，其它实例不自动补位；
-    新识别到的实例追加到排列末尾，不自动填空位。
+  - 排列**每次调整后立即保存**（`config/home-layout.json`），重新进入主页或重启 ECL 后保持；
+    删除模式的红色圆形 X 按钮走与实例页完全相同的删除确认流程，删除后其余实例顺次补位、不留空位；
+    新识别到的实例追加到排列末尾。
   - 本栏不提供实例创建、复制或导入入口（§4.5）；排列只是主页布局偏好，不写入实例记录。
   - 启动进行中禁止切换实例：同一时间只呈现一个实例的启动状态（§3.4）。
 - **下方三个等高区域**：
@@ -962,10 +994,11 @@ ADR 0039（应用生命周期）、ADR 0041（性能监测）；日志入口契�
   `instances.microsoftSignInHint`、`instances.addThirdParty`、`instances.accountSettings`。
 - **测试**：核心 +12（`LaunchStatusTests`：状态持久化、按实例隔离、Dry Run 不写入、非法 ID、损坏记录、
   启动服务记录成功/失败、步骤进度事件顺序）；应用 +37（`HomeLaunchCardTests`：无记录/失败/成功/未结束快照、
-  实时进度、错误入口生命周期、高级输出与错误级别、预览失败说明；`HomeInstanceSwitcherTests`：四格、空位、
-  互换、编辑/删除模式互斥、启动中禁止切换、无创建/复制命令、实例先加载后补齐不产生前置空位；
-  `HomeLayoutStoreTests`；`HomeLaunchPresentationTests`；`HomePageStructureTests`：页面区块存在、
-  旧区域与实例账号区块不再出现）。
+  实时进度、错误入口生命周期、高级输出与错误级别、预览失败说明；`HomeInstanceSwitcherTests`：一格一实例、
+  折叠显示前四个、互换、越界不产生新格子、删除不留空位、排列跨实例恢复、旧版空位/重复项被丢弃、
+  编辑/删除模式互斥、启动中禁止切换、无创建/复制命令、实例先加载后补齐不产生前置空位；
+  `HomeLayoutStoreTests`：保存顺序、旧版空位丢弃并回写、重复项丢弃、文件缺失/损坏回退；
+  `HomeLaunchPresentationTests`；`HomePageStructureTests`：页面区块存在、旧区域与实例账号区块不再出现）。
 - **实机（2026-11-14，`ECL_DATA_DIR` 隔离数据目录）**：1500×950、1400×880、1080×720（紧凑布局）四个尺寸；
   zh-CN / en-US；展开/编辑/删除模式；通过账号菜单真实新增离线账户并移除（确认弹窗）；
   预置一条失败启动记录后重启验证"状态保留 + 红色失败进度 + 查看错误日志"，
@@ -981,6 +1014,10 @@ ADR 0039（应用生命周期）、ADR 0041（性能监测）；日志入口契�
   所有路径来自会话 manifest 与登记的 `SessionArtifact`，不扫描实例目录、不按文件名推断归属。
   - 来源：游戏日志、stdout、stderr、诊断证据；共享 latest.log 只以 `SharedOrAmbiguous` 呈现，
     隔离日志才可声明 `Direct`。来源状态区分可用/部分/未生成/未找到/不可读。
+  - 运行期归属（2026-11-21 修正）：隔离处于 `pending`（配置已派生、退出后才复核）时，
+    `<session>/game.log` 一旦存在就按 `Direct` 呈现——会话专属路径本身就是归属证据；
+    共享 `latest.log` 只有在本会话创建之后被写入才作为歧义来源出现，上一次启动遗留的内容显示为“尚未生成”。
+    已登记证据优先，避免登记后丢掉归属置信度与采集说明。
   - 读取：按字节偏移的尾窗/增量/更早窗口读取；文件被截断或轮转时从 0 重新读取并明确提示；
     跳过字节窗口中间的不完整首行；使用 `FileShare.ReadWrite|Delete`，不阻塞游戏进程写入。
   - 会话概览/证据清单由 manifest + 文件状态生成；不在页面内推断崩溃根因。
@@ -991,27 +1028,61 @@ ADR 0039（应用生命周期）、ADR 0041（性能监测）；日志入口契�
   右键复制会话 ID/打开目录/导出），中央阅读器（跟随/暂停、自动换行、搜索、清除过滤、复制当前行、
   打开目录），Inspector 选择层展示会话概览与证据置信度。中央正文是主体；窄窗口会话栏变为覆盖层，
   并用单行来源选择器替代页签。
+- **正文优先的阅读区**（2026-11-21 按维护者反馈重构，当时未做真实窗口截图验收）：
+  来源页签与阅读器操作**同一行**，跟随/换行/复制/筛选/更多按紧凑密度排版，复制可见行、
+  失败时自动打开、打开目录收进“更多”；来源页签压成单行（标题 + 可用性 + 警告提示点，
+  完整警告在 ToolTip 与选中后的提示条里）。`SetCompactSources`（`IsCompactSources`，阅读区宽度 < 880；会话栏展开/收起会重新判断）
+  改用单行来源选择器，避免页签在窄阅读区里逐个折行堆高；`SetNarrow`（< 760）仍负责会话栏改为覆盖层。
+  搜索与过滤从“占一行的折叠区”改为**浮层**（`IsFilterPanelOpen`）：展开时浮在正文右上角，
+  关闭后不留空白行，垂直空间全部留给日志。诊断证据清单从正文上方的 180px 列表改为
+  **正文右侧栏**（宽 248、窄窗口 196），条目按种类/归属/大小/预览按钮纵向排列。
+  1400×860 下顶部固定开销约 143px（含页面标题），正文约 666px。
 - **来源与阅读**：游戏日志/stdout/stderr/证据为独立来源，不拼接成伪统一时间线；未知格式保留原始行；
   级别/Trace–Fatal 过滤与线程/Logger 过滤只作用于视图；无法解析级别的行不被丢弃。
   搜索范围是当前已加载窗口（最多 2000 行），文件更大或内存压力降级时显示“至少 N 条”，不伪造精确总数；
   支持大小写敏感与正则，正则错误只显示错误、不清空正文。
+- **证据按方向读取**（2026-11-21 修正）：崩溃报告（`client_crash_report` / `server_crash_report`）与
+  JVM 致命错误日志（`jvm_fatal_error`，即 hs_err）默认 `SessionEvidenceAnchor.Head`，从文件开头显示；
+  长调用栈不再让“Description / 异常类型 / 问题帧”被挤到不可见位置。游戏日志、轮转归档等证据仍按末尾读取。
+  阅读器提供“跳到开头/跳到结尾”与“加载更早/加载更新”，三者都按真实字节偏移分页
+  （`ReadEvidenceBeforeAsync` / `ReadEvidenceAfterAsync`），不会把同一段末尾重复追加。
+  按开头阅读时显示上限的裁剪方向改为保留开头；`FollowsTail` 保证跟随滚动不会把开头视图拽到末尾。
+  诊断分析（`DiagnosticAnalysisService`）对同类证据同样按开头读取。
 - **生命周期与性能**：进入页面激活、离开页面停表；关闭工作区/切换会话不停止采集、不删除证据。
   阅读器按来源分段读取并限制为最近 N 行（内存压力下 400/800/1200），支持“加载更早”；
   不一次性加载整份历史日志。导出任务仍归 `IOperationService`。
+- **运行期来源刷新**（2026-11-21 修正）：轮询时按文件状态重新描述来源（后台线程），
+  来源栏按实际可用性逐步出现；只有“来源身份”（种类/路径/归属/可用性/说明）变化才替换条目，
+  文件大小增长不算变化，因此不会每秒重建来源栏或重读正文。替换选中来源后本轮不追加偏移读取，
+  避免把整份文件重复追加。停滞提示改用最近一次描述结果，UI 线程不再每秒做磁盘探测。
 - **入口**：Home 错误日志入口继续传准确 SessionId并保留“目标会话不可用/不静默切换”；
   实例工作区导航的“日志”改为**快捷入口**（`InstanceNavigationItemViewModel.IsShortcut`），
   基本信息页“日志与诊断”卡片也新增“查看日志”按钮（`InstanceDetailPageViewModel.OpenLogsCommand`），
   两者都打开同一个全局 Logs Workspace 并按 InstanceId 筛选，不建立实例私有日志页面。
   卡片原有的实例级 latest.log 导出/崩溃分析/诊断包仍保留，它们是实例操作而不是会话阅读器。
 - **本地化**：新增 `logs.workspace.*` / `logs.source.*` / `logs.search.*` / `logs.filter.*` /
-  `logs.inspector.*` / `logs.export.*` / `logs.evidence.*` / `logs.ownership.*` 等键（zh/en 成对）。
-- **测试**：核心 +7（`SessionLogReaderTests`：来源身份、尾窗半行、增量偏移、截断重建、共享歧义、
-  证据缺失/可读；导出脱敏选项由原 `SessionTests` 覆盖）；应用 +6（`LogSessionsPageTests`：
-  会话选择与来源分离、目标会话不可用、实例筛选、搜索与级别过滤、暂停跟随的新行、证据置信度本地化）；
+  `logs.inspector.*` / `logs.export.*` / `logs.evidence.*` / `logs.ownership.*` 等键（zh/en 成对）；
+  2026-11-21 补充 `logs.filter.short` / `logs.filter.close` / `logs.moreActions` /
+  `logs.follow.hint` / `logs.wrap.hint` / `logs.loadNewer` / `logs.loadedNewer` / `logs.trimmedHead` /
+  `logs.evidence.jumpHead` / `logs.evidence.jumpTail` / `logs.evidence.previewHead` /
+  `logs.evidence.truncatedHead` / `logs.evidence.truncatedTail`，删除失效的 `logs.evidence.truncated`。
+- **测试**：核心 +10（`SessionLogReaderTests`：来源身份、运行期 pending 归属、空会话日志、过期共享日志、
+  登记证据保留说明、证据缺失回退、尾窗半行、增量偏移、截断重建、共享歧义；导出脱敏选项由原 `SessionTests` 覆盖）；
+  应用 +8（`LogSessionsPageTests`：会话选择与来源分离、轮询切换共享→会话日志、来源不变时只追加、
+  目标会话不可用、实例筛选、搜索与级别过滤、暂停跟随的新行、证据置信度本地化）；
   导航 +1（日志快捷入口不改变当前二级页）。
+  2026-11-21 追加：核心 +2（`SessionLogReaderTests`：证据开头读取只返回完整行并标记后续内容、
+  头部窗口的双向偏移分页）；应用 +5（`LogSessionsPageTests`：崩溃报告按开头打开并可跳到结尾、
+  游戏日志证据仍按末尾打开、证据向更早分页不重复追加、开头窗口可继续向更新加载；
+  `UiResourcesLoadTests`：浮层/侧栏重构后日志视图在真实主题下可加载、右键菜单使用深色主题样式）。
 - **实机（2026-11-14，`ECL_DATA_DIR` 隔离数据目录 + 合成会话）**：1400×880 / 1500×950 / 1080×720，
   zh-CN / en-US；会话分组与来源页签、搜索命中高亮与计数、证据预览、导出确认 → 真实 ZIP 生成并进入
   Task/Output、窄窗口覆盖层会话栏。真实游戏失败启动产生的会话仍为 NOT RUN（见 §8.2）。
+- **离屏渲染核对（2026-11-21，非实机窗口）**：用真实 `LogSessionsView` 与真实主题资源在
+  `RenderTargetBitmap` 下渲染 1400×860 / 1000×720 / 820×720 / 760×720 / 700×720，确认：
+  搜索浮层展开不改变正文高度；证据侧栏在正文右侧；来源页签单行；崩溃报告首屏就是
+  `Description` / 异常行；`IsCompactSources` 在 980 以下生效且正文高度保持在 500px 以上。
+  该检查是一次性手工脚本，未纳入自动化测试；真实窗口、DPI 缩放与多显示器仍未复核。
 
 ### 2.20 存储管理与清理（B7，2026-11-14 按维护者要求重写逻辑）
 
@@ -1178,7 +1249,15 @@ ADR 0051（安装/更新/恢复）、维护者 D4-1…D4-4。
 - **忽略与删除**：忽略写入 ADR 0043 的现有风险接受记录（`AcceptRiskAsync`），按危险程度显示信息/警告/错误级
   确认；忽略不把检测结论改成 Clean，条目保留并灰显、不计入当前异常数量。删除复用现有类型化隔离操作
   （`QuarantineAsync`，经实例事务、可恢复），确认框明确说明“移入隔离区”；启动参数类发现没有文件目标，
-  删除按钮不可用并说明原因。页面不新增任意路径删除 API。
+  删除按钮不可用并说明原因。页面不新增任意路径删除 API。忽略的确认文案（2026-11-21 修正）如实说明它会记录
+  风险接受：内容与检测规则不变时不再重复启动提示，文件变化或风险升级后重新提示。
+- **启动前风险披露**（2026-11-21）：启动门控发现未接受风险时不再只留下一句 CLI 提示。启动管线通过
+  `SecurityRiskConsentHandler` 把风险交回界面（`src/ECL.App/Services/SecurityRiskConsent.cs`），用统一 Dialog Engine
+  呈现「无视风险，继续启动 / 先自行处理 / 取消」，列出风险等级与实例内相对路径（不含盘符或完整路径）、
+  说明接受不会把结论改成 Clean，默认焦点在取消。选择继续后由门控写入风险接受记录再继续启动；选择先自行处理
+  或取消则不写记录、不启动，失败步骤文案指向「安全中心」。CLI 没有交互通道，仍以
+  `--accept-security-risk` 显式接受，失败文案同时给出安全中心入口。Dry Run 不弹窗。
+  ADR 0043 §6 的三项选择与“不得静默放行”约束由此在 GUI 侧真正成立。
 - **状态中心（真实数据）**：`RuntimeStatusService` 用 `SelfIntegrityVerifier` 核对安装布局的签名更新清单，
   读取扩展安装记录；组件健康（绿/黄/红）与运行状态（运行中/已停止）分开表达，未知原因明确写“未知原因”。
   不可用（开发构建没有 `current.json`、清单缺失/损坏等）显示真实原因与灰色未知状态，不列伪造组件。
@@ -1188,8 +1267,8 @@ ADR 0051（安装/更新/恢复）、维护者 D4-1…D4-4。
   `EngineToolsViewModel` 不再注入 `IThreatProtectionService`。
 - **全局辅助区域命名**：进度面板页签由「任务」改为「进度」（en-US `Progress`），与「状态中心」区分；
   面板仍复用 `OperationCenterViewModel`，没有第二套任务列表。
-- **本地化**：新增 `nav.security`、`security.*`、`runtime.*` 键（zh/en 成对）；顶部状态、分类、忽略/删除、
-  覆盖范围、组件原因、修复不可用说明均本地化。
+- **本地化**：新增 `nav.security`、`security.*`、`runtime.*` 与启动前风险确认用的 `launch.security.prompt.*` 键
+  （zh/en 成对）；顶部状态、分类、忽略/删除、覆盖范围、组件原因、修复不可用说明均本地化。
 - **主题**：新增 `OnLightTextBrush`（白色实心圆上的深色文字），避免深色主题把按钮文字渲染成白色而不可读。
 
 ## 3. 共享页面控件（B0）
@@ -1202,6 +1281,7 @@ B0 只提供 B1 立即需要的三个共享件，其余控件（`DataTable`、`S
 | `PageHeader` | `src/ECL.App/Controls/PageHeader.xaml` | 目的地页面的标题 + 副标题 + 标题行右侧操作槽；不可见项自动折叠 |
 | `PageStateView` | `src/ECL.App/Controls/PageStateView.xaml` | 加载 / 空 / 错误 / 不可用四态；状态用文字标签 + 颜色双重表达 |
 | `ToolbarButton` | `Themes/Theme.xaml` | 页面标题行与工具条的次级操作，紧凑但仍保留 32px 高度与焦点环 |
+| `ContextMenu` / `MenuItem`（隐式样式） | `Themes/Theme.xaml` | 右键菜单与“更多”菜单的深色弹层：表面色 + 边框 + 圆角 + 阴影，悬停 `SurfaceHoverBrush`，禁用项降透明度 |
 | `SecurityStatusCircle` | `src/ECL.App/Controls/SecurityStatusCircle.xaml` | 安全中心/状态中心共用的顶部圆形状态、盾牌描边、两枚圆内操作按钮（B11） |
 
 - `PageHeader` 与 `PageStateView` 的默认文案走本地化键 `page.state.*`；页面覆盖说明时必须写清“为什么”和“怎样解除”。
@@ -1210,6 +1290,10 @@ B0 只提供 B1 立即需要的三个共享件，其余控件（`DataTable`、`S
 - 页面根元素不得再叠加外围外边距；外围边距由 `PageHost` 统一提供。
 - `ResourceRowButton`（`Themes/Theme.xaml`）是下载中心内容发现列表的整行按钮样式：卡片外观、
   悬停高亮与键盘焦点环，替代默认 Button 外观，不引入第二套列表控件。
+- `ContextMenu` / `MenuItem` 必须有隐式深色样式：WPF 默认菜单使用系统颜色，在深色主题里会显示成
+  一块白色面板（2026-11-21 维护者反馈）。菜单分隔线使用带 key 的 `MenuSeparator`，
+  不影响页面上其它 `Separator` 的默认外观；`UiResourcesLoadTests.ContextMenusUseTheDarkThemeChrome`
+  断言这两个隐式样式存在且使用主题画刷。
 
 ## 4. Inspector
 
@@ -1246,9 +1330,23 @@ B0 增加了**选择层**的最小契约（ADR 0056 §3）：
 - 弹窗栈只显示最上层弹窗；父弹窗在下层保留，子弹窗关闭后恢复父弹窗与焦点。
 - 尺寸受主窗口客户区约束（`DialogHostView` 动态计算），内容过多时在弹窗内部滚动。
 - 关闭语义区分 `Primary` / `Secondary` / `Cancel` / `Closed` / `Failed`；忙碌状态拒绝普通关闭。
-- 焦点：打开时记录原焦点，内容与宿主协作把焦点移入弹窗；关闭后恢复原焦点（元素仍可用时）。
-  Escape 仅在请求允许关闭时生效；单操作弹窗才设置默认按钮，破坏性操作初始焦点在取消按钮。
-- 动效遵循 `MotionSettings`（减少动态效果时直接进入最终状态），关闭不等待动画。
+- 焦点：打开时记录原焦点，内容与宿主协作把焦点移入弹窗；`DialogRequest.InitialFocus` 会优先把焦点放到
+  内容里同名的 `PrimaryButton` / `SecondaryButton` / `CancelButton`（不存在时退回首个可聚焦控件）。
+  关闭后恢复原焦点（元素仍可用时）；恢复动作排队到 `Loaded` 优先级并校验弹窗代次，期间又打开新弹窗时
+  不会把焦点抢回旧控件。Escape 仅在请求允许关闭时生效；单操作弹窗才设置默认按钮，破坏性操作初始焦点在取消按钮。
+- 视觉与动效（统一由 `Themes/Theme.xaml` + `Dialogs/DialogMotion.cs` 提供，内容视图不得自写 Storyboard）：
+  - 卡片使用 `DialogCard`（`SurfaceAltBrush` + `BorderStrongBrush` + 14 圆角 + 单层阴影）；标题栏使用
+    `DialogHeaderPadding` / `DialogTitleText`，带 1px `BorderSoftBrush` 分隔线和按 `DialogSeverity` 着色的
+    6px 级别圆点（Neutral 灰、Information 品牌紫、Warning 黄、Error 红）；正文与页脚使用
+    `DialogBodyMargin` / `DialogFooterSpacing`，弹窗内容视图统一引用这些令牌，不再各自写外边距；
+  - 打开：遮罩与卡片同时进入（卡片 160ms 淡入 + 12px 上移 + 0.975→1 缩放，两个方向都用 EaseOut）；
+  - 关闭：卡片先完成 120ms 淡出/轻微上移收缩，**之后**才释放遮罩与宿主可见性，避免“遮罩先消失、内容悬空”；
+  - 层叠切换（关闭顶层露出下一层）：旧卡片在 `ExitContent` 上做 140ms 交叉淡出，新卡片同时淡入；
+  - 动画回调只做表现层清理，并通过代次校验丢弃过期回调；快速开关、嵌套切换、窗口提前关闭或宿主卸载时，
+    `Unloaded` 会取消动画并清理遮罩/退出层/焦点记录，不会残留透明覆盖层或焦点锁定；
+  - 业务结果、模态锁定、Esc 与焦点语义都在动画开始前由引擎/宿主提交，动画完成不是释放资源或决定结果的依据。
+- 动效遵循 `MotionSettings`（减少动态效果时所有弹窗时长归零，直接进入终态但保留遮罩、焦点与关闭语义）。
+  Windows“减少动画”与 ECL `launcher.animationsEnabled` 任一开启减少动效即生效。
 
 ### 迁移状态
 
@@ -1440,10 +1538,11 @@ B0 增加了**选择层**的最小契约（ADR 0056 §3）：
 - **步骤进度是估量**：普通模式的运行中步骤进度来自名义时长曲线，不是真实测量，也不显示百分比或预计时间；
   只有完成/失败/跳过才是真实结果。历史批次（`f38daa5` 及之前）没有启动状态记录，升级后首次打开显示"还没有启动过"。
 - **切换栏整理方式**：只有拖动与 Ctrl+←/Ctrl+→ 两种入口；紧凑布局下模式按钮位于列表下方而不是列表右侧
-  （窄窗口的可读性优先）。排列记录为空的实例 ID 会保留为空位，不自动清理。
-  本机无法注入鼠标/键盘拖动，实机只验证了模式切换与红色 X 呈现；位置互换、拖入空位、删除后空位保留、
-  持久化与新实例追加由 `HomeInstanceSwitcherTests` 覆盖，真实拖动为实机 NOT RUN。删除模式的真实删除同样
-  未在实机点击（避免删除真实实例），它走实例页的同一确认流程。
+  （窄窗口的可读性优先）。一格一实例，不保留空位（2026-11-21 修订）；排列在每次调整后立即保存，
+  旧版本布局文件中的空位/重复项在读取时丢弃并回写。
+  本机无法注入鼠标/键盘拖动，实机只验证了模式切换、格子数量与红色 X 呈现；位置互换、删除后补位、
+  跨会话恢复与新实例追加由 `HomeInstanceSwitcherTests` / `HomeLayoutStoreTests` 覆盖，真实拖动为实机 NOT RUN。
+  删除模式的真实删除同样未在实机点击（避免删除真实实例），它走实例页的同一确认流程。
 - **`home.md` §8 的“预留区域”条目**：已被同文档 §5.3 的 Multiplayer 区域取代；本期按 §5.3 实现真实状态，
   不再显示“正在更新中……”占位。
 - **启动互斥**：主页在启动进行中禁用实例切换与再次启动；ECL 仍不支持一个实例的启动进程结束前启动另一个实例（§3.4）。

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Globalization;
 using System.IO;
@@ -19,26 +19,35 @@ namespace Ecl.App.Tests.Settings;
 
 /// <summary>
 /// 设置中心「界面偏好」页（settings-interface-preferences.md）：
-/// 四组偏好（字体与文字 / 界面缩放 / 语言 / 动效）、只列随包已验证字体、
+/// 五组偏好（主题 / 字体与文字 / 界面缩放 / 语言 / 动效）、只列随包已验证字体、
 /// 缩放即时保存与恢复默认、语言“跟随系统 + 需重启”、动效开关，
-/// 以及规格明确不提供的主题色/逐控件字号/字体导入等固定边界。
+/// 以及规格明确不提供的自定义主题色/逐控件字号/字体导入等固定边界。
 /// </summary>
 public sealed class InterfacePreferencesPageTests
 {
     [Fact]
-    public void PageRendersTheFourGroupsAndOnlyBundledVerifiedFonts()
+    public void PageRendersTheFiveGroupsAndOnlyBundledVerifiedFonts()
     {
         using var host = new PreferencesHost();
         var page = host.Page;
 
         Assert.Equal(
-            ["launcher.interfaceFont", "launcher.fontSize", "launcher.uiScale", "launcher.language", "launcher.animationsEnabled"],
+            [
+                "launcher.themeMode",
+                "launcher.interfaceFont",
+                "launcher.fontSize",
+                "launcher.uiScale",
+                "launcher.language",
+                "launcher.animationsEnabled",
+            ],
             page.Options.Select(option => option.Key));
+        Assert.Equal(["launcher.themeMode"], page.ThemeGroup.Options.Select(option => option.Key));
         Assert.Equal(
             ["launcher.interfaceFont", "launcher.fontSize"],
             page.FontGroup.Options.Select(option => option.Key));
         Assert.Equal(["launcher.language"], page.LanguageGroup.Options.Select(option => option.Key));
         Assert.Equal(["launcher.animationsEnabled"], page.MotionGroup.Options.Select(option => option.Key));
+        Assert.False(string.IsNullOrWhiteSpace(page.ThemeGroup.Note));
         Assert.False(string.IsNullOrWhiteSpace(page.FontGroup.Note));
         Assert.False(string.IsNullOrWhiteSpace(page.LanguageGroup.Note));
         Assert.False(string.IsNullOrWhiteSpace(page.MotionGroup.Note));
@@ -62,23 +71,39 @@ public sealed class InterfacePreferencesPageTests
     }
 
     [Fact]
-    public void PageHasNoThemeCustomizationOrPerControlFontSizeSettings()
+    public void PageOffersThemeModeButNoCustomThemeColorsOrPerControlFontSize()
     {
         using var host = new PreferencesHost();
         var page = host.Page;
 
-        // 规格 §2/§8：不存在主题色、浅色模式或逐控件字号设置项；
-        // 它们只作为“固定边界”的说明出现，搜索也找不到可编辑项。
-        Assert.DoesNotContain(page.Options, option =>
-            option.Key.Contains("theme", StringComparison.OrdinalIgnoreCase) ||
-            option.Key.Contains("color", StringComparison.OrdinalIgnoreCase));
-        Assert.Contains(page.Boundaries.Items, item => item.Title.Contains("主题"));
+        // ADR 0073：主题模式是真实设置项；自定义主题色、主题包与逐控件字号仍不提供。
+        var theme = page.ThemeGroup.Options.Single(option => option.Key == "launcher.themeMode");
+        Assert.Equal(["system", "light", "dark"], theme.Choices.Select(choice => choice.Value));
+        Assert.Equal(["跟随系统", "浅色", "深色"], theme.Choices.Select(choice => choice.DisplayName));
+        Assert.Equal("system", theme.TextValue);
+
+        Assert.DoesNotContain(
+            page.Options,
+            option => option.Key.Contains("color", StringComparison.OrdinalIgnoreCase));
+        Assert.DoesNotContain(page.Boundaries.Items, item => item.Title.Contains("主题"));
         Assert.Contains(page.Boundaries.Items, item => item.Title.Contains("逐控件字号"));
 
         host.ViewModel.SearchText = "主题";
-        Assert.DoesNotContain(
+        Assert.Contains(
             host.ViewModel.SearchResults,
-            result => result.OptionKey.Contains("theme", StringComparison.OrdinalIgnoreCase));
+            result => result.OptionKey == "launcher.themeMode");
+    }
+
+    [Fact]
+    public void ThemeModePersistsImmediately()
+    {
+        using var host = new PreferencesHost();
+        var theme = host.Page.ThemeGroup.Options.Single(option => option.Key == "launcher.themeMode");
+
+        theme.SelectedChoice = theme.Choices.Single(choice => choice.Value == "light");
+
+        Assert.Equal("light", host.Settings.GetRawString("launcher.themeMode"));
+        Assert.Equal(SettingsValueSource.Global, host.Settings.GetSource("launcher.themeMode"));
     }
 
     [Fact]
@@ -280,12 +305,14 @@ public sealed class InterfacePreferencesPageTests
                 paths,
                 Localizer,
                 NullLogger<SettingsJavaPageViewModel>.Instance);
+            var codeSigning = new CodeSigningTrustService(Path.Combine(_root, "signing"));
             ViewModel = new SettingsViewModel(
                 Settings,
                 Localizer,
-                new CodeSigningTrustService(Path.Combine(_root, "signing")),
+                codeSigning,
                 Dialogs,
-                javaPage);
+                javaPage,
+                SettingsGeneralPageFactory.Create(Settings, Localizer, Dialogs, codeSigning));
 
             // 生产环境里设置中心只有一个界面偏好页对象；测试必须用同一个实例，
             // 否则定位/高亮断言会指向另一个副本。
@@ -366,7 +393,11 @@ public sealed class InterfacePreferencesPageTests
     {
         public bool ConfirmResult { get; set; } = true;
 
-        public bool Confirm(string title, string message, string? acknowledgementToken = null) => ConfirmResult;
+        public bool Confirm(
+            string title,
+            string message,
+            string? acknowledgementToken = null,
+            ConfirmationKind kind = ConfirmationKind.Mandatory) => ConfirmResult;
 
         public InstanceDeletionChoice ChooseInstanceDeletion(string title, string message, bool canDeleteManagedData) =>
             InstanceDeletionChoice.Cancel;

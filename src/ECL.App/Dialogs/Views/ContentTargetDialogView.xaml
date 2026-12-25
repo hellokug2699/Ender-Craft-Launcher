@@ -5,7 +5,7 @@
         「安装到其他位置」目标选择。已登记实例始终可选；只有模组允许再选择目录
         （资源包/光影包/数据包必须安装到已登记实例）。
     -->
-    <StackPanel Margin="20,0,20,18">
+    <StackPanel Margin="{StaticResource DialogBodyMargin}">
         <TextBlock Text="{Binding InstanceSectionText}" Style="{StaticResource LabelText}" />
         <ListBox ItemsSource="{Binding Instances}"
                  SelectedItem="{Binding SelectedInstance, Mode=TwoWay}"
@@ -22,16 +22,16 @@
                                    Style="{StaticResource EmphasisText}"
                                    TextTrimming="CharacterEllipsis" />
                         <TextBlock Text="{Binding Meta}"
-                                   FontSize="10"
-                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                    TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>
         <TextBlock Text="{Binding EmptyText}"
-                   FontSize="10"
-                   Foreground="{DynamicResource TextMutedBrush}"
+                   FontSize="12"
+                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                    TextWrapping="Wrap"
                    Margin="0,4,0,0"
                    Visibility="{Binding HasInstances, Converter={StaticResource InverseBoolToVisibility}}" />
@@ -39,8 +39,8 @@
         <StackPanel Margin="0,12,0,0"
                     Visibility="{Binding AllowDirectory, Converter={StaticResource BoolToVisibility}}">
             <TextBlock Text="{Binding DirectoryHintText}"
-                       FontSize="10"
-                       Foreground="{DynamicResource TextMutedBrush}"
+                       FontSize="12"
+                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                        TextWrapping="Wrap" />
             <Grid Margin="0,8,0,0">
                 <Grid.ColumnDefinitions>
@@ -53,15 +53,15 @@
                         Style="{StaticResource GhostButton}" />
                 <TextBlock Grid.Column="2"
                            Text="{Binding PickedDirectoryText}"
-                           FontSize="10"
-                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           FontSize="12"
+                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                            VerticalAlignment="Center"
                            TextTrimming="CharacterEllipsis"
                            ToolTip="{Binding PickedDirectoryText}" />
             </Grid>
         </StackPanel>
 
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,18,0,0">
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="{StaticResource DialogFooterSpacing}">
             <Button Content="{Binding CancelText}"
                     Command="{Binding CancelCommand}"
                     Style="{StaticResource GhostButton}"

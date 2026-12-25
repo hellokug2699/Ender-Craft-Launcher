@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Globalization;
 using System.Windows;
@@ -69,19 +69,19 @@ public sealed class ContentPackStatusGlyph : FrameworkElement
         switch (Kind)
         {
             case ContentPackStatusKind.Active:
-                DrawCircleCheck(drawingContext, size, Brush("SuccessBrush", SuccessFallback));
+                DrawCircleCheck(drawingContext, size, Brush("MdSuccessBrush", SuccessFallback));
                 break;
             case ContentPackStatusKind.Warning:
-                DrawWarningTriangle(drawingContext, size, Brush("WarningBrush", WarningFallback), "!");
+                DrawWarningTriangle(drawingContext, size, Brush("MdWarningBrush", WarningFallback), "!");
                 break;
             case ContentPackStatusKind.Corrupt:
-                DrawWarningTriangle(drawingContext, size, Brush("DangerBrush", DangerFallback), "!");
+                DrawWarningTriangle(drawingContext, size, Brush("MdErrorBrush", DangerFallback), "!");
                 break;
             case ContentPackStatusKind.Unrecognized:
-                DrawCircleQuestion(drawingContext, size, Brush("TextMutedBrush", MutedFallback));
+                DrawCircleQuestion(drawingContext, size, Brush("MdOnSurfaceSubtleBrush", MutedFallback));
                 break;
             case ContentPackStatusKind.Note:
-                DrawCircleMark(drawingContext, size, Brush("WarningBrush", WarningFallback), "!");
+                DrawCircleMark(drawingContext, size, Brush("MdWarningBrush", WarningFallback), "!");
                 break;
         }
     }
@@ -152,7 +152,7 @@ public sealed class ContentPackStatusGlyph : FrameworkElement
         triangle.Freeze();
         context.DrawGeometry(brush, null, triangle);
 
-        var cutout = Brush("BackgroundBrush", CutoutFallback);
+        var cutout = Brush("MdBackgroundBrush", CutoutFallback);
         var typeface = new Typeface(
             new FontFamily("Segoe UI"),
             FontStyles.Normal,

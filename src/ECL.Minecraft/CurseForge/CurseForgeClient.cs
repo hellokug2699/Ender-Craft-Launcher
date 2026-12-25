@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Net;
 using System.Net.Http.Headers;
@@ -341,6 +341,18 @@ public sealed class CurseForgeClient : ICurseForgeClient, IDisposable
                         return Result<byte[]>.Ok(bytes);
                     }
 
+                    if (IsCloudflareDailyQuota(response, bytes))
+                    {
+                        _logger.LogWarning(
+                            "CurseForge 当日请求额度已耗尽：{Method} {Path}",
+                            method,
+                            path);
+                        return Result<byte[]>.Fail(
+                            "curseforge.quota_exhausted",
+                            "CurseForge 今日请求额度已经用完。搜索、查看版本以及需要重新读取文件信息的安装或更新暂时不可用；"
+                            + "已安装内容、本地文件和已经取得下载地址的文件仍可继续使用。请稍后重试。");
+                    }
+
                     if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
                     {
                         _logger.LogWarning(
@@ -457,6 +469,25 @@ public sealed class CurseForgeClient : ICurseForgeClient, IDisposable
 
     private static Result<T> InvalidResponse<T>(JsonException exception) =>
         Result<T>.Fail("curseforge.invalid_response", "CurseForge 返回了无法解析的数据。", exception.Message);
+
+    /// <summary>
+    /// Cloudflare 的每日配额页是独立的容量结果，不是认证失败或普通限流。
+    /// 同时核对 403、HTML 响应类型和错误页结构，避免普通正文提到 1027 时被误判。
+    /// </summary>
+    private static bool IsCloudflareDailyQuota(HttpResponseMessage response, ReadOnlySpan<byte> body)
+    {
+        if (response.StatusCode != HttpStatusCode.Forbidden ||
+            !string.Equals(response.Content.Headers.ContentType?.MediaType, "text/html", StringComparison.OrdinalIgnoreCase) ||
+            body.IsEmpty)
+        {
+            return false;
+        }
+
+        var html = Encoding.UTF8.GetString(body);
+        return html.Contains("<title>Error 1027", StringComparison.OrdinalIgnoreCase) &&
+               html.Contains("You have exceeded your daily request quota for this website.", StringComparison.OrdinalIgnoreCase) &&
+               html.Contains("cloudflare", StringComparison.OrdinalIgnoreCase);
+    }
 
     private static TimeSpan Backoff(int attempt) =>
         TimeSpan.FromMilliseconds(300 * Math.Pow(2, attempt - 1));

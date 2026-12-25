@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using Ecl.Core;
 
@@ -102,7 +102,8 @@ public sealed record InstanceInventory(
     IReadOnlyList<InventoryResource> Resources,
     IReadOnlyList<EvidenceItem> Evidence,
     IReadOnlyList<string> Warnings,
-    bool IsComplete);
+    bool IsComplete,
+    long DataGeneration = 0);
 
 public sealed record InventoryScanOptions(
     bool IncludeIcons = true,

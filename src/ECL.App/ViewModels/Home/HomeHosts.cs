@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using System.Collections.Specialized;
 using System.ComponentModel;
@@ -17,6 +17,10 @@ public interface IHomeInstanceSource
     InstanceItemViewModel? SelectedInstance { get; set; }
 
     bool HasInstanceLoadError { get; }
+
+    bool HasCompletedInstanceRead { get; }
+
+    Task RefreshAsync(CancellationToken cancellationToken = default);
 
     event NotifyCollectionChangedEventHandler? InstancesChanged;
 
@@ -51,6 +55,11 @@ public sealed class InstancesInstanceSource(InstancesViewModel launcher) : IHome
     }
 
     public bool HasInstanceLoadError => _launcher.HasInstanceLoadError;
+
+    public bool HasCompletedInstanceRead => _launcher.HasCompletedInstanceRead;
+
+    public Task RefreshAsync(CancellationToken cancellationToken = default) =>
+        _launcher.RefreshInstancesAsync(cancellationToken);
 
     public event NotifyCollectionChangedEventHandler? InstancesChanged
     {

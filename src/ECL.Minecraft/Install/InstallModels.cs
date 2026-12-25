@@ -1,6 +1,7 @@
-// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-License-Identifier: GPL-3.0-only
 
 using Ecl.Core;
+using Ecl.Minecraft.Instances;
 
 namespace Ecl.Minecraft.Install;
 
@@ -17,6 +18,7 @@ public enum InstallStage
     FabricApi,
     OptiFine,
     Completed,
+    Download,
 }
 
 public sealed record InstallProgress(
@@ -37,6 +39,15 @@ public sealed record InstallProgress(
     public double BytesPerSecond { get; init; }
 
     public bool IsPaused { get; init; }
+
+    /// <summary>统一下载批次当前文件所属的原始安装阶段；没有活动文件时为空。</summary>
+    public InstallStage? CurrentFileStage { get; init; }
+
+    /// <summary>当前文件类别的本地化名称，供进度与任务中心直接显示。</summary>
+    public string? CurrentFileCategory { get; init; }
+
+    /// <summary>总字节是否来自完整的已知大小清单。</summary>
+    public bool IsTotalBytesKnown { get; init; } = true;
 }
 
 public sealed record InstallReport(
@@ -118,6 +129,20 @@ public interface IVersionInstallService
         string? loaderVersion = null,
         string? fabricApiVersion = null,
         string? optiFineVersion = null,
+        IProgress<InstallProgress>? progress = null,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// 把已确定的目标配置应用到实例：安装目标版本文件，文件事务成功后才提交实例元数据。
+/// 不创建变更前快照——快照由生命周期服务（F-03 <c>InstanceReconfigureService</c>）在拿到
+/// 写门之前统一创建，避免同一次重配置产生两份快照（F-03 §3.4/§5.6）。
+/// </summary>
+public interface IInstanceConfigurationInstaller
+{
+    Task<InstallOutcome> ApplyConfigurationAsync(
+        string instanceId,
+        GameInstance target,
         IProgress<InstallProgress>? progress = null,
         CancellationToken cancellationToken = default);
 }
