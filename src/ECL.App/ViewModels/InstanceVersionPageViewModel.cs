@@ -1241,6 +1241,14 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
             return _localizer.Get("instances.loader.cleanroomOnly");
         }
 
+        if (loader == LoaderKinds.Cleanroom &&
+            !LoaderCatalogParsers.IsSupportedCleanroomVersion(metadata.LoaderVersion!))
+        {
+            return _localizer.Get(
+                "downloads.deploy.modpack.cleanroomUnsupported",
+                metadata.LoaderVersion!);
+        }
+
         return null;
     }
 
@@ -1515,8 +1523,9 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
         if (!keepPrepared)
         {
             _modpackPreparation = null;
-            ModpackItem.MarkFailed();
         }
+        // 即使保留已解析的清单用于展示原因，也绝不能把不兼容配置标成“完成”。
+        ModpackItem.MarkFailed();
 
         DeploymentState = InstanceDeploymentState.Failed;
         StatusMessage = message;
@@ -2149,9 +2158,12 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
 
     private string FormatVersionWithDate(string version, DateTimeOffset? releasedAt)
     {
-        var date = releasedAt?.ToLocalTime().ToString("yyyy-MM-dd")
-                   ?? _localizer.Get("instances.versionDateUnknown");
-        return _localizer.Get("instances.versionWithDate", version, date);
+        return releasedAt is { } released
+            ? _localizer.Get(
+                "instances.versionWithDate",
+                version,
+                released.ToLocalTime().ToString("yyyy-MM-dd"))
+            : version;
     }
 }
 

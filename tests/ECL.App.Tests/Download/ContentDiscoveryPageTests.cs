@@ -29,6 +29,36 @@ public sealed class ContentDiscoveryPageTests
 {
     private static ILocalizer Localizer() => new JsonLocalizer(CultureInfo.GetCultureInfo("zh-CN"));
 
+    [Fact]
+    public void UnknownPublicationDateIsHiddenInsteadOfShowingUnknownText()
+    {
+        Assert.Equal(string.Empty, ContentDiscoveryPresentation.FormatDate(null, Localizer()));
+    }
+
+    [Fact]
+    public void CleanroomAndForgeAreNeverPresentedAsOneCombinedLoader()
+    {
+        var cleanroom = new ContentHit(
+            ContentSource.Modrinth,
+            "cleanroom-pack",
+            "cleanroom-pack",
+            "Cleanroom Pack",
+            "summary",
+            "author",
+            1,
+            null,
+            null,
+            null,
+            ContentKind.ModPack)
+        {
+            Loaders = ["cleanroom"],
+        };
+        var forge = cleanroom with { Id = "forge-pack", Loaders = ["forge"] };
+
+        Assert.Equal("Cleanroom（仅 1.12.2）", ContentDiscoveryPresentation.FormatLoaders(cleanroom, Localizer()));
+        Assert.Equal("Forge", ContentDiscoveryPresentation.FormatLoaders(forge, Localizer()));
+    }
+
     [Theory]
     [InlineData(null, "Demo mod", "D")]
     [InlineData("   ", "Demo mod", "D")]

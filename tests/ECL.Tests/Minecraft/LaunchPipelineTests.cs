@@ -269,7 +269,7 @@ public sealed class LaunchPipelineTests
         await using var provider = environment.CreateServices(services => services.AddSingleton<IProcessLauncher>(fake));
 
         var created = await provider.GetRequiredService<IInstanceService>()
-            .CreateAsync("Cleanroom", "1.12.2", "cleanroom", "0.7.12-alpha");
+            .CreateAsync("Cleanroom", "1.12.2", "cleanroom", "0.6.13-alpha");
         Assert.True(created.IsSuccess);
         var instance = created.Value!;
         await provider.GetRequiredService<IAccountService>().AddOfflineAsync("Player");
@@ -470,7 +470,7 @@ public sealed class LaunchPipelineTests
         await using var provider = environment.CreateServices(services => services.AddSingleton<IProcessLauncher>(fake));
 
         var created = await provider.GetRequiredService<IInstanceService>()
-            .CreateAsync("Cleanroom", "1.12.2", "cleanroom", "0.7.12-alpha");
+            .CreateAsync("Cleanroom", "1.12.2", "cleanroom", "0.6.13-alpha");
         Assert.True(created.IsSuccess);
         var instance = created.Value!;
         await provider.GetRequiredService<IAccountService>().AddOfflineAsync("Player");

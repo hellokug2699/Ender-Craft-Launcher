@@ -428,6 +428,57 @@ public sealed class InstanceVersionPageTests
     }
 
     [Fact]
+    public async Task CleanroomPackShowsOnlyCleanroomAndNeverForgeCleanroom()
+    {
+        using var harness = new Harness();
+        var vm = harness.ViewModel;
+        harness.ContentInstall.PrepareResult = Result<ModpackPreparation>.Ok(
+            Preparation("Cleanroom Pack", "1.12.2", "cleanroom", "0.6.13-alpha"));
+        await vm.EnsureLoadedAsync();
+
+        await vm.EnterModpackModeAsync(ModpackDeploymentSource.FromOnline(ModpackHit(), ModpackVersion()));
+
+        Assert.Equal("Cleanroom（仅 1.12.2）", vm.ModpackLoader);
+        Assert.DoesNotContain("Forge", vm.ModpackLoader, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("Cleanroom", vm.LoaderItem.VersionText, StringComparison.Ordinal);
+        Assert.DoesNotContain("Forge / Cleanroom", vm.LoaderItem.VersionText, StringComparison.Ordinal);
+        Assert.True(vm.CanStartDownload);
+    }
+
+    [Fact]
+    public async Task Cleanroom07PackIsRejectedAsIncompatibleWithMinecraft1122()
+    {
+        using var harness = new Harness();
+        var vm = harness.ViewModel;
+        harness.ContentInstall.PrepareResult = Result<ModpackPreparation>.Ok(
+            Preparation("Broken Cleanroom Pack", "1.12.2", "cleanroom", "0.7.21-alpha"));
+        await vm.EnsureLoadedAsync();
+
+        await vm.EnterModpackModeAsync(ModpackDeploymentSource.FromOnline(ModpackHit(), ModpackVersion()));
+
+        Assert.False(vm.CanStartDownload);
+        Assert.Equal(DeploymentItemStatus.Failed, vm.ModpackItem.Status);
+        Assert.Contains("0.7.21-alpha", vm.ModpackStatus, StringComparison.Ordinal);
+        Assert.Contains("低于 0.7", vm.ModpackStatus, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task OrdinaryForgePackIsNotDisplayedAsCleanroom()
+    {
+        using var harness = new Harness();
+        var vm = harness.ViewModel;
+        harness.ContentInstall.PrepareResult = Result<ModpackPreparation>.Ok(
+            Preparation("Forge Pack", "1.12.2", "forge", "14.23.5.2864"));
+        await vm.EnsureLoadedAsync();
+
+        await vm.EnterModpackModeAsync(ModpackDeploymentSource.FromOnline(ModpackHit(), ModpackVersion()));
+
+        Assert.Equal("Forge", vm.ModpackLoader);
+        Assert.DoesNotContain("Cleanroom", vm.ModpackLoader, StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain("Forge / Cleanroom", vm.LoaderItem.VersionText, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task ModpackDeploymentCreatesTheInstanceThenInstallsTheGameFiles()
     {
         using var harness = new Harness();

@@ -764,6 +764,12 @@ public sealed class ModpackService(
             return "neoforge";
         }
 
+        if (dependencies.TryGetProperty("cleanroom", out _) ||
+            dependencies.TryGetProperty("cleanroom-loader", out _))
+        {
+            return "cleanroom";
+        }
+
         if (dependencies.TryGetProperty("forge", out _))
         {
             return "forge";
@@ -778,7 +784,7 @@ public sealed class ModpackService(
         return packLoader switch
         {
             "fabric" => loader == "fabric",
-            "forge" => loader is "forge" or "cleanroom",
+            "forge" => loader == "forge",
             "neoforge" => loader == "neoforge",
             "cleanroom" => loader == "cleanroom",
             _ => true,

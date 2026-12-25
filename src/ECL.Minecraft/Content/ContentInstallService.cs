@@ -2119,6 +2119,16 @@ public static class ModpackArchiveInspector
             return ("neoforge", neoforge.GetString());
         }
 
+        if (dependencies.TryGetProperty("cleanroom", out var cleanroom))
+        {
+            return ("cleanroom", cleanroom.GetString());
+        }
+
+        if (dependencies.TryGetProperty("cleanroom-loader", out var cleanroomLoader))
+        {
+            return ("cleanroom", cleanroomLoader.GetString());
+        }
+
         if (dependencies.TryGetProperty("forge", out var forge))
         {
             return ("forge", forge.GetString());

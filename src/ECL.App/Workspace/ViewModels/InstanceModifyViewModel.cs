@@ -840,9 +840,12 @@ public sealed partial class InstanceModifyViewModel : ObservableObject, IDisposa
 
     private string FormatVersionWithDate(string version, DateTimeOffset? releasedAt)
     {
-        var date = releasedAt?.ToLocalTime().ToString("yyyy-MM-dd")
-                   ?? _localizer.Get("instances.versionDateUnknown");
-        return _localizer.Get("instances.versionWithDate", version, date);
+        return releasedAt is { } released
+            ? _localizer.Get(
+                "instances.versionWithDate",
+                version,
+                released.ToLocalTime().ToString("yyyy-MM-dd"))
+            : version;
     }
 
     private static string NormalizeLoader(string? loader) =>

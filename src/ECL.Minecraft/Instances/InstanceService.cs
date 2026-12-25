@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using Ecl.Core;
 using Ecl.Minecraft.Engine.Identity;
 using Ecl.Minecraft.Engine.Transactions;
+using Ecl.Minecraft.Loaders;
 using Microsoft.Extensions.Logging;
 
 namespace Ecl.Minecraft.Instances;
@@ -122,6 +123,14 @@ public sealed partial class InstanceService : IInstanceService
             !string.Equals(gameVersion, "1.12.2", StringComparison.Ordinal))
         {
             return Result<GameInstance>.Fail("instance.cleanroom_version", "Cleanroom 仅支持 Minecraft 1.12.2。");
+        }
+
+        if (string.Equals(loader, "cleanroom", StringComparison.OrdinalIgnoreCase) &&
+            !LoaderCatalogParsers.IsSupportedCleanroomVersion(loaderVersion!))
+        {
+            return Result<GameInstance>.Fail(
+                "instance.cleanroom_version_unsupported",
+                "当前仅支持与 Minecraft 1.12.2 兼容的 Cleanroom 0.x（低于 0.7）版本。");
         }
 
         if (loaderVersion is not null && !LoaderVersionRegex().IsMatch(loaderVersion))
@@ -293,6 +302,14 @@ public sealed partial class InstanceService : IInstanceService
         if (loader == "cleanroom" && gameVersion != "1.12.2")
         {
             return Result<GameInstance>.Fail("instance.cleanroom_version", "Cleanroom 仅支持 Minecraft 1.12.2。");
+        }
+
+        if (loader == "cleanroom" &&
+            !LoaderCatalogParsers.IsSupportedCleanroomVersion(loaderVersion!))
+        {
+            return Result<GameInstance>.Fail(
+                "instance.cleanroom_version_unsupported",
+                "当前仅支持与 Minecraft 1.12.2 兼容的 Cleanroom 0.x（低于 0.7）版本。");
         }
 
         if (loaderVersion is not null && !LoaderVersionRegex().IsMatch(loaderVersion))

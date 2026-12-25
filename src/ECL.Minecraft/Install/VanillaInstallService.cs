@@ -24,8 +24,8 @@ public sealed class VanillaInstallService : IVersionInstallService, IInstanceCon
 {
     private const string OfficialLibrariesRoot = "https://libraries.minecraft.net/";
     private const string OfficialAssetsRoot = "https://resources.download.minecraft.net/";
-    private const string CleanroomMavenRoot =
-        "https://repo.cleanroommc.com/releases/com/cleanroommc/cleanroom";
+    private const string CleanroomReleasesRoot =
+        "https://github.com/CleanroomMC/Cleanroom/releases/download";
     private const string OptiFineRoot = "https://bmclapi2.bangbang93.com/optifine";
 
     private readonly IInstanceService _instances;
@@ -703,7 +703,7 @@ public sealed class VanillaInstallService : IVersionInstallService, IInstanceCon
         var loaderVersion = instance.LoaderVersion!;
         var installerName = $"cleanroom-{loaderVersion}-installer.jar";
         var installerPath = Path.Combine(_paths.CacheDirectory, "cleanroom", installerName);
-        var installerUrl = $"{CleanroomMavenRoot}/{loaderVersion}/{installerName}";
+        var installerUrl = $"{CleanroomReleasesRoot}/{loaderVersion}/{installerName}";
 
         Report(progress, InstallStage.Loader, "install.stage.loader", 0, 0, 0, 0, null);
 

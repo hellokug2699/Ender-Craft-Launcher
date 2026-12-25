@@ -112,7 +112,8 @@ public sealed record ContentVersion(
 
     /// <summary>
     /// 是否声明支持指定加载器。资源包 / 光影包 / 数据包不按加载器筛选，
-    /// 由调用方在进入这里之前跳过；Cleanroom 在来源侧对应 Forge。
+    /// 由调用方在进入这里之前跳过；模组来源以 Forge 标签表示对 1.12.2 生态的兼容。
+    /// 整合包清单仍须显式声明 Cleanroom，不能用这里的兼容匹配替代。
     /// </summary>
     public bool MatchesLoader(string? loader)
     {

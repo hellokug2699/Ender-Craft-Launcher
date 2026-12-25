@@ -21,7 +21,7 @@ v0.5 支持 **Fabric**、**Forge**、**NeoForge** 与 **Cleanroom**。Quilt、Le
 - 版本列表：`https://meta.fabricmc.net/v2/versions/loader/<game>`
 - 安装配置：`https://meta.fabricmc.net/v2/versions/loader/<game>/<loader>/profile/json`
 - 更新时间：GitHub `FabricMC/fabric-loader` 的 releases Atom 源。
-  Atom 只包含最近若干条发布；更早版本显示“更新时间未知”。
+  Atom 只包含最近若干条发布；没有可信日期的旧版本只显示版本号。
 
 ### Fabric API
 
@@ -34,7 +34,7 @@ v0.5 支持 **Fabric**、**Forge**、**NeoForge** 与 **Cleanroom**。Quilt、Le
 - 版本列表：`https://maven.minecraftforge.net/net/minecraftforge/forge/maven-metadata.xml`
   的 `<version>` 列表，按 `<游戏版本>-<Forge 版本>` 过滤并倒序。安装时使用 `<Forge 版本>`。
 - 安装器：`https://maven.minecraftforge.net/net/minecraftforge/forge/<game>-<forge>/forge-<game>-<forge>-installer.jar`
-- 更新时间：Maven 元数据不提供逐版本时间，列表显示“更新时间未知”。
+- 更新时间：Maven 元数据不提供逐版本时间；没有可信时间时不显示日期。
 
 ### NeoForge
 
@@ -49,19 +49,20 @@ NeoForge 的 Maven 版本号随游戏版本变化：
 - 版本列表：`https://maven.neoforged.net/releases/net/neoforged/neoforge/maven-metadata.xml`
   （1.20.1 使用 `net/neoforged/forge/maven-metadata.xml`）。
 - 安装器：`https://maven.neoforged.net/releases/net/neoforged/neoforge/<version>/neoforge-<version>-installer.jar`
-- 更新时间：Maven 元数据不提供逐版本时间，列表显示“更新时间未知”。
+- 更新时间：Maven 元数据不提供逐版本时间；没有可信时间时不显示日期。
 - `-beta` / `-alpha` 版本标记为测试版，默认仍选最新版本。
 
 ### Cleanroom
 
-- 版本列表：`https://repo.cleanroommc.com/releases/com/cleanroommc/cleanroom/maven-metadata.xml`
-- 安装器：`https://repo.cleanroommc.com/releases/com/cleanroommc/cleanroom/<version>/cleanroom-<version>-installer.jar`
-- 更新时间：GitHub `CleanroomMC/Cleanroom` 的 releases Atom 源。
+- 版本列表：GitHub `CleanroomMC/Cleanroom` Releases API；只列出带对应 installer 资产、且属于 Minecraft 1.12.2 兼容分支的 `0.x` 版本（当前要求 `x < 7`）。
+- 安装器：`https://github.com/CleanroomMC/Cleanroom/releases/download/<version>/cleanroom-<version>-installer.jar`
+- 更新时间：GitHub Release 的 `published_at`。旧 Maven metadata 可能停在较早版本，不能作为当前目录。
+- `0.7.x` 的运行与安装边界已变化，不作为 1.12.2 可安装版本列出或新建实例；已经通过其它来源导入的旧实例不会因目录过滤而被删除。
 - 安装器是 Forge 风格 zip，ECL 读取其中的 `version.json` 与 `install_profile.json`：
   - `version.json` 是完整版本定义（含 mainClass、Java 25、客户端下载、217 个库、资源索引）。
   - `install_profile.json.repositories` 用于补全 `url` 为空的库（例如 `com.cleanroommc` → `maven.cleanroommc.com`）。
   - 不执行安装器进程，避免交互式 GUI 与额外副作用。
-- Cleanroom 官方建议搭配 `Fugue` 与 `Scalar Legacy` 以兼容旧 Forge 模组；它们是普通 Mod，ECL 当前不自动安装，Mod 管理在 v0.6 接入。
+- Cleanroom 安装器声明并随自身运行时提供对应的 Forge 兼容实现；ECL 下载安装器列出的 `com.cleanroommc:cleanroom` 必需库，不额外叠加一个会重复提供 Forge 类的原版 Forge jar。`Fugue` 与 `Scalar Legacy` 是用于提高旧 Mod 兼容性的普通 Mod，ECL 当前不自动安装。
 
 ### OptiFine
 
@@ -103,7 +104,7 @@ NeoForge 的 Maven 版本号随游戏版本变化：
 - `1.21.1-fabric-0.20.1`
 - `1.20.1-forge-47.4.0`
 - `1.21.1-neoforge-21.1.264`
-- `1.12.2-cleanroom-0.7.12-alpha`
+- `1.12.2-cleanroom-0.6.13-alpha`
 
 安装结果：
 
@@ -151,9 +152,9 @@ ecl loader list --version 1.12.2 --type optifine
 
 ecl instance create "Forge 生存" --version 1.20.1 --loader forge
 ecl instance create "NeoForge 生存" --version 1.21.1 --loader neoforge
-ecl instance create "Cleanroom 整合" --version 1.12.2 --loader cleanroom --loader-version 0.7.12-alpha
+ecl instance create "Cleanroom 整合" --version 1.12.2 --loader cleanroom --loader-version 0.6.13-alpha
 ecl instance create "Cleanroom + OptiFine" --version 1.12.2 --loader cleanroom \
-  --loader-version 0.7.12-alpha --optifine-version HD_U:G5
+  --loader-version 0.6.13-alpha --optifine-version HD_U:G5
 ecl install <实例ID>
 ```
 

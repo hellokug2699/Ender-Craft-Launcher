@@ -91,13 +91,32 @@ public sealed class InstanceServiceTests
             "Cleanroom",
             "1.12.2",
             "cleanroom",
-            "0.7.12-alpha",
+            "0.6.13-alpha",
             optiFineVersion: "HD_U:G5");
 
         Assert.True(created.IsSuccess);
-        Assert.Equal("1.12.2-cleanroom-0.7.12-alpha", created.Value!.VersionId);
+        Assert.Equal("1.12.2-cleanroom-0.6.13-alpha", created.Value!.VersionId);
         Assert.Equal("HD_U:G5", created.Value.OptiFineVersion);
         Assert.Null(created.Value.FabricApiVersion);
+    }
+
+    [Theory]
+    [InlineData("0.7.0-alpha")]
+    [InlineData("0.7.21-alpha")]
+    public async Task RejectsCleanroom07LineForMinecraft1122Instances(string loaderVersion)
+    {
+        using var environment = new TestEnvironment();
+        await using var provider = environment.CreateServices();
+        var instances = provider.GetRequiredService<IInstanceService>();
+
+        var created = await instances.CreateAsync(
+            "Unsupported Cleanroom",
+            "1.12.2",
+            "cleanroom",
+            loaderVersion);
+
+        Assert.False(created.IsSuccess);
+        Assert.Equal("instance.cleanroom_version_unsupported", created.Error?.Code);
     }
 
     [Fact]

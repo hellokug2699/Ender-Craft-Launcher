@@ -70,6 +70,61 @@ public sealed class ModpackDeploymentTests
     }
 
     [Fact]
+    public void ModrinthPackWithExplicitCleanroomDependencySelectsCleanroomInsteadOfForge()
+    {
+        using var environment = new TestEnvironment();
+        var index = JsonSerializer.Serialize(new
+        {
+            formatVersion = 1,
+            game = "minecraft",
+            versionId = "1.0.0",
+            name = "Cleanroom Pack",
+            dependencies = new Dictionary<string, string>
+            {
+                ["minecraft"] = "1.12.2",
+                ["forge"] = "14.23.5.2864",
+                ["cleanroom"] = "0.6.13-alpha",
+            },
+            files = Array.Empty<object>(),
+        });
+        var archivePath = WriteArchive(environment, "cleanroom.mrpack", index);
+
+        var metadata = ModpackArchiveInspector.Read(archivePath).Value!;
+
+        Assert.Equal("1.12.2", metadata.GameVersion);
+        Assert.Equal("cleanroom", metadata.Loader);
+        Assert.Equal("0.6.13-alpha", metadata.LoaderVersion);
+    }
+
+    [Fact]
+    public void OrdinaryCurseForgeForgePackRemainsForgeAndIsNotPromotedToCleanroom()
+    {
+        using var environment = new TestEnvironment();
+        var archivePath = WriteArchive(environment, "forge.zip", CurseForgeManifest());
+
+        var metadata = ModpackArchiveInspector.Read(archivePath).Value!;
+
+        Assert.Equal("forge", metadata.Loader);
+        Assert.NotEqual("cleanroom", metadata.Loader);
+    }
+
+    [Fact]
+    public void CurseForgePackWithExplicitCleanroomLoaderSelectsOnlyCleanroom()
+    {
+        using var environment = new TestEnvironment();
+        var manifest = CurseForgeManifest().Replace(
+            "forge-47.4.0",
+            "cleanroom-0.6.13-alpha",
+            StringComparison.Ordinal);
+        var archivePath = WriteArchive(environment, "cleanroom.zip", manifest);
+
+        var metadata = ModpackArchiveInspector.Read(archivePath).Value!;
+
+        Assert.Equal("cleanroom", metadata.Loader);
+        Assert.Equal("0.6.13-alpha", metadata.LoaderVersion);
+    }
+
+    [Fact]
     public void ManifestWithoutAFileListReportsAnUnknownCountInsteadOfZero()
     {
         using var environment = new TestEnvironment();
