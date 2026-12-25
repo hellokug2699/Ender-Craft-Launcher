@@ -232,6 +232,35 @@ public sealed class AuthlibAuthenticationTests
         using var body = JsonDocument.Parse(handler.LastRefreshBody);
         Assert.Equal("old-access", body.RootElement.GetProperty("accessToken").GetString());
         Assert.Equal("client-token", body.RootElement.GetProperty("clientToken").GetString());
+        Assert.True(body.RootElement.GetProperty("requestUser").GetBoolean());
+        Assert.False(body.RootElement.TryGetProperty("selectedProfile", out _));
+    }
+
+    [Fact]
+    public async Task RefreshCanReuseKnownProfileWhenServerOmitsSelectedProfile()
+    {
+        var handler = new StubAuthlibHandler
+        {
+            RefreshResponse = """
+                {
+                  "accessToken": "new-access",
+                  "clientToken": "new-client-token"
+                }
+                """,
+        };
+        var service = new AuthlibAuthenticationService(handler);
+
+        var result = await service.RefreshAsync(
+            Server,
+            "old-access",
+            "client-token",
+            expectedPlayerName: "Steve",
+            expectedUuid: "01234567-89ab-cdef-0123-456789abcdef");
+
+        Assert.True(result.IsSuccess, result.Error?.ToString());
+        Assert.Equal("new-access", result.Value!.AccessToken);
+        Assert.Equal("Steve", result.Value.PlayerName);
+        Assert.Equal("01234567-89ab-cdef-0123-456789abcdef", result.Value.Uuid);
     }
 
     [Theory]

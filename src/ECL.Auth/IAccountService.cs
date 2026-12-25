@@ -10,6 +10,9 @@ public interface IAccountService
 
     Task<Account?> GetDefaultAccountAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>读取指定账户及其安全凭据；仅返回普通账户元数据不足以后台续期。</summary>
+    Task<Account?> GetAccountAsync(string accountId, CancellationToken cancellationToken = default);
+
     Task<Result<Account>> AddOfflineAsync(string name, bool makeDefault = false, CancellationToken cancellationToken = default);
 
     Task<Result<Account>> AddAsync(Account account, bool makeDefault = false, CancellationToken cancellationToken = default);

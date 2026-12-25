@@ -383,7 +383,9 @@ public sealed class ThirdPartyAccountTests
             AuthServer server,
             string accessToken,
             string clientToken,
-            CancellationToken cancellationToken = default)
+            CancellationToken cancellationToken = default,
+            string? expectedPlayerName = null,
+            string? expectedUuid = null)
         {
             RefreshCalls++;
             if (!RefreshSucceeds)

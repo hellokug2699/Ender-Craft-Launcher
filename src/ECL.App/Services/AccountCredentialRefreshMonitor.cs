@@ -38,45 +38,55 @@ public sealed class AccountCredentialRefreshMonitor
         }
     }
 
-    /// <summary>只刷新当前默认账户。结果写入安全凭据存储，启动流程会重新读取它。</summary>
-    public async Task<bool> RefreshDefaultAsync(CancellationToken cancellationToken = default)
+    /// <summary>刷新全部已登录账户。结果写入安全凭据存储，启动流程会重新读取它。</summary>
+    public async Task<bool> RefreshAuthenticatedAccountsAsync(CancellationToken cancellationToken = default)
     {
+        var allSucceeded = true;
         try
         {
-            var account = await _accounts.GetDefaultAccountAsync(cancellationToken).ConfigureAwait(false);
-            if (account is null || account.Type == AccountType.Offline)
+            var accounts = await _accounts.GetAccountsAsync(cancellationToken).ConfigureAwait(false);
+            foreach (var summary in accounts.Where(account => account.Type != AccountType.Offline))
             {
-                return true;
+                cancellationToken.ThrowIfCancellationRequested();
+                var account = await _accounts
+                    .GetAccountAsync(summary.Id, cancellationToken)
+                    .ConfigureAwait(false);
+                if (account is null)
+                {
+                    continue;
+                }
+
+                var result = account.Type switch
+                {
+                    AccountType.Microsoft => await _accounts
+                        .EnsureFreshAsync(
+                            account,
+                            new MicrosoftAuthenticationOptions
+                            {
+                                ClientId = MicrosoftClientIdentity.DefaultClientId,
+                            },
+                            TimeSpan.FromMinutes(30),
+                            cancellationToken)
+                        .ConfigureAwait(false),
+                    AccountType.ThirdParty => await _accounts
+                        .EnsureThirdPartyFreshAsync(account, cancellationToken)
+                        .ConfigureAwait(false),
+                    _ => Ecl.Core.Result<Account>.Ok(account),
+                };
+                if (result.IsSuccess)
+                {
+                    continue;
+                }
+
+                allSucceeded = false;
+                _logger.LogWarning(
+                    "账户 {AccountId} 自动续期未完成：{Code} {Message}",
+                    account.Id,
+                    result.Error?.Code,
+                    result.Error?.Message);
             }
 
-            var result = account.Type switch
-            {
-                AccountType.Microsoft => await _accounts
-                    .EnsureFreshAsync(
-                        account,
-                        new MicrosoftAuthenticationOptions
-                        {
-                            ClientId = MicrosoftClientIdentity.DefaultClientId,
-                        },
-                        TimeSpan.FromMinutes(30),
-                        cancellationToken)
-                    .ConfigureAwait(false),
-                AccountType.ThirdParty => await _accounts
-                    .EnsureThirdPartyFreshAsync(account, cancellationToken)
-                    .ConfigureAwait(false),
-                _ => Ecl.Core.Result<Account>.Ok(account),
-            };
-            if (result.IsSuccess)
-            {
-                return true;
-            }
-
-            _logger.LogWarning(
-                "默认账户 {AccountId} 自动续期未完成：{Code} {Message}",
-                account.Id,
-                result.Error?.Code,
-                result.Error?.Message);
-            return false;
+            return allSucceeded;
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -95,7 +105,7 @@ public sealed class AccountCredentialRefreshMonitor
         {
             while (!cancellationToken.IsCancellationRequested)
             {
-                await RefreshDefaultAsync(cancellationToken).ConfigureAwait(false);
+                await RefreshAuthenticatedAccountsAsync(cancellationToken).ConfigureAwait(false);
                 await Task.Delay(RefreshInterval, _timeProvider, cancellationToken).ConfigureAwait(false);
             }
         }

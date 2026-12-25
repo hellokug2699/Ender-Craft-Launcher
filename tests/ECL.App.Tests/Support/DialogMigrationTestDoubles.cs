@@ -320,6 +320,8 @@ internal sealed class FakeAccountService : IAccountService
 
     public Account? DefaultAccount { get; set; }
 
+    public List<Account> StoredAccounts { get; } = [];
+
     public Result<Account>? EnsureResult { get; set; }
 
     public int EnsureFreshCalls { get; private set; }
@@ -344,10 +346,18 @@ internal sealed class FakeAccountService : IAccountService
         Result<Account>.Ok(Account("applied"));
 
     public Task<IReadOnlyList<Account>> GetAccountsAsync(CancellationToken cancellationToken = default) =>
-        Task.FromResult<IReadOnlyList<Account>>([]);
+        Task.FromResult<IReadOnlyList<Account>>(
+            StoredAccounts.Count > 0
+                ? StoredAccounts.ToArray()
+                : DefaultAccount is null ? [] : [DefaultAccount]);
 
     public Task<Account?> GetDefaultAccountAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult(DefaultAccount);
+
+    public Task<Account?> GetAccountAsync(string accountId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(
+            StoredAccounts.FirstOrDefault(account => string.Equals(account.Id, accountId, StringComparison.Ordinal))
+            ?? (string.Equals(DefaultAccount?.Id, accountId, StringComparison.Ordinal) ? DefaultAccount : null));
 
     public Task<Result<Account>> AddOfflineAsync(
         string name,

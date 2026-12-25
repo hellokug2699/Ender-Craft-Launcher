@@ -18,7 +18,7 @@ public sealed class AccountCredentialRefreshMonitorTests
         var accounts = new FakeAccountService { DefaultAccount = account };
         var monitor = Create(accounts);
 
-        var refreshed = await monitor.RefreshDefaultAsync();
+        var refreshed = await monitor.RefreshAuthenticatedAccountsAsync();
 
         Assert.True(refreshed);
         Assert.Equal(1, accounts.EnsureFreshCalls);
@@ -32,7 +32,7 @@ public sealed class AccountCredentialRefreshMonitorTests
         var accounts = new FakeAccountService { DefaultAccount = account };
         var monitor = Create(accounts);
 
-        var refreshed = await monitor.RefreshDefaultAsync();
+        var refreshed = await monitor.RefreshAuthenticatedAccountsAsync();
 
         Assert.True(refreshed);
         Assert.Equal(0, accounts.EnsureFreshCalls);
@@ -49,10 +49,25 @@ public sealed class AccountCredentialRefreshMonitorTests
         };
         var monitor = Create(accounts);
 
-        var refreshed = await monitor.RefreshDefaultAsync();
+        var refreshed = await monitor.RefreshAuthenticatedAccountsAsync();
 
         Assert.False(refreshed);
         Assert.Equal(1, accounts.EnsureFreshCalls);
+    }
+
+    [Fact]
+    public async Task RefreshProcessesEveryStoredAuthenticatedAccount()
+    {
+        var accounts = new FakeAccountService();
+        accounts.StoredAccounts.Add(Account(AccountType.Microsoft) with { Id = "microsoft" });
+        accounts.StoredAccounts.Add(Account(AccountType.ThirdParty) with { Id = "third-party" });
+        var monitor = Create(accounts);
+
+        var refreshed = await monitor.RefreshAuthenticatedAccountsAsync();
+
+        Assert.True(refreshed);
+        Assert.Equal(1, accounts.EnsureFreshCalls);
+        Assert.Equal(1, accounts.EnsureThirdPartyCalls);
     }
 
     private static AccountCredentialRefreshMonitor Create(FakeAccountService accounts) =>

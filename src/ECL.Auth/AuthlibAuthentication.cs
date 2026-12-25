@@ -49,7 +49,9 @@ public interface IAuthlibAuthenticationService
         AuthServer server,
         string accessToken,
         string clientToken,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default,
+        string? expectedPlayerName = null,
+        string? expectedUuid = null);
 }
 
 public sealed class AuthlibAuthenticationService : IAuthlibAuthenticationService
@@ -196,7 +198,9 @@ public sealed class AuthlibAuthenticationService : IAuthlibAuthenticationService
         AuthServer server,
         string accessToken,
         string clientToken,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? expectedPlayerName = null,
+        string? expectedUuid = null)
     {
         if (string.IsNullOrWhiteSpace(accessToken))
         {
@@ -206,7 +210,12 @@ public sealed class AuthlibAuthenticationService : IAuthlibAuthenticationService
         var result = await PostJsonAsync<AuthenticateExchange>(
             server,
             "authserver/refresh",
-            new TokenRequest { AccessToken = accessToken, ClientToken = clientToken },
+            new RefreshRequest
+            {
+                AccessToken = accessToken,
+                ClientToken = clientToken,
+                RequestUser = true,
+            },
             cancellationToken).ConfigureAwait(false);
         if (!result.IsSuccess)
         {
@@ -214,12 +223,21 @@ public sealed class AuthlibAuthenticationService : IAuthlibAuthenticationService
         }
 
         var exchange = result.Value!;
+        if (string.IsNullOrWhiteSpace(exchange.AccessToken))
+        {
+            return Result<AuthlibSession>.Fail(
+                "auth.thirdparty_invalid_response",
+                "令牌刷新响应缺少新的 access token，请重新登录。");
+        }
+
         var profile = exchange.SelectedProfile;
-        if (profile is null || string.IsNullOrWhiteSpace(profile.Id) || string.IsNullOrWhiteSpace(profile.Name))
+        var playerName = !string.IsNullOrWhiteSpace(profile?.Name) ? profile.Name : expectedPlayerName;
+        var uuid = !string.IsNullOrWhiteSpace(profile?.Id) ? NormalizeUuid(profile.Id) : expectedUuid;
+        if (string.IsNullOrWhiteSpace(playerName) || string.IsNullOrWhiteSpace(uuid))
         {
             return Result<AuthlibSession>.Fail(
                 "auth.thirdparty_no_profile",
-                "令牌刷新成功，但服务器没有返回角色信息，请重新登录。");
+                "令牌刷新响应未包含角色信息，且当前账户没有可沿用的角色身份。");
         }
 
         return Result<AuthlibSession>.Ok(new AuthlibSession
@@ -228,8 +246,8 @@ public sealed class AuthlibAuthenticationService : IAuthlibAuthenticationService
             ClientToken = string.IsNullOrWhiteSpace(exchange.ClientToken)
                 ? clientToken ?? string.Empty
                 : exchange.ClientToken,
-            PlayerName = profile.Name,
-            Uuid = NormalizeUuid(profile.Id),
+            PlayerName = playerName,
+            Uuid = uuid,
             AvailableProfiles = exchange.AvailableProfiles?.Count ?? 0,
         });
     }
@@ -466,6 +484,18 @@ public sealed class AuthlibAuthenticationService : IAuthlibAuthenticationService
 
         [JsonPropertyName("clientToken")]
         public string? ClientToken { get; init; }
+    }
+
+    private sealed record RefreshRequest
+    {
+        [JsonPropertyName("accessToken")]
+        public required string AccessToken { get; init; }
+
+        [JsonPropertyName("clientToken")]
+        public required string ClientToken { get; init; }
+
+        [JsonPropertyName("requestUser")]
+        public bool RequestUser { get; init; }
     }
 
     private sealed record AuthenticateExchange

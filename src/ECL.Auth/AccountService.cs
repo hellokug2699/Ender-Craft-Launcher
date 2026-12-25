@@ -70,6 +70,9 @@ public sealed partial class AccountService : IAccountService
             : await GetAccountWithCredentialsAsync(accountId, cancellationToken).ConfigureAwait(false);
     }
 
+    public Task<Account?> GetAccountAsync(string accountId, CancellationToken cancellationToken = default) =>
+        GetAccountWithCredentialsAsync(accountId, cancellationToken);
+
     public async Task<Result<Account>> AddOfflineAsync(string name, bool makeDefault = false, CancellationToken cancellationToken = default)
     {
         name = name.Trim();
@@ -502,7 +505,9 @@ public sealed partial class AccountService : IAccountService
                     server.Value!,
                     current.AccessToken,
                     current.ClientToken ?? string.Empty,
-                    cancellationToken)
+                    cancellationToken,
+                    current.Name,
+                    current.Uuid)
                 .ConfigureAwait(false);
             if (refreshed.IsSuccess)
             {
