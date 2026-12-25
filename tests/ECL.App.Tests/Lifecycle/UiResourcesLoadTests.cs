@@ -16,6 +16,30 @@ namespace Ecl.App.Tests.Lifecycle;
 public sealed class UiResourcesLoadTests
 {
     [Fact]
+    public void EveryParameterlessUserControlLoadsWithTheGlobalMaterialTheme()
+    {
+        using var ui = new UiThread();
+        ui.Invoke(() => TestApplication.Run(() =>
+        {
+            var controlTypes = typeof(App).Assembly
+                .GetTypes()
+                .Where(type =>
+                    !type.IsAbstract &&
+                    typeof(UserControl).IsAssignableFrom(type) &&
+                    type.GetConstructor(Type.EmptyTypes) is not null)
+                .OrderBy(type => type.FullName, StringComparer.Ordinal)
+                .ToArray();
+
+            Assert.True(controlTypes.Length >= 50, $"Expected broad page coverage, found {controlTypes.Length} controls.");
+            foreach (var type in controlTypes)
+            {
+                var control = Assert.IsAssignableFrom<UserControl>(Activator.CreateInstance(type));
+                Assert.NotNull(control.Content);
+            }
+        }));
+    }
+
+    [Fact]
     public void ContentDiscoveryLoadsWithTheMaterialTokenDictionary()
     {
         using var ui = new UiThread();
@@ -82,9 +106,9 @@ public sealed class UiResourcesLoadTests
             Assert.Same(resources[typeof(MenuItem)], item.Style);
 
             // 背景必须是主题表面色，而不是系统菜单色。
-            Assert.Same(resources["SurfaceAltBrush"], menu.Background);
-            Assert.Same(resources["TextPrimaryBrush"], menu.Foreground);
-            Assert.Same(resources["TextPrimaryBrush"], item.Foreground);
+            Assert.Same(resources["MdSurfaceContainerLowBrush"], menu.Background);
+            Assert.Same(resources["MdOnSurfaceBrush"], menu.Foreground);
+            Assert.Same(resources["MdOnSurfaceBrush"], item.Foreground);
             Assert.NotNull(menu.Template);
             Assert.NotNull(item.Template);
         }));

@@ -16,11 +16,11 @@ public sealed class JavaValidationStateToBrushConverter : IValueConverter
 {
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value switch
     {
-        JavaRuntimeValidationState.Available => Resolve("SuccessBrush", Color.FromRgb(0x3D, 0xDC, 0x97)),
-        JavaRuntimeValidationState.Validating => Resolve("AccentBrush", Color.FromRgb(0x8B, 0x5C, 0xF6)),
-        JavaRuntimeValidationState.Unsupported32Bit => Resolve("WarningBrush", Color.FromRgb(0xF2, 0xC1, 0x4E)),
-        JavaRuntimeValidationState.Failed => Resolve("DangerBrush", Color.FromRgb(0xF0, 0x6A, 0x6A)),
-        _ => Resolve("TextMutedBrush", Color.FromRgb(0x6B, 0x74, 0x85)),
+        JavaRuntimeValidationState.Available => Resolve("MdSuccessBrush", Color.FromRgb(0x3D, 0xDC, 0x97)),
+        JavaRuntimeValidationState.Validating => Resolve("MdPrimaryBrush", Color.FromRgb(0x8B, 0x5C, 0xF6)),
+        JavaRuntimeValidationState.Unsupported32Bit => Resolve("MdWarningBrush", Color.FromRgb(0xF2, 0xC1, 0x4E)),
+        JavaRuntimeValidationState.Failed => Resolve("MdErrorBrush", Color.FromRgb(0xF0, 0x6A, 0x6A)),
+        _ => Resolve("MdOnSurfaceSubtleBrush", Color.FromRgb(0x6B, 0x74, 0x85)),
     };
 
     private static Brush Resolve(string resourceKey, Color fallback) =>

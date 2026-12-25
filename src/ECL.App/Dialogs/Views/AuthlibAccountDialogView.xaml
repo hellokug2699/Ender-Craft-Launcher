@@ -8,8 +8,8 @@
     -->
     <StackPanel Margin="{StaticResource DialogBodyMargin}" MinWidth="420">
         <TextBlock Text="{Binding IntroText}"
-                   Foreground="{DynamicResource TextMutedBrush}"
-                   FontSize="10"
+                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                   FontSize="12"
                    TextWrapping="Wrap" />
 
         <TextBlock Text="{loc:Loc Key=authlib.serverUrl}"
@@ -20,8 +20,8 @@
                  Margin="0,6,0,0"
                  IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolean}}" />
         <TextBlock Text="{loc:Loc Key=authlib.serverUrlHint}"
-                   Foreground="{DynamicResource TextMutedBrush}"
-                   FontSize="10"
+                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                   FontSize="12"
                    Margin="0,4,0,0"
                    TextWrapping="Wrap" />
 
@@ -44,8 +44,8 @@
                     Margin="8,0,0,0" />
         </Grid>
         <TextBlock Text="{loc:Loc Key=authlib.registerUrlHint}"
-                   Foreground="{DynamicResource TextMutedBrush}"
-                   FontSize="10"
+                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                   FontSize="12"
                    Margin="0,4,0,0"
                    TextWrapping="Wrap" />
 
@@ -65,13 +65,13 @@
                      IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolean}}"
                      Margin="0,6,0,0" />
         <TextBlock Text="{Binding PasswordHintText}"
-                   Foreground="{DynamicResource TextMutedBrush}"
-                   FontSize="10"
+                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                   FontSize="12"
                    Margin="0,4,0,0"
                    TextWrapping="Wrap" />
 
         <TextBlock Text="{Binding StatusText}"
-                   Foreground="{DynamicResource TextSecondaryBrush}"
+                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                    FontSize="11"
                    Margin="0,10,0,0"
                    TextWrapping="Wrap" />

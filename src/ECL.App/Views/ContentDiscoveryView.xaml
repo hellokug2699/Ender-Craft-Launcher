@@ -32,7 +32,7 @@
                                     <Setter Property="BorderBrush" Value="Transparent" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsSearchInputInvalid}" Value="True">
-                                            <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource MdErrorBrush}" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>

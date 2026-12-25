@@ -32,7 +32,7 @@
 
                     <!-- 标题栏：严重级别圆点 + 标题 + 关闭入口；与内容视图共用 DialogHeaderPadding。 -->
                     <Border Padding="{StaticResource DialogHeaderPadding}"
-                            BorderBrush="{DynamicResource BorderSoftBrush}"
+                            BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                             BorderThickness="0,0,0,1">
                         <Grid>
                             <Grid.ColumnDefinitions>
@@ -47,19 +47,19 @@
                                      VerticalAlignment="Center">
                                 <Ellipse.Style>
                                     <Style TargetType="Ellipse">
-                                        <Setter Property="Fill" Value="{DynamicResource TextMutedBrush}" />
+                                        <Setter Property="Fill" Value="{DynamicResource MdOnSurfaceSubtleBrush}" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding Severity}"
                                                          Value="{x:Static dialogs:DialogSeverity.Information}">
-                                                <Setter Property="Fill" Value="{DynamicResource AccentBrush}" />
+                                                <Setter Property="Fill" Value="{DynamicResource MdPrimaryBrush}" />
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding Severity}"
                                                          Value="{x:Static dialogs:DialogSeverity.Warning}">
-                                                <Setter Property="Fill" Value="{DynamicResource WarningBrush}" />
+                                                <Setter Property="Fill" Value="{DynamicResource MdWarningBrush}" />
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding Severity}"
                                                          Value="{x:Static dialogs:DialogSeverity.Error}">
-                                                <Setter Property="Fill" Value="{DynamicResource DangerBrush}" />
+                                                <Setter Property="Fill" Value="{DynamicResource MdErrorBrush}" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -102,7 +102,7 @@
     <!-- 宿主可见性由代码管理：退出动画完成或被打断后才收起，避免动画与绑定竞态。 -->
     <Grid x:Name="Root" Visibility="Collapsed">
         <Border x:Name="Scrim"
-                Background="{DynamicResource ScrimBrush}"
+                Background="{DynamicResource MdScrimBrush}"
                 Opacity="0"
                 Visibility="Collapsed" />
 

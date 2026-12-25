@@ -33,7 +33,7 @@
         </Style>
 
         <Style x:Key="ModTableHeaderText" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceSubtleBrush}" />
             <Setter Property="FontFamily" Value="{DynamicResource UiMediumFontFamily}" />
             <Setter Property="FontSize" Value="9" />
             <Setter Property="VerticalAlignment" Value="Center" />
@@ -107,7 +107,7 @@
                                         Style="{StaticResource ToolbarButton}"
                                         Padding="8,3"
                                         MinHeight="24"
-                                        FontSize="9"
+                                        FontSize="12"
                                         Margin="0,0,0,6"
                                         Visibility="{Binding IsFilterActive, Converter={StaticResource BoolToVisibility}}" />
                             </Grid>
@@ -125,7 +125,7 @@
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <TextBlock Text="{Binding Title}"
-                                                   FontSize="9"
+                                                   FontSize="12"
                                                    HorizontalAlignment="Center"
                                                    ToolTip="{Binding CapabilityHint}" />
                                     </DataTemplate>
@@ -135,8 +135,8 @@
                     </Grid>
 
                     <TextBlock Text="{Binding CapabilityHint}"
-                               Foreground="{DynamicResource WarningBrush}"
-                               FontSize="9"
+                               Foreground="{DynamicResource MdWarningBrush}"
+                               FontSize="12"
                                Margin="0,2,0,0"
                                TextWrapping="Wrap"
                                Visibility="{Binding CapabilityHint, Converter={StaticResource StringToVisibility}}" />
@@ -162,14 +162,14 @@
                                     <Style TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsSearchInvalid}" Value="True">
-                                                <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource MdErrorBrush}" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
                                 </TextBox.Style>
                             </TextBox>
                             <TextBlock Text="{loc:Loc Key=mods.searchPlaceholder}"
-                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                        FontSize="11"
                                        Margin="13,0,0,0"
                                        VerticalAlignment="Center"
@@ -194,14 +194,14 @@
                                 MinWidth="80" />
                         <TextBlock Grid.Column="4"
                                    Text="{Binding ResultSummary}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                   FontSize="12"
                                    MinWidth="110"
                                    VerticalAlignment="Center" />
                     </Grid>
                     <TextBlock Text="{loc:Loc Key=mods.search.englishOnly}"
-                               Foreground="{DynamicResource TextMutedBrush}"
-                               FontSize="9"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                               FontSize="12"
                                Margin="0,6,0,0" />
 
                     <!-- 模组表格（mods.md §5/§7）：列序固定，高度受限，只在表格内部滚动。 -->
@@ -216,8 +216,8 @@
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
 
-                            <Border Background="{DynamicResource InputBrush}"
-                                    BorderBrush="{DynamicResource BorderSoftBrush}"
+                            <Border Background="{DynamicResource MdSurfaceContainerLowestBrush}"
+                                    BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                                     BorderThickness="0,0,0,1"
                                     CornerRadius="8,8,0,0"
                                     Padding="10,7">
@@ -241,7 +241,7 @@
                         <ListBox ItemsSource="{Binding FilteredMods}"
                                  SelectedItem="{Binding SelectedMod, Mode=TwoWay}"
                                  ItemContainerStyle="{StaticResource ModRowItemStyle}"
-                                 Background="{DynamicResource SurfaceBrush}"
+                                 Background="{DynamicResource MdSurfaceBrush}"
                                  BorderThickness="0"
                                  ScrollViewer.VerticalScrollBarVisibility="Visible"
                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled"
@@ -301,8 +301,8 @@
 
                                         <TextBlock Grid.Column="3"
                                                    Text="{Binding ApplicableVersionText}"
-                                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                                   FontSize="10"
+                                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                                   FontSize="12"
                                                    VerticalAlignment="Center"
                                                    TextTrimming="CharacterEllipsis"
                                                    ToolTip="{Binding ApplicableVersionText}"
@@ -324,7 +324,7 @@
                                                     Command="{Binding DataContext.DeleteModCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
                                                     CommandParameter="{Binding}"
                                                     Style="{StaticResource ModRowToolButton}"
-                                                    Foreground="{DynamicResource DangerBrush}"
+                                                    Foreground="{DynamicResource MdErrorBrush}"
                                                     Margin="0" />
                                         </StackPanel>
                                     </Grid>
@@ -338,7 +338,7 @@
                                     MaxWidth="420"
                                     Visibility="{Binding HasResults, Converter={StaticResource InverseBoolToVisibility}}">
                             <TextBlock Text="{Binding EmptyMessage}"
-                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                        FontSize="11"
                                        TextAlignment="Center"
                                        TextWrapping="Wrap" />
@@ -347,7 +347,7 @@
                         </Grid>
                     </ScrollViewer>
 
-                    <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" Margin="0,10,0,0" TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding StatusMessage}" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" FontSize="12" Margin="0,10,0,0" TextWrapping="Wrap" />
                 </StackPanel>
             </Border>
 
@@ -359,8 +359,8 @@
                 <StackPanel>
                     <TextBlock Text="{loc:Loc Key=mods.section.advanced}" Style="{StaticResource SectionText}" />
                     <TextBlock Text="{loc:Loc Key=mods.section.advancedHint}"
-                               Foreground="{DynamicResource TextMutedBrush}"
-                               FontSize="10"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                               FontSize="12"
                                Margin="0,5,0,2"
                                TextWrapping="Wrap" />
 
@@ -373,13 +373,13 @@
                         </Expander.Header>
                         <StackPanel>
                             <TextBlock Text="{loc:Loc Key=mods.dependenciesHint}"
-                                       Foreground="{DynamicResource TextMutedBrush}"
-                                       FontSize="9"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                       FontSize="12"
                                        TextWrapping="Wrap"
                                        Margin="0,2,0,8" />
                             <TextBlock Text="{loc:Loc Key=mods.dependenciesSelectedHint}"
-                                       Foreground="{DynamicResource TextMutedBrush}"
-                                       FontSize="9"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                       FontSize="12"
                                        TextWrapping="Wrap"
                                        Margin="0,0,0,8" />
                             <WrapPanel>

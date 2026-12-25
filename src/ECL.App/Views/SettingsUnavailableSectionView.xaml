@@ -16,8 +16,8 @@
                                        FontSize="12"
                                        Style="{StaticResource EmphasisText}" />
                             <TextBlock Text="{Binding Reason}"
-                                       Foreground="{DynamicResource TextMutedBrush}"
-                                       FontSize="10"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                       FontSize="12"
                                        TextWrapping="Wrap"
                                        Margin="0,3,0,0" />
                         </StackPanel>

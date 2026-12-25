@@ -6,14 +6,14 @@
         Width="920"
         Height="720"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource BackgroundBrush}"
+        Background="{DynamicResource MdSurfaceBrush}"
         FontFamily="{DynamicResource UiFontFamily}">
     <Window.Resources>
         <HierarchicalDataTemplate DataType="{x:Type vm:NbtNodeViewModel}" ItemsSource="{Binding Children}">
             <StackPanel Orientation="Horizontal" Margin="0,1">
                 <TextBlock Text="{Binding Name}" Style="{StaticResource EmphasisText}" FontSize="11" />
-                <TextBlock Text="{Binding Type}" Foreground="{DynamicResource AccentHoverBrush}" FontSize="9" Margin="8,1,0,0" />
-                <TextBlock Text="{Binding Value}" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="520" />
+                <TextBlock Text="{Binding Type}" Foreground="{DynamicResource MdPrimaryHoverBrush}" FontSize="12" Margin="8,1,0,0" />
+                <TextBlock Text="{Binding Value}" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" FontSize="12" Margin="10,0,0,0" TextTrimming="CharacterEllipsis" MaxWidth="520" />
             </StackPanel>
         </HierarchicalDataTemplate>
     </Window.Resources>
@@ -25,11 +25,11 @@
         </Grid.RowDefinitions>
         <StackPanel>
             <TextBlock Text="NBT 浏览器（只读）" Style="{StaticResource TitleText}" FontSize="22" />
-            <TextBlock x:Name="FilePathText" Foreground="{DynamicResource TextMutedBrush}" FontSize="10" TextTrimming="CharacterEllipsis" Margin="0,5,0,0" />
+            <TextBlock x:Name="FilePathText" Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,5,0,0" />
             <TextBlock Text="语义定义与安全编辑属于 NBT Explorer Addition；当前只展示原始标签、类型和值，不写回文件。"
-                       Foreground="{DynamicResource TextSecondaryBrush}" FontSize="10" Margin="0,5,0,10" TextWrapping="Wrap" />
+                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" FontSize="12" Margin="0,5,0,10" TextWrapping="Wrap" />
             <TextBlock Text="{Binding ErrorMessage}"
-                       Foreground="{DynamicResource DangerBrush}" FontSize="11" Margin="0,0,0,8" TextWrapping="Wrap"
+                       Foreground="{DynamicResource MdErrorBrush}" FontSize="11" Margin="0,0,0,8" TextWrapping="Wrap"
                        Visibility="{Binding HasError, Converter={StaticResource BoolToVisibility}}" />
         </StackPanel>
         <Border Grid.Row="1" Style="{StaticResource Card}" Padding="8">

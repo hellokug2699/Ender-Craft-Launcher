@@ -8,10 +8,10 @@
     <UserControl.Resources>
         <!-- 第三方组件行：只呈现已核对的名称、版本、许可证与版权；缺失许可证文本时明确标记。 -->
         <DataTemplate x:Key="ThirdPartyComponentTemplate" DataType="{x:Type vm:ThirdPartyComponentViewModel}">
-            <Border Background="{DynamicResource SurfaceAltBrush}"
-                    BorderBrush="{DynamicResource BorderSoftBrush}"
+            <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                    BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                     BorderThickness="1"
-                    CornerRadius="8"
+                    CornerRadius="{StaticResource MdShapeSmall}"
                     Padding="12,10"
                     Margin="0,0,0,8">
                 <Grid>
@@ -22,16 +22,16 @@
                         <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <TextBlock Text="{Binding Name}" FontSize="12" Style="{StaticResource EmphasisText}" TextWrapping="Wrap" />
-                    <TextBlock Grid.Row="1" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" TextWrapping="Wrap">
+                    <TextBlock Grid.Row="1" FontSize="11" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" Margin="0,4,0,0" TextWrapping="Wrap">
                         <Run Text="{loc:Loc Key=about.thirdParty.licenseLabel}" />
                         <Run Text="{Binding LicenseName, Mode=OneWay}" />
                     </TextBlock>
-                    <TextBlock Grid.Row="2" FontSize="11" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,2,0,0" TextWrapping="Wrap">
+                    <TextBlock Grid.Row="2" FontSize="11" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" Margin="0,2,0,0" TextWrapping="Wrap">
                         <Run Text="{loc:Loc Key=about.thirdParty.copyrightLabel}" />
                         <Run Text="{Binding Copyright, Mode=OneWay}" />
                     </TextBlock>
                     <StackPanel Grid.Row="3" Orientation="Horizontal" Margin="0,8,0,0">
-                        <TextBlock FontSize="10" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center">
+                        <TextBlock FontSize="12" Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" VerticalAlignment="Center">
                             <Run Text="{loc:Loc Key=about.thirdParty.versionLabel}" />
                             <Run Text="{Binding VersionText, Mode=OneWay}" />
                         </TextBlock>
@@ -45,8 +45,8 @@
                                 Padding="10,3"
                                 FontSize="11" />
                         <TextBlock Text="{loc:Loc Key=about.thirdParty.missingLicense}"
-                                   FontSize="10"
-                                   Foreground="{DynamicResource WarningBrush}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource MdWarningBrush}"
                                    VerticalAlignment="Center"
                                    Margin="10,0,0,0"
                                    TextWrapping="Wrap"
@@ -76,9 +76,9 @@
 
                     <Border Width="74"
                             Height="74"
-                            CornerRadius="18"
-                            Background="{DynamicResource BackgroundBrush}"
-                            BorderBrush="{DynamicResource AccentBorderBrush}"
+                            CornerRadius="{StaticResource MdShapeLarge}"
+                            Background="{DynamicResource MdSurfaceBrush}"
+                            BorderBrush="{DynamicResource MdOutlinePrimaryBrush}"
                             BorderThickness="1"
                             Padding="13"
                             VerticalAlignment="Top">
@@ -89,14 +89,14 @@
                         <TextBlock Text="ECL"
                                    FontSize="30"
                                    FontWeight="Bold"
-                                   Foreground="{DynamicResource AccentBrush}" />
+                                   Foreground="{DynamicResource MdPrimaryBrush}" />
                         <TextBlock Text="{Binding ProjectName}"
                                    FontSize="13"
                                    Style="{StaticResource EmphasisText}"
                                    Margin="0,2,0,0" />
                         <TextBlock Text="{Binding Tagline}"
                                    FontSize="11"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                    TextWrapping="Wrap"
                                    Margin="0,6,0,0" />
                     </StackPanel>
@@ -128,7 +128,7 @@
                         </StackPanel>
                     </UniformGrid>
 
-                    <Separator Margin="0,12,0,10" Background="{DynamicResource BorderSoftBrush}" />
+                    <Separator Margin="0,12,0,10" Background="{DynamicResource MdOutlineVariantBrush}" />
 
                     <StackPanel Orientation="Horizontal">
                         <Button Content="{Binding CheckUpdatesText}"
@@ -144,12 +144,12 @@
                     </StackPanel>
                     <TextBlock Text="{Binding UpdateStatusText}"
                                FontSize="11"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                TextWrapping="Wrap"
                                Margin="0,8,0,0" />
                     <TextBlock Text="{Binding UpdateDetailText}"
-                               FontSize="10"
-                               Foreground="{DynamicResource TextMutedBrush}"
+                               FontSize="12"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                TextWrapping="Wrap"
                                Margin="0,4,0,0"
                                Visibility="{Binding HasUpdateDetail, Converter={StaticResource BoolToVisibility}}" />
@@ -162,7 +162,7 @@
                     <TextBlock Text="{loc:Loc Key=about.links.section}" Style="{StaticResource SectionText}" />
                     <TextBlock Text="{Binding ProjectDescription}"
                                FontSize="11"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                TextWrapping="Wrap"
                                Margin="0,6,0,0" />
                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
@@ -175,10 +175,10 @@
                                 Margin="8,0,0,0" />
                     </StackPanel>
 
-                    <Border Background="{DynamicResource SurfaceAltBrush}"
-                            BorderBrush="{DynamicResource BorderSoftBrush}"
+                    <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                            BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                             BorderThickness="1"
-                            CornerRadius="8"
+                            CornerRadius="{StaticResource MdShapeSmall}"
                             Padding="12,10"
                             Margin="0,12,0,0">
                         <StackPanel>
@@ -187,22 +187,22 @@
                                        Style="{StaticResource EmphasisText}" />
                             <TextBlock Text="{loc:Loc Key=about.links.collaboration.description}"
                                        FontSize="11"
-                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                        TextWrapping="Wrap"
                                        Margin="0,4,0,0" />
                             <TextBlock Text="{Binding ProjectCenterRequirementText}"
-                                       FontSize="10"
-                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                        TextWrapping="Wrap"
                                        Margin="0,6,0,0" />
                             <TextBlock Text="{Binding ProjectCenterStatusText}"
                                        FontSize="11"
-                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                        TextWrapping="Wrap"
                                        Margin="0,2,0,0" />
                             <TextBlock Text="{Binding ProjectCenterDetailText}"
-                                       FontSize="10"
-                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                        TextWrapping="Wrap"
                                        Margin="0,4,0,0" />
                             <Button Content="{loc:Loc Key=about.links.collaboration.manage}"
@@ -225,7 +225,7 @@
                                Margin="0,6,0,0" />
                     <TextBlock Text="{loc:Loc Key=about.license.spdx}"
                                FontSize="11"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                TextWrapping="Wrap"
                                Margin="0,4,0,0" />
                     <Button Content="{loc:Loc Key=about.license.viewText}"
@@ -234,8 +234,8 @@
                             HorizontalAlignment="Left"
                             Margin="0,10,0,0" />
                     <TextBlock Text="{loc:Loc Key=about.license.note}"
-                               FontSize="10"
-                               Foreground="{DynamicResource TextMutedBrush}"
+                               FontSize="12"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                TextWrapping="Wrap"
                                Margin="0,8,0,0" />
                 </StackPanel>
@@ -249,8 +249,8 @@
                                   ItemTemplate="{StaticResource ThirdPartyComponentTemplate}"
                                   Margin="0,10,0,0" />
                     <TextBlock Text="{loc:Loc Key=about.thirdParty.note}"
-                               FontSize="10"
-                               Foreground="{DynamicResource TextMutedBrush}"
+                               FontSize="12"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                TextWrapping="Wrap"
                                Margin="0,2,0,0" />
                 </StackPanel>
@@ -266,7 +266,7 @@
                                Margin="0,6,0,0" />
                     <TextBlock Text="{loc:Loc Key=about.contributors.description}"
                                FontSize="11"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                TextWrapping="Wrap"
                                Margin="0,4,0,0" />
                     <Button Content="{loc:Loc Key=about.contributors.view}"
@@ -281,21 +281,21 @@
             <StackPanel Margin="0,2,0,0">
                 <TextBlock Text="{Binding ProjectName}" FontSize="11" Style="{StaticResource EmphasisText}" />
                 <TextBlock Text="{Binding CopyrightText}"
-                           FontSize="10"
-                           Foreground="{DynamicResource TextMutedBrush}"
+                           FontSize="12"
+                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                            TextWrapping="Wrap"
                            Margin="0,2,0,0" />
                 <TextBlock Text="{loc:Loc Key=about.disclaimer}"
-                           FontSize="10"
-                           Foreground="{DynamicResource TextMutedBrush}"
+                           FontSize="12"
+                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                            TextWrapping="Wrap"
                            Margin="0,4,0,0" />
             </StackPanel>
 
             <!-- 页面级状态：只在外部链接或第三方许可证文本打开失败时出现。 -->
             <TextBlock Text="{Binding StatusMessage}"
-                       FontSize="10"
-                       Foreground="{DynamicResource WarningBrush}"
+                       FontSize="12"
+                       Foreground="{DynamicResource MdWarningBrush}"
                        TextWrapping="Wrap"
                        Margin="0,8,0,0"
                        Visibility="{Binding HasStatusMessage, Converter={StaticResource BoolToVisibility}}" />

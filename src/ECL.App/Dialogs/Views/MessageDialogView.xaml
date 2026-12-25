@@ -7,12 +7,12 @@
                    TextWrapping="Wrap"
                    FontSize="13"
                    LineHeight="20"
-                   Foreground="{DynamicResource TextPrimaryBrush}">
+                   Foreground="{DynamicResource MdOnSurfaceBrush}">
             <TextBlock.Style>
                 <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
                     <Style.Triggers>
                         <DataTrigger Binding="{Binding IsError}" Value="True">
-                            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+                            <Setter Property="Foreground" Value="{DynamicResource MdErrorBrush}" />
                         </DataTrigger>
                     </Style.Triggers>
                 </Style>
@@ -40,9 +40,9 @@
                     <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding IsDestructive}" Value="True">
-                                <Setter Property="Background" Value="{DynamicResource DangerSoftBrush}" />
-                                <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
-                                <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}" />
+                                <Setter Property="Background" Value="{DynamicResource MdErrorContainerBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource MdErrorBrush}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource MdOutlineErrorBrush}" />
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>

@@ -15,8 +15,8 @@
             文字颜色不承担加载器类型含义（home.md §4.1）。
         -->
         <Style x:Key="HomeSlotButton" TargetType="Button">
-            <Setter Property="Background" Value="{DynamicResource SurfaceBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource BorderBrush}" />
+            <Setter Property="Background" Value="{DynamicResource MdSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource MdOutlineSubtleBrush}" />
             <Setter Property="BorderThickness" Value="1" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="HorizontalContentAlignment" Value="Stretch" />
@@ -27,7 +27,7 @@
                         <Border Background="{TemplateBinding Background}"
                                 BorderBrush="{TemplateBinding BorderBrush}"
                                 BorderThickness="{TemplateBinding BorderThickness}"
-                                CornerRadius="14"
+                                CornerRadius="{StaticResource MdShapeLarge}"
                                 ClipToBounds="True">
                             <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Stretch" />
                         </Border>
@@ -36,11 +36,11 @@
             </Setter>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsSelected}" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBorderBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource MdOutlinePrimaryBrush}" />
                 </DataTrigger>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource MdOutlineStrongBrush}" />
                 </Trigger>
             </Style.Triggers>
         </Style>
@@ -58,11 +58,11 @@
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="Button">
-                        <Border Background="{DynamicResource DangerBrush}" CornerRadius="12">
+                        <Border Background="{DynamicResource MdErrorBrush}" CornerRadius="{StaticResource MdShapeMedium}">
                             <TextBlock Text="X"
                                        FontSize="11"
                                        FontWeight="Bold"
-                                       Foreground="{DynamicResource OnStatusTextBrush}"
+                                       Foreground="{DynamicResource MdOnStatusBrush}"
                                        HorizontalAlignment="Center"
                                        VerticalAlignment="Center" />
                         </Border>
@@ -92,14 +92,14 @@
                                        ToolTip="{Binding Name}" />
                             <TextBlock Text="{Binding LoaderText}"
                                        FontSize="12"
-                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                        Margin="0,4,0,0"
                                        TextTrimming="CharacterEllipsis" />
                         </StackPanel>
                         <TextBlock Grid.Column="1"
                                    Text="{Binding LoaderName}"
                                    FontSize="12"
-                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                    VerticalAlignment="Top"
                                    Margin="8,2,0,0"
                                    TextTrimming="CharacterEllipsis" />
@@ -118,12 +118,12 @@
                 <!-- 空位：删除实例后位置保持为空，不自动补位（home.md §4.4）。 -->
                 <Border Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}"
                         Background="Transparent"
-                        BorderBrush="{DynamicResource BorderSoftBrush}"
+                        BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                         BorderThickness="1"
-                        CornerRadius="14">
+                        CornerRadius="{StaticResource MdShapeLarge}">
                     <TextBlock Text="{Binding EmptyText}"
                                FontSize="12"
-                               Foreground="{DynamicResource TextMutedBrush}"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                HorizontalAlignment="Center"
                                VerticalAlignment="Center" />
                 </Border>
@@ -149,15 +149,15 @@
                         <!-- 皮肤获取尚未接入：使用问号皮肤占位，不留空白（home.md §5.1）。 -->
                         <Border Width="56"
                                 Height="56"
-                                CornerRadius="12"
-                                Background="{DynamicResource SurfaceAltBrush}"
-                                BorderBrush="{DynamicResource BorderSoftBrush}"
+                                CornerRadius="{StaticResource MdShapeMedium}"
+                                Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                                BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                                 BorderThickness="1"
                                 ToolTip="{Binding AvatarHint}">
                             <TextBlock Text="{Binding AvatarPlaceholder}"
                                        FontSize="26"
                                        FontWeight="Bold"
-                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                        HorizontalAlignment="Center"
                                        VerticalAlignment="Center" />
                         </Border>
@@ -168,7 +168,7 @@
                                        TextWrapping="Wrap" />
                             <TextBlock Text="{Binding CurrentAccountTypeText}"
                                        FontSize="12"
-                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                        Margin="0,4,0,0"
                                        TextTrimming="CharacterEllipsis" />
                         </StackPanel>
@@ -185,7 +185,7 @@
                     <TextBlock Grid.Row="1"
                                Text="{Binding AvatarHint}"
                                FontSize="11"
-                               Foreground="{DynamicResource TextMutedBrush}"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                TextWrapping="Wrap"
                                Margin="0,8,0,0"
                                Visibility="{Binding IsAccountMenuOpen, Converter={StaticResource InverseBoolToVisibility}}" />
@@ -194,9 +194,9 @@
                     <Border Grid.Row="1"
                             Margin="0,8,0,0"
                             Padding="10"
-                            CornerRadius="10"
-                            Background="{DynamicResource SurfaceAltBrush}"
-                            BorderBrush="{DynamicResource BorderSoftBrush}"
+                            CornerRadius="{StaticResource MdShapeMedium}"
+                            Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                            BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                             BorderThickness="1"
                             Visibility="{Binding IsAccountMenuOpen, Converter={StaticResource BoolToVisibility}}">
                         <ScrollViewer MaxHeight="150"
@@ -206,7 +206,7 @@
                             <StackPanel>
                                 <TextBlock Text="{Binding AccountMenuHint}"
                                            FontSize="11"
-                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                            TextWrapping="Wrap"
                                            Margin="0,0,0,6" />
                                 <ListBox ItemsSource="{Binding Launcher.Accounts}"
@@ -228,7 +228,7 @@
                                                 <TextBlock Grid.Column="1"
                                                            Text="{loc:Loc Key=home.account.currentTag}"
                                                            FontSize="11"
-                                                           Foreground="{DynamicResource AccentBrush}"
+                                                           Foreground="{DynamicResource MdPrimaryBrush}"
                                                            Margin="8,0,0,0"
                                                            Visibility="{Binding IsDefault, Converter={StaticResource BoolToVisibility}}" />
                                             </Grid>
@@ -300,7 +300,7 @@
                     <TextBlock Grid.Row="2"
                                Text="{Binding Launcher.StatusMessage}"
                                FontSize="11"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                TextWrapping="Wrap"
                                Margin="0,8,0,0"
                                Visibility="{Binding Launcher.StatusMessage, Converter={StaticResource StringToVisibility}}" />
@@ -316,7 +316,7 @@
                                Style="{StaticResource EmphasisText}" />
                     <TextBlock Text="{Binding OpenWorkspaceDescription}"
                                FontSize="12"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                TextWrapping="Wrap"
                                Margin="0,6,0,0" />
                     <Button Content="{Binding OpenWorkspaceText}"
@@ -339,7 +339,7 @@
                                Style="{StaticResource EmphasisText}" />
                     <TextBlock Text="{Binding OpenDownloadsDescription}"
                                FontSize="12"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                TextWrapping="Wrap"
                                Margin="0,6,0,0" />
                     <Button Content="{Binding OpenDownloadsText}"
@@ -394,22 +394,22 @@
                                    Style="{StaticResource EmphasisText}" />
                         <TextBlock Text="{Binding MultiplayerSubtitle}"
                                    FontSize="12"
-                                   Foreground="{DynamicResource AccentBrush}"
+                                   Foreground="{DynamicResource MdPrimaryBrush}"
                                    Margin="0,4,0,0" />
                     </StackPanel>
                     <StackPanel Grid.Row="1" Margin="0,8,0,0">
                         <TextBlock Text="{Binding MultiplayerDescription}"
                                    FontSize="12"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                    TextWrapping="Wrap" />
                         <TextBlock Text="{Binding MultiplayerStatus}"
                                    FontSize="12"
-                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                   Foreground="{DynamicResource MdOnSurfaceBrush}"
                                    TextWrapping="Wrap"
                                    Margin="0,8,0,0" />
                         <TextBlock Text="{Binding MultiplayerDetail}"
                                    FontSize="11"
-                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                    TextWrapping="Wrap"
                                    Margin="0,4,0,0" />
                     </StackPanel>
@@ -462,24 +462,24 @@
                         <TextBlock Text="{loc:Loc Key=home.launch.noInstance}"
                                    FontSize="16"
                                    Style="{StaticResource EmphasisText}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                    Visibility="{Binding Launch.HasInstance, Converter={StaticResource InverseBoolToVisibility}}" />
 
                         <TextBlock Text="{Binding Launch.InstanceMeta}"
                                    FontSize="12"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                    Margin="0,5,0,0"
                                    TextWrapping="Wrap" />
                         <TextBlock Text="{Binding Launch.InstancePath}"
                                    FontSize="12"
-                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                    Margin="0,4,0,0"
                                    TextTrimming="CharacterEllipsis"
                                    ToolTip="{Binding Launch.InstancePath}" />
 
                         <TextBlock Text="{Binding Launch.LastPlayedText}"
                                    FontSize="12"
-                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                    Margin="0,10,0,7" />
 
                         <Button Content="{Binding Launch.LaunchButtonText}"
@@ -490,7 +490,7 @@
                                 IsEnabled="{Binding Launch.CanLaunch}" />
                         <TextBlock Text="{Binding Launch.LaunchBlockedReason}"
                                    FontSize="12"
-                                   Foreground="{DynamicResource WarningBrush}"
+                                   Foreground="{DynamicResource MdWarningBrush}"
                                    Margin="0,6,0,0"
                                    TextWrapping="Wrap"
                                    Visibility="{Binding Launch.LaunchBlockedReason, Converter={StaticResource StringToVisibility}}" />
@@ -503,7 +503,7 @@
 
                         <TextBlock Text="{Binding Launch.PreviewNote}"
                                    FontSize="12"
-                                   Foreground="{DynamicResource WarningBrush}"
+                                   Foreground="{DynamicResource MdWarningBrush}"
                                    Margin="0,6,0,0"
                                    TextWrapping="Wrap"
                                    Visibility="{Binding Launch.PreviewNote, Converter={StaticResource StringToVisibility}}" />
@@ -523,13 +523,13 @@
                                      Value="{Binding Launch.TotalProgressValue}">
                             <ProgressBar.Style>
                                 <Style TargetType="ProgressBar" BasedOn="{StaticResource {x:Type ProgressBar}}">
-                                    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                    <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceBrush}" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding Launch.TotalProgressKind}" Value="success">
-                                            <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource MdSuccessBrush}" />
                                         </DataTrigger>
                                         <DataTrigger Binding="{Binding Launch.TotalProgressKind}" Value="failed">
-                                            <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource MdErrorBrush}" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -537,12 +537,12 @@
                         </ProgressBar>
                         <TextBlock Text="{Binding Launch.LaunchStatusText}"
                                    FontSize="12"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                    Margin="0,7,0,0"
                                    TextWrapping="Wrap" />
                         <TextBlock Text="{Binding Launch.LaunchStatusDetail}"
                                    FontSize="12"
-                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                    Margin="0,4,0,0"
                                    TextWrapping="Wrap"
                                    Visibility="{Binding Launch.LaunchStatusDetail, Converter={StaticResource StringToVisibility}}" />
@@ -566,9 +566,9 @@
                                     <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding Launch.IsAdvanced}" Value="False">
-                                                <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-                                                <Setter Property="BorderBrush" Value="{DynamicResource AccentBorderBrush}" />
-                                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                                <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource MdOutlinePrimaryBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource MdPrimaryBrush}" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -584,9 +584,9 @@
                                     <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding Launch.IsAdvanced}" Value="True">
-                                                <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-                                                <Setter Property="BorderBrush" Value="{DynamicResource AccentBorderBrush}" />
-                                                <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                                                <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource MdOutlinePrimaryBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource MdPrimaryBrush}" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -612,7 +612,7 @@
                                             </Grid.ColumnDefinitions>
                                             <TextBlock Text="{Binding Title}"
                                                        FontSize="12"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                                        TextTrimming="CharacterEllipsis"
                                                        ToolTip="{Binding Title}"
                                                        VerticalAlignment="Center" />
@@ -625,13 +625,13 @@
                                                          Value="{Binding ProgressValue}">
                                                 <ProgressBar.Style>
                                                     <Style TargetType="ProgressBar" BasedOn="{StaticResource {x:Type ProgressBar}}">
-                                                        <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceBrush}" />
                                                         <Style.Triggers>
                                                             <DataTrigger Binding="{Binding IsSuccess}" Value="True">
-                                                                <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+                                                                <Setter Property="Foreground" Value="{DynamicResource MdSuccessBrush}" />
                                                             </DataTrigger>
                                                             <DataTrigger Binding="{Binding IsFailed}" Value="True">
-                                                                <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+                                                                <Setter Property="Foreground" Value="{DynamicResource MdErrorBrush}" />
                                                             </DataTrigger>
                                                         </Style.Triggers>
                                                     </Style>
@@ -642,7 +642,7 @@
                                                        FontSize="11"
                                                        HorizontalAlignment="Right"
                                                        VerticalAlignment="Center"
-                                                       Foreground="{DynamicResource TextMutedBrush}" />
+                                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
                                         </Grid>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -670,7 +670,7 @@
                                                 <TextBlock Text="{Binding TimeText}"
                                                            FontFamily="Consolas"
                                                            FontSize="11"
-                                                           Foreground="{DynamicResource TextMutedBrush}" />
+                                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
                                                 <TextBlock Grid.Column="1"
                                                            Text="{Binding LevelText}"
                                                            FontFamily="Consolas"
@@ -682,7 +682,7 @@
                                                            FontSize="11"
                                                            Margin="8,0,0,0"
                                                            TextWrapping="Wrap"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
                                             </Grid>
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
@@ -690,7 +690,7 @@
                             </ScrollViewer>
                             <TextBlock Text="{Binding Launch.LogEmptyHint}"
                                        FontSize="12"
-                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                        TextWrapping="Wrap"
                                        Visibility="{Binding Launch.HasLogLines, Converter={StaticResource InverseBoolToVisibility}}" />
                         </Grid>
@@ -699,13 +699,13 @@
                         <StackPanel Grid.Row="2" Margin="0,8,0,0">
                             <TextBlock Text="{Binding Launch.LogTruncatedText}"
                                        FontSize="11"
-                                       Foreground="{DynamicResource WarningBrush}"
+                                       Foreground="{DynamicResource MdWarningBrush}"
                                        TextWrapping="Wrap"
                                        Margin="0,0,0,6"
                                        Visibility="{Binding Launch.LogTruncatedText, Converter={StaticResource StringToVisibility}}" />
                             <TextBlock Text="{Binding Launch.NoSessionNoticeText}"
                                        FontSize="11"
-                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                        TextWrapping="Wrap"
                                        HorizontalAlignment="Right"
                                        Visibility="{Binding Launch.ShowNoSessionNotice, Converter={StaticResource BoolToVisibility}}" />
@@ -775,7 +775,7 @@
                     <StackPanel VerticalAlignment="Center">
                         <TextBlock Text="{Binding Switcher.EmptyHint}"
                                    FontSize="12"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                    TextWrapping="Wrap" />
                         <Button Content="{loc:Loc Key=home.switcher.manage}"
                                 Command="{Binding OpenInstancesCommand}"
@@ -837,7 +837,7 @@
                     <StackPanel>
                         <TextBlock Text="{Binding Switcher.EmptyHint}"
                                    FontSize="12"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                    TextWrapping="Wrap" />
                         <Button Content="{loc:Loc Key=home.switcher.manage}"
                                 Command="{Binding OpenInstancesCommand}"
@@ -879,13 +879,13 @@
                 <StackPanel>
                     <TextBlock Text="{Binding Switcher.EditHint}"
                                FontSize="11"
-                               Foreground="{DynamicResource TextMutedBrush}"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                TextWrapping="Wrap"
                                Margin="0,0,0,6"
                                Visibility="{Binding Switcher.IsEditMode, Converter={StaticResource BoolToVisibility}}" />
                     <TextBlock Text="{Binding Switcher.DeleteHint}"
                                FontSize="11"
-                               Foreground="{DynamicResource TextMutedBrush}"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                TextWrapping="Wrap"
                                Margin="0,0,0,6"
                                Visibility="{Binding Switcher.IsDeleteMode, Converter={StaticResource BoolToVisibility}}" />
@@ -957,13 +957,13 @@
                 </StackPanel.Style>
                 <TextBlock Text="{Binding Switcher.EditHint}"
                            FontSize="11"
-                           Foreground="{DynamicResource TextMutedBrush}"
+                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                            TextWrapping="Wrap"
                            Margin="0,0,0,6"
                            Visibility="{Binding Switcher.IsEditMode, Converter={StaticResource BoolToVisibility}}" />
                 <TextBlock Text="{Binding Switcher.DeleteHint}"
                            FontSize="11"
-                           Foreground="{DynamicResource TextMutedBrush}"
+                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                            TextWrapping="Wrap"
                            Margin="0,0,0,6"
                            Visibility="{Binding Switcher.IsDeleteMode, Converter={StaticResource BoolToVisibility}}" />

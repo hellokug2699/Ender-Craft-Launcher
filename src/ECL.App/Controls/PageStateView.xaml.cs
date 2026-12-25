@@ -172,10 +172,10 @@ public partial class PageStateView : UserControl
     {
         var resourceKey = state switch
         {
-            PageState.Loading => "AccentBrush",
-            PageState.Error => "DangerBrush",
-            PageState.Unavailable => "WarningBrush",
-            _ => "TextMutedBrush",
+            PageState.Loading => "MdPrimaryBrush",
+            PageState.Error => "MdErrorBrush",
+            PageState.Unavailable => "MdWarningBrush",
+            _ => "MdOnSurfaceSubtleBrush",
         };
 
         return TryFindResource(resourceKey) as Brush ?? Brushes.Transparent;

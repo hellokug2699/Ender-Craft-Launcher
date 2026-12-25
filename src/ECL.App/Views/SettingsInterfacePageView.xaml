@@ -13,7 +13,7 @@
         <Style x:Key="InterfaceScaleCard" TargetType="Border" BasedOn="{StaticResource Card}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsUiScaleHighlighted}" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -27,7 +27,7 @@
 
         <TextBlock Grid.Row="0"
                    Text="{Binding StatusMessage}"
-                   Foreground="{DynamicResource TextSecondaryBrush}"
+                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                    FontSize="11"
                    TextWrapping="Wrap"
                    Margin="0,0,0,10"
@@ -87,18 +87,18 @@
                             </Grid>
 
                             <TextBlock Text="{Binding UiScaleDescription}"
-                                       Foreground="{DynamicResource TextMutedBrush}"
-                                       FontSize="10"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                       FontSize="12"
                                        TextWrapping="Wrap"
                                        Margin="0,9,0,0" />
                             <TextBlock Text="{Binding UiScaleNote}"
-                                       Foreground="{DynamicResource TextMutedBrush}"
-                                       FontSize="10"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                       FontSize="12"
                                        TextWrapping="Wrap"
                                        Margin="0,4,0,0" />
                             <TextBlock Text="{Binding UiScaleDefaultText}"
-                                       Foreground="{DynamicResource TextMutedBrush}"
-                                       FontSize="9"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                       FontSize="12"
                                        Margin="0,6,0,0" />
                         </StackPanel>
                     </Border>
@@ -107,16 +107,16 @@
                 <!-- 语言：保存后需要重启；页面明确显示当前实际使用的语言。 -->
                 <ContentControl Content="{Binding LanguageGroup}" Margin="0,0,0,6" />
                 <TextBlock Text="{Binding EffectiveLanguageText}"
-                           Foreground="{DynamicResource TextSecondaryBrush}"
-                           FontSize="10"
+                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                           FontSize="12"
                            TextWrapping="Wrap"
                            Margin="2,0,0,14" />
 
                 <!-- 动效：用户偏好决定非必要动效；Windows 的减少动画偏好仍是上限。 -->
                 <ContentControl Content="{Binding MotionGroup}" Margin="0,0,0,6" />
                 <TextBlock Text="{Binding SystemMotionNote}"
-                           Foreground="{DynamicResource WarningBrush}"
-                           FontSize="10"
+                           Foreground="{DynamicResource MdWarningBrush}"
+                           FontSize="12"
                            TextWrapping="Wrap"
                            Margin="2,0,0,14"
                            Visibility="{Binding HasSystemMotionLimit, Converter={StaticResource BoolToVisibility}}" />

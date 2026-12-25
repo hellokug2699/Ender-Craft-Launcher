@@ -71,6 +71,10 @@ internal static class TestApplication
             application.Resources["NullToVisibility"] = new NullToVisibilityConverter();
             application.Resources["LogLevelBrush"] = new LogLevelToBrushConverter();
             application.Resources["LoaderKindBrush"] = new LoaderKindToBrushConverter();
+            application.Resources["DeploymentStatusBrush"] = new DeploymentStatusToBrushConverter();
+            application.Resources["ContentVersionStatusBrush"] = new ContentVersionStatusToBrushConverter();
+            application.Resources["JavaValidationStateBrush"] = new JavaValidationStateToBrushConverter();
+            application.Resources["AdditionRowStateBrush"] = new AdditionRowStateToBrushConverter();
             application.Resources["StorageSegmentBrush"] = new StorageSegmentBrushConverter();
 
             // 共享画刷绑定到 ThemePalette；先填入默认 Dark，再冻结以支持跨 UI 线程访问。

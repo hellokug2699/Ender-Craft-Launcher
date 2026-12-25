@@ -245,11 +245,54 @@ public sealed class ThemeServiceTests
     }
 
     [Fact]
+    public void EveryPageFamilyUsesMaterialRolesTypographyAndShapes()
+    {
+        var files = new DirectoryInfo(Path.GetDirectoryName(ReadSourceFile("src/ECL.App/Views/HomeView.xaml"))!)
+            .EnumerateFiles("*.xaml", SearchOption.AllDirectories)
+            .Concat(new DirectoryInfo(Path.GetDirectoryName(ReadSourceFile("src/ECL.App/Dialogs/Views/DialogHostView.xaml"))!).EnumerateFiles("*.xaml", SearchOption.AllDirectories))
+            .Concat(new DirectoryInfo(Path.GetDirectoryName(ReadSourceFile("src/ECL.App/Shell/MainWindow.xaml"))!).EnumerateFiles("*.xaml", SearchOption.AllDirectories))
+            .Concat(new DirectoryInfo(Path.GetDirectoryName(ReadSourceFile("src/ECL.App/Controls/PageHeader.xaml"))!).EnumerateFiles("*.xaml", SearchOption.AllDirectories))
+            .ToArray();
+
+        Assert.True(files.Length >= 45, $"Expected broad application coverage, found {files.Length} XAML files.");
+        foreach (var file in files)
+        {
+            var text = File.ReadAllText(file.FullName);
+            Assert.DoesNotContain("FontSize=\"9\"", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("FontSize=\"10\"", text, StringComparison.Ordinal);
+            Assert.DoesNotMatch("CornerRadius=\"\\d+\"", text);
+            Assert.DoesNotMatch("\\{DynamicResource (Surface|TextMuted|TextSecondary|Accent|Danger|Warning|Success)[A-Za-z]*Brush\\}", text);
+        }
+    }
+
+    [Fact]
+    public void InstallerWindowsUseItsCentralMaterialDictionary()
+    {
+        var app = ReadSource("src/ECL.Installer/App.xaml");
+        Assert.Contains("MdSurfaceBrush", app, StringComparison.Ordinal);
+        Assert.Contains("MdShapeLarge", app, StringComparison.Ordinal);
+        Assert.Contains("MdBodyMediumText", app, StringComparison.Ordinal);
+
+        foreach (var path in new[]
+                 {
+                     "src/ECL.Installer/MainWindow.xaml",
+                     "src/ECL.Installer/IntegrityWindow.xaml",
+                 })
+        {
+            var page = ReadSource(path);
+            Assert.DoesNotContain("=\"#", page, StringComparison.Ordinal);
+            Assert.DoesNotMatch("CornerRadius=\"\\d+\"", page);
+            Assert.DoesNotContain("FontSize=\"9\"", page, StringComparison.Ordinal);
+            Assert.DoesNotContain("FontSize=\"10\"", page, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void SplashAndStatusCircleUseSemanticResourcesOnly()
     {
         var splash = ReadSource("src/ECL.App/SplashWindow.xaml");
         Assert.DoesNotContain("#", splash, StringComparison.Ordinal);
-        Assert.Contains("{DynamicResource BackgroundBrush}", splash, StringComparison.Ordinal);
+        Assert.Contains("{DynamicResource MdSurfaceBrush}", splash, StringComparison.Ordinal);
 
         var circle = ReadSource("src/ECL.App/Controls/SecurityStatusCircle.xaml");
         Assert.DoesNotContain("=\"White\"", circle, StringComparison.Ordinal);

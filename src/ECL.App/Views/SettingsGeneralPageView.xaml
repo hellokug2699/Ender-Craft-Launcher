@@ -16,7 +16,7 @@
 
         <TextBlock Grid.Row="0"
                    Text="{Binding StatusMessage}"
-                   Foreground="{DynamicResource TextSecondaryBrush}"
+                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                    FontSize="11"
                    TextWrapping="Wrap"
                    Margin="0,0,0,10"
@@ -34,8 +34,8 @@
                     <StackPanel>
                         <TextBlock Text="{Binding AutoStart.Title}" Style="{StaticResource SectionText}" />
                         <TextBlock Text="{Binding AutoStart.Description}"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                   FontSize="12"
                                    TextWrapping="Wrap"
                                    Margin="0,5,0,8" />
 
@@ -45,12 +45,12 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="{loc:Loc Key=settings.page.general.autostart.statusLabel}"
-                                       Foreground="{DynamicResource TextMutedBrush}"
-                                       FontSize="10" />
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                       FontSize="12" />
                             <TextBlock Grid.Column="1"
                                        Text="{Binding AutoStart.StatusText}"
-                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                       FontSize="10"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                       FontSize="12"
                                        TextWrapping="Wrap" />
                         </Grid>
 
@@ -61,19 +61,19 @@
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
                             <TextBlock Text="{loc:Loc Key=settings.page.general.autostart.commandLabel}"
-                                       Foreground="{DynamicResource TextMutedBrush}"
-                                       FontSize="10" />
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                       FontSize="12" />
                             <TextBlock Grid.Column="1"
                                        Text="{Binding AutoStart.CommandText}"
                                        FontFamily="Consolas"
-                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                       FontSize="10"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                       FontSize="12"
                                        TextWrapping="Wrap" />
                         </Grid>
 
                         <TextBlock Text="{Binding AutoStart.RegistryPathText}"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   FontSize="9"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                   FontSize="12"
                                    TextWrapping="Wrap"
                                    Margin="0,0,0,8" />
 
@@ -85,8 +85,8 @@
                         </StackPanel>
 
                         <TextBlock Text="{Binding AutoStart.ErrorText}"
-                                   Foreground="{DynamicResource DangerBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdErrorBrush}"
+                                   FontSize="12"
                                    TextWrapping="Wrap"
                                    Margin="0,8,0,0"
                                    Visibility="{Binding AutoStart.HasError, Converter={StaticResource BoolToVisibility}}" />
@@ -99,13 +99,13 @@
                     <StackPanel>
                         <TextBlock Text="{Binding TrayStatusTitle}" Style="{StaticResource SectionText}" />
                         <TextBlock Text="{Binding TrayStatusText}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                   FontSize="12"
                                    TextWrapping="Wrap"
                                    Margin="0,5,0,0" />
                         <TextBlock Text="{Binding TrayReasonText}"
-                                   Foreground="{DynamicResource WarningBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdWarningBrush}"
+                                   FontSize="12"
                                    TextWrapping="Wrap"
                                    Margin="0,4,0,0"
                                    Visibility="{Binding ShowTrayUnavailable, Converter={StaticResource BoolToVisibility}}" />
@@ -117,12 +117,12 @@
                 <Border Style="{StaticResource Card}" Margin="0,0,0,14">
                     <StackPanel>
                         <TextBlock Text="{Binding LastCheckedText}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                   FontSize="12"
                                    TextWrapping="Wrap" />
                         <TextBlock Text="{Binding LastResultText}"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                   FontSize="12"
                                    TextWrapping="Wrap"
                                    Margin="0,4,0,0" />
                     </StackPanel>

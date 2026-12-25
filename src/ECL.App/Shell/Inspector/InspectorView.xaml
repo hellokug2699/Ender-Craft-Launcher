@@ -6,15 +6,15 @@
         Inspector 只呈现当前活动工作区的上下文与辅助动作。
         它不复制页面内容，也不成为第二个导航面板；没有上下文时给出明确空状态。
     -->
-    <Grid Background="{DynamicResource SidebarBrush}">
+    <Grid Background="{DynamicResource MdSidebarBrush}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <Border BorderBrush="{DynamicResource BorderSoftBrush}" BorderThickness="0,0,0,1" Padding="16,12">
+        <Border BorderBrush="{DynamicResource MdOutlineVariantBrush}" BorderThickness="0,0,0,1" Padding="16,12">
             <TextBlock Text="{Binding HeaderText}"
-                       Foreground="{DynamicResource TextMutedBrush}"
+                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                        FontSize="11"
                        Style="{StaticResource EmphasisText}" />
         </Border>
@@ -29,7 +29,7 @@
                                Style="{StaticResource EmphasisText}"
                                TextWrapping="Wrap" />
                     <TextBlock Text="{Binding EmptyDescription}"
-                               Foreground="{DynamicResource TextMutedBrush}"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                FontSize="11"
                                TextWrapping="Wrap"
                                Margin="0,8,0,0" />
@@ -46,17 +46,17 @@
                         <Border Style="{StaticResource Badge}" Margin="0">
                             <TextBlock Text="{Binding StateText}"
                                        FontSize="11"
-                                       Foreground="{DynamicResource AccentHoverBrush}" />
+                                       Foreground="{DynamicResource MdPrimaryHoverBrush}" />
                         </Border>
                         <Border Style="{StaticResource Badge}"
                                 Visibility="{Binding IsDirty, Converter={StaticResource BoolToVisibility}}">
                             <TextBlock Text="{Binding DirtyText}"
                                        FontSize="11"
-                                       Foreground="{DynamicResource WarningBrush}" />
+                                       Foreground="{DynamicResource MdWarningBrush}" />
                         </Border>
                     </StackPanel>
 
-                    <Border Height="1" Background="{DynamicResource BorderSoftBrush}" Margin="0,16,0,12" />
+                    <Border Height="1" Background="{DynamicResource MdOutlineVariantBrush}" Margin="0,16,0,12" />
 
                     <TextBlock Text="{Binding ToolLabel}" Style="{StaticResource LabelText}" Margin="0,0,0,3" />
                     <TextBlock Text="{Binding ToolName}" FontSize="12" TextWrapping="Wrap" />
@@ -78,14 +78,14 @@
                     <!-- 选择层：当前选中对象的只读摘要；切换工作区时由 Shell 清空。 -->
                     <StackPanel Margin="0,18,0,0"
                                 Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisibility}}">
-                        <Border Height="1" Background="{DynamicResource BorderSoftBrush}" Margin="0,0,0,12" />
+                        <Border Height="1" Background="{DynamicResource MdOutlineVariantBrush}" Margin="0,0,0,12" />
                         <TextBlock Text="{Binding SelectionHeading}" Style="{StaticResource LabelText}" Margin="0,0,0,6" />
                         <TextBlock Text="{Binding Selection.Title}"
                                    FontSize="13"
                                    Style="{StaticResource EmphasisText}"
                                    TextWrapping="Wrap" />
                         <TextBlock Text="{Binding Selection.Subtitle}"
-                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                    FontSize="11"
                                    TextWrapping="Wrap"
                                    Margin="0,4,0,0"

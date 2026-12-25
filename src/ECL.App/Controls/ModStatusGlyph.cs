@@ -68,25 +68,25 @@ public sealed class ModStatusGlyph : FrameworkElement
         switch (Kind)
         {
             case ModStatusKind.Available:
-                DrawCircleCheck(drawingContext, size, Brush("SuccessBrush", SuccessFallback));
+                DrawCircleCheck(drawingContext, size, Brush("MdSuccessBrush", SuccessFallback));
                 break;
             case ModStatusKind.PossiblyAbnormal:
-                DrawWarningTriangle(drawingContext, size, Brush("WarningBrush", WarningFallback), "!");
+                DrawWarningTriangle(drawingContext, size, Brush("MdWarningBrush", WarningFallback), "!");
                 break;
             case ModStatusKind.Dangerous:
-                DrawWarningTriangle(drawingContext, size, Brush("DangerBrush", DangerFallback), "!");
+                DrawWarningTriangle(drawingContext, size, Brush("MdErrorBrush", DangerFallback), "!");
                 break;
             case ModStatusKind.Unknown:
-                DrawWarningTriangle(drawingContext, size, Brush("ModUnknownBrush", UnknownFallback), "?");
+                DrawWarningTriangle(drawingContext, size, Brush("MdTertiaryBrush", UnknownFallback), "?");
                 break;
             case ModStatusKind.Conflict:
-                DrawProhibition(drawingContext, size, Brush("WarningBrush", WarningFallback));
+                DrawProhibition(drawingContext, size, Brush("MdWarningBrush", WarningFallback));
                 break;
             case ModStatusKind.MissingDependency:
-                DrawNoEntry(drawingContext, size, Brush("WarningBrush", WarningFallback));
+                DrawNoEntry(drawingContext, size, Brush("MdWarningBrush", WarningFallback));
                 break;
             case ModStatusKind.Disabled:
-                DrawNoEntry(drawingContext, size, Brush("TextMutedBrush", MutedFallback));
+                DrawNoEntry(drawingContext, size, Brush("MdOnSurfaceSubtleBrush", MutedFallback));
                 break;
         }
     }
@@ -133,7 +133,7 @@ public sealed class ModStatusGlyph : FrameworkElement
         triangle.Freeze();
         context.DrawGeometry(brush, null, triangle);
 
-        var cutout = Brush("BackgroundBrush", CutoutFallback);
+        var cutout = Brush("MdBackgroundBrush", CutoutFallback);
         var glyphSize = size * 0.60;
         var typeface = new Typeface(
             new FontFamily("Segoe UI"),

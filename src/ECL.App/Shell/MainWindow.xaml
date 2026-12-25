@@ -15,7 +15,7 @@
         WindowStartupLocation="CenterScreen"
         AllowDrop="True"
         Drop="OnFilesDropped"
-        Background="{DynamicResource BackgroundBrush}"
+        Background="{DynamicResource MdSurfaceBrush}"
         FontFamily="{DynamicResource UiFontFamily}"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True">
@@ -49,8 +49,8 @@
 
             <!-- 顶部栏：全局操作与当前工作区上下文 -->
             <Border Grid.Row="0"
-                    Background="{DynamicResource SidebarBrush}"
-                    BorderBrush="{DynamicResource BorderSoftBrush}"
+                    Background="{DynamicResource MdSidebarBrush}"
+                    BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                     BorderThickness="0,0,0,1">
                 <Grid Margin="14,9,16,9">
                     <Grid.ColumnDefinitions>
@@ -76,10 +76,10 @@
                         <Border Width="26"
                                 Height="26"
                                 Margin="10,0,0,0"
-                                Background="{DynamicResource AccentSoftBrush}"
-                                BorderBrush="{DynamicResource AccentBorderBrush}"
+                                Background="{DynamicResource MdPrimaryContainerBrush}"
+                                BorderBrush="{DynamicResource MdOutlinePrimaryBrush}"
                                 BorderThickness="1"
-                                CornerRadius="8">
+                                CornerRadius="{StaticResource MdShapeSmall}">
                             <Image Source="{StaticResource EclCompactIcon}" Stretch="Uniform" Margin="4" />
                         </Border>
                         <TextBlock Text="ECL"
@@ -100,7 +100,7 @@
                                    VerticalAlignment="Center" />
                         <TextBlock Text="{Binding HeaderSubtitle}"
                                    FontSize="11"
-                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                    Margin="10,0,0,0"
                                    TextTrimming="CharacterEllipsis"
                                    VerticalAlignment="Center" />
@@ -146,8 +146,8 @@
                 <!-- 左侧：全局导航 -->
                 <Border Grid.Column="0"
                         Width="{StaticResource SidebarWidth}"
-                        Background="{DynamicResource SidebarBrush}"
-                        BorderBrush="{DynamicResource BorderSoftBrush}"
+                        Background="{DynamicResource MdSidebarBrush}"
+                        BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                         BorderThickness="0,0,1,0"
                         Visibility="{Binding IsNavigationOpen, Converter={StaticResource BoolToVisibility}}">
                     <Grid>
@@ -176,7 +176,7 @@
                                         <GroupStyle.HeaderTemplate>
                                             <DataTemplate>
                                                 <TextBlock Text="{Binding Name}"
-                                                           Foreground="{DynamicResource TextMutedBrush}"
+                                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                            FontSize="11"
                                                            Style="{StaticResource EmphasisText}"
                                                            Margin="12,14,0,6" />
@@ -195,17 +195,17 @@
                             <StackPanel Margin="0,0,0,10"
                                         Visibility="{Binding RunningGames.HasItems, Converter={StaticResource BoolToVisibility}}">
                                 <TextBlock Text="{loc:Loc Key=runningGames.header}"
-                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                            FontSize="11"
                                            Style="{StaticResource EmphasisText}"
                                            Margin="2,0,0,6" />
                                 <ItemsControl ItemsSource="{Binding RunningGames.Items}">
                                     <ItemsControl.ItemTemplate>
                                         <DataTemplate>
-                                            <Border Background="{DynamicResource SurfaceBrush}"
-                                                    BorderBrush="{DynamicResource BorderSoftBrush}"
+                                            <Border Background="{DynamicResource MdSurfaceBrush}"
+                                                    BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                                                     BorderThickness="1"
-                                                    CornerRadius="10"
+                                                    CornerRadius="{StaticResource MdShapeMedium}"
                                                     Padding="10,8"
                                                     Margin="0,0,0,6">
                                                 <Grid>
@@ -221,15 +221,15 @@
                                                         <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
                                                             <TextBlock Text="{Binding ElapsedText}"
                                                                        FontSize="11"
-                                                                       Foreground="{DynamicResource TextMutedBrush}" />
+                                                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
                                                             <TextBlock Text="{Binding OriginText}"
                                                                        FontSize="11"
-                                                                       Foreground="{DynamicResource TextMutedBrush}"
+                                                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                                        Margin="8,0,0,0" />
                                                         </StackPanel>
                                                         <TextBlock Text="{Binding PidText}"
-                                                                   FontSize="10"
-                                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                                   FontSize="12"
+                                                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                                    Margin="0,1,0,0" />
                                                     </StackPanel>
                                                     <Button Grid.Column="1"
@@ -247,29 +247,29 @@
                                 </ItemsControl>
                             </StackPanel>
 
-                            <Border Background="{DynamicResource SurfaceBrush}"
-                                    BorderBrush="{DynamicResource BorderSoftBrush}"
+                            <Border Background="{DynamicResource MdSurfaceBrush}"
+                                    BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                                     BorderThickness="1"
-                                    CornerRadius="10"
+                                    CornerRadius="{StaticResource MdShapeMedium}"
                                     Padding="11,9">
                                 <StackPanel>
                                     <TextBlock Text="{Binding VersionText}"
-                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                                FontSize="11"
                                                Style="{StaticResource EmphasisText}" />
                                     <TextBlock Text="{Binding BuildTimeText}"
-                                               Foreground="{DynamicResource TextMutedBrush}"
+                                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                FontSize="11"
                                                Margin="0,2,0,0"
                                                Visibility="{Binding BuildTimeText, Converter={StaticResource StringToVisibility}}" />
                                     <TextBlock Text="{Binding DataDirectory}"
-                                               Foreground="{DynamicResource TextMutedBrush}"
+                                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                FontSize="11"
                                                Margin="0,3,0,0"
                                                TextTrimming="CharacterEllipsis"
                                                ToolTip="{Binding DataDirectory}" />
                                     <TextBlock Text="{Binding GameDirectory}"
-                                               Foreground="{DynamicResource TextMutedBrush}"
+                                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                FontSize="11"
                                                Margin="0,2,0,0"
                                                TextTrimming="CharacterEllipsis"
@@ -289,7 +289,7 @@
                     </Grid.RowDefinitions>
 
                     <Border Grid.Row="0"
-                            BorderBrush="{DynamicResource BorderSoftBrush}"
+                            BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                             BorderThickness="0,0,0,1"
                             Padding="16,8,16,0"
                             Visibility="{Binding HasWorkspaces, Converter={StaticResource BoolToVisibility}}">
@@ -317,7 +317,7 @@
                                         <Ellipse Width="6"
                                                  Height="6"
                                                  Margin="8,0,0,0"
-                                                 Fill="{DynamicResource WarningBrush}"
+                                                 Fill="{DynamicResource MdWarningBrush}"
                                                  VerticalAlignment="Center"
                                                  ToolTip="{loc:Loc Key=workspace.tab.unsaved}"
                                                  Visibility="{Binding IsDirty, Converter={StaticResource BoolToVisibility}}" />
@@ -343,14 +343,14 @@
                         </ListBox>
                     </Border>
 
-                    <Border Grid.Row="1" Background="{DynamicResource BackgroundBrush}">
+                    <Border Grid.Row="1" Background="{DynamicResource MdSurfaceBrush}">
                         <Grid>
                             <Ellipse Width="420"
                                      Height="420"
                                      HorizontalAlignment="Right"
                                      VerticalAlignment="Top"
                                      Margin="0,-210,-170,0"
-                                     Fill="{DynamicResource AccentGlowBrush}"
+                                     Fill="{DynamicResource MdPrimaryGlowBrush}"
                                      Opacity="0.16"
                                      IsHitTestVisible="False" />
                             <ContentControl x:Name="PageHost"
@@ -367,7 +367,7 @@
                                            Style="{StaticResource SectionText}"
                                            TextAlignment="Center" />
                                 <TextBlock Text="{loc:Loc Key=shell.workspace.emptyDescription}"
-                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                            FontSize="12"
                                            TextWrapping="Wrap"
                                            TextAlignment="Center"
@@ -381,8 +381,8 @@
 
                 <!-- 右侧：Right Auxiliary Rail（ADR 0056）。折叠态保留图标入口，展开后在 Inspector/Tools 间切换。 -->
                 <Border Grid.Column="2"
-                        Background="{DynamicResource SidebarBrush}"
-                        BorderBrush="{DynamicResource BorderSoftBrush}"
+                        Background="{DynamicResource MdSidebarBrush}"
+                        BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                         BorderThickness="1,0,0,0">
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -427,7 +427,7 @@
                         <!-- 同一列承载两种模式；不创建第二个 Inspector 或独立 Tools 列。 -->
                         <Border Grid.Column="1"
                                 Width="{StaticResource InspectorWidth}"
-                                BorderBrush="{DynamicResource BorderSoftBrush}"
+                                BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                                 BorderThickness="1,0,0,0"
                                 Visibility="{Binding Rail.IsPanelVisible, Converter={StaticResource BoolToVisibility}}">
                             <Grid>
@@ -443,11 +443,11 @@
                                         <RowDefinition Height="*" />
                                     </Grid.RowDefinitions>
 
-                                    <Border BorderBrush="{DynamicResource BorderSoftBrush}"
+                                    <Border BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                                             BorderThickness="0,0,0,1"
                                             Padding="16,12">
                                         <TextBlock Text="{loc:Loc Key=shell.rail.tools}"
-                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                    FontSize="11"
                                                    Style="{StaticResource EmphasisText}" />
                                     </Border>
@@ -458,7 +458,7 @@
                                         <StackPanel Margin="12,12,12,16">
                                             <TextBlock Text="{loc:Loc Key=shell.rail.tools.description}"
                                                        FontSize="11"
-                                                       Foreground="{DynamicResource TextMutedBrush}"
+                                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                        TextWrapping="Wrap"
                                                        Margin="4,0,4,12" />
 
@@ -477,11 +477,11 @@
                                                                            TextWrapping="Wrap" />
                                                                 <TextBlock Text="{Binding StatusText}"
                                                                            FontSize="11"
-                                                                           Foreground="{DynamicResource AccentBrush}"
+                                                                           Foreground="{DynamicResource MdPrimaryBrush}"
                                                                            Margin="0,2,0,0" />
                                                                 <TextBlock Text="{Binding Description}"
-                                                                           FontSize="10"
-                                                                           Foreground="{DynamicResource TextMutedBrush}"
+                                                                           FontSize="12"
+                                                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                                            TextWrapping="Wrap"
                                                                            Margin="0,3,0,0" />
                                                             </StackPanel>

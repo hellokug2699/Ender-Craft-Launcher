@@ -21,27 +21,27 @@
         <Style x:Key="ListModeButton" TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsListView}" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
-                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource MdPrimaryBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource MdPrimaryBrush}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
         <Style x:Key="GridModeButton" TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsGridView}" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
-                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource MdPrimaryBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource MdPrimaryBrush}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
         <Style x:Key="MinimalModeButton" TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsMinimalView}" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
-                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource MdPrimaryBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource MdPrimaryBrush}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
@@ -49,24 +49,24 @@
         <Style x:Key="SortButton" TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsNewestFirst}" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
-                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource MdPrimaryBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource MdPrimaryBrush}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
         <Style x:Key="SortOldButton" TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
             <Style.Triggers>
                 <DataTrigger Binding="{Binding IsNewestFirst}" Value="False">
-                    <Setter Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
-                    <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
+                    <Setter Property="Foreground" Value="{DynamicResource MdPrimaryBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource MdPrimaryBrush}" />
                 </DataTrigger>
             </Style.Triggers>
         </Style>
 
         <Style x:Key="ScreenshotTableHeaderText" TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceSubtleBrush}" />
             <Setter Property="FontFamily" Value="{DynamicResource UiMediumFontFamily}" />
             <Setter Property="FontSize" Value="9" />
             <Setter Property="VerticalAlignment" Value="Center" />
@@ -75,16 +75,16 @@
         <!-- 缩略图占位：没有可解码图像时显示几何图标，不伪造截图内容。 -->
         <DataTemplate x:Key="ScreenshotThumbnail">
             <Grid>
-                <Border Background="{DynamicResource SurfaceAltBrush}"
-                        BorderBrush="{DynamicResource BorderSoftBrush}"
+                <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                        BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                         BorderThickness="1"
-                        CornerRadius="8">
+                        CornerRadius="{StaticResource MdShapeSmall}">
                     <Grid>
                         <Path Data="M4,4 H28 V24 H4 Z M7,20 L12,13 L16,17 L20,10 L28,24 H4 Z"
                               Stretch="Uniform"
                               Width="26"
                               Height="20"
-                              Fill="{DynamicResource TextMutedBrush}"
+                              Fill="{DynamicResource MdOnSurfaceSubtleBrush}"
                               Opacity="0.7"
                               HorizontalAlignment="Center"
                               VerticalAlignment="Center"
@@ -134,13 +134,13 @@
                            Margin="8,0,12,0" />
                 <TextBlock Grid.Column="2"
                            Text="{Binding TimeText}"
-                           Foreground="{DynamicResource TextSecondaryBrush}"
-                           FontSize="10"
+                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                           FontSize="12"
                            VerticalAlignment="Center" />
                 <TextBlock Grid.Column="3"
                            Text="{Binding SizeText}"
-                           Foreground="{DynamicResource TextSecondaryBrush}"
-                           FontSize="10"
+                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                           FontSize="12"
                            VerticalAlignment="Center" />
                 <CheckBox Grid.Column="4"
                           IsChecked="{Binding IsSelected, Mode=TwoWay}"
@@ -167,16 +167,16 @@
 
                 <StackPanel Grid.Row="1" Margin="2,6,2,0">
                     <TextBlock Text="{Binding FileName}"
-                               FontSize="10"
+                               FontSize="12"
                                TextTrimming="CharacterEllipsis"
                                ToolTip="{Binding FileName}" />
                     <TextBlock Text="{Binding TimeText}"
-                               Foreground="{DynamicResource TextMutedBrush}"
-                               FontSize="9"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                               FontSize="12"
                                Margin="0,2,0,0" />
                     <TextBlock Text="{Binding SizeText}"
-                               Foreground="{DynamicResource TextMutedBrush}"
-                               FontSize="9" />
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                               FontSize="12" />
                 </StackPanel>
 
                 <CheckBox Grid.Row="0"
@@ -184,7 +184,7 @@
                           HorizontalAlignment="Right"
                           VerticalAlignment="Bottom"
                           Margin="0,0,8,8"
-                          Background="{DynamicResource SurfaceBrush}"
+                          Background="{DynamicResource MdSurfaceBrush}"
                           AutomationProperties.Name="{Binding FileName}" />
             </Grid>
         </DataTemplate>
@@ -254,8 +254,8 @@
 
                             <StackPanel Orientation="Horizontal" Margin="0,0,0,6" VerticalAlignment="Center">
                                 <TextBlock Text="{Binding CountText}"
-                                           Foreground="{DynamicResource TextMutedBrush}"
-                                           FontSize="10"
+                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                           FontSize="12"
                                            VerticalAlignment="Center"
                                            Margin="0,0,10,0" />
                                 <Button Content="{loc:Loc Key=screenshots.selectAll}"
@@ -269,21 +269,21 @@
                         </WrapPanel>
 
                         <TextBlock Text="{Binding SelectionSummary}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                   FontSize="12"
                                    Margin="0,10,0,0"
                                    Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisibility}}" />
 
                         <TextBlock Text="{Binding WarningMessage}"
-                                   Foreground="{DynamicResource WarningBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdWarningBrush}"
+                                   FontSize="12"
                                    TextWrapping="Wrap"
                                    Margin="0,10,0,0"
                                    Visibility="{Binding WarningMessage, Converter={StaticResource StringToVisibility}}" />
 
                         <TextBlock Text="{Binding StatusMessage}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                   FontSize="12"
                                    TextWrapping="Wrap"
                                    Margin="0,10,0,0"
                                    Visibility="{Binding StatusMessage, Converter={StaticResource StringToVisibility}}" />
@@ -374,7 +374,7 @@
 
         <!-- 页面内大图预览覆盖层（不跳转到独立页面）。 -->
         <Grid x:Name="PreviewOverlay"
-              Background="{DynamicResource PreviewOverlayBrush}"
+              Background="{DynamicResource MdPreviewOverlayBrush}"
               Focusable="True"
               IsVisibleChanged="PreviewOverlay_IsVisibleChanged"
               Visibility="{Binding IsPreviewOpen, Converter={StaticResource BoolToVisibility}}">
@@ -390,7 +390,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="{Binding PreviewOfText}"
-                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           Foreground="{DynamicResource MdOnSurfaceBrush}"
                            FontSize="12"
                            VerticalAlignment="Center" />
                 <Button Grid.Column="1"
@@ -410,7 +410,7 @@
                              VerticalAlignment="Center"
                              Visibility="{Binding IsPreviewLoading, Converter={StaticResource BoolToVisibility}}" />
                 <TextBlock Text="{Binding PreviewError}"
-                           Foreground="{DynamicResource DangerBrush}"
+                           Foreground="{DynamicResource MdErrorBrush}"
                            FontSize="12"
                            TextWrapping="Wrap"
                            HorizontalAlignment="Center"

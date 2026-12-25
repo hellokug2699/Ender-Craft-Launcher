@@ -23,16 +23,16 @@
                                    Style="{StaticResource EmphasisText}"
                                    TextTrimming="CharacterEllipsis" />
                         <TextBlock Text="{Binding Meta}"
-                                   FontSize="10"
-                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                    TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </DataTemplate>
             </ListBox.ItemTemplate>
         </ListBox>
         <TextBlock Text="{Binding EmptyInstancesText}"
-                   FontSize="10"
-                   Foreground="{DynamicResource TextMutedBrush}"
+                   FontSize="12"
+                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                    TextWrapping="Wrap"
                    Margin="0,4,0,0"
                    Visibility="{Binding HasInstances, Converter={StaticResource InverseBoolToVisibility}}" />
@@ -57,8 +57,8 @@
                                    Style="{StaticResource EmphasisText}"
                                    TextTrimming="CharacterEllipsis" />
                         <TextBlock Text="{Binding Detail}"
-                                   FontSize="10"
-                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                    TextTrimming="CharacterEllipsis" />
                     </StackPanel>
                 </DataTemplate>
@@ -66,20 +66,20 @@
         </ListBox>
 
         <TextBlock Text="{Binding WorldsLoadingText}"
-                   FontSize="10"
-                   Foreground="{DynamicResource TextMutedBrush}"
+                   FontSize="12"
+                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                    TextWrapping="Wrap"
                    Margin="0,6,0,0"
                    Visibility="{Binding IsLoadingWorlds, Converter={StaticResource BoolToVisibility}}" />
         <TextBlock Text="{Binding EmptyWorldsText}"
-                   FontSize="10"
-                   Foreground="{DynamicResource TextMutedBrush}"
+                   FontSize="12"
+                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                    TextWrapping="Wrap"
                    Margin="0,6,0,0"
                    Visibility="{Binding ShowNoWorlds, Converter={StaticResource BoolToVisibility}}" />
         <TextBlock Text="{Binding WorldErrorText}"
-                   FontSize="10"
-                   Foreground="{DynamicResource WarningBrush}"
+                   FontSize="12"
+                   Foreground="{DynamicResource MdWarningBrush}"
                    TextWrapping="Wrap"
                    Margin="0,6,0,0"
                    Visibility="{Binding WorldErrorText, Converter={StaticResource StringToVisibility}}" />

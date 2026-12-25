@@ -15,7 +15,7 @@
         <StackPanel Margin="0,0,0,4">
             <TextBlock Text="{Binding Title}" Style="{StaticResource SectionText}" />
             <TextBlock Text="{Binding Subtitle}"
-                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                        FontSize="11"
                        TextWrapping="Wrap"
                        Margin="0,6,0,0" />
@@ -68,8 +68,8 @@
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <TextBlock Text="{Binding ModpackModeNotice}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                   FontSize="12"
                                    TextWrapping="Wrap"
                                    Margin="0,0,10,0" />
                         <Button Grid.Column="1"
@@ -80,8 +80,8 @@
                                 Visibility="{Binding ShowModpackExit, Converter={StaticResource BoolToVisibility}}" />
                     </Grid>
 
-                    <Border Background="{DynamicResource InputBrush}"
-                            CornerRadius="8"
+                    <Border Background="{DynamicResource MdSurfaceContainerLowestBrush}"
+                            CornerRadius="{StaticResource MdShapeSmall}"
                             Padding="10"
                             Margin="0,10,0,0">
                         <Grid>
@@ -99,40 +99,40 @@
                             <StackPanel>
                                 <TextBlock Text="{Binding ModpackVersionLabel}" Style="{StaticResource LabelText}" />
                                 <TextBlock Text="{Binding ModpackVersion}"
-                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                            FontSize="11"
                                            TextTrimming="CharacterEllipsis" />
                             </StackPanel>
                             <StackPanel Grid.Column="2">
                                 <TextBlock Text="{Binding ModpackArchiveSizeLabel}" Style="{StaticResource LabelText}" />
                                 <TextBlock Text="{Binding ModpackArchiveSize}"
-                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                            FontSize="11" />
                             </StackPanel>
 
                             <StackPanel Grid.Row="1" Margin="0,8,0,0">
                                 <TextBlock Text="{Binding ModpackGameVersionLabel}" Style="{StaticResource LabelText}" />
                                 <TextBlock Text="{Binding ModpackGameVersion}"
-                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                            FontSize="11" />
                             </StackPanel>
                             <StackPanel Grid.Row="1" Grid.Column="2" Margin="0,8,0,0">
                                 <TextBlock Text="{Binding ModpackGameTypeLabel}" Style="{StaticResource LabelText}" />
                                 <TextBlock Text="{Binding ModpackGameType}"
-                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                            FontSize="11" />
                             </StackPanel>
 
                             <StackPanel Grid.Row="2" Margin="0,8,0,0">
                                 <TextBlock Text="{Binding ModpackLoaderLabel}" Style="{StaticResource LabelText}" />
                                 <TextBlock Text="{Binding ModpackLoader}"
-                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                            FontSize="11" />
                             </StackPanel>
                             <StackPanel Grid.Row="2" Grid.Column="2" Margin="0,8,0,0">
                                 <TextBlock Text="{Binding ModpackLoaderVersionLabel}" Style="{StaticResource LabelText}" />
                                 <TextBlock Text="{Binding ModpackLoaderVersion}"
-                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                            FontSize="11" />
                             </StackPanel>
                         </Grid>
@@ -148,13 +148,13 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel>
                         <TextBlock Text="{Binding InstanceNameLabel}" Style="{StaticResource LabelText}" />
-                        <Border CornerRadius="11" BorderThickness="1" Padding="0">
+                        <Border CornerRadius="{StaticResource MdShapeMedium}" BorderThickness="1" Padding="0">
                             <Border.Style>
                                 <Style TargetType="Border">
                                     <Setter Property="BorderBrush" Value="Transparent" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsNameDuplicate}" Value="True">
-                                            <Setter Property="BorderBrush" Value="{DynamicResource DangerBrush}" />
+                                            <Setter Property="BorderBrush" Value="{DynamicResource MdErrorBrush}" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -164,8 +164,8 @@
                                      AutomationProperties.Name="{Binding InstanceNameLabel}" />
                         </Border>
                         <TextBlock Text="{Binding DuplicateNameMessage}"
-                                   Foreground="{DynamicResource DangerBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdErrorBrush}"
+                                   FontSize="12"
                                    TextWrapping="Wrap"
                                    Margin="0,6,0,0"
                                    Visibility="{Binding IsNameDuplicate, Converter={StaticResource BoolToVisibility}}" />
@@ -175,7 +175,7 @@
                         <Expander Style="{StaticResource SectionExpander}" Margin="0" IsExpanded="False">
                             <Expander.Header>
                                 <TextBlock Text="{Binding InstallLocationText}"
-                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                            FontSize="11"
                                            TextTrimming="CharacterEllipsis"
                                            ToolTip="{Binding InstallLocationText}" />
@@ -196,19 +196,19 @@
                                                            VerticalAlignment="Center" />
                                                 <TextBlock Grid.Column="1"
                                                            Text="{Binding Path}"
-                                                           Foreground="{DynamicResource TextMutedBrush}"
-                                                           FontSize="10"
+                                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                                           FontSize="12"
                                                            Margin="8,0,8,0"
                                                            TextTrimming="CharacterEllipsis"
                                                            ToolTip="{Binding Path}"
                                                            VerticalAlignment="Center" />
                                                 <Border Grid.Column="2" Style="{StaticResource Badge}">
-                                                    <TextBlock FontSize="9"
+                                                    <TextBlock FontSize="12"
                                                                Text="{Binding PrimaryHint}"
                                                                Visibility="{Binding IsPrimary, Converter={StaticResource BoolToVisibility}}" />
                                                 </Border>
                                                 <Border Grid.Column="2" Style="{StaticResource Badge}">
-                                                    <TextBlock FontSize="9"
+                                                    <TextBlock FontSize="12"
                                                                Text="{Binding SourceHint}"
                                                                Visibility="{Binding IsExternal, Converter={StaticResource BoolToVisibility}}" />
                                                 </Border>
@@ -222,13 +222,13 @@
                                         HorizontalAlignment="Left"
                                         Margin="0,4,0,0" />
                                 <TextBlock Text="{Binding InstallLocationHint}"
-                                           Foreground="{DynamicResource TextMutedBrush}"
-                                           FontSize="10"
+                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                           FontSize="12"
                                            TextWrapping="Wrap"
                                            Margin="0,8,0,0" />
                                 <TextBlock Text="{Binding InstallLocationLimitText}"
-                                           Foreground="{DynamicResource TextMutedBrush}"
-                                           FontSize="10"
+                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                           FontSize="12"
                                            TextWrapping="Wrap"
                                            Margin="0,4,0,0" />
                             </StackPanel>
@@ -244,25 +244,25 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="{Binding GameItem.Title}"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               FontSize="10"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                               FontSize="12"
                                VerticalAlignment="Center" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
                         <TextBlock Text="{Binding GameItem.SizeText}"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                   FontSize="12"
                                    Margin="0,0,10,0"
                                    VerticalAlignment="Center" />
                         <TextBlock Text="{Binding GameItem.StatusText}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                   FontSize="12"
                                    VerticalAlignment="Center"
                                    Visibility="{Binding GameItem.ShowStatusText, Converter={StaticResource BoolToVisibility}}" />
                     </StackPanel>
                 </Grid>
             </StackPanel>
         </Border>
-        <Border Height="2" CornerRadius="1" Margin="16,0,16,0"
+        <Border Height="2" CornerRadius="{StaticResource MdShapeExtraSmall}" Margin="16,0,16,0"
                 Visibility="{Binding ShowNormalConfiguration, Converter={StaticResource BoolToVisibility}}"
                 Background="{Binding GameItem.Status, Converter={StaticResource DeploymentStatusBrush}}" />
 
@@ -279,13 +279,13 @@
                     <TextBlock Text="{Binding LoaderLabel}" Style="{StaticResource LabelText}" Margin="0" VerticalAlignment="Center" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
                         <TextBlock Text="{Binding LoaderItem.SizeText}"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                   FontSize="12"
                                    Margin="0,0,10,0"
                                    VerticalAlignment="Center" />
                         <TextBlock Text="{Binding LoaderItem.StatusText}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                   FontSize="12"
                                    VerticalAlignment="Center"
                                    Visibility="{Binding LoaderItem.ShowStatusText, Converter={StaticResource BoolToVisibility}}" />
                     </StackPanel>
@@ -304,7 +304,7 @@
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="{Binding Title}" />
                                     <TextBlock Text="{Binding VersionText}"
-                                               Foreground="{DynamicResource TextMutedBrush}"
+                                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                Margin="8,0,0,0"
                                                Visibility="{Binding HasVersion, Converter={StaticResource BoolToVisibility}}" />
                                 </StackPanel>
@@ -320,8 +320,8 @@
                               Visibility="{Binding HasLoaderVersions, Converter={StaticResource BoolToVisibility}}" />
                 </Grid>
                 <TextBlock Text="{Binding ComponentStatus}"
-                           Foreground="{DynamicResource TextSecondaryBrush}"
-                           FontSize="10"
+                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                           FontSize="12"
                            TextWrapping="Wrap"
                            Margin="0,8,0,0"
                            Visibility="{Binding ComponentStatus, Converter={StaticResource StringToVisibility}}" />
@@ -329,7 +329,7 @@
                              Visibility="{Binding IsLoadingComponents, Converter={StaticResource BoolToVisibility}}" />
             </StackPanel>
         </Border>
-        <Border Height="2" CornerRadius="1" Margin="16,0,16,0"
+        <Border Height="2" CornerRadius="{StaticResource MdShapeExtraSmall}" Margin="16,0,16,0"
                 Visibility="{Binding ShowNormalConfiguration, Converter={StaticResource BoolToVisibility}}"
                 Background="{Binding LoaderItem.Status, Converter={StaticResource DeploymentStatusBrush}}" />
 
@@ -349,13 +349,13 @@
                                VerticalAlignment="Center" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
                         <TextBlock Text="{Binding FabricApiItem.SizeText}"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                   FontSize="12"
                                    Margin="0,0,10,0"
                                    VerticalAlignment="Center" />
                         <TextBlock Text="{Binding FabricApiItem.StatusText}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                   FontSize="12"
                                    VerticalAlignment="Center"
                                    Visibility="{Binding FabricApiItem.ShowStatusText, Converter={StaticResource BoolToVisibility}}" />
                     </StackPanel>
@@ -365,18 +365,18 @@
                           SelectedItem="{Binding SelectedFabricApiVersion, Mode=TwoWay}"
                           ItemTemplate="{StaticResource DisplayNameItemTemplate}"
                           AutomationProperties.Name="Fabric API" />
-                <Border Background="{DynamicResource InputBrush}"
-                        CornerRadius="8"
+                <Border Background="{DynamicResource MdSurfaceContainerLowestBrush}"
+                        CornerRadius="{StaticResource MdShapeSmall}"
                         Padding="10,7"
                         Margin="0,8,0,0">
                     <TextBlock Text="{Binding FabricApiNoticeText}"
-                               Foreground="{DynamicResource TextMutedBrush}"
-                               FontSize="10"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                               FontSize="12"
                                TextWrapping="Wrap" />
                 </Border>
             </StackPanel>
         </Border>
-        <Border Height="2" CornerRadius="1" Margin="16,0,16,0"
+        <Border Height="2" CornerRadius="{StaticResource MdShapeExtraSmall}" Margin="16,0,16,0"
                 Visibility="{Binding ShowFabricApiRow, Converter={StaticResource BoolToVisibility}}"
                 Background="{Binding FabricApiItem.Status, Converter={StaticResource DeploymentStatusBrush}}" />
 
@@ -396,13 +396,13 @@
                                VerticalAlignment="Center" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
                         <TextBlock Text="{Binding OptiFineItem.SizeText}"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                   FontSize="12"
                                    Margin="0,0,10,0"
                                    VerticalAlignment="Center" />
                         <TextBlock Text="{Binding OptiFineItem.StatusText}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                   FontSize="12"
                                    VerticalAlignment="Center"
                                    Visibility="{Binding OptiFineItem.ShowStatusText, Converter={StaticResource BoolToVisibility}}" />
                     </StackPanel>
@@ -413,20 +413,20 @@
                           ItemTemplate="{StaticResource DisplayNameItemTemplate}"
                           AutomationProperties.Name="{Binding OptiFineLabel}" />
                 <TextBlock Text="{loc:Loc Key=instances.optifine.disabled}"
-                           Foreground="{DynamicResource TextMutedBrush}"
-                           FontSize="10"
+                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                           FontSize="12"
                            TextWrapping="Wrap"
                            Margin="0,8,0,0" />
             </StackPanel>
         </Border>
-        <Border Height="2" CornerRadius="1" Margin="16,0,16,0"
+        <Border Height="2" CornerRadius="{StaticResource MdShapeExtraSmall}" Margin="16,0,16,0"
                 Visibility="{Binding ShowOptiFineRow, Converter={StaticResource BoolToVisibility}}"
                 Background="{Binding OptiFineItem.Status, Converter={StaticResource DeploymentStatusBrush}}" />
 
         <!-- 普通模式的版本清单状态 -->
         <TextBlock Text="{Binding VersionStatus}"
-                   Foreground="{DynamicResource TextMutedBrush}"
-                   FontSize="10"
+                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                   FontSize="12"
                    TextWrapping="Wrap"
                    Margin="2,10,0,0"
                    Visibility="{Binding VersionStatus, Converter={StaticResource StringToVisibility}}" />
@@ -448,7 +448,7 @@
                                VerticalAlignment="Center" />
                     <TextBlock Grid.Column="1"
                                Text="{Binding ModpackModCountText}"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                FontSize="12"
                                Margin="10,0,0,0"
                                VerticalAlignment="Center" />
@@ -458,12 +458,12 @@
                             Style="{StaticResource GhostButton}" />
                 </Grid>
                 <TextBlock Text="{Binding ModpackComponentsNote}"
-                           Foreground="{DynamicResource TextMutedBrush}"
-                           FontSize="10"
+                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                           FontSize="12"
                            TextWrapping="Wrap"
                            Margin="0,6,0,0" />
 
-                <Border Height="1" Margin="0,10,0,0" Background="{DynamicResource BorderBrush}" />
+                <Border Height="1" Margin="0,10,0,0" Background="{DynamicResource MdOutlineSubtleBrush}" />
 
                 <!-- 整合包归档 -->
                 <Grid Margin="0,10,0,0">
@@ -472,23 +472,23 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="{Binding ModpackItem.Title}"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               FontSize="10"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                               FontSize="12"
                                VerticalAlignment="Center" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
                         <TextBlock Text="{Binding ModpackItem.SizeText}"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                   FontSize="12"
                                    Margin="0,0,10,0"
                                    VerticalAlignment="Center" />
                         <TextBlock Text="{Binding ModpackItem.StatusText}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                   FontSize="12"
                                    VerticalAlignment="Center"
                                    Visibility="{Binding ModpackItem.ShowStatusText, Converter={StaticResource BoolToVisibility}}" />
                     </StackPanel>
                 </Grid>
-                <Border Height="2" CornerRadius="1" Margin="16,6,16,0"
+                <Border Height="2" CornerRadius="{StaticResource MdShapeExtraSmall}" Margin="16,6,16,0"
                         Background="{Binding ModpackItem.Status, Converter={StaticResource DeploymentStatusBrush}}" />
 
                 <!-- Minecraft 游戏文件 -->
@@ -498,23 +498,23 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="{Binding GameItem.Title}"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               FontSize="10"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                               FontSize="12"
                                VerticalAlignment="Center" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
                         <TextBlock Text="{Binding GameItem.SizeText}"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                   FontSize="12"
                                    Margin="0,0,10,0"
                                    VerticalAlignment="Center" />
                         <TextBlock Text="{Binding GameItem.StatusText}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                   FontSize="12"
                                    VerticalAlignment="Center"
                                    Visibility="{Binding GameItem.ShowStatusText, Converter={StaticResource BoolToVisibility}}" />
                     </StackPanel>
                 </Grid>
-                <Border Height="2" CornerRadius="1" Margin="16,6,16,0"
+                <Border Height="2" CornerRadius="{StaticResource MdShapeExtraSmall}" Margin="16,6,16,0"
                         Background="{Binding GameItem.Status, Converter={StaticResource DeploymentStatusBrush}}" />
 
                 <!-- 加载器（原版整合包不选） -->
@@ -524,23 +524,23 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="{Binding LoaderItem.Title}"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               FontSize="10"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                               FontSize="12"
                                VerticalAlignment="Center" />
                     <StackPanel Grid.Column="1" Orientation="Horizontal">
                         <TextBlock Text="{Binding LoaderItem.SizeText}"
-                                   Foreground="{DynamicResource TextMutedBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                   FontSize="12"
                                    Margin="0,0,10,0"
                                    VerticalAlignment="Center" />
                         <TextBlock Text="{Binding LoaderItem.StatusText}"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   FontSize="10"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                   FontSize="12"
                                    VerticalAlignment="Center"
                                    Visibility="{Binding LoaderItem.ShowStatusText, Converter={StaticResource BoolToVisibility}}" />
                     </StackPanel>
                 </Grid>
-                <Border Height="2" CornerRadius="1" Margin="16,6,16,0"
+                <Border Height="2" CornerRadius="{StaticResource MdShapeExtraSmall}" Margin="16,6,16,0"
                         Background="{Binding LoaderItem.Status, Converter={StaticResource DeploymentStatusBrush}}" />
             </StackPanel>
         </Border>
@@ -558,7 +558,7 @@
                                FontSize="11" />
                     <TextBlock Grid.Column="1"
                                Text="{Binding ProgressPercentText}"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                FontSize="11"
                                Visibility="{Binding ProgressPercentText, Converter={StaticResource StringToVisibility}}" />
                 </Grid>
@@ -568,7 +568,7 @@
                              IsIndeterminate="{Binding ProgressIndeterminate}"
                              Visibility="{Binding ShowProgress, Converter={StaticResource BoolToVisibility}}" />
                 <TextBlock Text="{Binding ProgressText}"
-                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                            FontSize="11"
                            TextWrapping="Wrap"
                            Margin="0,8,0,0"
@@ -587,7 +587,7 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="{Binding StatusMessage}"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                FontSize="11"
                                TextWrapping="Wrap"
                                VerticalAlignment="Center" />
@@ -609,8 +609,8 @@
                     </StackPanel>
                 </Grid>
                 <TextBlock Text="{Binding ResetHintText}"
-                           Foreground="{DynamicResource TextMutedBrush}"
-                           FontSize="10"
+                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                           FontSize="12"
                            TextWrapping="Wrap"
                            Margin="0,8,0,0"
                            Visibility="{Binding ShowResetButton, Converter={StaticResource BoolToVisibility}}" />

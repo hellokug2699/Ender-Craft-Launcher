@@ -27,18 +27,18 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SurfaceHoverBrush}" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource MdSurfaceContainerHighBrush}" />
                             </Trigger>
                             <Trigger Property="IsSelected" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource SurfaceAltBrush}" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource MdSurfaceContainerLowBrush}" />
                             </Trigger>
                             <!-- 搜索命中与当前命中使用不同状态，互不覆盖级别颜色。 -->
                             <DataTrigger Binding="{Binding IsMatch}" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource WarningSoftBrush}" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource MdWarningContainerBrush}" />
                             </DataTrigger>
                             <DataTrigger Binding="{Binding IsCurrentMatch}" Value="True">
-                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource AccentSoftBrush}" />
-                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBorderBrush}" />
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource MdOutlinePrimaryBrush}" />
                                 <Setter TargetName="Bd" Property="BorderThickness" Value="1" />
                             </DataTrigger>
                         </ControlTemplate.Triggers>
@@ -158,23 +158,23 @@
             <!-- 目标会话不可用（logs.md §7.1）：保留说明，不静默改看其它会话。 -->
             <Border Margin="24,0,24,8"
                     Padding="10,6"
-                    CornerRadius="10"
-                    Background="{DynamicResource WarningSoftBrush}"
-                    BorderBrush="{DynamicResource WarningBorderBrush}"
+                    CornerRadius="{StaticResource MdShapeMedium}"
+                    Background="{DynamicResource MdWarningContainerBrush}"
+                    BorderBrush="{DynamicResource MdOutlineWarningBrush}"
                     BorderThickness="1"
                     Visibility="{Binding HasTargetUnavailable, Converter={StaticResource BoolToVisibility}}">
                 <TextBlock Text="{Binding TargetUnavailableMessage}"
-                           Foreground="{DynamicResource WarningBrush}"
-                           FontSize="10"
+                           Foreground="{DynamicResource MdWarningBrush}"
+                           FontSize="12"
                            TextWrapping="Wrap" />
             </Border>
 
             <!-- 实例快捷入口的筛选上下文（logs.md §7.2）。 -->
             <Border Margin="24,0,24,8"
                     Padding="10,6"
-                    CornerRadius="10"
-                    Background="{DynamicResource AccentSoftBrush}"
-                    BorderBrush="{DynamicResource AccentBorderBrush}"
+                    CornerRadius="{StaticResource MdShapeMedium}"
+                    Background="{DynamicResource MdPrimaryContainerBrush}"
+                    BorderBrush="{DynamicResource MdOutlinePrimaryBrush}"
                     BorderThickness="1"
                     Visibility="{Binding HasInstanceFocus, Converter={StaticResource BoolToVisibility}}">
                 <Grid>
@@ -183,8 +183,8 @@
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBlock Text="{Binding InstanceFocusMessage}"
-                               FontSize="10"
-                               Foreground="{DynamicResource AccentHoverBrush}"
+                               FontSize="12"
+                               Foreground="{DynamicResource MdPrimaryHoverBrush}"
                                TextWrapping="Wrap"
                                VerticalAlignment="Center" />
                     <Button Grid.Column="1"
@@ -217,7 +217,7 @@
                                 <Setter Property="Panel.ZIndex" Value="3" />
                                 <Setter Property="Width" Value="{x:Static sys:Double.NaN}" />
                                 <Setter Property="HorizontalAlignment" Value="Stretch" />
-                                <Setter Property="Background" Value="{DynamicResource BackgroundBrush}" />
+                                <Setter Property="Background" Value="{DynamicResource MdSurfaceBrush}" />
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
@@ -236,8 +236,8 @@
                                     HorizontalAlignment="Right"
                                     VerticalAlignment="Center">
                             <TextBlock Text="{Binding Sessions.Count}"
-                                       Foreground="{DynamicResource TextMutedBrush}"
-                                       FontSize="10"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                       FontSize="12"
                                        VerticalAlignment="Center" />
                             <Button Content="{loc:Loc Key=logs.sessionList.hide}"
                                     Command="{Binding ToggleSessionListCommand}"
@@ -289,20 +289,20 @@
                                                    ToolTip="{Binding Title}" />
                                         <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
                                             <TextBlock Text="{Binding StateText}"
-                                                       FontSize="10"
-                                                       Foreground="{DynamicResource AccentHoverBrush}" />
+                                                       FontSize="12"
+                                                       Foreground="{DynamicResource MdPrimaryHoverBrush}" />
                                             <TextBlock Text="{Binding PidText}"
-                                                       FontSize="10"
+                                                       FontSize="12"
                                                        Margin="8,0,0,0"
-                                                       Foreground="{DynamicResource TextMutedBrush}" />
+                                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
                                         </StackPanel>
                                         <TextBlock Text="{Binding StartedText}"
-                                                   FontSize="9"
-                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                    Margin="0,1,0,0" />
                                         <TextBlock Text="{Binding EvidenceHint}"
-                                                   FontSize="9"
-                                                   Foreground="{DynamicResource WarningBrush}"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource MdWarningBrush}"
                                                    Margin="0,2,0,0"
                                                    TextWrapping="Wrap"
                                                    Visibility="{Binding HasEvidenceHint, Converter={StaticResource BoolToVisibility}}" />
@@ -314,8 +314,8 @@
                                     <GroupStyle.HeaderTemplate>
                                         <DataTemplate>
                                             <TextBlock Text="{Binding Name}"
-                                                       Foreground="{DynamicResource TextMutedBrush}"
-                                                       FontSize="10"
+                                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                                       FontSize="12"
                                                        Style="{StaticResource EmphasisText}"
                                                        Margin="10,10,0,4" />
                                         </DataTemplate>
@@ -340,7 +340,7 @@
                         <TextBlock Text="{Binding EmptySessionsText}"
                                    Margin="14,10"
                                    FontSize="11"
-                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                    TextWrapping="Wrap"
                                    VerticalAlignment="Top">
                             <TextBlock.Style>
@@ -389,8 +389,8 @@
                                    Style="{StaticResource SectionText}"
                                    TextWrapping="Wrap" />
                         <TextBlock Text="{Binding SessionSummary}"
-                                   FontSize="10"
-                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                    Margin="0,2,0,0"
                                    TextWrapping="Wrap" />
                     </StackPanel>
@@ -436,13 +436,13 @@
                                     <Ellipse Width="6"
                                              Height="6"
                                              Margin="6,0,0,0"
-                                             Fill="{DynamicResource WarningBrush}"
+                                             Fill="{DynamicResource MdWarningBrush}"
                                              VerticalAlignment="Center"
                                              Visibility="{Binding Warning, Converter={StaticResource StringToVisibility}}" />
                                     <TextBlock Text="{Binding StatusText}"
-                                               FontSize="9"
+                                               FontSize="12"
                                                Margin="6,0,0,0"
-                                               Foreground="{DynamicResource TextMutedBrush}"
+                                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                VerticalAlignment="Center"
                                                TextTrimming="CharacterEllipsis"
                                                MaxWidth="140" />
@@ -463,8 +463,8 @@
                                 <StackPanel Orientation="Horizontal">
                                     <TextBlock Text="{Binding Title}" FontSize="11" />
                                     <TextBlock Text="{Binding StatusText}"
-                                               FontSize="9"
-                                               Foreground="{DynamicResource TextMutedBrush}"
+                                               FontSize="12"
+                                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                Margin="6,0,0,0"
                                                VerticalAlignment="Center" />
                                 </StackPanel>
@@ -497,7 +497,7 @@
                                       AutomationProperties.Name="{loc:Loc Key=logs.searchAndFilter}">
                             <StackPanel Orientation="Horizontal">
                                 <Path Data="{StaticResource IconFilter}"
-                                      Stroke="{DynamicResource TextSecondaryBrush}"
+                                      Stroke="{DynamicResource MdOnSurfaceVariantBrush}"
                                       StrokeThickness="1.3"
                                       Width="12"
                                       Height="12"
@@ -505,7 +505,7 @@
                                       VerticalAlignment="Center" />
                                 <TextBlock Text="{loc:Loc Key=logs.filter.short}"
                                            Margin="5,0,0,0"
-                                           FontSize="10"
+                                           FontSize="12"
                                            VerticalAlignment="Center" />
                             </StackPanel>
                         </ToggleButton>
@@ -536,14 +536,14 @@
                 <Border Grid.Row="2"
                         Margin="0,0,0,6"
                         Padding="10,5"
-                        CornerRadius="8"
-                        Background="{DynamicResource WarningSoftBrush}"
-                        BorderBrush="{DynamicResource WarningBorderBrush}"
+                        CornerRadius="{StaticResource MdShapeSmall}"
+                        Background="{DynamicResource MdWarningContainerBrush}"
+                        BorderBrush="{DynamicResource MdOutlineWarningBrush}"
                         BorderThickness="1"
                         Visibility="{Binding HasSourceWarning, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Text="{Binding SourceWarning}"
-                               FontSize="10"
-                               Foreground="{DynamicResource WarningBrush}"
+                               FontSize="12"
+                               Foreground="{DynamicResource MdWarningBrush}"
                                TextWrapping="Wrap" />
                 </Border>
 
@@ -585,20 +585,20 @@
                                             </Grid.ColumnDefinitions>
                                             <TextBlock Text="{Binding DisplayNumber}"
                                                        FontFamily="Consolas, Cascadia Mono, monospace"
-                                                       FontSize="10"
-                                                       Foreground="{DynamicResource TextMutedBrush}"
+                                                       FontSize="12"
+                                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                        HorizontalAlignment="Right"
                                                        Margin="0,1,8,1" />
                                             <TextBlock Grid.Column="1"
                                                        Text="{Binding TimestampText}"
                                                        FontFamily="Consolas, Cascadia Mono, monospace"
-                                                       FontSize="10"
-                                                       Foreground="{DynamicResource TextMutedBrush}"
+                                                       FontSize="12"
+                                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                        Margin="0,1,6,1" />
                                             <TextBlock Grid.Column="2"
                                                        Text="{Binding LevelText}"
                                                        FontFamily="Consolas, Cascadia Mono, monospace"
-                                                       FontSize="10"
+                                                       FontSize="12"
                                                        Foreground="{Binding Level, Converter={StaticResource LogLevelBrush}}"
                                                        Margin="0,1,4,1" />
                                             <TextBox Grid.Column="3"
@@ -623,7 +623,7 @@
                             <TextBlock Text="{Binding EmptyLinesText}"
                                        Margin="18"
                                        FontSize="11"
-                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                        TextWrapping="Wrap"
                                        HorizontalAlignment="Center"
                                        VerticalAlignment="Center"
@@ -685,8 +685,8 @@
                                 <TextBlock Text="{Binding Evidence.Count}"
                                            HorizontalAlignment="Right"
                                            VerticalAlignment="Center"
-                                           FontSize="10"
-                                           Foreground="{DynamicResource TextMutedBrush}" />
+                                           FontSize="12"
+                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
                             </Grid>
                             <ListBox Grid.Row="1"
                                      ItemsSource="{Binding Evidence}"
@@ -713,19 +713,19 @@
                                                            TextWrapping="Wrap" />
                                                 <TextBlock Grid.Column="1"
                                                            Text="{Binding OwnershipText}"
-                                                           FontSize="9"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           FontSize="12"
+                                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                                            VerticalAlignment="Center"
                                                            Margin="6,0,0,0" />
                                             </Grid>
                                             <TextBlock Text="{Binding Summary}"
-                                                       FontSize="9"
-                                                       Foreground="{DynamicResource TextMutedBrush}"
+                                                       FontSize="12"
+                                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                        Margin="0,2,0,0"
                                                        TextWrapping="Wrap" />
                                             <TextBlock Text="{Binding WarningText}"
-                                                       FontSize="9"
-                                                       Foreground="{DynamicResource WarningBrush}"
+                                                       FontSize="12"
+                                                       Foreground="{DynamicResource MdWarningBrush}"
                                                        TextWrapping="Wrap"
                                                        Margin="0,2,0,0"
                                                        Visibility="{Binding HasWarning, Converter={StaticResource BoolToVisibility}}" />
@@ -753,10 +753,10 @@
                             Padding="12,10"
                             HorizontalAlignment="Right"
                             VerticalAlignment="Top"
-                            Background="{DynamicResource SurfaceAltBrush}"
-                            BorderBrush="{DynamicResource BorderStrongBrush}"
+                            Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                            BorderBrush="{DynamicResource MdOutlineStrongBrush}"
                             BorderThickness="1"
-                            CornerRadius="12"
+                            CornerRadius="{StaticResource MdShapeMedium}"
                             Visibility="{Binding IsFilterPanelOpen, Converter={StaticResource BoolToVisibility}}">
                         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                             <Grid>
@@ -783,7 +783,7 @@
                                               AutomationProperties.Name="{loc:Loc Key=logs.filter.close}"
                                               ToolTip="{loc:Loc Key=logs.filter.close}">
                                     <Path Data="{StaticResource IconClose}"
-                                          Stroke="{DynamicResource TextMutedBrush}"
+                                          Stroke="{DynamicResource MdOnSurfaceSubtleBrush}"
                                           StrokeThickness="1.4"
                                           Width="10"
                                           Height="10"
@@ -802,8 +802,8 @@
                                              Margin="0,0,6,0" />
                                     <TextBlock Grid.Column="1"
                                                Text="{Binding SearchStatus}"
-                                               FontSize="10"
-                                               Foreground="{DynamicResource TextMutedBrush}"
+                                               FontSize="12"
+                                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                VerticalAlignment="Center"
                                                TextWrapping="Wrap"
                                                MaxWidth="150" />
@@ -834,7 +834,7 @@
 
                                 <Border Grid.Row="3" Grid.ColumnSpan="2"
                                         Height="1"
-                                        Background="{DynamicResource BorderSoftBrush}"
+                                        Background="{DynamicResource MdOutlineVariantBrush}"
                                         Margin="0,2,0,6" />
 
                                 <WrapPanel Grid.Row="4" Grid.ColumnSpan="2">
@@ -853,8 +853,8 @@
                                     <CheckBox Content="{loc:Loc Key=logs.filter.onlyWarnings}"
                                               IsChecked="{Binding OnlyWarningsAndErrors, Mode=TwoWay}" Margin="0,0,10,6" />
                                     <TextBlock Text="{loc:Loc Key=logs.filter.thread}"
-                                               FontSize="10"
-                                               Foreground="{DynamicResource TextMutedBrush}"
+                                               FontSize="12"
+                                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                VerticalAlignment="Center"
                                                Margin="0,0,6,6" />
                                     <TextBox Text="{Binding ThreadFilter, UpdateSourceTrigger=PropertyChanged}"
@@ -864,8 +864,8 @@
                                             Command="{Binding ClearFiltersCommand}"
                                             Style="{StaticResource ReaderToolButton}" />
                                     <TextBlock Text="{loc:Loc Key=logs.filter.unparsedHint}"
-                                               FontSize="10"
-                                               Foreground="{DynamicResource TextMutedBrush}"
+                                               FontSize="12"
+                                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                VerticalAlignment="Center"
                                                Margin="10,0,0,6"
                                                TextWrapping="Wrap" />
@@ -883,13 +883,13 @@
                     </Grid.ColumnDefinitions>
                     <StackPanel>
                         <TextBlock Text="{Binding StatusMessage}"
-                                   FontSize="10"
-                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                    TextWrapping="Wrap" />
                         <!-- F-09 S5：停滞提示只表达不确定，不判定卡死。 -->
                         <TextBlock Text="{Binding StallHint}"
-                                   FontSize="10"
-                                   Foreground="{DynamicResource WarningBrush}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource MdWarningBrush}"
                                    TextWrapping="Wrap"
                                    Margin="0,2,0,0"
                                    Visibility="{Binding HasStallHint, Converter={StaticResource BoolToVisibility}}" />
@@ -914,8 +914,8 @@
                                 IsEnabled="{Binding CanLoadNewer}"
                                 Visibility="{Binding IsEvidenceSource, Converter={StaticResource BoolToVisibility}}" />
                         <TextBlock Text="{Binding LoadedRangeText}"
-                                   FontSize="10"
-                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                    VerticalAlignment="Center"
                                    Margin="6,0,0,0" />
                     </StackPanel>

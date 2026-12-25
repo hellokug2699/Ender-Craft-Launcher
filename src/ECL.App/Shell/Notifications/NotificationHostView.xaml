@@ -27,10 +27,10 @@
                         <Style TargetType="Border" BasedOn="{StaticResource Card}">
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding Severity}" Value="Error">
-                                    <Setter Property="BorderBrush" Value="{DynamicResource DangerBorderBrush}" />
+                                    <Setter Property="BorderBrush" Value="{DynamicResource MdOutlineErrorBrush}" />
                                 </DataTrigger>
                                 <DataTrigger Binding="{Binding Severity}" Value="Warning">
-                                    <Setter Property="BorderBrush" Value="{DynamicResource WarningBrush}" />
+                                    <Setter Property="BorderBrush" Value="{DynamicResource MdWarningBrush}" />
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
@@ -46,13 +46,13 @@
                                        FontSize="12"
                                        TextWrapping="Wrap" />
                             <TextBlock Text="{Binding Message}"
-                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                        FontSize="11"
                                        TextWrapping="Wrap"
                                        Margin="0,4,0,0" />
                             <TextBlock Text="{loc:Loc Key=notification.host.openHint}"
-                                       Foreground="{DynamicResource TextMutedBrush}"
-                                       FontSize="9"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                       FontSize="12"
                                        Margin="0,4,0,0"
                                        Visibility="{Binding CanNavigate, Converter={StaticResource BoolToVisibility}}" />
                         </StackPanel>

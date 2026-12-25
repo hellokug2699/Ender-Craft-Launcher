@@ -26,13 +26,13 @@
                                        Margin="0,0,6,0">
                                 <TextBlock.Style>
                                     <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-                                        <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+                                        <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceSubtleBrush}" />
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding MarkerKey}" Value="red">
-                                                <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource MdErrorBrush}" />
                                             </DataTrigger>
                                             <DataTrigger Binding="{Binding MarkerKey}" Value="yellow">
-                                                <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource MdWarningBrush}" />
                                             </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
@@ -40,7 +40,7 @@
                             </TextBlock>
                             <TextBlock Text="{Binding CountText}"
                                        FontSize="11"
-                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                        VerticalAlignment="Center" />
                         </StackPanel>
                     </Grid>
@@ -73,22 +73,22 @@
                                                VerticalAlignment="Center">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-                                                <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceSubtleBrush}" />
                                                 <Style.Triggers>
                                                     <DataTrigger Binding="{Binding LevelKey}" Value="high">
-                                                        <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource MdErrorBrush}" />
                                                     </DataTrigger>
                                                     <DataTrigger Binding="{Binding LevelKey}" Value="confirmed">
-                                                        <Setter Property="Foreground" Value="{DynamicResource DangerBrush}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource MdErrorBrush}" />
                                                     </DataTrigger>
                                                     <DataTrigger Binding="{Binding LevelKey}" Value="suspicious">
-                                                        <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource MdWarningBrush}" />
                                                     </DataTrigger>
                                                     <DataTrigger Binding="{Binding LevelKey}" Value="notice">
-                                                        <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource MdWarningBrush}" />
                                                     </DataTrigger>
                                                     <DataTrigger Binding="{Binding LevelKey}" Value="unknown">
-                                                        <Setter Property="Foreground" Value="{DynamicResource WarningBrush}" />
+                                                        <Setter Property="Foreground" Value="{DynamicResource MdWarningBrush}" />
                                                     </DataTrigger>
                                                 </Style.Triggers>
                                             </Style>
@@ -98,7 +98,7 @@
                                     <TextBlock Grid.Column="1"
                                                Text="{Binding LevelText}"
                                                FontSize="11"
-                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                                VerticalAlignment="Center"
                                                TextTrimming="CharacterEllipsis" />
 
@@ -106,11 +106,11 @@
                                         <TextBlock Text="{Binding LocationText}"
                                                    ToolTip="{Binding LocationText}"
                                                    FontSize="12"
-                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                   Foreground="{DynamicResource MdOnSurfaceBrush}"
                                                    TextTrimming="CharacterEllipsis" />
                                         <TextBlock Text="{Binding StateText}"
-                                                   FontSize="10"
-                                                   Foreground="{DynamicResource TextMutedBrush}"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                    Visibility="{Binding HasStateText, Converter={StaticResource BoolToVisibility}}" />
                                     </StackPanel>
 
@@ -168,19 +168,19 @@
                                            SecondaryVisibility="{Binding ShowSolveButton, Converter={StaticResource BoolToVisibility}}">
                 <controls:SecurityStatusCircle.Style>
                     <Style TargetType="{x:Type controls:SecurityStatusCircle}">
-                        <Setter Property="StatusBrush" Value="{DynamicResource AccentBrush}" />
+                        <Setter Property="StatusBrush" Value="{DynamicResource MdPrimaryBrush}" />
                         <Style.Triggers>
                             <DataTrigger Binding="{Binding StatusKey}" Value="green">
-                                <Setter Property="StatusBrush" Value="{DynamicResource SuccessBrush}" />
+                                <Setter Property="StatusBrush" Value="{DynamicResource MdSuccessBrush}" />
                             </DataTrigger>
                             <DataTrigger Binding="{Binding StatusKey}" Value="yellow">
-                                <Setter Property="StatusBrush" Value="{DynamicResource WarningBrush}" />
+                                <Setter Property="StatusBrush" Value="{DynamicResource MdWarningBrush}" />
                             </DataTrigger>
                             <DataTrigger Binding="{Binding StatusKey}" Value="red">
-                                <Setter Property="StatusBrush" Value="{DynamicResource DangerBrush}" />
+                                <Setter Property="StatusBrush" Value="{DynamicResource MdErrorBrush}" />
                             </DataTrigger>
                             <DataTrigger Binding="{Binding StatusKey}" Value="blue">
-                                <Setter Property="StatusBrush" Value="{DynamicResource AccentBrush}" />
+                                <Setter Property="StatusBrush" Value="{DynamicResource MdPrimaryBrush}" />
                             </DataTrigger>
                         </Style.Triggers>
                     </Style>
@@ -196,7 +196,7 @@
 
             <TextBlock Text="{Binding DetailText}"
                        FontSize="12"
-                       Foreground="{DynamicResource TextSecondaryBrush}"
+                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                        TextAlignment="Center"
                        TextWrapping="Wrap"
                        MaxWidth="{StaticResource PageMaxContentWidth}"
@@ -227,12 +227,12 @@
                                Style="{StaticResource LabelText}" />
                     <TextBlock Text="{Binding CoverageText}"
                                FontSize="11"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                TextWrapping="Wrap"
                                Margin="0,4,0,0" />
                     <TextBlock Text="{loc:Loc Key=security.scan.pathHidden}"
-                               FontSize="10"
-                               Foreground="{DynamicResource TextMutedBrush}"
+                               FontSize="12"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                TextWrapping="Wrap"
                                Margin="0,4,0,0" />
                 </StackPanel>
@@ -244,7 +244,7 @@
                     Visibility="{Binding ShowActionHint, Converter={StaticResource BoolToVisibility}}">
                 <TextBlock Text="{Binding ActionHintText}"
                            FontSize="11"
-                           Foreground="{DynamicResource TextSecondaryBrush}"
+                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                            TextWrapping="Wrap" />
             </Border>
 
@@ -258,7 +258,7 @@
                                Style="{StaticResource SectionText}" />
                     <TextBlock Text="{loc:Loc Key=security.notScanned.description}"
                                FontSize="11"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                TextWrapping="Wrap"
                                Margin="0,6,0,0" />
                 </StackPanel>

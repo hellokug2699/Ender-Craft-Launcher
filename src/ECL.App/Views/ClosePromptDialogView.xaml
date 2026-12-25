@@ -10,12 +10,12 @@
                    TextWrapping="Wrap"
                    FontSize="13"
                    LineHeight="20"
-                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                   Foreground="{DynamicResource MdOnSurfaceBrush}" />
 
         <TextBlock Text="{Binding MinimizeUnavailableText}"
                    TextWrapping="Wrap"
-                   FontSize="10"
-                   Foreground="{DynamicResource WarningBrush}"
+                   FontSize="12"
+                   Foreground="{DynamicResource MdWarningBrush}"
                    Margin="0,10,0,0"
                    Visibility="{Binding HasMinimizeUnavailableReason, Converter={StaticResource BoolToVisibility}}" />
 
