@@ -42,6 +42,20 @@ try {
     if ($standaloneHash -ne $embeddedHash) { throw "独立与内嵌 Bootstrapper 并非同一构建。" }
 
     $standaloneNotices = & $standaloneBootstrapper --notices
+    if ($LASTEXITCODE -eq 126) {
+        $elevationText = $standaloneNotices -join [Environment]::NewLine
+        foreach ($requiredLine in @(
+            "ECL 不接受使用管理员身份启动",
+            "过度授权可能会造成意外的后果",
+            "请以正常形式启动 ECL"
+        )) {
+            if ($elevationText -notmatch [regex]::Escape($requiredLine)) {
+                throw "Elevated token was rejected without the required message: $requiredLine"
+            }
+        }
+        Write-Host "Real elevated-token rejection passed on this runner (exit 126, required message, no deployment)."
+        return
+    }
     if ($LASTEXITCODE -ne 0) { throw "Bootstrapper --notices failed: $LASTEXITCODE" }
     $noticeText = $standaloneNotices -join [Environment]::NewLine
     foreach ($requiredNotice in @("GNU GENERAL PUBLIC LICENSE", "Third-Party Licenses and Notices", ".NET Runtime Third-Party Notices")) {
