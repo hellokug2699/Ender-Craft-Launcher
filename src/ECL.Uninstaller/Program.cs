@@ -9,6 +9,13 @@ internal static class Program
 {
     private static int Main(string[] args)
     {
+        var elevation = ProcessElevationGuard.InspectCurrentProcess();
+        if (ProcessElevationGuard.GetRejectionMessage(elevation) is { } elevationMessage)
+        {
+            Console.Error.WriteLine(elevationMessage);
+            return BootstrapperExitCodes.ElevationRefused;
+        }
+
         var installRoot = ReadValue(args, "--install-root") ?? AppContext.BaseDirectory;
         var confirmed = args.Any(argument => string.Equals(argument, "--yes", StringComparison.OrdinalIgnoreCase));
         var silent = args.Any(argument => string.Equals(argument, "--silent", StringComparison.OrdinalIgnoreCase));

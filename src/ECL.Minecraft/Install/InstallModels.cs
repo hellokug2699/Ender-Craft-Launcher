@@ -18,6 +18,7 @@ public enum InstallStage
     FabricApi,
     OptiFine,
     Completed,
+    Download,
 }
 
 public sealed record InstallProgress(
@@ -38,6 +39,15 @@ public sealed record InstallProgress(
     public double BytesPerSecond { get; init; }
 
     public bool IsPaused { get; init; }
+
+    /// <summary>统一下载批次当前文件所属的原始安装阶段；没有活动文件时为空。</summary>
+    public InstallStage? CurrentFileStage { get; init; }
+
+    /// <summary>当前文件类别的本地化名称，供进度与任务中心直接显示。</summary>
+    public string? CurrentFileCategory { get; init; }
+
+    /// <summary>总字节是否来自完整的已知大小清单。</summary>
+    public bool IsTotalBytesKnown { get; init; } = true;
 }
 
 public sealed record InstallReport(

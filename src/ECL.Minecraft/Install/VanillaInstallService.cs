@@ -475,30 +475,19 @@ public sealed class VanillaInstallService : IVersionInstallService, IInstanceCon
         var skippedFiles = 0;
         long bytes = 0;
 
-        var clientResult = await InstallClientAsync(instance, version, transaction, progress, cancellationToken)
+        var mainFiles = await InstallMainFilesAsync(
+                instance,
+                version,
+                transaction,
+                progress,
+                cancellationToken)
             .ConfigureAwait(false);
-        if (clientResult is null)
+        if (!mainFiles.IsSuccess)
         {
-            return Result<InstallReport>.Fail("install.client_missing", _localizer.Get("install.error.clientMissing"));
+            return Result<InstallReport>.Fail(mainFiles.Error!);
         }
 
-        Add(clientResult, ref downloadedFiles, ref skippedFiles, ref bytes);
-
-        var libraryResult = await InstallLibrariesAsync(version, transaction, progress, cancellationToken)
-            .ConfigureAwait(false);
-        Add(libraryResult, ref downloadedFiles, ref skippedFiles, ref bytes);
-
-        var assetResult = await InstallAssetsAsync(version, transaction, progress, cancellationToken).ConfigureAwait(false);
-        if (assetResult is null)
-        {
-            return Result<InstallReport>.Fail("install.assets_missing", _localizer.Get("install.error.assetsMissing"));
-        }
-
-        Add(assetResult, ref downloadedFiles, ref skippedFiles, ref bytes);
-
-        var loggingResult = await InstallLoggingAsync(version, transaction, progress, cancellationToken)
-            .ConfigureAwait(false);
-        Add(loggingResult, ref downloadedFiles, ref skippedFiles, ref bytes);
+        Add(mainFiles.Value!, ref downloadedFiles, ref skippedFiles, ref bytes);
 
         var components = new List<string>();
 
@@ -957,12 +946,118 @@ public sealed class VanillaInstallService : IVersionInstallService, IInstanceCon
         return merged;
     }
 
-    private async Task<DownloadBatchResult?> InstallClientAsync(
+    /// <summary>
+    /// 将已知的 Client、Libraries、Assets Objects 与 Logging 组织为一个下载计划。
+    /// Asset Index 是计划的输入，必须先校验并解析；其余目标在执行前一次登记，
+    /// 下载引擎再统一并发，避免多个旧批次争用事务与连接生命周期。
+    /// </summary>
+    private async Task<Result<DownloadBatchResult>> InstallMainFilesAsync(
         GameInstance instance,
         MinecraftVersion version,
         InstallTransaction transaction,
         IProgress<InstallProgress>? progress,
         CancellationToken cancellationToken)
+    {
+        var planned = new List<PlannedInstallDownload>();
+
+        var clientRequest = CreateClientRequest(instance, version);
+        if (clientRequest is null)
+        {
+            return Result<DownloadBatchResult>.Fail(
+                "install.client_missing",
+                _localizer.Get("install.error.clientMissing"));
+        }
+
+        planned.Add(PrepareDownload(clientRequest, InstallStage.Client, "install.download.client"));
+        planned.AddRange(CreateLibraryRequests(version)
+            .Select(request => PrepareDownload(request, InstallStage.Libraries, "install.download.libraries")));
+
+        var assetRequests = await CreateAssetRequestsAsync(version, transaction, cancellationToken)
+            .ConfigureAwait(false);
+        if (assetRequests is null)
+        {
+            return Result<DownloadBatchResult>.Fail(
+                "install.assets_missing",
+                _localizer.Get("install.error.assetsMissing"));
+        }
+
+        planned.AddRange(assetRequests.Select(
+            request => PrepareDownload(request, InstallStage.Assets, "install.download.assets")));
+
+        var loggingRequest = CreateLoggingRequest(version);
+        if (loggingRequest is not null)
+        {
+            planned.Add(PrepareDownload(loggingRequest, InstallStage.Logging, "install.download.logging"));
+        }
+
+        var plan = InstallDownloadPlanner.Merge(planned);
+        if (plan.Items is null)
+        {
+            var conflict = plan.Conflict!;
+            var destination = Path.GetFullPath(conflict.Incoming.Request.DestinationPath);
+            return Result<DownloadBatchResult>.Fail(
+                "install.download_conflict",
+                _localizer.Get(
+                    "install.error.downloadConflict",
+                    destination,
+                    _localizer.Get(conflict.Existing.CategoryMessageKey),
+                    _localizer.Get(conflict.Incoming.CategoryMessageKey)));
+        }
+
+        var items = plan.Items;
+        foreach (var item in items)
+        {
+            transaction.TrackFile(item.Request.DestinationPath);
+        }
+
+        var requests = items.Select(item => item.Request).ToArray();
+        var lookup = items.ToDictionary(
+            item => Path.GetFullPath(item.Request.DestinationPath),
+            StringComparer.OrdinalIgnoreCase);
+        var totalBytes = requests.Sum(request => request.Size ?? 0);
+        var message = _localizer.Get("install.stage.download");
+        progress?.Report(new InstallProgress(
+            InstallStage.Download,
+            message,
+            0,
+            requests.Length,
+            0,
+            totalBytes,
+            null)
+        {
+            IsTotalBytesKnown = requests.All(request => request.Size.HasValue),
+        });
+
+        var forwarding = new ForwardingProgress<DownloadProgress>(download =>
+        {
+            PlannedInstallDownload? current = null;
+            if (!string.IsNullOrWhiteSpace(download.DestinationPath))
+            {
+                lookup.TryGetValue(download.DestinationPath, out current);
+            }
+
+            progress?.Report(new InstallProgress(
+                InstallStage.Download,
+                message,
+                download.CompletedFiles,
+                download.TotalFiles,
+                download.CompletedBytes,
+                download.TotalBytes,
+                download.CurrentFile)
+            {
+                BytesPerSecond = download.BytesPerSecond,
+                IsPaused = download.IsPaused,
+                CurrentFileStage = current?.Stage,
+                CurrentFileCategory = current is null ? null : _localizer.Get(current.CategoryMessageKey),
+                IsTotalBytesKnown = download.IsTotalBytesKnown,
+            });
+        });
+
+        return Result<DownloadBatchResult>.Ok(
+            await _downloads.DownloadAsync(requests, forwarding, cancellationToken).ConfigureAwait(false));
+    }
+
+    private DownloadRequest? CreateClientRequest(GameInstance instance, MinecraftVersion version)
     {
         var client = version.Downloads?.Client;
         if (string.IsNullOrWhiteSpace(client?.Url))
@@ -970,35 +1065,21 @@ public sealed class VanillaInstallService : IVersionInstallService, IInstanceCon
             return null;
         }
 
-        var request = CreateRequest(
+        return CreateRequest(
             VersionFilePlanner.GetClientJarPath(_paths, instance.VersionId),
             client.Url,
             client.Sha1,
             client.Size,
             $"{instance.VersionId}.jar");
-
-        return await DownloadBatchAsync(
-                InstallStage.Client,
-                "install.stage.client",
-                [request],
-                transaction,
-                progress,
-                cancellationToken)
-            .ConfigureAwait(false);
     }
 
-    private async Task<DownloadBatchResult> InstallLibrariesAsync(
-        MinecraftVersion version,
-        InstallTransaction transaction,
-        IProgress<InstallProgress>? progress,
-        CancellationToken cancellationToken)
+    private IEnumerable<DownloadRequest> CreateLibraryRequests(MinecraftVersion version)
     {
         var plan = PlatformLibrarySelector.Plan(
             version.Libraries,
             LibraryRules.CurrentOsName,
             LibraryRules.CurrentArch);
 
-        var requests = new List<DownloadRequest>();
         foreach (var artifact in PlatformLibrarySelector.GetDownloadArtifacts(plan))
         {
             if (artifact.Path is null)
@@ -1012,28 +1093,18 @@ public sealed class VanillaInstallService : IVersionInstallService, IInstanceCon
                 url = new Uri(new Uri(OfficialLibrariesRoot), artifact.Path.Replace('\\', '/')).ToString();
             }
 
-            requests.Add(CreateRequest(
+            yield return CreateRequest(
                 VersionFilePlanner.GetLibraryPath(_paths, artifact),
                 url,
                 artifact.Sha1,
                 artifact.Size,
-                Path.GetFileName(artifact.Path)));
+                Path.GetFileName(artifact.Path));
         }
-
-        return await DownloadBatchAsync(
-                InstallStage.Libraries,
-                "install.stage.libraries",
-                requests,
-                transaction,
-                progress,
-                cancellationToken)
-            .ConfigureAwait(false);
     }
 
-    private async Task<DownloadBatchResult?> InstallAssetsAsync(
+    private async Task<IReadOnlyList<DownloadRequest>?> CreateAssetRequestsAsync(
         MinecraftVersion version,
         InstallTransaction transaction,
-        IProgress<InstallProgress>? progress,
         CancellationToken cancellationToken)
     {
         var assetIndex = version.AssetIndex;
@@ -1060,7 +1131,6 @@ public sealed class VanillaInstallService : IVersionInstallService, IInstanceCon
 
         var requests = new List<DownloadRequest>();
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-
         foreach (var asset in index.Objects.Values)
         {
             if (string.IsNullOrWhiteSpace(asset.Hash) || !seen.Add(asset.Hash))
@@ -1069,49 +1139,41 @@ public sealed class VanillaInstallService : IVersionInstallService, IInstanceCon
             }
 
             var relative = $"{asset.Hash[..2]}/{asset.Hash}";
-            var officialUrl = OfficialAssetsRoot + relative;
-            var destination = VersionFilePlanner.GetAssetObjectPath(_paths, asset.Hash);
-            requests.Add(CreateRequest(destination, officialUrl, asset.Hash, asset.Size, relative));
+            requests.Add(CreateRequest(
+                VersionFilePlanner.GetAssetObjectPath(_paths, asset.Hash),
+                OfficialAssetsRoot + relative,
+                asset.Hash,
+                asset.Size,
+                relative));
         }
 
-        return await DownloadBatchAsync(
-                InstallStage.Assets,
-                "install.stage.assets",
-                requests,
-                transaction,
-                progress,
-                cancellationToken)
-            .ConfigureAwait(false);
+        return requests;
     }
 
-    private async Task<DownloadBatchResult> InstallLoggingAsync(
-        MinecraftVersion version,
-        InstallTransaction transaction,
-        IProgress<InstallProgress>? progress,
-        CancellationToken cancellationToken)
+    private DownloadRequest? CreateLoggingRequest(MinecraftVersion version)
     {
         var file = version.Logging?.Client?.File;
         if (file is null || string.IsNullOrWhiteSpace(file.Id) || string.IsNullOrWhiteSpace(file.Url))
         {
-            return new DownloadBatchResult(0, 0, 0);
+            return null;
         }
 
-        var request = CreateRequest(
+        return CreateRequest(
             VersionFilePlanner.GetLoggingFilePath(_paths, file.Id),
             file.Url,
             file.Sha1,
             file.Size,
             file.Id);
-
-        return await DownloadBatchAsync(
-                InstallStage.Logging,
-                "install.stage.logging",
-                [request],
-                transaction,
-                progress,
-                cancellationToken)
-            .ConfigureAwait(false);
     }
+
+    private PlannedInstallDownload PrepareDownload(
+        DownloadRequest request,
+        InstallStage stage,
+        string categoryMessageKey) =>
+        new(
+            request with { FailureContext = _localizer.Get(categoryMessageKey) },
+            stage,
+            categoryMessageKey);
 
     private async Task<Result<(DownloadBatchResult Result, string Version)>> InstallFabricApiAsync(
         GameInstance instance,
@@ -1276,6 +1338,7 @@ public sealed class VanillaInstallService : IVersionInstallService, IInstanceCon
             {
                 BytesPerSecond = download.BytesPerSecond,
                 IsPaused = download.IsPaused,
+                IsTotalBytesKnown = download.IsTotalBytesKnown,
             }));
 
         return await _downloads
@@ -1455,12 +1518,14 @@ public sealed class VanillaInstallService : IVersionInstallService, IInstanceCon
     private static OperationProgressUpdate MapInstallProgress(InstallProgress progress) => new()
     {
         StageId = InstallStageId(progress.Stage),
-        StageText = progress.Message,
+        StageText = progress.CurrentFileCategory is null
+            ? progress.Message
+            : $"{progress.Message} · {progress.CurrentFileCategory}",
         CurrentItem = progress.CurrentFile,
         Completed = progress.CompletedFiles,
         Total = progress.TotalFiles > 0 ? progress.TotalFiles : null,
         BytesDownloaded = progress.CompletedBytes,
-        TotalBytes = progress.TotalBytes > 0 ? progress.TotalBytes : null,
+        TotalBytes = progress.IsTotalBytesKnown && progress.TotalBytes > 0 ? progress.TotalBytes : null,
         BytesPerSecond = progress.BytesPerSecond > 0 ? progress.BytesPerSecond : null,
         IsPaused = progress.IsPaused,
     };
@@ -1478,6 +1543,7 @@ public sealed class VanillaInstallService : IVersionInstallService, IInstanceCon
         InstallStage.FabricApi => "install.fabric-api",
         InstallStage.OptiFine => "install.optifine",
         InstallStage.Completed => "install.completed",
+        InstallStage.Download => "install.download",
         _ => "install",
     };
 

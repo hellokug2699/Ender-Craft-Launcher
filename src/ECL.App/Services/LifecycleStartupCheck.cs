@@ -52,7 +52,8 @@ public sealed class LifecycleStartupCheck(
         }
 
         var attention = report.NeedsRecoveryCount + report.ResumableCount +
-                        report.CleanableSourceCount + report.OrphanCount;
+                        report.CleanableSourceCount + report.OrphanCount +
+                        report.InvalidJournalCount;
         if (attention == 0)
         {
             logger.LogInformation(
@@ -63,11 +64,13 @@ public sealed class LifecycleStartupCheck(
 
         logger.LogWarning(
             "启动自检发现待处理的生命周期状态：需要恢复 {NeedsRecovery}，可继续 {Resumable}，" +
-            "可清理退休源 {CleanableSource}，无 journal 残留 {Orphans}。不会自动执行任何恢复。",
+            "可清理退休源 {CleanableSource}，无 journal 残留 {Orphans}，" +
+            "无法解析的 journal {Invalid}。不会自动执行任何恢复。",
             report.NeedsRecoveryCount,
             report.ResumableCount,
             report.CleanableSourceCount,
-            report.OrphanCount);
+            report.OrphanCount,
+            report.InvalidJournalCount);
 
         if (!dialogs.IsAvailable)
         {
@@ -87,7 +90,8 @@ public sealed class LifecycleStartupCheck(
                             report.NeedsRecoveryCount,
                             report.ResumableCount,
                             report.CleanableSourceCount,
-                            report.OrphanCount),
+                            report.OrphanCount,
+                            report.InvalidJournalCount),
                         localizer.Get("lifecycle.startup.ok")),
                     Severity = DialogSeverity.Warning,
                     CloseOutcome = DialogOutcome.Primary,

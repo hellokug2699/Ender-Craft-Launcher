@@ -21,11 +21,18 @@ public sealed record InstanceLifecycleOrphan(
     string? InstanceId,
     string Detail);
 
+public sealed record InvalidInstanceLifecycleJournal(
+    string Path,
+    string Detail);
+
 public sealed record InstanceLifecycleRecoveryReport(
     DateTimeOffset ScannedAt,
     IReadOnlyList<InstanceLifecycleRecoveryEntry> Entries,
     IReadOnlyList<InstanceLifecycleOrphan> Orphans)
 {
+    /// <summary>存在但无法解析的 journal；不能把这类恢复材料静默当成“没有记录”。</summary>
+    public IReadOnlyList<InvalidInstanceLifecycleJournal> InvalidJournals { get; init; } = [];
+
     public int NeedsRecoveryCount => Entries.Count(entry => entry.Record.NeedsRecovery);
 
     public int ResumableCount => Entries.Count(entry => entry.Action is "resume" or "resume_purge");
@@ -33,6 +40,8 @@ public sealed record InstanceLifecycleRecoveryReport(
     public int CleanableSourceCount => Entries.Count(entry => entry.Action == "cleanup_source");
 
     public int OrphanCount => Orphans.Count;
+
+    public int InvalidJournalCount => InvalidJournals.Count;
 }
 
 public sealed record InstanceLifecycleSourceCleanupResult(
@@ -103,7 +112,24 @@ public sealed class InstanceLifecycleRecoveryService : IInstanceLifecycleRecover
         string? instanceId = null,
         CancellationToken cancellationToken = default)
     {
-        var records = await _journals.ListAsync(instanceId, cancellationToken).ConfigureAwait(false);
+        var records = new List<InstanceLifecycleRecord>();
+        var invalidJournals = new List<InvalidInstanceLifecycleJournal>();
+        foreach (var path in _journals.EnumerateJournalFiles(instanceId))
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var record = await _journals.ReadFileAsync(path, cancellationToken).ConfigureAwait(false);
+            if (record is null)
+            {
+                invalidJournals.Add(new InvalidInstanceLifecycleJournal(
+                    path,
+                    "生命周期 journal 无法解析；保留原文件并需要人工检查。"));
+            }
+            else
+            {
+                records.Add(record);
+            }
+        }
+
         var entries = records
             .Select(record => new InstanceLifecycleRecoveryEntry(
                 record,
@@ -128,10 +154,14 @@ public sealed class InstanceLifecycleRecoveryService : IInstanceLifecycleRecover
             CollectDetachedData(root, orphans);
         }
 
-        return Result<InstanceLifecycleRecoveryReport>.Ok(new InstanceLifecycleRecoveryReport(
-            _time.GetUtcNow(),
-            entries,
-            orphans));
+        return Result<InstanceLifecycleRecoveryReport>.Ok(
+            new InstanceLifecycleRecoveryReport(
+                _time.GetUtcNow(),
+                entries,
+                orphans)
+            {
+                InvalidJournals = invalidJournals,
+            });
     }
 
     public async Task<Result<InstanceLifecycleRecord>> ResumeAsync(

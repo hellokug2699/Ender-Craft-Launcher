@@ -929,9 +929,12 @@ public sealed partial class InstancesViewModel : ObservableObject
         {
             InstallIndeterminate = update.IsIndeterminate;
             InstallProgressValue = update.Percent;
+            var progressMessage = string.IsNullOrWhiteSpace(update.CurrentFileCategory)
+                ? update.Message
+                : $"{update.Message} · {update.CurrentFileCategory}";
             state.InstallStatus = update.TotalFiles > 0
-                ? $"{update.Message} ({update.CompletedFiles}/{update.TotalFiles})"
-                : update.Message;
+                ? $"{progressMessage} ({update.CompletedFiles}/{update.TotalFiles})"
+                : progressMessage;
             if (update.BytesPerSecond > 0)
             {
                 DownloadSpeedText = FormatSpeed(update.BytesPerSecond);

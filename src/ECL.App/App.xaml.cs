@@ -51,6 +51,18 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        var elevation = ProcessElevationGuard.InspectCurrentProcess();
+        if (ProcessElevationGuard.GetRejectionMessage(elevation) is { } elevationMessage)
+        {
+            MessageBox.Show(
+                elevationMessage,
+                "Ender Craft Launcher",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            Shutdown();
+            return;
+        }
+
         SplashWindow? splash = null;
 
         try

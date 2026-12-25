@@ -16,6 +16,13 @@ internal static class Program
 {
     private static int Main(string[] args)
     {
+        var elevation = ProcessElevationGuard.InspectCurrentProcess();
+        if (ProcessElevationGuard.GetRejectionMessage(elevation) is { } elevationMessage)
+        {
+            Console.Error.WriteLine(elevationMessage);
+            return BootstrapperExitCodes.ElevationRefused;
+        }
+
         var parsed = BootstrapperCommandLine.Parse(args);
         if (!parsed.IsSuccess)
         {

@@ -1472,12 +1472,15 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
             ProgressIndeterminate = update.IsIndeterminate && update.Stage != InstallStage.Completed;
             var percent = ProgressPercent(update);
             ProgressValue = percent;
-            ProgressPercentText = update.TotalBytes > 0 || update.TotalFiles > 0
+            ProgressPercentText = (update.IsTotalBytesKnown && update.TotalBytes > 0) || update.TotalFiles > 0
                 ? $"{percent:F0}%"
                 : string.Empty;
+            var progressMessage = string.IsNullOrWhiteSpace(update.CurrentFileCategory)
+                ? update.Message
+                : $"{update.Message} · {update.CurrentFileCategory}";
             ProgressText = update.TotalFiles > 0
-                ? $"{update.Message} ({update.CompletedFiles}/{update.TotalFiles})"
-                : update.Message;
+                ? $"{progressMessage} ({update.CompletedFiles}/{update.TotalFiles})"
+                : progressMessage;
             ApplyStage(update.Stage);
         });
 
@@ -1711,7 +1714,7 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
     /// 否则退回安装服务的文件计数百分比。
     /// </summary>
     private static double ProgressPercent(InstallProgress update) =>
-        update.TotalBytes > 0
+        update.IsTotalBytesKnown && update.TotalBytes > 0
             ? Math.Clamp(update.CompletedBytes * 100d / update.TotalBytes, 0, 100)
             : update.Percent;
 

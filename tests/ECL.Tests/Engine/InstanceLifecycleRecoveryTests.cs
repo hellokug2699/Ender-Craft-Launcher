@@ -17,6 +17,32 @@ namespace Ecl.Tests.Engine;
 /// </summary>
 public sealed class InstanceLifecycleRecoveryTests
 {
+    [Fact]
+    public async Task InspectReportsCorruptJournalInsteadOfTreatingRecoveryHistoryAsEmpty()
+    {
+        using var environment = new TestEnvironment();
+        await using var provider = environment.CreateServices();
+        var recovery = provider.GetRequiredService<IInstanceLifecycleRecoveryService>();
+        var journal = Path.Combine(
+            environment.Paths.ConfigDirectory,
+            "instance-engine",
+            "lifecycle",
+            "broken-instance",
+            "broken-plan.json");
+        Directory.CreateDirectory(Path.GetDirectoryName(journal)!);
+        await File.WriteAllTextAsync(journal, "{not-json");
+
+        var inspected = await recovery.InspectAsync();
+
+        Assert.True(inspected.IsSuccess, inspected.Error?.ToString());
+        var report = inspected.Value!;
+        Assert.Empty(report.Entries);
+        var invalid = Assert.Single(report.InvalidJournals);
+        Assert.Equal(journal, invalid.Path);
+        Assert.Contains("无法解析", invalid.Detail, StringComparison.Ordinal);
+        Assert.True(File.Exists(journal));
+    }
+
     /// <summary>
     /// 用只读文件制造隔离区清理失败；只有 Windows 的只读属性会阻止删除，
     /// Unix 删除权限取决于父目录，因此该场景只在 Windows Release 作业运行。

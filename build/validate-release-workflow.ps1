@@ -61,4 +61,36 @@ if ($validated -eq 0) {
     throw "No PowerShell run blocks were found in $workflowPath."
 }
 
-Write-Host "Validated $validated PowerShell run blocks and CLI-safe rolling tags in $workflowPath."
+$feedScriptPath = "build/publish-channel-feed.ps1"
+$tokens = $null
+$parseErrors = $null
+$feedAst = [System.Management.Automation.Language.Parser]::ParseFile(
+    (Resolve-Path $feedScriptPath).Path,
+    [ref]$tokens,
+    [ref]$parseErrors)
+if ($parseErrors.Count -gt 0) {
+    throw "Invalid PowerShell in ${feedScriptPath}: $($parseErrors[0].Message)"
+}
+$compareFunction = $feedAst.Find({
+    param($node)
+    $node -is [System.Management.Automation.Language.FunctionDefinitionAst] -and
+    $node.Name -eq "Compare-ReleaseVersion"
+}, $true)
+if ($null -eq $compareFunction) {
+    throw "publish-channel-feed.ps1 is missing Compare-ReleaseVersion."
+}
+Invoke-Expression $compareFunction.Extent.Text
+$orderingCases = @(
+    @("0.9.1-nightly.20261225.658.1", "0.9.1-nightly.20261224.999.1", 1),
+    @("0.9.1-dev.20261115.456.1", "0.9.1-dev.20261115.456.1", 0),
+    @("1.0.0-rc.2", "1.0.0", -1),
+    @("2.0.0", "1.99.0", 1)
+)
+foreach ($case in $orderingCases) {
+    $actual = Compare-ReleaseVersion $case[0] $case[1]
+    if ($actual -ne $case[2]) {
+        throw "Release ordering mismatch for $($case[0]) and $($case[1]): expected $($case[2]), got $actual."
+    }
+}
+
+Write-Host "Validated $validated PowerShell run blocks, CLI-safe rolling tags, and feed version ordering in $workflowPath."

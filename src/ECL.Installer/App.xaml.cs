@@ -12,6 +12,18 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        var elevation = ProcessElevationGuard.InspectCurrentProcess();
+        if (ProcessElevationGuard.GetRejectionMessage(elevation) is { } elevationMessage)
+        {
+            MessageBox.Show(
+                elevationMessage,
+                "Ender Craft Launcher Installer",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+            Shutdown();
+            return;
+        }
+
         if (!e.Args.Any(argument => string.Equals(argument, "--silent", StringComparison.OrdinalIgnoreCase)))
         {
             new MainWindow().Show();

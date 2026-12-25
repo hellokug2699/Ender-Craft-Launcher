@@ -36,7 +36,7 @@ foreach ($assetFile in $assetFiles) {
             $licenseUrl = [string]$metadata.licenseUrl
             if ($metadata.license) {
                 $licenseType = [string]$metadata.license.type
-                if ($licenseType -eq "expression") { $license = [string]$metadata.license }
+                if ($licenseType -eq "expression") { $license = [string]$metadata.license.InnerText }
                 elseif ($licenseType -eq "file") {
                     $licenseFile = [string]$metadata.license
                     $license = "SEE LICENSE FILE: $licenseFile"

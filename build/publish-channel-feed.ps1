@@ -64,6 +64,56 @@ function Test-ManifestSignature([string]$ManifestPath, [string]$SignaturePath) {
     if (-not $valid) { throw "Existing channel Manifest signature verification failed." }
 }
 
+function Compare-ReleaseVersion([string]$Left, [string]$Right) {
+    $pattern = '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$'
+    $leftMatch = [regex]::Match($Left, $pattern, [System.Text.RegularExpressions.RegexOptions]::CultureInvariant)
+    $rightMatch = [regex]::Match($Right, $pattern, [System.Text.RegularExpressions.RegexOptions]::CultureInvariant)
+    if (-not $leftMatch.Success -or -not $rightMatch.Success) {
+        throw "Cannot compare release versions '$Left' and '$Right'."
+    }
+    foreach ($group in @(1, 2, 3)) {
+        $numeric = [decimal]::Parse($leftMatch.Groups[$group].Value, [Globalization.CultureInfo]::InvariantCulture).CompareTo(
+            [decimal]::Parse($rightMatch.Groups[$group].Value, [Globalization.CultureInfo]::InvariantCulture))
+        if ($numeric -ne 0) { return [Math]::Sign($numeric) }
+    }
+    $leftPre = $leftMatch.Groups[4].Value
+    $rightPre = $rightMatch.Groups[4].Value
+    if (-not $leftPre -or -not $rightPre) {
+        if ($leftPre -eq $rightPre) { return 0 }
+        if ($leftPre) { return -1 }
+        return 1
+    }
+    $leftParts = $leftPre.Split('.')
+    $rightParts = $rightPre.Split('.')
+    for ($index = 0; $index -lt [Math]::Min($leftParts.Length, $rightParts.Length); $index++) {
+        $leftNumber = [decimal]0
+        $rightNumber = [decimal]0
+        $leftNumeric = [decimal]::TryParse(
+            $leftParts[$index],
+            [Globalization.NumberStyles]::None,
+            [Globalization.CultureInfo]::InvariantCulture,
+            [ref]$leftNumber)
+        $rightNumeric = [decimal]::TryParse(
+            $rightParts[$index],
+            [Globalization.NumberStyles]::None,
+            [Globalization.CultureInfo]::InvariantCulture,
+            [ref]$rightNumber)
+        if ($leftNumeric -and $rightNumeric) {
+            $numeric = $leftNumber.CompareTo($rightNumber)
+            if ($numeric -ne 0) { return [Math]::Sign($numeric) }
+        }
+        elseif ($leftNumeric -ne $rightNumeric) {
+            if ($leftNumeric) { return -1 }
+            return 1
+        }
+        else {
+            $text = [string]::Compare($leftParts[$index], $rightParts[$index], [StringComparison]::OrdinalIgnoreCase)
+            if ($text -ne 0) { return [Math]::Sign($text) }
+        }
+    }
+    return [Math]::Sign($leftParts.Length.CompareTo($rightParts.Length))
+}
+
 function Get-PublishedFeedFile([string]$Url, [string]$Destination) {
     # -OutFile 模式下 Invoke-WebRequest 的 StatusCode 恒为 0（即使响应是 200/404），
     # 因此不能按状态码判断；只有 404 视为“尚未发布”，其余错误一律 fail-closed。
@@ -479,6 +529,39 @@ $currentManifest = Get-Content $currentManifestPath -Raw | ConvertFrom-Json
 if ($currentManifest.channel -ne $Channel -or $currentManifest.version -ne $Version) {
     throw "Current build Manifest channel/version mismatch."
 }
+
+# A delayed build must not move a channel backwards. An exact version may only
+# be republished with the same package digest; an explicit rollback remains a
+# separate operator action that restores an already signed Manifest pair.
+if ($hasProductionDeployment) {
+    $comparisonDirectory = Join-Path $workRoot "current-channel-$Channel"
+    New-Item -ItemType Directory -Force -Path $comparisonDirectory | Out-Null
+    $publishedManifest = Join-Path $comparisonDirectory "update-manifest.json"
+    $publishedSignature = Join-Path $comparisonDirectory "update-manifest.sig"
+    $publishedManifestExists = Get-PublishedFeedFile "https://updates.endercraftlauncher.top/$Channel/update-manifest.json" $publishedManifest
+    $publishedSignatureExists = Get-PublishedFeedFile "https://updates.endercraftlauncher.top/$Channel/update-manifest.sig" $publishedSignature
+    if ($publishedManifestExists -xor $publishedSignatureExists) {
+        throw "Published Feed for $Channel is incomplete; refusing to replace it."
+    }
+    if ($publishedManifestExists) {
+        Test-ManifestSignature $publishedManifest $publishedSignature
+        $published = Get-Content $publishedManifest -Raw | ConvertFrom-Json
+        if ($published.channel -ne $Channel) {
+            throw "Published Feed channel mismatch for $Channel."
+        }
+        $ordering = Compare-ReleaseVersion $Version ([string]$published.version)
+        if ($ordering -lt 0) {
+            throw "Refusing stale publication: $Channel already has $($published.version), newer than $Version."
+        }
+        if ($ordering -eq 0 -and
+            -not ([string]$currentManifest.package.sha256).Equals(
+                [string]$published.package.sha256,
+                [StringComparison]::OrdinalIgnoreCase)) {
+            throw "Version $Version already exists on $Channel with a different package digest."
+        }
+    }
+}
+
 $currentPackagePath = Join-Path $ReleaseDirectory ([string]$currentManifest.package.file)
 $currentPackageHash = (Get-FileHash $currentPackagePath -Algorithm SHA256).Hash.ToLowerInvariant()
 if ($currentPackageHash -ne ([string]$currentManifest.package.sha256).ToLowerInvariant() -or

@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "allowedLicenses": [
+    "Apache-2.0",
+    "MIT"
+  ],
+  "reviewedPackages": [
+    {
+      "id": "xunit.abstractions",
+      "version": "2.0.3",
+      "declaredLicense": "LEGACY LICENSE URL: https://raw.githubusercontent.com/xunit/xunit/master/license.txt",
+      "reviewedLicense": "Apache-2.0",
+      "sourceUrl": "https://raw.githubusercontent.com/xunit/xunit/master/license.txt",
+      "reviewedOn": "2026-12-25",
+      "reason": "The pinned package publishes only the legacy xUnit license URL; its upstream license is Apache-2.0 and the package is test-only."
+    }
+  ]
+}

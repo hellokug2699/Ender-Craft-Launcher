@@ -73,6 +73,22 @@ public sealed class LifecycleStartupCheckTests
     }
 
     [Fact]
+    public async Task CorruptJournalPromptsWithoutTreatingHistoryAsEmpty()
+    {
+        var recovery = new FakeRecoveryService
+        {
+            Report = Report(entries: 0, orphans: 0, invalidJournals: 1),
+        };
+        var dialogs = new FakeDialogEngine();
+
+        await Create(recovery, dialogs).RunAsync();
+
+        var content = Assert.IsType<MessageDialogViewModel>(Assert.Single(dialogs.Requests).Content);
+        Assert.Contains("无法解析的 journal 1 项", content.Message);
+        Assert.DoesNotContain("C:\\", content.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task InspectionFailureDoesNotBlockStartupAndShowsNothing()
     {
         var recovery = new FakeRecoveryService
@@ -112,7 +128,8 @@ public sealed class LifecycleStartupCheckTests
         int orphans,
         int needsRecovery = 0,
         int resumable = 0,
-        int cleanableSource = 0)
+        int cleanableSource = 0,
+        int invalidJournals = 0)
     {
         var now = DateTimeOffset.UtcNow;
         var records = new List<InstanceLifecycleRecoveryEntry>();
@@ -131,7 +148,15 @@ public sealed class LifecycleStartupCheckTests
                 "无 journal 对应的残留。"));
         }
 
-        return new InstanceLifecycleRecoveryReport(now, records.ToArray(), orphanList.ToArray());
+        var invalid = Enumerable.Range(0, invalidJournals)
+            .Select(index => new InvalidInstanceLifecycleJournal(
+                $"C:\\data\\invalid-{index}.json",
+                "无法解析。"))
+            .ToArray();
+        return new InstanceLifecycleRecoveryReport(now, records.ToArray(), orphanList.ToArray())
+        {
+            InvalidJournals = invalid,
+        };
     }
 
     private static void AddRecords(

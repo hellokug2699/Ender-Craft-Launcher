@@ -107,6 +107,33 @@ try {
     Invoke-CodeSign (Join-Path $publish "ECL.LogHost.exe")
     Invoke-CodeSign (Join-Path $publish "ECL.Uninstaller.exe")
 
+    # Every zip/installer deployment carries the reviewed source/package notices.
+    # Runtime notices are captured from the SDK that produced these exact binaries.
+    $auditOutput = "artifacts/release-license-audit"
+    $auditPath = Join-Path $root $auditOutput
+    if (Test-Path $auditPath) { Remove-Item $auditPath -Recurse -Force }
+    pwsh -NoProfile -File scripts/export-third-party-license-audit.ps1 -OutputDirectory $auditOutput
+    if ($LASTEXITCODE -ne 0) { throw "发布包第三方许可证审计失败" }
+    $noticeDirectory = Join-Path $publish "licenses"
+    New-Item -ItemType Directory -Force -Path $noticeDirectory | Out-Null
+    Copy-Item "LICENSE" (Join-Path $noticeDirectory "GPL-3.0.txt") -Force
+    Copy-Item "THIRD-PARTY-LICENSES.md" $noticeDirectory -Force
+    Copy-Item (Join-Path $auditPath "nuget-license-audit.json") $noticeDirectory -Force
+    Copy-Item (Join-Path $auditPath "nuget-license-audit.md") $noticeDirectory -Force
+    Copy-Item (Join-Path $auditPath "package-notices") (Join-Path $noticeDirectory "package-notices") -Recurse -Force
+    if ($SelfContained) {
+        $dotnetRoot = Split-Path (Get-Command dotnet).Source -Parent
+        $runtimeNotices = Join-Path $noticeDirectory "dotnet"
+        New-Item -ItemType Directory -Force -Path $runtimeNotices | Out-Null
+        foreach ($name in @("LICENSE.txt", "ThirdPartyNotices.txt")) {
+            $source = Join-Path $dotnetRoot $name
+            if (-not (Test-Path $source)) {
+                throw "自包含发布缺少 .NET runtime 通知文件：$source"
+            }
+            Copy-Item $source (Join-Path $runtimeNotices $name) -Force
+        }
+    }
+
     # 公开证书与固定指纹随程序部署，供设置页展示与用户显式信任。
     Copy-Item (Join-Path $root "build/code-signing/*") $publish -Force
 
@@ -124,6 +151,7 @@ try {
         -o $bootstrap `
         $versionProperty
     if ($LASTEXITCODE -ne 0) { throw "发布自包含单文件 ECL.Bootstrapper 失败" }
+    Copy-Item $noticeDirectory (Join-Path $bootstrap "licenses") -Recurse -Force
     Invoke-CodeSign (Join-Path $bootstrap "ECL.Bootstrapper.exe")
 
     if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
@@ -256,6 +284,7 @@ try {
     if (Test-Path $trustPath) { Copy-Item $trustPath $installerMedia -Force }
     if (Test-Path $signaturePath) { Copy-Item $signaturePath $installerMedia -Force }
     Copy-Item $zipPath (Join-Path $installerMedia "ECL-package.zip") -Force
+    Copy-Item $noticeDirectory (Join-Path $installerMedia "licenses") -Recurse -Force
 
     $bundlePath = Join-Path $releaseRoot "installer-bundle.zip"
     if (Test-Path $bundlePath) { Remove-Item $bundlePath -Force }

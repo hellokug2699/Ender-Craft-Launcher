@@ -12,6 +12,8 @@ public static class BootstrapperExitCodes
 {
     public const int Success = 0;
     public const int ArgumentError = 2;
+
+    public const int ElevationRefused = 126;
     public const int TrustError = 3;
     public const int DeployError = 4;
     public const int LaunchError = 5;

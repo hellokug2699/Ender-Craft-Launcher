@@ -65,6 +65,14 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -File scripts/check-ecl-license-markers.ps1
 
+      - name: Verify resolved NuGet license baseline
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/sync-license-baseline.ps1 -Check
+
+      - name: Verify visual asset inventory
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/check-visual-asset-inventory.ps1
+
       - name: Export resolved third-party license audit
         shell: pwsh
         run: pwsh -NoProfile -File scripts/export-third-party-license-audit.ps1

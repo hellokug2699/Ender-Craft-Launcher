@@ -58,6 +58,53 @@ public sealed class InstallServiceTests
     }
 
     [Fact]
+    public async Task MainFilesUseOneDownloadBatchAndKeepCategoryAndAggregateProgress()
+    {
+        using var environment = new TestEnvironment();
+        var fake = new FakeDownloadService(reportProgress: true);
+        await using var provider = environment.CreateServices(services =>
+            services.AddSingleton<IDownloadService>(fake));
+        var instance = (await provider.GetRequiredService<IInstanceService>()
+            .CreateAsync("Unified", "1.21.1")).Value!;
+        var updates = new List<InstallProgress>();
+
+        var result = await provider.GetRequiredService<IVersionInstallService>()
+            .InstallAsync(instance.Id, new InlineProgress<InstallProgress>(updates.Add));
+
+        Assert.True(result.IsSuccess, result.Error?.ToString());
+        var batch = Assert.Single(fake.Batches);
+        Assert.Contains(batch, request => request.DisplayName == "1.21.1.jar");
+        Assert.Contains(batch, request => request.DisplayName == "demo-1.0.jar");
+        Assert.Contains(batch, request => request.DisplayName?.EndsWith(
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            StringComparison.Ordinal) == true);
+        Assert.Contains(batch, request => request.DisplayName == "client-1.12.xml");
+        Assert.All(batch, request => Assert.False(string.IsNullOrWhiteSpace(request.FailureContext)));
+
+        var fileUpdates = updates
+            .Where(update => update.Stage == InstallStage.Download && update.CurrentFileCategory is not null)
+            .ToArray();
+        Assert.Equal(
+            ["客户端", "依赖库", "资源文件", "日志配置"],
+            fileUpdates
+                .Select(update => update.CurrentFileCategory!)
+                .Distinct(StringComparer.Ordinal)
+                .ToArray());
+        Assert.Equal(20, fileUpdates.Length); // 4 files, five tracker reports each in the fake.
+        Assert.All(fileUpdates, update => Assert.Equal(batch.Length, update.TotalFiles));
+        Assert.Equal(
+            new[] { 1, 2, 3, 4 }.SelectMany(value => Enumerable.Repeat(value, 5)),
+            fileUpdates.Select(update => update.CompletedFiles));
+
+        var aggregate = updates
+            .Where(update => update.Stage == InstallStage.Download && update.CurrentFileCategory is null)
+            .ToArray();
+        Assert.NotEmpty(aggregate);
+        Assert.All(aggregate, update => Assert.Equal(batch.Length, update.TotalFiles));
+        Assert.True(aggregate[0].TotalBytes > 0);
+    }
+
+    [Fact]
     public async Task RejectsUnsupportedLoader()
     {
         using var environment = new TestEnvironment();
@@ -701,26 +748,34 @@ public sealed class InstallServiceTests
 
     private sealed class FakeDownloadService(
         bool legacyForgeInstaller = false,
-        string? failOnDisplayName = null) : IDownloadService
+        string? failOnDisplayName = null,
+        bool reportProgress = false) : IDownloadService
     {
         public ConcurrentBag<DownloadRequest> Requests { get; } = [];
+
+        public ConcurrentQueue<DownloadRequest[]> Batches { get; } = [];
 
         public Task<DownloadBatchResult> DownloadAsync(
             IReadOnlyList<DownloadRequest> requests,
             IProgress<DownloadProgress>? progress = null,
             CancellationToken cancellationToken = default)
         {
-            if (failOnDisplayName is not null &&
-                requests.Any(request => string.Equals(request.DisplayName, failOnDisplayName, StringComparison.Ordinal)))
-            {
-                throw new DownloadException("fake download failure", [failOnDisplayName])
-                {
-                    Kind = OperationErrorKind.Network,
-                };
-            }
+            var snapshot = requests.ToArray();
+            Batches.Enqueue(snapshot);
 
-            foreach (var request in requests)
+            var completed = 0;
+            long bytes = 0;
+            foreach (var request in snapshot)
             {
+                if (failOnDisplayName is not null &&
+                    string.Equals(request.DisplayName, failOnDisplayName, StringComparison.Ordinal))
+                {
+                    throw new DownloadException("fake download failure", [failOnDisplayName])
+                    {
+                        Kind = OperationErrorKind.Network,
+                    };
+                }
+
                 Requests.Add(request);
                 var directory = Path.GetDirectoryName(request.DestinationPath);
                 if (!string.IsNullOrEmpty(directory))
@@ -742,6 +797,25 @@ public sealed class InstallServiceTests
                 else
                 {
                     File.WriteAllBytes(request.DestinationPath, Encoding.UTF8.GetBytes("x"));
+                }
+
+                if (reportProgress)
+                {
+                    completed++;
+                    bytes += request.Size ?? 1;
+                    var file = request.DisplayName ?? Path.GetFileName(request.DestinationPath);
+                    for (var report = 0; report < 5; report++)
+                    {
+                        progress?.Report(new DownloadProgress(
+                            completed,
+                            snapshot.Length,
+                            bytes,
+                            snapshot.Sum(item => item.Size ?? 0),
+                            file)
+                        {
+                            DestinationPath = Path.GetFullPath(request.DestinationPath),
+                        });
+                    }
                 }
             }
 

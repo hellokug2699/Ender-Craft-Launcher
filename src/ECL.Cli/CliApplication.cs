@@ -586,7 +586,7 @@ internal sealed class CliApplication
                         return 0;
                     }
 
-                    if (report.Entries.Count == 0)
+                    if (report.Entries.Count == 0 && report.InvalidJournals.Count == 0)
                     {
                         Console.WriteLine("没有生命周期 journal。");
                     }
@@ -613,9 +613,19 @@ internal sealed class CliApplication
                         }
                     }
 
+                    if (report.InvalidJournals.Count > 0)
+                    {
+                        Console.WriteLine($"无法解析的 journal（{report.InvalidJournals.Count}）：");
+                        foreach (var invalid in report.InvalidJournals)
+                        {
+                            Console.WriteLine($"  {invalid.Path}");
+                            Console.WriteLine($"    {invalid.Detail}");
+                        }
+                    }
+
                     Console.WriteLine(
-                        $"汇总：需要恢复 {report.NeedsRecoveryCount} · 可继续 {report.ResumableCount} · 可清理退休源 {report.CleanableSourceCount} · 残留 {report.OrphanCount}");
-                    return report.NeedsRecoveryCount > 0 ? 1 : 0;
+                        $"汇总：需要恢复 {report.NeedsRecoveryCount} · 可继续 {report.ResumableCount} · 可清理退休源 {report.CleanableSourceCount} · 残留 {report.OrphanCount} · 无法解析 {report.InvalidJournalCount}");
+                    return report.NeedsRecoveryCount > 0 || report.InvalidJournalCount > 0 ? 1 : 0;
                 }
 
             case "resume":
