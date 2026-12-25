@@ -301,7 +301,8 @@ git checkout <commit-or-tag>
 - `--rollback --deploy-only` 将指针恢复到 `1.0.0-ci`，保留 `1.0.1-ci` 目录；安装根目录之外的哨兵用户文件保持不变。
 - 独立 Uninstaller 完成程序卸载，同时保留安装根目录外的用户数据；篡改 Manifest 的 Installer 继续 fail-closed。
 - 自包含 Bootstrapper 与 Uninstaller 的 `--notices` 均实际运行，确认 GPL、第三方清单与精确 .NET Runtime 通知已嵌入并可在离线状态输出。
-- 未运行项：没有访问真实 UAC 确认桌面的环境，因此“提升令牌实际启动拒绝”仍由令牌检查单元测试与普通令牌实测覆盖；没有可销毁的无 .NET 干净 Windows 虚拟机，因此自包含清洁系统安装矩阵仍需在独立验收机执行。
+- 真实提升令牌：GitHub 托管 Windows runner 以提升令牌运行 Bootstrapper，实际得到退出码 126，并完整输出“不接受管理员身份启动 / 过度授权 / 正常形式重新启动”三行提示；没有进入布局读取、更新或部署路径。
+- 未运行项：本机没有可销毁的无 .NET 干净 Windows 虚拟机，因此“目标系统从未安装 .NET SDK/Runtime”的清洁系统安装矩阵仍需在独立验收机执行；当前证据是单文件 self-contained 产物构建、二进制身份、嵌入介质释放与实际安装链路。
 
 2026-11-01，本地 Windows + 临时安装目录：
 

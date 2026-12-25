@@ -61,6 +61,13 @@ foreach ($assetFile in $assetFiles) {
             throw "Package $id $version has no reviewable license metadata."
         }
 
+        $conditional = @($review.conditionalPackages | Where-Object {
+            ([string]$_.id).Equals($id, [StringComparison]::OrdinalIgnoreCase) -and
+            [string]$_.version -ceq $version
+        })
+        if ($conditional.Count -gt 1) {
+            throw "Conditional package $id $version has more than one review record."
+        }
         $override = @($review.reviewedPackages | Where-Object {
             ([string]$_.id).Equals($id, [StringComparison]::OrdinalIgnoreCase) -and
             [string]$_.version -ceq $version
@@ -71,7 +78,14 @@ foreach ($assetFile in $assetFiles) {
 
         $reviewedLicense = $declaredLicense
         $reviewReference = $null
-        if ($override.Count -eq 1) {
+        if ($conditional.Count -eq 1) {
+            if ([string]$conditional[0].declaredLicense -cne $declaredLicense) {
+                throw "Conditional package $id $version changed its declared license metadata; review it again."
+            }
+            $reviewedLicense = ([string]$conditional[0].reviewedLicense).Trim()
+            $reviewReference = [string]$conditional[0].sourceUrl
+        }
+        elseif ($override.Count -eq 1) {
             if ([string]$override[0].declaredLicense -cne $declaredLicense) {
                 throw "Reviewed package $id $version changed its declared license metadata; review it again."
             }
@@ -80,6 +94,9 @@ foreach ($assetFile in $assetFiles) {
         }
         if ($reviewedLicense -notin $allowedLicenses) {
             throw "Package $id $version resolves to unreviewed license '$reviewedLicense'. Add an evidence-backed review only after compatibility review."
+        }
+        if ($conditional.Count -eq 1) {
+            continue
         }
 
         $noticeFiles = @(Get-ChildItem -LiteralPath $packageDirectory -File -Recurse |
@@ -104,13 +121,24 @@ $current = [ordered]@{
     schemaVersion = 1
     scope = "Resolved NuGet dependency closure restored from project.assets.json files."
     packages = @($packages.Values | Sort-Object @{ Expression = { ([string]$_.id).ToLowerInvariant() } }, version)
+    conditionalPackages = @($review.conditionalPackages |
+        Sort-Object @{ Expression = { ([string]$_.id).ToLowerInvariant() } }, version |
+        ForEach-Object {
+            [ordered]@{
+                id = [string]$_.id
+                version = [string]$_.version
+                reviewedLicense = [string]$_.reviewedLicense
+                sourceUrl = [string]$_.sourceUrl
+                context = "self-contained single-file publish"
+            }
+        })
 }
 $currentJson = $current | ConvertTo-Json -Depth 12
 
 if ($UpdateBaseline) {
     New-Item -ItemType Directory -Force -Path (Split-Path $baselinePath -Parent) | Out-Null
     [System.IO.File]::WriteAllText($baselinePath, $currentJson + "`n", [System.Text.UTF8Encoding]::new($false))
-    Write-Host "License baseline updated with $($current.packages.Count) NuGet package ID/version pairs."
+    Write-Host "License baseline updated with $($current.packages.Count) ordinary and $($current.conditionalPackages.Count) conditional NuGet package ID/version pairs."
     exit 0
 }
 
@@ -160,4 +188,4 @@ if ($mismatch) {
     throw "Resolved NuGet packages differ from licenses/nuget-baseline.json. Review the change, then run scripts/sync-license-baseline.ps1 -UpdateBaseline."
 }
 
-Write-Host "Resolved NuGet dependency closure matches the reviewed baseline ($($current.packages.Count) packages)."
+Write-Host "Resolved NuGet dependency closure matches the reviewed baseline ($($current.packages.Count) ordinary, $($current.conditionalPackages.Count) conditional packages)."
