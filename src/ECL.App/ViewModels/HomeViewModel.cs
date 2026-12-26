@@ -2,10 +2,13 @@
 
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Windows.Media;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ecl.Additions;
+using Ecl.App.Dialogs;
+using Ecl.App.Dialogs.ViewModels;
 using Ecl.App.Services;
 using Ecl.App.Shell.Output;
 using Ecl.App.ViewModels.Home;
@@ -31,6 +34,8 @@ public sealed partial class HomeViewModel : ObservableObject
 
     private readonly IAdditionsService _additions;
     private readonly ILocalizer _localizer;
+    private readonly IDialogEngine _dialogEngine;
+    private AccountItemViewModel? _observedAccount;
 
     public HomeViewModel(
         InstancesViewModel launcher,
@@ -41,17 +46,20 @@ public sealed partial class HomeViewModel : ObservableObject
         IAdditionsService additions,
         ILocalizer localizer,
         ISettingsService settings,
-        Dispatcher dispatcher)
+        Dispatcher dispatcher,
+        IDialogEngine dialogEngine)
     {
         ArgumentNullException.ThrowIfNull(launcher);
         ArgumentNullException.ThrowIfNull(additions);
         ArgumentNullException.ThrowIfNull(localizer);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(dispatcher);
+        ArgumentNullException.ThrowIfNull(dialogEngine);
 
         Launcher = launcher;
         _additions = additions;
         _localizer = localizer;
+        _dialogEngine = dialogEngine;
 
         Launch = new HomeLaunchCardViewModel(
             new InstancesLaunchHost(launcher),
@@ -68,6 +76,7 @@ public sealed partial class HomeViewModel : ObservableObject
         Launch.PropertyChanged += OnLaunchPropertyChanged;
         Launcher.PropertyChanged += OnLauncherPropertyChanged;
         Launcher.Accounts.CollectionChanged += (_, _) => RaiseAccountStateChanged();
+        ObserveSelectedAccount(Launcher.SelectedAccount);
 
         RefreshMultiplayerState();
     }
@@ -89,9 +98,6 @@ public sealed partial class HomeViewModel : ObservableObject
 
     /// <summary>打开设置中心的扩展管理页（Multiplayer 卡片的管理入口）。</summary>
     public Action? OpenAdditionsManagement { get; set; }
-
-    [ObservableProperty]
-    private bool _isAccountMenuOpen;
 
     /// <summary>
     /// 窄窗口（例如 1080×720 且侧栏与 Inspector 同时展开）下的紧凑布局：
@@ -116,11 +122,12 @@ public sealed partial class HomeViewModel : ObservableObject
 
     public string CurrentAccountTypeText => Launcher.SelectedAccount?.TypeText ?? string.Empty;
 
+    public ImageSource? CurrentSkinImage => Launcher.SelectedAccount?.SkinImage;
+
+    public string CurrentAvatarHint => Launcher.SelectedAccount?.AvatarHint
+                                       ?? _localizer.Get("home.account.avatar.noAccount");
+
     public bool HasAccounts => Accounts.Count > 0;
-
-    public string AccountMenuHint => _localizer.Get("home.account.menuHint");
-
-    public string AvatarHint => _localizer.Get("home.account.avatarHint");
 
     public string AvatarPlaceholder => "?";
 
@@ -142,7 +149,7 @@ public sealed partial class HomeViewModel : ObservableObject
 
     public string MultiplayerManageText => _localizer.Get("home.multiplayer.manage");
 
-    public string AccountMenuText => _localizer.Get(IsAccountMenuOpen ? "home.account.close" : "home.account.open");
+    public string OpenAccountManagerText => _localizer.Get("home.account.open");
 
     public async Task InitializeAsync()
     {
@@ -172,11 +179,35 @@ public sealed partial class HomeViewModel : ObservableObject
         RaiseAccountStateChanged();
     }
 
+    /// <summary>
+    /// 账号选择与管理在统一 Dialog Engine 中显示（ADR 0052 / 0070）。弹窗内容直接绑定共享的账户状态，
+    /// 因此离线、Microsoft 与 Authlib 的原有添加/编辑/移除流程及其结果都不需要复制。
+    /// </summary>
     [RelayCommand]
-    private void ToggleAccountMenu() => IsAccountMenuOpen = !IsAccountMenuOpen;
-
-    /// <summary>菜单可能由账号状态变化自动关闭，按钮文案必须跟随状态而不是只在点击时更新。</summary>
-    partial void OnIsAccountMenuOpenChanged(bool value) => OnPropertyChanged(nameof(AccountMenuText));
+    private async Task OpenAccountManagerAsync()
+    {
+        try
+        {
+            await _dialogEngine.ShowAsync(new DialogRequest
+            {
+                Title = _localizer.Get("home.account.dialog.title"),
+                Content = new AccountManagerDialogViewModel(Launcher, _localizer),
+                MinWidth = 540,
+                MaxWidth = 640,
+                MinHeight = 360,
+                MaxHeight = 700,
+                InitialFocus = DialogInitialFocus.FirstFocusable,
+            }).ConfigureAwait(true);
+        }
+        catch (DialogHostUnavailableException)
+        {
+            Launcher.StatusMessage = _localizer.Get("instances.dialogUnavailable");
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            Launcher.StatusMessage = _localizer.Get("home.account.dialog.failed", exception.Message);
+        }
+    }
 
     [RelayCommand]
     private void OpenWorkspace()
@@ -213,12 +244,8 @@ public sealed partial class HomeViewModel : ObservableObject
                 Launch.Bind(Launcher.SelectedInstance);
                 break;
             case nameof(InstancesViewModel.SelectedAccount):
+                ObserveSelectedAccount(Launcher.SelectedAccount);
                 RaiseAccountStateChanged();
-                if (!HasAccount)
-                {
-                    IsAccountMenuOpen = false;
-                }
-
                 break;
         }
     }
@@ -237,7 +264,38 @@ public sealed partial class HomeViewModel : ObservableObject
         OnPropertyChanged(nameof(HasAccount));
         OnPropertyChanged(nameof(CurrentAccountName));
         OnPropertyChanged(nameof(CurrentAccountTypeText));
+        OnPropertyChanged(nameof(CurrentSkinImage));
+        OnPropertyChanged(nameof(CurrentAvatarHint));
         OnPropertyChanged(nameof(HasAccounts));
+    }
+
+    private void ObserveSelectedAccount(AccountItemViewModel? account)
+    {
+        if (ReferenceEquals(_observedAccount, account))
+        {
+            return;
+        }
+
+        if (_observedAccount is not null)
+        {
+            _observedAccount.PropertyChanged -= OnSelectedAccountPropertyChanged;
+        }
+
+        _observedAccount = account;
+        if (_observedAccount is not null)
+        {
+            _observedAccount.PropertyChanged += OnSelectedAccountPropertyChanged;
+        }
+    }
+
+    private void OnSelectedAccountPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName is nameof(AccountItemViewModel.SkinImage)
+            or nameof(AccountItemViewModel.AvatarHint)
+            or nameof(AccountItemViewModel.IsDefault))
+        {
+            RaiseAccountStateChanged();
+        }
     }
 
     /// <summary>

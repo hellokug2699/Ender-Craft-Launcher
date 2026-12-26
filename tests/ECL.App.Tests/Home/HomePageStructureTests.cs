@@ -24,7 +24,10 @@ public sealed class HomePageStructureTests
         Assert.Contains("Launch.Steps", xaml, StringComparison.Ordinal);
         Assert.Contains("Launch.LogLines", xaml, StringComparison.Ordinal);
         Assert.Contains("Launch.OpenErrorLogCommand", xaml, StringComparison.Ordinal);
-        Assert.Contains("Launch.PreviewCommand", xaml, StringComparison.Ordinal);
+        // 维护者要求移除主页的命令预览入口及相关实现。
+        Assert.DoesNotContain("Launch.PreviewCommand", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("Launch.PreviewText", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("Launch.PreviewNote", xaml, StringComparison.Ordinal);
 
         // 中央实例切换栏：折叠四格、展开布局、编辑/删除模式、加载器色条。
         Assert.Contains("Switcher.Collapsed", xaml, StringComparison.Ordinal);
@@ -38,7 +41,10 @@ public sealed class HomePageStructureTests
         Assert.Contains("MultiplayerTitle", xaml, StringComparison.Ordinal);
         Assert.Contains("OpenWorkspaceCommand", xaml, StringComparison.Ordinal);
         Assert.Contains("OpenDownloadsCommand", xaml, StringComparison.Ordinal);
-        Assert.Contains("ToggleAccountMenuCommand", xaml, StringComparison.Ordinal);
+        Assert.Contains("OpenAccountManagerCommand", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("ToggleAccountMenuCommand", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("NewAccountName", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("Launcher.Accounts", xaml, StringComparison.Ordinal);
         Assert.Contains("MinHeight=\"200\"", xaml, StringComparison.Ordinal);
         // 窄窗口（1080×720 + 侧栏 + Inspector）必须有紧凑布局，而不是把文字裁切到不可读。
         Assert.Contains("IsCompactLayout", xaml, StringComparison.Ordinal);
@@ -78,6 +84,29 @@ public sealed class HomePageStructureTests
         Assert.DoesNotContain("instances.accountTitle", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("SignInMicrosoftCommand", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("AddThirdPartyAccountCommand", xaml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AccountManagerUsesLargeRowsAndUniformAddButtons()
+    {
+        var accountDialog = ReadSource("src/ECL.App/Dialogs/Views/AccountManagerDialogView.xaml");
+        var offlineDialog = ReadSource("src/ECL.App/Dialogs/Views/OfflineAccountDialogView.xaml");
+
+        // 账号选择项的缩略图与最小高度按下载中心条目规格放大，并保留三行可读信息。
+        Assert.Contains("Width=\"56\"", accountDialog, StringComparison.Ordinal);
+        Assert.Contains("Property=\"MinHeight\" Value=\"78\"", accountDialog, StringComparison.Ordinal);
+        Assert.Contains("RenderOptions.BitmapScalingMode=\"NearestNeighbor\"", accountDialog, StringComparison.Ordinal);
+        Assert.Contains("AvatarHint", accountDialog, StringComparison.Ordinal);
+
+        // 离线、Microsoft 与 Authlib 都是同规格按钮；离线用户名不在账号列表中内联编辑。
+        Assert.Contains("Command=\"{Binding Launcher.AddOfflineAccountCommand}\"", accountDialog, StringComparison.Ordinal);
+        Assert.Contains("Command=\"{Binding Launcher.SignInMicrosoftCommand}\"", accountDialog, StringComparison.Ordinal);
+        Assert.Contains("Command=\"{Binding Launcher.AddThirdPartyAccountCommand}\"", accountDialog, StringComparison.Ordinal);
+        Assert.Contains("instances.addAccount", accountDialog, StringComparison.Ordinal);
+        Assert.Contains("instances.signInMicrosoft", accountDialog, StringComparison.Ordinal);
+        Assert.Contains("home.account.addAuthlib", accountDialog, StringComparison.Ordinal);
+        Assert.Contains("Command=\"{Binding CancelCommand}\"", offlineDialog, StringComparison.Ordinal);
+        Assert.Contains("UsernameBox", offlineDialog, StringComparison.Ordinal);
     }
 
     private static string ReadSource(string relativePath)

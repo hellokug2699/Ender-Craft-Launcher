@@ -1,0 +1,46 @@
+<UserControl x:Class="Ecl.App.Dialogs.Views.OfflineAccountDialogView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <!-- 添加离线账户：只输入本地用户名；Microsoft 与 Authlib 继续使用各自认证流程。 -->
+    <StackPanel Margin="{StaticResource DialogBodyMargin}" MinWidth="380">
+        <TextBlock Text="{Binding IntroText}"
+                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                   FontSize="12"
+                   TextWrapping="Wrap" />
+
+        <TextBlock Text="{Binding UsernameLabel}"
+                   Style="{StaticResource LabelText}"
+                   Margin="0,16,0,0" />
+        <TextBox x:Name="UsernameBox"
+                 Text="{Binding Username, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolean}}"
+                 IsReadOnly="{Binding IsBusy}"
+                 AutomationProperties.Name="{Binding UsernameLabel}"
+                 ToolTip="{Binding UsernameHint}"
+                 Margin="0,6,0,0" />
+        <TextBlock Text="{Binding UsernameHint}"
+                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                   FontSize="12"
+                   Margin="0,5,0,0"
+                   TextWrapping="Wrap" />
+
+        <TextBlock Text="{Binding StatusText}"
+                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                   FontSize="12"
+                   Margin="0,12,0,0"
+                   TextWrapping="Wrap"
+                   Visibility="{Binding StatusText, Converter={StaticResource StringToVisibility}}" />
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="{StaticResource DialogFooterSpacing}">
+            <Button Content="{Binding ConfirmText}"
+                    Style="{StaticResource PrimaryButton}"
+                    IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolean}}"
+                    IsDefault="True"
+                    Click="OnConfirmClick" />
+            <Button Content="{Binding CancelText}"
+                    Command="{Binding CancelCommand}"
+                    Style="{StaticResource GhostButton}"
+                    Margin="8,0,0,0" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

@@ -6,6 +6,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -69,6 +70,10 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
     private readonly Ecl.Minecraft.Engine.Lifecycle.IInstanceDeletionService _deletions;
     private readonly IResultDialogService? _resultDialogs;
     private readonly Microsoft.Extensions.Logging.ILogger<InstancesViewModel>? _logger;
+    private readonly IAccountAppearanceService? _appearances;
+    private readonly IAccountSkinImageLoader? _skinImages;
+    private CancellationTokenSource? _appearanceCancellation;
+    private int _appearanceGeneration;
     private bool _initialized;
     private bool _suppressAccountSelection;
     private bool _hasCompletedInstanceRead;
@@ -118,9 +123,6 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private AccountItemViewModel? _selectedAccount;
-
-    [ObservableProperty]
-    private string _newAccountName = string.Empty;
 
     [ObservableProperty]
     private string _statusMessage = string.Empty;
@@ -240,6 +242,8 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
         Ecl.App.Services.IExternalLinkService links,
         Ecl.Minecraft.Engine.Lifecycle.IInstanceDeletionService deletions,
         Ecl.App.Services.SecurityRiskConsent securityConsent,
+        IAccountAppearanceService? appearances = null,
+        IAccountSkinImageLoader? skinImages = null,
         Ecl.Core.Storage.Discovery.IInstanceDiscoveryService? discovery = null,
         IResultDialogService? resultDialogs = null,
         Microsoft.Extensions.Logging.ILogger<InstancesViewModel>? logger = null)
@@ -271,6 +275,8 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
         _links = links;
         _deletions = deletions;
         _securityConsent = securityConsent;
+        _appearances = appearances;
+        _skinImages = skinImages;
         _discovery = discovery;
         _resultDialogs = resultDialogs;
         _logger = logger;
@@ -994,31 +1000,46 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>
+    /// 添加离线账户与 Microsoft/Authlib 一样由独立按钮发起；用户名输入在统一 Dialog Engine
+    /// 的内容弹窗中完成，不再占用主页或账号管理弹窗的内联输入区。
+    /// </summary>
     [RelayCommand]
-    private async Task AddAccountAsync()
+    private async Task AddOfflineAccountAsync()
     {
-        var name = NewAccountName.Trim();
-        if (name.Length == 0)
+        if (IsBusy)
         {
-            StatusMessage = _localizer.Get("instances.accountNameRequired");
             return;
         }
 
-        var result = await _accounts.AddOfflineAsync(name, makeDefault: Accounts.Count == 0).ConfigureAwait(true);
-        if (!result.IsSuccess)
+        try
         {
-            StatusMessage = result.Error?.Message ?? string.Empty;
-            return;
-        }
+            var result = await _dialogsEngine.ShowAsync(new DialogRequest
+            {
+                Title = _localizer.Get("home.account.offline.title"),
+                Content = new OfflineAccountDialogViewModel(_accounts, _localizer, makeDefault: Accounts.Count == 0),
+                MinWidth = 420,
+                MaxWidth = 520,
+                InitialFocus = DialogInitialFocus.Primary,
+            }).ConfigureAwait(true);
 
-        NewAccountName = string.Empty;
-        await RefreshAccountsAsync().ConfigureAwait(true);
-        if (result.Value is not null)
+            if (!result.IsPrimary || result.Value is not Account added)
+            {
+                return;
+            }
+
+            await RefreshAccountsAsync().ConfigureAwait(true);
+            SelectedAccount = Accounts.FirstOrDefault(item => item.Id == added.Id) ?? SelectedAccount;
+            StatusMessage = _localizer.Get("instances.accountAdded", added.Name);
+        }
+        catch (DialogHostUnavailableException)
         {
-            SelectedAccount = Accounts.FirstOrDefault(item => item.Id == result.Value.Id) ?? SelectedAccount;
+            StatusMessage = _localizer.Get("instances.dialogUnavailable");
         }
-
-        StatusMessage = _localizer.Get("instances.accountAdded", result.Value!.Name);
+        catch (Exception exception)
+        {
+            StatusMessage = _localizer.Get("instances.accountAddFailed", exception.Message);
+        }
     }
 
     /// <summary>
@@ -1476,6 +1497,8 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
             return;
         }
 
+        // 用户主动换号后，上一条“已添加 SecondPlayer”等操作结果不再对应当前账号。
+        StatusMessage = string.Empty;
         _ = SetDefaultAccountAsync(value.Id);
     }
 
@@ -1883,6 +1906,9 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
     {
         _instanceReconciliationTimer.Stop();
         _instanceReconciliationTimer.Tick -= OnInstanceReconciliationTick;
+        _appearanceGeneration++;
+        _appearanceCancellation?.Cancel();
+        _appearanceCancellation = null;
     }
 
     private async Task RefreshAuthServersAsync()
@@ -1918,11 +1944,99 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
             }
 
             SelectedAccount = Accounts.FirstOrDefault(item => item.IsDefault) ?? Accounts.FirstOrDefault();
+            QueueAccountAppearanceRefresh();
         }
         finally
         {
             _suppressAccountSelection = false;
         }
+    }
+
+    /// <summary>最近一次账户头像读取；测试和无界面调用方可以等待它完成，不阻塞账户列表显示。</summary>
+    public Task PendingAppearanceRefresh { get; private set; } = Task.CompletedTask;
+
+    private void QueueAccountAppearanceRefresh()
+    {
+        var generation = ++_appearanceGeneration;
+        var cancellation = new CancellationTokenSource();
+        var previous = _appearanceCancellation;
+        _appearanceCancellation = cancellation;
+        previous?.Cancel();
+        PendingAppearanceRefresh = RefreshAccountAppearancesAsync(
+            Accounts.ToArray(),
+            generation,
+            cancellation);
+    }
+
+    private async Task RefreshAccountAppearancesAsync(
+        IReadOnlyList<AccountItemViewModel> items,
+        int generation,
+        CancellationTokenSource cancellation)
+    {
+        try
+        {
+            await Task.WhenAll(items.Select(item =>
+                LoadAccountAppearanceAsync(item, generation, cancellation.Token))).ConfigureAwait(true);
+        }
+        finally
+        {
+            cancellation.Dispose();
+            if (generation == _appearanceGeneration && ReferenceEquals(_appearanceCancellation, cancellation))
+            {
+                _appearanceCancellation = null;
+            }
+        }
+    }
+
+    private async Task LoadAccountAppearanceAsync(
+        AccountItemViewModel item,
+        int generation,
+        CancellationToken cancellationToken)
+    {
+        var source = item.Model.Type switch
+        {
+            AccountType.Microsoft => AccountAppearanceSource.Microsoft,
+            AccountType.ThirdParty => AccountAppearanceSource.ThirdParty,
+            _ => AccountAppearanceSource.Offline,
+        };
+
+        AccountAppearance appearance;
+        if (_appearances is null)
+        {
+            appearance = AccountAppearance.Failed(source, "appearance.read_failed");
+        }
+        else
+        {
+            try
+            {
+                appearance = await _appearances.GetCurrentAsync(item.Model, cancellationToken).ConfigureAwait(true);
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return;
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                appearance = AccountAppearance.Failed(source, "appearance.read_failed");
+            }
+        }
+
+        if (generation != _appearanceGeneration || cancellationToken.IsCancellationRequested)
+        {
+            return;
+        }
+
+        ImageSource? image = null;
+        if (appearance.State == AccountAppearanceState.Available && appearance.SkinPng is { Length: > 0 } png)
+        {
+            image = _skinImages?.Load(png);
+            if (image is null)
+            {
+                appearance = AccountAppearance.Failed(source, "appearance.invalid_texture");
+            }
+        }
+
+        item.ApplyAppearance(appearance, image, _localizer);
     }
 
     private async Task SetDefaultAccountAsync(string accountId)
@@ -2088,9 +2202,13 @@ public sealed partial class AccountItemViewModel : ObservableObject
             _ => "accounts.offline",
         });
         TypeText = typeLabel;
+        MetaText = model.Type == AccountType.ThirdParty && !string.IsNullOrWhiteSpace(authServerName)
+            ? $"{typeLabel} · {authServerName}"
+            : typeLabel;
         DisplayName = model.Type == AccountType.ThirdParty && !string.IsNullOrWhiteSpace(authServerName)
             ? $"{model.Name} · {typeLabel}（{authServerName}）"
             : $"{model.Name} · {typeLabel}";
+        AvatarHint = localizer.Get("home.account.avatar.loading");
     }
 
     public Account Model { get; }
@@ -2100,10 +2218,49 @@ public sealed partial class AccountItemViewModel : ObservableObject
     /// <summary>账户类型标签（离线 / Microsoft / 第三方），用于主页账号卡片的类型行。</summary>
     public string TypeText { get; }
 
+    /// <summary>类型与（第三方账户的）认证服务器摘要，用于较大的账号选择项。</summary>
+    public string MetaText { get; }
+
     public string DisplayName { get; }
+
+    public string Name => Model.Name;
+
+    public string AvatarPlaceholder => "?";
+
+    /// <summary>当前读取到的 2D 皮肤头像；为 null 时视图显示回退标记。</summary>
+    [ObservableProperty]
+    private ImageSource? _skinImage;
+
+    /// <summary>明确的读取中 / 已显示 / 不可用 / 失败状态，不以空白代替。</summary>
+    [ObservableProperty]
+    private string _avatarHint = string.Empty;
+
+    [ObservableProperty]
+    private AccountAppearanceState _appearanceState = AccountAppearanceState.Loading;
+
+    public bool HasSkinImage => SkinImage is not null;
 
     [ObservableProperty]
     private bool _isDefault;
+
+    internal void ApplyAppearance(AccountAppearance appearance, ImageSource? image, ILocalizer localizer)
+    {
+        AppearanceState = appearance.State;
+        SkinImage = appearance.State == AccountAppearanceState.Available ? image : null;
+        AvatarHint = appearance.State switch
+        {
+            AccountAppearanceState.Available => localizer.Get("home.account.avatar.available"),
+            AccountAppearanceState.Unavailable when string.Equals(
+                appearance.ReasonCode,
+                "appearance.offline",
+                StringComparison.Ordinal) => localizer.Get("home.account.avatar.offline"),
+            AccountAppearanceState.Unavailable => localizer.Get("home.account.avatar.noSkin"),
+            AccountAppearanceState.Loading => localizer.Get("home.account.avatar.loading"),
+            _ => localizer.Get("home.account.avatar.failed"),
+        };
+    }
+
+    partial void OnSkinImageChanged(ImageSource? value) => OnPropertyChanged(nameof(HasSkinImage));
 }
 
 public sealed class AuthServerItemViewModel

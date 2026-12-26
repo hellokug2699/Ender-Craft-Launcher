@@ -71,6 +71,45 @@
             </Setter>
         </Style>
 
+        <!-- 账号卡整块可点击打开统一账号弹窗；保持与相邻入口卡片相同的圆角、描边与表面层级。 -->
+        <Style x:Key="HomeAccountButton" TargetType="Button">
+            <Setter Property="Background" Value="{DynamicResource MdSurfaceBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource MdOutlineVariantBrush}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+            <Setter Property="VerticalContentAlignment" Value="Stretch" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{StaticResource MdShapeLarge}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource MdSurfaceContainerHighBrush}" />
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource MdOutlineHoverBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource MdPrimaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.45" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <DataTemplate x:Key="HomeSlotTemplate">
             <Grid>
                 <!-- 非空位置：实例名称（3号）、Mod Loader 信息（2号）、右上角加载器名称与底部色条。 -->
@@ -130,38 +169,66 @@
             </Grid>
         </DataTemplate>
 
-        <!-- 下方区域一：账号切换区域（全局账号选择/管理唯一入口）。 -->
+        <!-- 下方区域一：账号卡。整块点击打开统一 Dialog Engine 弹窗，卡片本身只显示当前账号与皮肤状态。 -->
         <DataTemplate x:Key="AccountCardTemplate">
-            <Border Style="{StaticResource Card}" Padding="16">
-                <Grid>
+            <Button Style="{StaticResource HomeAccountButton}"
+                    Command="{Binding OpenAccountManagerCommand}"
+                    AutomationProperties.Name="{Binding OpenAccountManagerText}"
+                    ToolTip="{Binding OpenAccountManagerText}">
+                <Grid Margin="16">
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
-                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <!-- 皮肤获取尚未接入：使用问号皮肤占位，不留空白（home.md §5.1）。 -->
-                        <Border Width="56"
-                                Height="56"
+                        <!-- Core 已读取到当前皮肤时显示真实 2D 面部；读取中、不可用或失败时显示回退标记与明确原因。 -->
+                        <Border Width="64"
+                                Height="64"
                                 CornerRadius="{StaticResource MdShapeMedium}"
                                 Background="{DynamicResource MdSurfaceContainerLowBrush}"
                                 BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                                 BorderThickness="1"
-                                ToolTip="{Binding AvatarHint}">
-                            <TextBlock Text="{Binding AvatarPlaceholder}"
-                                       FontSize="26"
-                                       FontWeight="Bold"
-                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
-                                       HorizontalAlignment="Center"
-                                       VerticalAlignment="Center" />
+                                ToolTip="{Binding CurrentAvatarHint}">
+                            <Grid>
+                                <TextBlock Text="{Binding AvatarPlaceholder}"
+                                           FontSize="26"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding CurrentSkinImage}" Value="{x:Null}">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <Image Source="{Binding CurrentSkinImage}"
+                                       Stretch="Uniform"
+                                       RenderOptions.BitmapScalingMode="NearestNeighbor">
+                                    <Image.Style>
+                                        <Style TargetType="Image">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding CurrentSkinImage}" Value="{x:Null}">
+                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </Image.Style>
+                                </Image>
+                            </Grid>
                         </Border>
-                        <StackPanel Grid.Column="1" Margin="12,0,8,0" VerticalAlignment="Center">
+                        <StackPanel Grid.Column="1" Margin="14,0,8,0" VerticalAlignment="Center">
                             <TextBlock Text="{Binding CurrentAccountName}"
                                        FontSize="16"
                                        Style="{StaticResource EmphasisText}"
@@ -171,141 +238,31 @@
                                        Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                        Margin="0,4,0,0"
                                        TextTrimming="CharacterEllipsis" />
+                            <TextBlock Text="{Binding CurrentAvatarHint}"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,5,0,0" />
                         </StackPanel>
-                        <Button Grid.Column="2"
-                                Content="{Binding AccountMenuText}"
-                                Command="{Binding ToggleAccountMenuCommand}"
-                                Style="{StaticResource GhostButton}"
-                                VerticalAlignment="Top"
-                                Padding="10,4"
-                                MinHeight="0"
-                                FontSize="11" />
+                        <Border Grid.Column="2"
+                                Style="{StaticResource Badge}"
+                                VerticalAlignment="Top">
+                            <TextBlock Text="{Binding OpenAccountManagerText}"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource MdPrimaryBrush}" />
+                        </Border>
                     </Grid>
 
                     <TextBlock Grid.Row="1"
-                               Text="{Binding AvatarHint}"
-                               FontSize="11"
-                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
-                               TextWrapping="Wrap"
-                               Margin="0,8,0,0"
-                               Visibility="{Binding IsAccountMenuOpen, Converter={StaticResource InverseBoolToVisibility}}" />
-
-                    <!-- 账号选择/管理菜单：账户注册表与当前默认账号的唯一全局入口。 -->
-                    <Border Grid.Row="1"
-                            Margin="0,8,0,0"
-                            Padding="10"
-                            CornerRadius="{StaticResource MdShapeMedium}"
-                            Background="{DynamicResource MdSurfaceContainerLowBrush}"
-                            BorderBrush="{DynamicResource MdOutlineVariantBrush}"
-                            BorderThickness="1"
-                            Visibility="{Binding IsAccountMenuOpen, Converter={StaticResource BoolToVisibility}}">
-                        <ScrollViewer MaxHeight="150"
-                                      VerticalScrollBarVisibility="Auto"
-                                      HorizontalScrollBarVisibility="Disabled"
-                                      behaviors:WheelScroll.IsEnabled="True">
-                            <StackPanel>
-                                <TextBlock Text="{Binding AccountMenuHint}"
-                                           FontSize="11"
-                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
-                                           TextWrapping="Wrap"
-                                           Margin="0,0,0,6" />
-                                <ListBox ItemsSource="{Binding Launcher.Accounts}"
-                                         SelectedItem="{Binding Launcher.SelectedAccount, Mode=TwoWay}"
-                                         AutomationProperties.Name="{loc:Loc Key=home.account.listLabel}"
-                                         Background="Transparent"
-                                         BorderThickness="0"
-                                         MaxHeight="84">
-                                    <ListBox.ItemTemplate>
-                                        <DataTemplate>
-                                            <Grid Margin="0,2">
-                                                <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="*" />
-                                                    <ColumnDefinition Width="Auto" />
-                                                </Grid.ColumnDefinitions>
-                                                <TextBlock Text="{Binding DisplayName}"
-                                                           FontSize="12"
-                                                           TextTrimming="CharacterEllipsis" />
-                                                <TextBlock Grid.Column="1"
-                                                           Text="{loc:Loc Key=home.account.currentTag}"
-                                                           FontSize="11"
-                                                           Foreground="{DynamicResource MdPrimaryBrush}"
-                                                           Margin="8,0,0,0"
-                                                           Visibility="{Binding IsDefault, Converter={StaticResource BoolToVisibility}}" />
-                                            </Grid>
-                                        </DataTemplate>
-                                    </ListBox.ItemTemplate>
-                                </ListBox>
-
-                                <Grid Margin="0,8,0,0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="Auto" />
-                                    </Grid.ColumnDefinitions>
-                                    <TextBox Text="{Binding Launcher.NewAccountName, UpdateSourceTrigger=PropertyChanged}"
-                                             AutomationProperties.Name="{loc:Loc Key=home.account.nameLabel}"
-                                             ToolTip="{loc:Loc Key=instances.accountNamePlaceholder}" />
-                                    <Button Grid.Column="1"
-                                            Content="{loc:Loc Key=instances.addAccount}"
-                                            Command="{Binding Launcher.AddAccountCommand}"
-                                            Style="{StaticResource PrimaryButton}"
-                                            Margin="8,0,0,0"
-                                            Padding="10,4"
-                                            MinHeight="0"
-                                            FontSize="11" />
-                                </Grid>
-
-                                <WrapPanel Margin="0,8,0,0">
-                                    <Button Content="{loc:Loc Key=instances.signInMicrosoft}"
-                                            Command="{Binding Launcher.SignInMicrosoftCommand}"
-                                            Style="{StaticResource GhostButton}"
-                                            Padding="10,4"
-                                            MinHeight="0"
-                                            FontSize="11"
-                                            Margin="0,0,6,6" />
-                                    <Button Content="{loc:Loc Key=instances.microsoftSignInCancel}"
-                                            Command="{Binding Launcher.CancelMicrosoftSignInCommand}"
-                                            Style="{StaticResource GhostButton}"
-                                            Padding="10,4"
-                                            MinHeight="0"
-                                            FontSize="11"
-                                            Margin="0,0,6,6"
-                                            Visibility="{Binding Launcher.IsMicrosoftSignInActive, Converter={StaticResource BoolToVisibility}}" />
-                                    <Button Content="{loc:Loc Key=home.account.addAuthlib}"
-                                            Command="{Binding Launcher.AddThirdPartyAccountCommand}"
-                                            Style="{StaticResource GhostButton}"
-                                            Padding="10,4"
-                                            MinHeight="0"
-                                            FontSize="11"
-                                            Margin="0,0,6,6" />
-                                    <Button Content="{loc:Loc Key=home.account.editAuthlib}"
-                                            Command="{Binding Launcher.EditAccountSettingsCommand}"
-                                            Style="{StaticResource GhostButton}"
-                                            Padding="10,4"
-                                            MinHeight="0"
-                                            FontSize="11"
-                                            Margin="0,0,6,6"
-                                            IsEnabled="{Binding Launcher.CanOpenAccountSettings}" />
-                                    <Button Content="{loc:Loc Key=home.account.remove}"
-                                            Command="{Binding Launcher.RemoveAccountCommand}"
-                                            Style="{StaticResource DangerButton}"
-                                            Padding="10,4"
-                                            MinHeight="0"
-                                            FontSize="11"
-                                            Margin="0,0,6,6" />
-                                </WrapPanel>
-                            </StackPanel>
-                        </ScrollViewer>
-                    </Border>
-
-                    <TextBlock Grid.Row="2"
                                Text="{Binding Launcher.StatusMessage}"
-                               FontSize="11"
+                               FontSize="12"
                                Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                TextWrapping="Wrap"
+                               VerticalAlignment="Bottom"
                                Margin="0,8,0,0"
                                Visibility="{Binding Launcher.StatusMessage, Converter={StaticResource StringToVisibility}}" />
                 </Grid>
-            </Border>
+            </Button>
         </DataTemplate>
 
         <DataTemplate x:Key="WorkspaceEntryCardTemplate">
@@ -494,26 +451,6 @@
                                    Margin="0,6,0,0"
                                    TextWrapping="Wrap"
                                    Visibility="{Binding Launch.LaunchBlockedReason, Converter={StaticResource StringToVisibility}}" />
-
-                        <Button Content="{Binding Launch.PreviewButtonText}"
-                                Command="{Binding Launch.PreviewCommand}"
-                                Style="{StaticResource GhostButton}"
-                                Margin="0,8,0,0"
-                                IsEnabled="{Binding Launch.CanLaunch}" />
-
-                        <TextBlock Text="{Binding Launch.PreviewNote}"
-                                   FontSize="12"
-                                   Foreground="{DynamicResource MdWarningBrush}"
-                                   Margin="0,6,0,0"
-                                   TextWrapping="Wrap"
-                                   Visibility="{Binding Launch.PreviewNote, Converter={StaticResource StringToVisibility}}" />
-
-                        <Border Margin="0,8,0,0"
-                                Visibility="{Binding Launch.ShowPreview, Converter={StaticResource BoolToVisibility}}">
-                            <TextBox Style="{StaticResource MonoTextBox}"
-                                     Text="{Binding Launch.PreviewText, Mode=OneWay}"
-                                     Height="56" />
-                        </Border>
 
                         <!-- 总启动进度：白色进行中 / 绿色成功 / 红色失败并停在失败位置；不显示百分比数字。 -->
                         <ProgressBar Minimum="0"

@@ -215,3 +215,8 @@ ECL 可以在用户主动进入多人游戏管理页面、手动刷新或明确�
 - 2026-11-02：实施状态更新为 Implemented：实例工作台加入存档、服务器、最近访问与诊断入口；地图、服务器与备份链路已有自动化测试，但未用真实 Minecraft 世界完成全量实机验收。
 
 - 2026-11-03：真实 Minecraft 1.20.1 服务端 Server List Ping 返回 Online（MOTD、版本、人数、延迟可读）；真实世界存档 49/49 区块可读。工作台 UI 与外部实例只读边界仍待更完整实机验收。
+
+- 2026-12-26：修复 Windows `DnsQuery_W` 的 `DNS_SRV_DATA` ABI 映射（补回 `pNameTarget` 前的
+  `dwReserved`，并按实际返回的 16 字节 SRV 数据长度校验）；原映射在查询带 SRV 记录的默认端口服务器时
+  触发 `AccessViolationException`。真实路径验证 `2b2t.org → connect.2b2t.org:25565` 与在线状态查询；
+  工作台顶部页签同步改为主题化圆角模板。

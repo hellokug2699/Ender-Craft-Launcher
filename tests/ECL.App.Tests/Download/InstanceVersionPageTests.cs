@@ -53,7 +53,7 @@ public sealed class InstanceVersionPageTests
         await vm.EnsureLoadedAsync();
 
         Assert.Equal("1.21.1", vm.SelectedGameVersion!.Value);
-        Assert.Equal(new[] { "1.21.1", "1.20.1" }, vm.GameVersions.Select(version => version.Value));
+        Assert.Equal(new[] { "1.21.1", "1.20.1", "1.12.2", "1.11.1" }, vm.GameVersions.Select(version => version.Value));
         Assert.Equal("vanilla", vm.SelectedLoader!.Id);
         Assert.Equal(DeploymentItemStatus.Idle, vm.GameItem.Status);
         Assert.Equal(DeploymentItemStatus.NotSelected, vm.LoaderItem.Status);
@@ -144,23 +144,118 @@ public sealed class InstanceVersionPageTests
     }
 
     [Fact]
-    public async Task CleanroomIsRejectedOutsideMinecraft1122()
+    public async Task CleanroomIsOfferedOnlyForMinecraft1122WithoutAvailabilityHint()
     {
         using var harness = new Harness();
         var vm = harness.ViewModel;
         await vm.EnsureLoadedAsync();
 
-        vm.SelectedLoader = vm.LoaderChoices.First(choice => choice.Id == LoaderKinds.Cleanroom);
+        Assert.DoesNotContain(vm.LoaderChoices, choice => choice.Id == LoaderKinds.Cleanroom);
+
+        vm.SelectedGameVersion = vm.GameVersions.Single(version => version.Value == "1.12.2");
         await vm.PendingComponentRefresh;
 
-        Assert.Equal("Cleanroom 仅支持 Minecraft 1.12.2。", vm.ComponentStatus);
+        var cleanroom = vm.LoaderChoices.Single(choice => choice.Id == LoaderKinds.Cleanroom);
+        Assert.Equal("Cleanroom", cleanroom.Title);
+        Assert.DoesNotContain("仅", cleanroom.Title, StringComparison.Ordinal);
+        Assert.DoesNotContain("1.12.2", cleanroom.Title, StringComparison.Ordinal);
+        Assert.Equal(LoaderKinds.Vanilla, vm.SelectedLoader!.Id);
+
+        vm.SelectedLoader = cleanroom;
+        await vm.PendingComponentRefresh;
+
+        Assert.Equal("0.3.4", vm.SelectedLoaderVersion!.Value);
+        Assert.True(vm.CanStartDownload);
+
+        vm.SelectedGameVersion = vm.GameVersions.Single(version => version.Value == "1.11.1");
+        await vm.PendingComponentRefresh;
+
+        Assert.Equal(LoaderKinds.Vanilla, vm.SelectedLoader!.Id);
+        Assert.DoesNotContain(vm.LoaderChoices, choice => choice.Id == LoaderKinds.Cleanroom);
+        Assert.All(vm.LoaderChoices, choice => Assert.DoesNotContain("仅", choice.Title, StringComparison.Ordinal));
         Assert.Empty(vm.LoaderVersions);
+        Assert.Equal(string.Empty, vm.ComponentStatus);
+        Assert.Equal(string.Empty, vm.StatusMessage);
+        Assert.False(vm.IsLoadingComponents);
+        Assert.Equal(DeploymentItemStatus.NotSelected, vm.LoaderItem.Status);
+        Assert.True(vm.CanStartDownload);
 
         await vm.StartDownloadCommand.ExecuteAsync(null);
 
-        Assert.Equal("Cleanroom 仅支持 Minecraft 1.12.2。", vm.StatusMessage);
-        Assert.Empty(harness.Instances.CreateCalls);
-        Assert.Empty(harness.Install.Calls);
+        var created = Assert.Single(harness.Instances.CreateCalls);
+        Assert.Equal("1.11.1", created.GameVersion);
+        Assert.Equal(LoaderKinds.Vanilla, created.Loader);
+        Assert.Null(created.LoaderVersion);
+        Assert.Single(harness.Install.Calls);
+        Assert.Equal(InstanceDeploymentState.Succeeded, vm.DeploymentState);
+    }
+
+    [Fact]
+    public async Task LeavingCleanroomCancelsPendingLookupAndAllowsVanillaInstall()
+    {
+        using var harness = new Harness();
+        harness.Loaders.CleanroomGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var vm = harness.ViewModel;
+        await vm.EnsureLoadedAsync();
+
+        vm.SelectedGameVersion = vm.GameVersions.Single(version => version.Value == "1.12.2");
+        await vm.PendingComponentRefresh;
+        vm.SelectedLoader = vm.LoaderChoices.Single(choice => choice.Id == LoaderKinds.Cleanroom);
+        var staleLookup = vm.PendingComponentRefresh;
+        Assert.True(vm.IsLoadingComponents);
+        Assert.False(vm.CanStartDownload);
+        Assert.Equal(new[] { "1.12.2" }, harness.Loaders.CleanroomCalls);
+
+        vm.SelectedGameVersion = vm.GameVersions.Single(version => version.Value == "1.11.1");
+        await vm.PendingComponentRefresh;
+        await staleLookup;
+
+        Assert.Equal(1, harness.Loaders.CancelledCleanroomCalls);
+        Assert.False(vm.IsLoadingComponents);
+        Assert.Empty(vm.LoaderVersions);
+        Assert.Equal(string.Empty, vm.ComponentStatus);
+        Assert.Equal(LoaderKinds.Vanilla, vm.SelectedLoader!.Id);
+        Assert.True(vm.CanStartDownload);
+
+        await vm.StartDownloadCommand.ExecuteAsync(null);
+
+        var created = Assert.Single(harness.Instances.CreateCalls);
+        Assert.Equal("1.11.1", created.GameVersion);
+        Assert.Equal(LoaderKinds.Vanilla, created.Loader);
+        Assert.Single(harness.Install.Calls);
+        Assert.Equal(InstanceDeploymentState.Succeeded, vm.DeploymentState);
+    }
+
+    [Fact]
+    public async Task LateCleanroomLookupResultCannotOverwriteTheNewerSelection()
+    {
+        using var harness = new Harness();
+        var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        harness.Loaders.CleanroomGate = gate;
+        harness.Loaders.IgnoreCleanroomCancellation = true;
+        var vm = harness.ViewModel;
+        await vm.EnsureLoadedAsync();
+
+        vm.SelectedGameVersion = vm.GameVersions.Single(version => version.Value == "1.12.2");
+        await vm.PendingComponentRefresh;
+        vm.SelectedLoader = vm.LoaderChoices.Single(choice => choice.Id == LoaderKinds.Cleanroom);
+        var staleLookup = vm.PendingComponentRefresh;
+
+        vm.SelectedGameVersion = vm.GameVersions.Single(version => version.Value == "1.20.1");
+        await vm.PendingComponentRefresh;
+        Assert.True(harness.Loaders.LastCleanroomCancellationToken.IsCancellationRequested);
+        Assert.False(staleLookup.IsCompleted);
+
+        gate.SetResult(true);
+        await staleLookup;
+
+        Assert.Equal(1, harness.Loaders.CompletedCleanroomCalls);
+        Assert.False(vm.IsLoadingComponents);
+        Assert.Empty(vm.LoaderVersions);
+        Assert.Equal(string.Empty, vm.ComponentStatus);
+        Assert.Equal(LoaderKinds.Vanilla, vm.SelectedLoader!.Id);
+        Assert.Equal("1.20.1", vm.SelectedGameVersion!.Value);
+        Assert.True(vm.CanStartDownload);
     }
 
     [Fact]
@@ -939,6 +1034,8 @@ public sealed class InstanceVersionPageTests
             [
                 new MinecraftGameVersion("1.21.1", MinecraftVersionKind.Release, new DateTimeOffset(2024, 8, 8, 0, 0, 0, TimeSpan.Zero)),
                 new MinecraftGameVersion("1.20.1", MinecraftVersionKind.Release, new DateTimeOffset(2023, 6, 12, 0, 0, 0, TimeSpan.Zero)),
+                new MinecraftGameVersion("1.12.2", MinecraftVersionKind.Release, new DateTimeOffset(2017, 9, 18, 0, 0, 0, TimeSpan.Zero)),
+                new MinecraftGameVersion("1.11.1", MinecraftVersionKind.Release, new DateTimeOffset(2016, 12, 20, 0, 0, 0, TimeSpan.Zero)),
                 new MinecraftGameVersion("24w14a", MinecraftVersionKind.Snapshot, new DateTimeOffset(2024, 4, 3, 0, 0, 0, TimeSpan.Zero)),
             ]);
 
@@ -1308,6 +1405,18 @@ public sealed class InstanceVersionPageTests
 
         public List<LoaderVersionInfo> CleanroomVersions { get; } = [Loader("0.3.4")];
 
+        public TaskCompletionSource<bool>? CleanroomGate { get; set; }
+
+        public bool IgnoreCleanroomCancellation { get; set; }
+
+        public List<string> CleanroomCalls { get; } = [];
+
+        public int CancelledCleanroomCalls { get; private set; }
+
+        public int CompletedCleanroomCalls { get; private set; }
+
+        public CancellationToken LastCleanroomCancellationToken { get; private set; }
+
         public List<FabricApiVersionInfo> FabricApi { get; } =
         [
             new("0.92.2", "https://example.invalid/api-0.92.2.jar", "fabric-api-0.92.2.jar", null, 2 * 1024 * 1024, new DateTimeOffset(2024, 8, 1, 0, 0, 0, TimeSpan.Zero)),
@@ -1336,8 +1445,39 @@ public sealed class InstanceVersionPageTests
 
         public Task<Result<IReadOnlyList<LoaderVersionInfo>>> GetCleanroomVersionsAsync(
             string gameVersion,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result<IReadOnlyList<LoaderVersionInfo>>.Ok(CleanroomVersions.ToArray()));
+            CancellationToken cancellationToken = default)
+        {
+            CleanroomCalls.Add(gameVersion);
+            LastCleanroomCancellationToken = cancellationToken;
+            return CleanroomGate is { } gate
+                ? AwaitCleanroomAsync(gate, cancellationToken)
+                : Task.FromResult(Result<IReadOnlyList<LoaderVersionInfo>>.Ok(CleanroomVersions.ToArray()));
+        }
+
+        private async Task<Result<IReadOnlyList<LoaderVersionInfo>>> AwaitCleanroomAsync(
+            TaskCompletionSource<bool> gate,
+            CancellationToken cancellationToken)
+        {
+            try
+            {
+                if (IgnoreCleanroomCancellation)
+                {
+                    await gate.Task.ConfigureAwait(false);
+                }
+                else
+                {
+                    await gate.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                CancelledCleanroomCalls++;
+                throw;
+            }
+
+            CompletedCleanroomCalls++;
+            return Result<IReadOnlyList<LoaderVersionInfo>>.Ok(CleanroomVersions.ToArray());
+        }
 
         public Task<Result<IReadOnlyList<FabricApiVersionInfo>>> GetFabricApiVersionsAsync(
             string gameVersion,

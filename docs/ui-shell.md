@@ -339,8 +339,11 @@
 - **实例版本页**（`InstanceVersionPageViewModel` + `Views/InstanceVersionPageView.xaml`，
   经 `App.xaml` 的 DataTemplate 嵌在 `DownloadView` 内）：
   - 第一行：游戏版本（只能从版本清单选择，不提供手输）、类型（正式版/快照版/愚人节版）、
-    实例名称、安装位置。第二行为加载器（无/Forge/NeoForge/Fabric/Cleanroom，选择项显示当前加载器
-    版本号）与加载器版本（版本 · 发布日期，来自 `ILoaderCatalog`）。
+    实例名称、安装位置。第二行为加载器（原版/Forge/NeoForge/Fabric；仅当前游戏版本为 `1.12.2`
+    时提供 Cleanroom，名称为「Cleanroom」，不显示「仅支持 1.12.2」标签或禁用提示；选择其它版本时
+    从选项移除，原选中 Cleanroom 时回到原版。选择项显示当前加载器版本号）与加载器版本
+    （版本 · 发布日期，来自 `ILoaderCatalog`）。切换版本或加载器会取消上一轮目录请求，旧请求的结果
+    不得恢复选项、改写提示或关闭新请求的加载进度。
   - Fabric 目标显示必装的 Fabric API 行（版本来自目录，可展开选择历史版本）与灰色背景提示
     “安装Fabric必须同时安装Fabric api才能正常加载模组”；Forge/Cleanroom 目标显示 OptiFine 行，
     默认「不安装」，只有用户显式选择才安装；其他组合不显示这两行，不渲染空控件。
@@ -373,7 +376,8 @@
   由实例工作区基本信息页的「补全/修复」入口承担（`RepairForAsync` → `InstallForAsync`），
   下载页只负责新建实例。对应 `downloads.game.existing*` 键已删除。
 - 测试：`tests/ECL.App.Tests/Download/InstanceVersionPageTests.cs`（分类顺序、默认选择、类型过滤、
-  Fabric/Forge/NeoForge 条件组件、Cleanroom 限制、同名提交拦截、创建+安装顺序、真实阶段映射、
+  Fabric/Forge/NeoForge 条件组件、Cleanroom 按版本显示与名称、切换时取消挂起查询及忽略迟到结果、
+  同名提交拦截、创建+安装顺序、真实阶段映射、
   失败重试不重复创建、创建失败不安装、成功后必须重新布置、Fabric API 参数、版本目录失败、
   安装位置只读来源、真实产物大小、部署自身新建实例不算重名、字节百分比）。实机见交接文档 §4
   （1500×950、1080×720、zh-CN/en-US）。
@@ -943,8 +947,9 @@ ADR 0039（应用生命周期）、ADR 0041（性能监测）；日志入口契�
   （折叠前四个 + 展开整理 + 编辑/删除模式）；③ 下方三个等高区域（账号切换 / 实例工作区与下载中心入口 /
   Multiplayer）。Java 版本区域、免责声明式小字、快速入口三卡与重复实例列表已按 `home.md` §6 删除。
 - **启动卡（左）**：实例名称（3号）、Minecraft 版本 + 加载器 + 存在时的 OptiFine（2号）、实例路径、
-  最后游玩时间、"启动游戏"与"预览启动命令"。预览在命令可用时显示等宽命令行；Dry Run 失败时显示真实原因
-  （不再静默无反应）。总进度条进行中白色、成功绿色、失败红色并停在失败步骤对应的位置，不显示百分比数字。
+  最后游玩时间与"启动游戏"。维护者已要求移除主页的"预览启动命令"按钮、命令行区域、失败说明及
+  `HomeLaunchCardViewModel` 的预览命令；主页宿主接口不再暴露 Dry Run。CLI 与实例工作区的原有 Dry Run
+  能力不属主页入口。总进度条进行中白色、成功绿色、失败红色并停在失败步骤对应的位置，不显示百分比数字。
 - **启动卡（右）**：普通/高级两种模式展示同一次启动。普通模式按 **真实注册的启动流水线** 展示步骤
   （`ILaunchService.Steps`，不硬编码步骤表），每步一条进度条 + 状态文字；失败后的步骤显示"未执行"。
   高级模式显示启动期间 ECL 的轻量实时应用输出（有界 500 行），错误级别按语义色标注；它不取代完整日志阅读器。
@@ -976,10 +981,18 @@ ADR 0039（应用生命周期）、ADR 0041（性能监测）；日志入口契�
   - 本栏不提供实例创建、复制或导入入口（§4.5）；排列只是主页布局偏好，不写入实例记录。
   - 启动进行中禁止切换实例：同一时间只呈现一个实例的启动状态（§3.4）。
 - **下方三个等高区域**：
-  - 账号：显示当前用户名与类型；皮肤获取尚未接入，按规格使用问号占位头像并说明原因。点击"账号"打开
-    账号选择/管理菜单（已登记账户、当前账号、新增离线账户、Microsoft 登录、添加/编辑 Authlib 账户、
-    移除账号）。这里仍是全局账户注册表与默认账号的**唯一** UI 入口；新增
-    `InstancesViewModel.RemoveAccountAsync`（Dialog Engine 确认 → `IAccountService.RemoveAsync`）。
+  - 账号：整张账号卡可点击，打开统一 Dialog Engine 的 `AccountManagerDialogViewModel` 弹窗；原内联展开
+    菜单已删除。弹窗直接绑定共享账户状态，保留已登记账户选择与默认账号、新增/编辑 Authlib、Microsoft
+    登录/取消登录、移除账号等原有流程；这里仍是全局账户注册表与默认账号的**唯一** UI 入口。账号选择项
+    采用 56 px 缩略图、三行信息、最小高度 78 px 与卡片间距，接近下载中心条目大小。
+  - 添加方式统一为同规格按钮："添加离线账户…"打开 `OfflineAccountDialogViewModel` 子弹窗，只提交本地
+    用户名；Microsoft 仍为浏览器 OAuth 与可取消会话；Authlib 仍打开既有 `AuthlibAccountDialogViewModel`。
+    完成添加或切换后，弹窗和主页账号卡同步当前账号；移除仍保留确认并只影响账户注册表。
+  - 皮肤遵循 ADR 0070：`IAccountAppearanceService` 复用现有账户凭据读取 Microsoft 官方 profile 或第三方
+    Yggdrasil profile；第三方材质主机必须属于认证服务器元数据声明的 `skinDomains`，远程材质要求 HTTPS。
+    `AccountSkinImageLoader` 从 64×64 或 64×32 PNG 裁出 8×8 面部并叠加帽子层，以最近邻放大显示。
+    离线账户明确显示没有上游皮肤；读取中、无皮肤、无效资源或网络失败也显示对应状态，不伪造外观，
+    且失败不影响登录、实例管理或启动。
   - 实例工作区与下载中心：两张卡片上下排列（3号标题、2号简介），作为对应工作区的入口。
   - Multiplayer：只服务 `ecl.multiplayer`。当前没有可验证的正式发布资产 → 显示"尚未发布，暂不可安装"，
     不提供安装操作；已安装的本地版本按"已停用 / Core API 不兼容 / 已安装但没有可打开的功能入口"如实呈现，
@@ -994,7 +1007,9 @@ ADR 0039（应用生命周期）、ADR 0041（性能监测）；日志入口契�
   `instances.microsoftSignInHint`、`instances.addThirdParty`、`instances.accountSettings`。
 - **测试**：核心 +12（`LaunchStatusTests`：状态持久化、按实例隔离、Dry Run 不写入、非法 ID、损坏记录、
   启动服务记录成功/失败、步骤进度事件顺序）；应用 +37（`HomeLaunchCardTests`：无记录/失败/成功/未结束快照、
-  实时进度、错误入口生命周期、高级输出与错误级别、预览失败说明；`HomeInstanceSwitcherTests`：一格一实例、
+  实时进度、错误入口生命周期、高级输出与错误级别；主页预览移除断言；`HomeAccountDialogTests` 与
+  `AccountPresentationTests`：离线添加弹窗结果/忙碌关闭语义、2D 皮肤裁剪与占位状态；`HomeInstanceSwitcherTests`：
+  一格一实例、
   折叠显示前四个、互换、越界不产生新格子、删除不留空位、排列跨实例恢复、旧版空位/重复项被丢弃、
   编辑/删除模式互斥、启动中禁止切换、无创建/复制命令、实例先加载后补齐不产生前置空位；
   `HomeLayoutStoreTests`：保存顺序、旧版空位丢弃并回写、重复项丢弃、文件缺失/损坏回退；
@@ -1002,7 +1017,8 @@ ADR 0039（应用生命周期）、ADR 0041（性能监测）；日志入口契�
 - **实机（2026-11-14，`ECL_DATA_DIR` 隔离数据目录）**：1500×950、1400×880、1080×720（紧凑布局）四个尺寸；
   zh-CN / en-US；展开/编辑/删除模式；通过账号菜单真实新增离线账户并移除（确认弹窗）；
   预置一条失败启动记录后重启验证"状态保留 + 红色失败进度 + 查看错误日志"，
-  点击后 Logs Workspace 显示"目标会话不可用"且未切换会话；预览启动命令显示真实命令行。
+  点击后 Logs Workspace 显示"目标会话不可用"且未切换会话。2026-12-26 的维护者指令随后移除了主页
+  预览启动命令入口；同日实机验证了账号管理弹窗、离线账户按钮/子弹窗、列表选中切换与嵌套 Authlib 弹窗。
   真实数据目录未改动：`global.json` SHA256 仍为基线值，实例 `settings.json` 保持 `{"values":{}}`。
 
 ### 2.19 日志与诊断工作区（B6）
@@ -1364,6 +1380,8 @@ B0 增加了**选择层**的最小契约（ADR 0056 §3）：
 - 文件选择继续使用 Windows 原生对话框。
 - `WorkspaceSetupWindow` 仍是 Shell 创建前的独立窗口（B10 已抽离 ViewModel，窗口只承载视图）；
   `NbtExplorerWindow`、`WorldWorkbenchWindow` 仍是未迁移的旧窗口，分别受 G-03 / G-02 规格门槛约束。
+  `WorldWorkbenchWindow` 顶部页签已于 2026-12-26 改用局部 Material 3 圆角选中态模板，修复深色界面下
+  回退为白底系统 `TabItem` 的渲染异常；这不改变它尚未整体迁移到独立 Workspace 的状态。
 
 ## 7. 线程与状态通知契约
 
@@ -1526,11 +1544,12 @@ B0 增加了**选择层**的最小契约（ADR 0056 §3）：
 - **启动卡失败路径的实机覆盖范围**：实机验证了"读取并恢复已记录的失败状态 + 查看错误日志入口 + 目标会话不可用"，
   但没有实机制造一次"能产生游戏会话的真实失败启动"（需要完整版本文件、可用 Java、已同意 EULA 与账户，
   再让进程启动失败）。真实失败记录由 `LaunchStatusTests` 与 `HomeLaunchCardTests` 覆盖，实机该子项为 NOT RUN。
-- **玩家皮肤**：账户外观 Provider（ADR 0037）对 Microsoft 与离线账户都未声明"读取当前外观"能力，
-  因此主页账号区域固定显示问号占位头像与说明，不伪造皮肤；接入需要 Provider 的真实实现与渲染路径。
-- **Authlib 账户流程**：主页的新增/编辑 Authlib 账户入口仍复用既有 `AuthlibAccountDialog` 窗口，
-  不是 ADR 0052 的 Dialog Engine 内容流程；迁移属 B10（`hints/ui/ecl-pages` 迁移矩阵 #16）。
-  Microsoft 登录仍是浏览器 OAuth，不出现用户名/密码表单。
+- **玩家皮肤**：ADR 0070 的 Core 基础读取与 2D 当前皮肤展示已在 2026-12-26 接线；离线账户没有上游外观
+  服务，Microsoft 无皮肤与任意读取失败也都显示明确的不可用或失败状态。完整衣柜、3D 查看器与账户外观写入仍属
+  `ecl.appearance-enhance` Addition，本次没有把它们放入 Core 或主页。
+- **Authlib 账户流程**：主页账号管理弹窗的新增/编辑 Authlib 入口继续使用既有
+  `AuthlibAccountDialogViewModel`，它现已运行在 ADR 0052 的统一 Dialog Engine 中并可作为子弹窗返回。
+  Microsoft 登录仍是浏览器 OAuth，不出现用户名/密码表单；取消与提交互斥（ADR 0065）。
 - **Multiplayer**：`ecl.multiplayer` 目前是 Planned，没有可验证的正式发布资产，卡片只显示"尚未发布/暂不可安装"；
   Addition Runtime 未接入，因此即使已安装也没有可打开的功能 Workspace，卡片如实说明并只提供扩展管理入口。
 - **卡顿提示的证据边界**：主页只有"步骤耗时 + ECL 输出间隔"两个可观测信号，没有逐步骤的领域心跳。

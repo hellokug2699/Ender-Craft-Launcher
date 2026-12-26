@@ -181,6 +181,12 @@
             <DataTemplate DataType="{x:Type dialogs:AuthlibAccountDialogViewModel}">
                 <dviews:AuthlibAccountDialogView />
             </DataTemplate>
+            <DataTemplate DataType="{x:Type dialogs:OfflineAccountDialogViewModel}">
+                <dviews:OfflineAccountDialogView />
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type dialogs:AccountManagerDialogViewModel}">
+                <dviews:AccountManagerDialogView />
+            </DataTemplate>
         </ResourceDictionary>
     </Application.Resources>
 </Application>

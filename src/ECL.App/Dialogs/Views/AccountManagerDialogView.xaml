@@ -1,0 +1,194 @@
+<UserControl x:Class="Ecl.App.Dialogs.Views.AccountManagerDialogView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:Ecl.App.Localization">
+    <!--
+        主页账号选择/管理弹窗（home.md §5.1）。账号行沿用下载中心条目的大缩略图、两行主信息与卡片间距；
+        离线、Microsoft 与 Authlib 三种新增方式使用同一级按钮，具体认证仍在各自 Dialog 或浏览器流程中完成。
+    -->
+    <StackPanel Margin="{StaticResource DialogBodyMargin}" MinWidth="500">
+        <TextBlock Text="{Binding IntroText}"
+                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                   FontSize="12"
+                   TextWrapping="Wrap" />
+
+        <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                BorderBrush="{DynamicResource MdOutlineVariantBrush}"
+                BorderThickness="1"
+                CornerRadius="{StaticResource MdShapeMedium}"
+                Padding="18,16"
+                Margin="0,12,0,0"
+                Visibility="{Binding IsEmpty, Converter={StaticResource BoolToVisibility}}">
+            <StackPanel>
+                <TextBlock Text="{Binding EmptyTitleText}"
+                           Style="{StaticResource MdTitleMediumText}" />
+                <TextBlock Text="{Binding EmptyHintText}"
+                           Style="{StaticResource MdSupportingText}"
+                           Margin="0,6,0,0" />
+            </StackPanel>
+        </Border>
+
+        <ListBox ItemsSource="{Binding Launcher.Accounts}"
+                 SelectedItem="{Binding Launcher.SelectedAccount, Mode=TwoWay}"
+                 AutomationProperties.Name="{loc:Loc Key=home.account.listLabel}"
+                 Background="Transparent"
+                 BorderThickness="0"
+                 Padding="0"
+                 Margin="0,10,0,0"
+                 MaxHeight="252"
+                 ScrollViewer.VerticalScrollBarVisibility="Auto"
+                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                 Visibility="{Binding HasAccounts, Converter={StaticResource BoolToVisibility}}">
+            <ListBox.ItemContainerStyle>
+                <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                    <Setter Property="Padding" Value="12,10" />
+                    <Setter Property="MinHeight" Value="78" />
+                    <Setter Property="Margin" Value="0,0,0,8" />
+                </Style>
+            </ListBox.ItemContainerStyle>
+            <ListBox.ItemTemplate>
+                <DataTemplate>
+                    <Grid MinHeight="56">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="14" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <Border Width="56"
+                                Height="56"
+                                CornerRadius="{StaticResource MdShapeMedium}"
+                                Background="{DynamicResource MdSurfaceContainerLowestBrush}"
+                                BorderBrush="{DynamicResource MdOutlineVariantBrush}"
+                                BorderThickness="1"
+                                ToolTip="{Binding AvatarHint}">
+                            <Grid>
+                                <TextBlock Text="{Binding AvatarPlaceholder}"
+                                           FontSize="24"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                           HorizontalAlignment="Center"
+                                           VerticalAlignment="Center"
+                                           Visibility="{Binding HasSkinImage, Converter={StaticResource InverseBoolToVisibility}}" />
+                                <Image Source="{Binding SkinImage}"
+                                       Stretch="Uniform"
+                                       RenderOptions.BitmapScalingMode="NearestNeighbor"
+                                       Visibility="{Binding HasSkinImage, Converter={StaticResource BoolToVisibility}}" />
+                            </Grid>
+                        </Border>
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding Name}"
+                                       Style="{StaticResource MdTitleMediumText}"
+                                       TextTrimming="CharacterEllipsis"
+                                       ToolTip="{Binding Name}" />
+                            <TextBlock Text="{Binding MetaText}"
+                                       Style="{StaticResource MdSupportingText}"
+                                       TextTrimming="CharacterEllipsis"
+                                       Margin="0,3,0,0"
+                                       ToolTip="{Binding MetaText}" />
+                            <TextBlock Text="{Binding AvatarHint}"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                       FontSize="12"
+                                       TextTrimming="CharacterEllipsis"
+                                       Margin="0,2,0,0"
+                                       ToolTip="{Binding AvatarHint}" />
+                        </StackPanel>
+                        <Border Grid.Column="3"
+                                Style="{StaticResource Badge}"
+                                VerticalAlignment="Center"
+                                Visibility="{Binding IsDefault, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="{loc:Loc Key=home.account.currentTag}"
+                                       FontSize="12"
+                                       Foreground="{DynamicResource MdPrimaryBrush}" />
+                        </Border>
+                    </Grid>
+                </DataTemplate>
+            </ListBox.ItemTemplate>
+        </ListBox>
+
+        <!-- 三种添加方式统一为同尺寸按钮；离线用户名输入在独立子弹窗中完成。 -->
+        <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                BorderBrush="{DynamicResource MdOutlineVariantBrush}"
+                BorderThickness="1"
+                CornerRadius="{StaticResource MdShapeMedium}"
+                Padding="14,12"
+                Margin="0,12,0,0">
+            <StackPanel>
+                <TextBlock Text="{Binding AddSectionTitle}"
+                           Style="{StaticResource MdLabelLargeText}" />
+                <WrapPanel Margin="0,8,0,0">
+                    <Button Content="{loc:Loc Key=instances.addAccount}"
+                            Command="{Binding Launcher.AddOfflineAccountCommand}"
+                            Style="{StaticResource GhostButton}"
+                            Padding="14,8"
+                            Margin="0,0,8,8"
+                            MinHeight="36"
+                            FontSize="12"
+                            IsEnabled="{Binding Launcher.IsBusy, Converter={StaticResource InverseBoolean}}" />
+                    <Button Content="{loc:Loc Key=instances.signInMicrosoft}"
+                            Command="{Binding Launcher.SignInMicrosoftCommand}"
+                            Style="{StaticResource GhostButton}"
+                            Padding="14,8"
+                            Margin="0,0,8,8"
+                            MinHeight="36"
+                            FontSize="12"
+                            IsEnabled="{Binding Launcher.IsBusy, Converter={StaticResource InverseBoolean}}" />
+                    <Button Content="{loc:Loc Key=instances.microsoftSignInCancel}"
+                            Command="{Binding Launcher.CancelMicrosoftSignInCommand}"
+                            Style="{StaticResource GhostButton}"
+                            Padding="14,8"
+                            Margin="0,0,8,8"
+                            MinHeight="36"
+                            FontSize="12"
+                            Visibility="{Binding Launcher.IsMicrosoftSignInActive, Converter={StaticResource BoolToVisibility}}" />
+                    <Button Content="{loc:Loc Key=home.account.addAuthlib}"
+                            Command="{Binding Launcher.AddThirdPartyAccountCommand}"
+                            Style="{StaticResource GhostButton}"
+                            Padding="14,8"
+                            Margin="0,0,8,8"
+                            MinHeight="36"
+                            FontSize="12"
+                            IsEnabled="{Binding Launcher.IsBusy, Converter={StaticResource InverseBoolean}}" />
+                </WrapPanel>
+            </StackPanel>
+        </Border>
+
+        <StackPanel Margin="0,12,0,0">
+            <TextBlock Text="{Binding ManageSectionTitle}"
+                       Style="{StaticResource MdLabelLargeText}" />
+            <TextBlock Text="{Binding ManageHintText}"
+                       Style="{StaticResource MdSupportingText}"
+                       Margin="0,4,0,0" />
+            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                <Button Content="{loc:Loc Key=home.account.editAuthlib}"
+                        Command="{Binding Launcher.EditAccountSettingsCommand}"
+                        Style="{StaticResource GhostButton}"
+                        Padding="14,8"
+                        MinHeight="36"
+                        FontSize="12"
+                        IsEnabled="{Binding CanEditAccount}" />
+                <Button Content="{loc:Loc Key=home.account.remove}"
+                        Command="{Binding Launcher.RemoveAccountCommand}"
+                        Style="{StaticResource DangerButton}"
+                        Padding="14,8"
+                        Margin="8,0,0,0"
+                        MinHeight="36"
+                        FontSize="12"
+                        IsEnabled="{Binding CanRemoveAccount}" />
+            </StackPanel>
+        </StackPanel>
+
+        <TextBlock Text="{Binding Launcher.StatusMessage}"
+                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                   FontSize="12"
+                   TextWrapping="Wrap"
+                   Margin="0,10,0,0"
+                   Visibility="{Binding Launcher.StatusMessage, Converter={StaticResource StringToVisibility}}" />
+
+        <Button Content="{Binding CloseText}"
+                Command="{Binding CloseCommand}"
+                Style="{StaticResource PrimaryButton}"
+                HorizontalAlignment="Right"
+                Margin="{StaticResource DialogFooterSpacing}" />
+    </StackPanel>
+</UserControl>
