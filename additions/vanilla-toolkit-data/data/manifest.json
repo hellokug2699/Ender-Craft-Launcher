@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "packId": "ecl.vanilla-toolkit.data",
+  "dataVersion": "1.0.0",
+  "minecraftVersions": [
+    "1.20.1"
+  ],
+  "domains": [
+    {
+      "name": "registry",
+      "schemaVersion": 1,
+      "file": "registry/1.20.1/registry.json",
+      "size": 11444,
+      "sha256": "b2f6e9a24d668f48e270ab9d7b2f277afe949a7f23b87ad5ba28e0c58db35efc"
+    }
+  ],
+  "sources": [
+    {
+      "id": "official-registry-1.20.1",
+      "name": "Minecraft 1.20.1 原版语言与注册表标识符（维护者本地实例核对）",
+      "url": null,
+      "license": "仅保存事实性标识符与名称，不包含 Mojang 游戏资产",
+      "retrievedAtUtc": "2026-12-26"
+    }
+  ],
+  "maintainer": "ECL maintainers",
+  "updatedAtUtc": "2026-12-26T00:00:00Z",
+  "quality": "verified",
+  "license": "事实性注册表标识符与名称；不包含游戏资产、纹理、模型或 Wiki 文本",
+  "description": "Vanilla Toolkit 的 1.20.1 原版注册表数据包（30 条已核对标识符）；标识符与英文名称已对照本地 1.20.1 客户端语言文件核对，中文名称为通行译名。"
+}

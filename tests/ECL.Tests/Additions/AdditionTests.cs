@@ -708,6 +708,69 @@ internal static class AdditionsTestData
             Files: [],
             DateTimeOffset.UtcNow);
 
+    public static AdditionPackageResult CreateDataPackage(
+        string packageDirectory,
+        string id,
+        string version,
+        int dataSchemaVersion,
+        IReadOnlyDictionary<string, byte[]> files)
+    {
+        Directory.CreateDirectory(packageDirectory);
+        var manifestFiles = files
+            .OrderBy(item => item.Key, StringComparer.Ordinal)
+            .Select(item => new
+            {
+                path = item.Key.Replace('\\', '/'),
+                size = item.Value.Length,
+                sha256 = UpdateHash.ComputeSha256(item.Value),
+            })
+            .ToList();
+        var manifest = JsonSerializer.Serialize(new
+        {
+            schemaVersion = AdditionCatalogParser.CurrentSchemaVersion,
+            id,
+            version,
+            dataSchemaVersion,
+            files = manifestFiles,
+            capabilities = Array.Empty<object>(),
+        });
+        var zipPath = Path.Combine(packageDirectory, $"{id}-{version}.zip");
+        using (var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+        {
+            foreach (var (name, bytes) in files.OrderBy(item => item.Key, StringComparer.Ordinal))
+            {
+                var dataEntry = archive.CreateEntry(name.Replace('\\', '/'));
+                using var stream = dataEntry.Open();
+                stream.Write(bytes);
+            }
+
+            var manifestEntry = archive.CreateEntry(AdditionPackageManifestParser.FileName);
+            using (var stream = manifestEntry.Open())
+            {
+                stream.Write(Encoding.UTF8.GetBytes(manifest));
+            }
+        }
+
+        var packageBytes = File.ReadAllBytes(zipPath);
+        var entry = new AdditionEntry(
+            AdditionId.Parse(id),
+            AdditionType.Data,
+            id,
+            "test data addition",
+            ReleaseVersion.Parse(version),
+            new AdditionPackage(
+                $"https://example.invalid/{id}-{version}.zip",
+                packageBytes.Length,
+                UpdateHash.ComputeSha256(packageBytes)),
+            new AdditionCoreApiRange(ReleaseVersion.Parse("1.0.0"), ReleaseVersion.Parse("9.9.9")),
+            [],
+            [],
+            dataSchemaVersion,
+            [],
+            Withdrawn: false);
+        return new AdditionPackageResult(entry, zipPath);
+    }
+
     public static AdditionCatalog CreateCatalog(params AdditionEntry[] entries) =>
         new(AdditionCatalogParser.CurrentSchemaVersion, ReleaseVersion.Parse("1.0.0"), entries);
 

@@ -27,6 +27,8 @@
     <ProjectReference Include="..\..\src\ECL.Wardrobe\ECL.Wardrobe.csproj" />
     <ProjectReference Include="..\..\src\ECL.Diagnostics\ECL.Diagnostics.csproj" />
     <ProjectReference Include="..\..\additions\vanilla-toolkit\src\ECL.VanillaToolkit\ECL.VanillaToolkit.csproj" />
+    <ProjectReference Include="..\..\additions\diagnostic-engine\src\ECL.DiagnosticEngine\ECL.DiagnosticEngine.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\additions\performance-monitor\src\ECL.PerformanceMonitor\ECL.PerformanceMonitor.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\ECL.TestAddition\ECL.TestAddition.csproj" />
   </ItemGroup>
 
@@ -46,6 +48,8 @@
       <AdditionHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\..\src\ECL.AdditionHost\bin\$(Configuration)\net10.0\ECL.AdditionHost.deps.json" Condition="Exists('$(MSBuildThisFileDirectory)..\..\src\ECL.AdditionHost\bin\$(Configuration)\net10.0\ECL.AdditionHost.deps.json')" />
       <AdditionHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\..\src\ECL.AdditionHost\bin\$(Configuration)\net10.0\ECL.AdditionHost.runtimeconfig.json" Condition="Exists('$(MSBuildThisFileDirectory)..\..\src\ECL.AdditionHost\bin\$(Configuration)\net10.0\ECL.AdditionHost.runtimeconfig.json')" />
       <AdditionHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\..\src\ECL.AdditionHost\bin\$(Configuration)\net10.0\Ecl.Additions.Contracts.dll" Condition="Exists('$(MSBuildThisFileDirectory)..\..\src\ECL.AdditionHost\bin\$(Configuration)\net10.0\Ecl.Additions.Contracts.dll')" />
+      <AdditionHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\..\additions\diagnostic-engine\src\ECL.DiagnosticEngine\bin\$(Configuration)\net10.0\ECL.DiagnosticEngine.dll" Condition="Exists('$(MSBuildThisFileDirectory)..\..\additions\diagnostic-engine\src\ECL.DiagnosticEngine\bin\$(Configuration)\net10.0\ECL.DiagnosticEngine.dll')" DestinationSubdirectory="additions" />
+      <AdditionHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\..\additions\performance-monitor\src\ECL.PerformanceMonitor\bin\$(Configuration)\net10.0\ECL.PerformanceMonitor.dll" Condition="Exists('$(MSBuildThisFileDirectory)..\..\additions\performance-monitor\src\ECL.PerformanceMonitor\bin\$(Configuration)\net10.0\ECL.PerformanceMonitor.dll')" DestinationSubdirectory="additions" />
     </ItemGroup>
     <Copy SourceFiles="@(AdditionHostRuntimeFiles)"
           DestinationFolder="$(OutDir)"

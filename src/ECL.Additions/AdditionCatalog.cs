@@ -409,13 +409,22 @@ public static class AdditionPackageManifestParser
             dto.SchemaVersion != AdditionCatalogParser.CurrentSchemaVersion ||
             !AdditionId.TryParse(dto.Id, out var id) ||
             !ReleaseVersion.TryParse(dto.Version, out var version) ||
-            string.IsNullOrWhiteSpace(dto.EntryAssembly) ||
             dto.Files is null ||
             dto.Files.Count == 0)
         {
             return Result<AdditionPackageManifest>.Fail(
                 "additions.package_manifest_invalid",
                 "扩展包清单缺少必要字段或版本不受支持。");
+        }
+
+        var entryAssembly = string.IsNullOrWhiteSpace(dto.EntryAssembly)
+            ? null
+            : dto.EntryAssembly.Replace('\\', '/');
+        if (entryAssembly is null && dto.DataSchemaVersion is null or <= 0)
+        {
+            return Result<AdditionPackageManifest>.Fail(
+                "additions.package_manifest_invalid",
+                "扩展包清单缺少入口程序集，且未声明数据扩展的数据 schema 版本。");
         }
 
         var files = new List<AdditionPackageFile>();
@@ -435,9 +444,10 @@ public static class AdditionPackageManifestParser
             files.Add(new AdditionPackageFile(file.Path!, file.Size, file.Sha256!.ToLowerInvariant()));
         }
 
-        if (!files.Any(file => string.Equals(
+        if (entryAssembly is not null &&
+            !files.Any(file => string.Equals(
                 file.Path.Replace('\\', '/'),
-                dto.EntryAssembly.Replace('\\', '/'),
+                entryAssembly,
                 StringComparison.OrdinalIgnoreCase)))
         {
             return Result<AdditionPackageManifest>.Fail(
@@ -472,7 +482,7 @@ public static class AdditionPackageManifestParser
             dto.SchemaVersion,
             id,
             version,
-            dto.EntryAssembly,
+            entryAssembly,
             files,
             dto.DataSchemaVersion)
         {

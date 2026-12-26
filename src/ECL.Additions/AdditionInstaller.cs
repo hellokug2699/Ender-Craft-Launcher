@@ -256,7 +256,7 @@ public sealed class AdditionInstaller(
             entry.Type,
             entry.Version,
             destination,
-            manifest.EntryAssembly.Replace('\\', '/'),
+            manifest.EntryAssembly?.Replace('\\', '/'),
             Enabled: existing?.Enabled ?? true,
             entry.DataSchemaVersion,
             manifest.Files.Select(file => new InstalledAdditionFile(file.Path, file.Size, file.Sha256)).ToArray(),
@@ -437,7 +437,7 @@ public sealed class AdditionInstaller(
             {
                 Version = record.PreviousVersion,
                 Directory = previousDirectory,
-                EntryAssembly = manifest.Value!.EntryAssembly.Replace('\\', '/'),
+                EntryAssembly = manifest.Value!.EntryAssembly?.Replace('\\', '/'),
                 Files = manifest.Value.Files.Select(file => new InstalledAdditionFile(file.Path, file.Size, file.Sha256)).ToArray(),
                 PreviousVersion = record.Version,
                 InstalledAt = DateTimeOffset.UtcNow,
@@ -523,6 +523,27 @@ public sealed class AdditionInstaller(
             return Result<AdditionPackageManifest>.Fail(
                 "additions.package_schema_mismatch",
                 "扩展包数据 schema 与目录声明不一致。");
+        }
+
+        if (entry.Type == AdditionType.Data && manifest.DataSchemaVersion is null or <= 0)
+        {
+            return Result<AdditionPackageManifest>.Fail(
+                "additions.package_schema_mismatch",
+                "数据扩展包必须声明数据 schema 版本。");
+        }
+
+        if (entry.Type == AdditionType.Feature && manifest.DataSchemaVersion is not null)
+        {
+            return Result<AdditionPackageManifest>.Fail(
+                "additions.package_schema_mismatch",
+                "功能扩展包不得声明数据扩展的 schema 版本。");
+        }
+
+        if (entry.Type == AdditionType.Feature && manifest.EntryAssembly is null)
+        {
+            return Result<AdditionPackageManifest>.Fail(
+                "additions.package_entry_missing",
+                "功能扩展包必须提供入口程序集。");
         }
 
         if (!CapabilitiesEqual(entry.Capabilities, manifest.Capabilities))

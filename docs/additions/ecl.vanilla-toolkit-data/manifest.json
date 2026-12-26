@@ -5,12 +5,12 @@
   "type": "Data",
   "category": "Gameplay Data",
   "summary": "供 Vanilla Toolkit 使用的 Minecraft 原版版本化结构化数据包，与工具实现分离并可独立更新.",
-  "registryStatus": "Planned",
+  "registryStatus": "In Development",
   "currentVersion": null,
   "coreApiCompatibility": {
-    "status": "pending-definition",
-    "minimum": null,
-    "maximum": null
+    "status": "defined",
+    "minimum": "1.0.0",
+    "maximum": "1.0.0"
   },
   "dependencies": {
     "requiredAdditions": [],
@@ -18,24 +18,34 @@
     "conflicts": []
   },
   "capabilitiesPermissions": {
-    "status": "pending-definition",
+    "status": "defined",
     "declaredCapabilities": []
   },
   "environmentCompatibility": {
-    "status": "pending-validation",
-    "minecraft": [],
+    "status": "validated",
+    "minecraft": [
+      "1.20.1"
+    ],
     "loaders": [],
-    "platforms": []
+    "platforms": [
+      "windows"
+    ]
   },
   "dataSchema": {
-    "status": "pending-definition",
-    "schemaVersion": null
+    "status": "defined",
+    "schemaVersion": 1
   },
   "releaseAssets": [],
   "licenseDataSources": {
-    "status": "pending-review",
-    "codeLicense": null,
-    "dataSources": []
+    "status": "reviewed",
+    "codeLicense": "GPL-3.0-only",
+    "dataSources": [
+      {
+        "name": "Minecraft 1.20.1 原版注册表标识符与名称（30 条）",
+        "license": "事实性数据；ECL 自行核对并重新整理，不包含 Mojang 游戏资产或 Wiki 文本",
+        "source": "additions/vanilla-toolkit-data/data/manifest.json 与本地 1.20.1 客户端语言/注册表核对"
+      }
+    ]
   },
   "relatedDocuments": [
     "../../adr/0040-vanilla-toolkit-addition.md",
@@ -43,7 +53,7 @@
   ],
   "lifecycleMetadata": {
     "firstRegistered": "2026-11-07",
-    "lastUpdated": "2026-11-07",
+    "lastUpdated": "2026-12-26",
     "deprecation": null,
     "replacement": null
   }

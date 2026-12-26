@@ -3,34 +3,39 @@
 - Addition ID: `ecl.diagnostic-knowledge-base`
 - Type: `Data`
 - Category: Diagnostics Data
-- Registry Status: `Planned`
+- Registry Status: `In Development`
 - Current Version: 尚未发布
 
 ## 概述
 
-可独立版本化和更新的 Minecraft 诊断知识、故障模式、兼容信息与经过审核的解决方案数据.
+可独立版本化和更新的 Minecraft 诊断知识、故障模式、兼容信息与经过审核的解决方案数据。当前知识库数据包与 7 条基线规则已实现，尚未上传 Release Asset。
 
 ## 功能范围
 
-- 提供可独立版本化、校验、更新和回滚的数据内容。\n- 声明数据来源、适用范围、Schema 版本、更新时间和验证状态。\n- 由对应 Feature Addition 或 ECL Core 的受控数据接口消费。
+- 版本化知识库 JSON（Schema 版本 1、`knowledgeVersion = 1.0.0`），包含来源、规则、允许的严重度/置信度、建议操作、解释与停用标记。
+- 基线规则覆盖 Java 类版本不兼容、JVM 内存不足、Mixin 应用失败、模组缺失依赖、Loader 不兼容组合、图形/OpenGL 问题与世界区域读取异常。
+- 由 `KnowledgeBaseLoader` 校验 schema、必填字段、规则 ID 唯一性与全部正则；由 `ecl.diagnostic-engine` 或 Core 诊断编排消费。
+- 数据文件位于 `additions/diagnostic-knowledge-base/data/knowledge.json`；打包为无入口程序集的数据扩展。
 
 ## 边界与限制
 
-- 本条目登记的是 ECL 自主提供的能力；第三方产品仅可作为功能参照，不构成默认运行时依赖。
-- 未发布前不代表可下载、可安装或已完成实现。
-- Core API 兼容范围、依赖、权限、平台和 Minecraft/Loader 支持矩阵尚待实现与发布阶段确定，不以猜测值填充。
-- 任何文件写入、外部访问或敏感数据处理均须遵循 ECL 对应的 Core、安全和用户授权边界。
+- 规则结论区分直接证据、高度疑似与无法确定；不把单条错误行或最后异常类包装成确定根因。
+- 规则来源为维护者依据常见 Java/Minecraft 错误消息整理的原创基线，不复制第三方 Wiki 文本或社区未核实报告。
+- 规则可通过 `disabled` 停用/撤回；更新知识库版本不修改既有历史诊断报告记录的知识库版本。
+- 未发布前不可下载或安装；无发布资产时不在官方目录中声明。
 
 ## 依赖与权限
 
-当前尚未发布。依赖和 Capability/Permission 清单将在实现与发布前按 ADR 0032、ADR 0053 确定；本登记本身不授予任何权限。
+- 纯数据扩展，不声明任何宿主能力，不执行代码。
+- 由诊断引擎或 Core 受控数据接口读取；与 `ecl.diagnostic-engine` 解耦，可独立更新。
 
 ## 兼容性与发布
 
-- Core API Compatibility：待定义
-- Minecraft / Loader / Platform Compatibility：待验证
-- Release Assets：暂无
-- License / Data Sources：待审核或按实际数据来源逐项声明
+- Core API Compatibility：`1.0.0`–`1.0.0`
+- Data Schema：版本 1（知识库 JSON `schemaVersion = 1`）
+- 平台：`windows`
+- Release Assets：暂无；本地打包产物与待发布说明见 `docs/result/phase1-priority-2-5-additions-20261226.md`
+- License / Data Sources：`GPL-3.0-only`；来源记录在 Manifest 与知识库 `sources`
 
 ## 相关文档
 
@@ -40,3 +45,4 @@
 ## 修订记录
 
 - 2026-11-07：依据现有 ADR 与维护者确认的产品方向建立登记条目；尚无正式发布资产。
+- 2026-12-26：完成 1.0.0 诊断知识库数据包与加载/规则命中测试；状态更新为 `In Development`，待发布资产上传。

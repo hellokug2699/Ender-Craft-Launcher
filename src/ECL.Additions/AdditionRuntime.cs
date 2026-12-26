@@ -142,12 +142,26 @@ public sealed class AdditionRuntime : IAsyncDisposable
                     $"扩展 {id.Value} 与当前 Core API {_coreApiVersion} 不兼容。");
             }
 
+            if (record.Type == AdditionType.Data)
+            {
+                return Result<ActivatedAddition>.Fail(
+                    "additions.data_not_executable",
+                    $"扩展 {id.Value} 是数据扩展，不提供可执行入口；请通过受控数据接口读取。");
+            }
+
             var directory = Path.GetFullPath(record.Directory);
             if (!UpdatePathSafety.IsContainedIn(AdditionsRoot, directory) || !Directory.Exists(directory))
             {
                 return Result<ActivatedAddition>.Fail(
                     "additions.install_missing",
                     $"扩展 {id.Value} 的安装目录不存在或越界。");
+            }
+
+            if (string.IsNullOrWhiteSpace(record.EntryAssembly))
+            {
+                return Result<ActivatedAddition>.Fail(
+                    "additions.entry_missing",
+                    $"扩展 {id.Value} 缺少入口程序集声明。");
             }
 
             var entryAssembly = Path.GetFullPath(Path.Combine(

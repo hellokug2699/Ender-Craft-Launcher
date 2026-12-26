@@ -1,0 +1,262 @@
+param(
+    [string]$RepositoryRoot = "",
+    [string]$OutputDirectory = "",
+    [string]$Configuration = "Release",
+    [string[]]$Only = @()
+)
+
+# 构建并打包 P1 排名 2–5 的官方 Additions。脚本只产生可校验的包文件，不修改 catalog 或上传资产；
+# 发布仍需在具备 GitHub 连接的环境上传 Release Asset、更新 catalog 并由私钥签名。
+
+$ErrorActionPreference = "Stop"
+
+if ([string]::IsNullOrWhiteSpace($RepositoryRoot)) {
+    $RepositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
+}
+
+if ([string]::IsNullOrWhiteSpace($OutputDirectory)) {
+    $OutputDirectory = Join-Path $RepositoryRoot "artifacts\addition-packages"
+}
+
+$OutputDirectory = [System.IO.Path]::GetFullPath($OutputDirectory)
+New-Item -ItemType Directory -Force -Path $OutputDirectory | Out-Null
+
+$fixedTime = [DateTimeOffset]::new(2026, 12, 26, 0, 0, 0, [TimeSpan]::Zero)
+
+function Get-Sha256Lower {
+    param([byte[]]$Bytes)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        return ([System.BitConverter]::ToString($sha.ComputeHash($Bytes)) -replace "-", "").ToLowerInvariant()
+    }
+    finally {
+        $sha.Dispose()
+    }
+}
+
+function Build-ModuleProject {
+    param([string]$ProjectPath)
+    & dotnet build $ProjectPath -c $Configuration --nologo | Out-Host
+    if ($LASTEXITCODE -ne 0) {
+        throw "构建失败：$ProjectPath"
+    }
+}
+
+function Read-PackageFile {
+    param([string]$SourcePath, [string]$PackagePath)
+    $bytes = [System.IO.File]::ReadAllBytes($SourcePath)
+    return [ordered]@{
+        PackagePath = $PackagePath.Replace("\", "/")
+        Bytes = $bytes
+        Size = $bytes.Length
+        Sha256 = Get-Sha256Lower $bytes
+    }
+}
+
+function Write-AdditionPackage {
+    param(
+        [string]$Id,
+        [string]$Version,
+        [string]$EntryAssembly,
+        [int]$DataSchemaVersion,
+        [object[]]$Capabilities,
+        [object[]]$Files
+    )
+
+    $sortedFiles = $Files | Sort-Object { $_.PackagePath }
+    $manifest = [ordered]@{
+        schemaVersion = 1
+        id = $Id
+        version = $Version
+    }
+    if (-not [string]::IsNullOrWhiteSpace($EntryAssembly)) {
+        $manifest.entryAssembly = $EntryAssembly
+    }
+    $manifest.files = @($sortedFiles | ForEach-Object {
+        [ordered]@{
+            path = $_.PackagePath
+            size = $_.Size
+            sha256 = $_.Sha256
+        }
+    })
+    if ($DataSchemaVersion -gt 0) {
+        $manifest.dataSchemaVersion = $DataSchemaVersion
+    }
+    $manifest.capabilities = @($Capabilities)
+
+    $manifestJson = ($manifest | ConvertTo-Json -Depth 12)
+    $manifestBytes = [System.Text.UTF8Encoding]::new($false).GetBytes($manifestJson)
+    $zipPath = Join-Path $OutputDirectory "$Id-$Version.zip"
+    if (Test-Path $zipPath) {
+        Remove-Item $zipPath -Force
+    }
+
+    $stream = [System.IO.File]::Open($zipPath, [System.IO.FileMode]::CreateNew)
+    try {
+        $archive = [System.IO.Compression.ZipArchive]::new($stream, [System.IO.Compression.ZipArchiveMode]::Create)
+        try {
+            $manifestEntry = $archive.CreateEntry("addition.json", [System.IO.Compression.CompressionLevel]::Optimal)
+            $manifestEntry.LastWriteTime = $fixedTime
+            $manifestStream = $manifestEntry.Open()
+            try {
+                $manifestStream.Write($manifestBytes, 0, $manifestBytes.Length)
+            }
+            finally {
+                $manifestStream.Dispose()
+            }
+
+            foreach ($file in $sortedFiles) {
+                $entry = $archive.CreateEntry($file.PackagePath, [System.IO.Compression.CompressionLevel]::Optimal)
+                $entry.LastWriteTime = $fixedTime
+                $entryStream = $entry.Open()
+                try {
+                    $entryStream.Write($file.Bytes, 0, $file.Bytes.Length)
+                }
+                finally {
+                    $entryStream.Dispose()
+                }
+            }
+        }
+        finally {
+            $archive.Dispose()
+        }
+    }
+    finally {
+        $stream.Dispose()
+    }
+
+    $zipBytes = [System.IO.File]::ReadAllBytes($zipPath)
+    [pscustomobject]@{
+        Id = $Id
+        Version = $Version
+        Path = $zipPath
+        Size = $zipBytes.Length
+        Sha256 = Get-Sha256Lower $zipBytes
+    }
+}
+
+function Write-RepoDataFiles {
+    param([string]$SourceDirectory, [string]$PackagePrefix)
+    $files = @()
+    foreach ($file in (Get-ChildItem -Path $SourceDirectory -Recurse -File | Sort-Object FullName)) {
+        $relative = $file.FullName.Substring($SourceDirectory.Length).TrimStart('\', '/')
+        $packagePath = "$PackagePrefix/$($relative.Replace('\', '/'))"
+        $files += Read-PackageFile -SourcePath $file.FullName -PackagePath $packagePath
+    }
+    return $files
+}
+
+$definitions = @(
+    @{
+        Id = "ecl.vanilla-toolkit-data"
+        Version = "1.0.0"
+        Kind = "data"
+        DataSchemaVersion = 1
+        Capabilities = @()
+        Files = {
+            Write-RepoDataFiles `
+                -SourceDirectory (Join-Path $RepositoryRoot "additions\vanilla-toolkit-data\data") `
+                -PackagePrefix "data"
+        }
+    },
+    @{
+        Id = "ecl.diagnostic-engine"
+        Version = "0.1.0"
+        Kind = "feature"
+        DataSchemaVersion = 0
+        Project = Join-Path $RepositoryRoot "additions\diagnostic-engine\src\ECL.DiagnosticEngine\ECL.DiagnosticEngine.csproj"
+        EntryAssembly = "ECL.DiagnosticEngine.dll"
+        Capabilities = @(
+            [ordered]@{
+                id = "ecl.instance.files.read"
+                version = "1.0.0"
+                required = $true
+                purpose = "读取用户选定实例的日志与崩溃报告以执行本地诊断。"
+            },
+            [ordered]@{
+                id = "ecl.instance.metadata.read"
+                version = "1.0.0"
+                required = $false
+                purpose = "列出受管理实例以选择诊断目标。"
+            }
+        )
+        Files = {
+            param($entry)
+            $bin = Join-Path (Split-Path $entry.Project -Parent) "bin\$Configuration\net10.0\ECL.DiagnosticEngine.dll"
+            @(Read-PackageFile -SourcePath $bin -PackagePath "ECL.DiagnosticEngine.dll")
+        }
+    },
+    @{
+        Id = "ecl.diagnostic-knowledge-base"
+        Version = "1.0.0"
+        Kind = "data"
+        DataSchemaVersion = 1
+        Capabilities = @()
+        Files = {
+            Write-RepoDataFiles `
+                -SourceDirectory (Join-Path $RepositoryRoot "additions\diagnostic-knowledge-base\data") `
+                -PackagePrefix "data"
+        }
+    },
+    @{
+        Id = "ecl.performance-monitor"
+        Version = "0.1.0"
+        Kind = "feature"
+        DataSchemaVersion = 0
+        Project = Join-Path $RepositoryRoot "additions\performance-monitor\src\ECL.PerformanceMonitor\ECL.PerformanceMonitor.csproj"
+        EntryAssembly = "ECL.PerformanceMonitor.dll"
+        Capabilities = @(
+            [ordered]@{
+                id = "ecl.additions.self-data.read"
+                version = "1.0.0"
+                required = $false
+                purpose = "读取扩展保存的初始化状态。"
+            },
+            [ordered]@{
+                id = "ecl.additions.self-data.write"
+                version = "1.0.0"
+                required = $true
+                purpose = "在扩展专属数据目录保存初始化与监控状态。"
+            },
+            [ordered]@{
+                id = "ecl.instance.files.read"
+                version = "1.0.0"
+                required = $false
+                purpose = "读取实例内游戏侧 Tick telemetry 文件（.ecl/telemetry/tick.jsonl）。"
+            },
+            [ordered]@{
+                id = "ecl.instance.metadata.read"
+                version = "1.0.0"
+                required = $false
+                purpose = "列出受管理实例以选择监控目标。"
+            }
+        )
+        Files = {
+            param($entry)
+            $bin = Join-Path (Split-Path $entry.Project -Parent) "bin\$Configuration\net10.0\ECL.PerformanceMonitor.dll"
+            @(Read-PackageFile -SourcePath $bin -PackagePath "ECL.PerformanceMonitor.dll")
+        }
+    }
+)
+
+$built = @{}
+foreach ($definition in $definitions) {
+    if ($Only.Count -gt 0 -and ($Only -notcontains $definition.Id)) {
+        continue
+    }
+
+    if (-not [string]::IsNullOrWhiteSpace($definition.Project) -and -not $built.ContainsKey($definition.Project)) {
+        Build-ModuleProject -ProjectPath $definition.Project
+        $built[$definition.Project] = $true
+    }
+
+    $files = & $definition.Files $definition
+    $result = Write-AdditionPackage `
+        -Id $definition.Id `
+        -Version $definition.Version `
+        -EntryAssembly $definition.EntryAssembly `
+        -DataSchemaVersion $definition.DataSchemaVersion `
+        -Capabilities $definition.Capabilities `
+        -Files $files
+    Write-Host ("{0} {1}: {2} bytes  {3}" -f $result.Id, $result.Version, $result.Size, $result.Sha256)
+}

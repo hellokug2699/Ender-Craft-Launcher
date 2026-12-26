@@ -57,8 +57,8 @@ ECL 采用“原生功能入口、可选功能能力”的产品模型：页面�
 
 | Addition | ID | 状态 | 说明 | 依据 |
 |---|---|---|---|---|
-| Diagnostic Knowledge Base | [`ecl.diagnostic-knowledge-base`](ecl.diagnostic-knowledge-base/README.md) | Planned | 可独立更新的故障模式、诊断规则与兼容知识 | [ADR 0033](../adr/0033-local-minecraft-diagnostic-and-knowledge-engine.md) |
-| Vanilla Toolkit Data | [`ecl.vanilla-toolkit-data`](ecl.vanilla-toolkit-data/README.md) | Planned | Vanilla Toolkit 消费的版本化原版结构化数据 | [ADR 0040](../adr/0040-vanilla-toolkit-addition.md) |
+| Diagnostic Knowledge Base | [`ecl.diagnostic-knowledge-base`](ecl.diagnostic-knowledge-base/README.md) | In Development | 可独立更新的故障模式、诊断规则与兼容知识 | [ADR 0033](../adr/0033-local-minecraft-diagnostic-and-knowledge-engine.md) |
+| Vanilla Toolkit Data | [`ecl.vanilla-toolkit-data`](ecl.vanilla-toolkit-data/README.md) | In Development | Vanilla Toolkit 消费的版本化原版结构化数据 | [ADR 0040](../adr/0040-vanilla-toolkit-addition.md) |
 | Publisher Trust Database | [`ecl.publisher-trust-database`](ecl.publisher-trust-database/README.md) | Planned | 发布者、项目与分发来源验证数据，为安全中心提供本地参考 | [ADR 0043](../adr/0043-minecraft-threat-protection-and-security-analysis.md) |
 
 ## 待形成正式登记的候选

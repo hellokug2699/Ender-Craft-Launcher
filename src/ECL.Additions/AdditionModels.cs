@@ -69,7 +69,7 @@ public sealed record AdditionPackageManifest(
     int SchemaVersion,
     AdditionId Id,
     ReleaseVersion Version,
-    string EntryAssembly,
+    string? EntryAssembly,
     IReadOnlyList<AdditionPackageFile> Files,
     int? DataSchemaVersion = null)
 {
@@ -89,7 +89,7 @@ public sealed record InstalledAddition(
     AdditionType Type,
     ReleaseVersion Version,
     string Directory,
-    string EntryAssembly,
+    string? EntryAssembly,
     bool Enabled,
     int? DataSchemaVersion,
     IReadOnlyList<InstalledAdditionFile> Files,

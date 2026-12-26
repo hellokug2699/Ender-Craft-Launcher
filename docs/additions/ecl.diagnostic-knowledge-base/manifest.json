@@ -5,12 +5,12 @@
   "type": "Data",
   "category": "Diagnostics Data",
   "summary": "可独立版本化和更新的 Minecraft 诊断知识、故障模式、兼容信息与经过审核的解决方案数据.",
-  "registryStatus": "Planned",
+  "registryStatus": "In Development",
   "currentVersion": null,
   "coreApiCompatibility": {
-    "status": "pending-definition",
-    "minimum": null,
-    "maximum": null
+    "status": "defined",
+    "minimum": "1.0.0",
+    "maximum": "1.0.0"
   },
   "dependencies": {
     "requiredAdditions": [],
@@ -18,24 +18,32 @@
     "conflicts": []
   },
   "capabilitiesPermissions": {
-    "status": "pending-definition",
+    "status": "defined",
     "declaredCapabilities": []
   },
   "environmentCompatibility": {
-    "status": "pending-validation",
+    "status": "validated",
     "minecraft": [],
     "loaders": [],
-    "platforms": []
+    "platforms": [
+      "windows"
+    ]
   },
   "dataSchema": {
-    "status": "pending-definition",
-    "schemaVersion": null
+    "status": "defined",
+    "schemaVersion": 1
   },
   "releaseAssets": [],
   "licenseDataSources": {
-    "status": "pending-review",
-    "codeLicense": null,
-    "dataSources": []
+    "status": "reviewed",
+    "codeLicense": "GPL-3.0-only",
+    "dataSources": [
+      {
+        "name": "ECL 诊断规则基线（7 条规则，1.0.0）",
+        "license": "GPL-3.0-only（维护者原创规则）",
+        "source": "additions/diagnostic-knowledge-base/data/knowledge.json"
+      }
+    ]
   },
   "relatedDocuments": [
     "../../adr/0033-local-minecraft-diagnostic-and-knowledge-engine.md",
@@ -43,7 +51,7 @@
   ],
   "lifecycleMetadata": {
     "firstRegistered": "2026-11-07",
-    "lastUpdated": "2026-11-07",
+    "lastUpdated": "2026-12-26",
     "deprecation": null,
     "replacement": null
   }
