@@ -239,11 +239,7 @@ public partial class App : Application
                     provider.GetRequiredService<ILogger<MainWindowLifecycle>>(),
                     provider.GetService<ILocalizer>(),
                     provider.GetRequiredService<INotificationService>(),
-                    prepareExit: () =>
-                    {
-                        tracker.Save();
-                        return Task.CompletedTask;
-                    },
+                    prepareExit: tracker.SaveAsync,
                     exitHost: () =>
                     {
                         // 协调器已经释放容器，这里不再解析任何服务：只显式结束应用。

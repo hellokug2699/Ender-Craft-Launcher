@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Text;
@@ -84,6 +85,55 @@ public sealed class LogSessionsResponsivenessTests : IDisposable
         // 窗口上限 2000：首屏不得把整份历史日志留在 UI 集合里。
         Assert.InRange(vm.Lines.Count, 1, 2000);
 
+        ui.Invoke(() => vm.Dispose());
+    }
+
+    [Fact]
+    public async Task RealDispatcherKeepsHeartbeatWhileLargeHistoryLoads()
+    {
+        using var ui = new UiThread();
+        var session = CreateSession("dispatcher", "1.21.1");
+        var builder = new StringBuilder(200_000 * 36);
+        for (var index = 0; index < 200_000; index++)
+        {
+            builder.Append("[10:00:00] [main/INFO]: dispatcher-line-").Append(index).Append('\n');
+        }
+
+        File.WriteAllText(Path.Combine(session.DirectoryPath, "game.log"), builder.ToString());
+        var vm = await ui.InvokeAsync(() => CreateViewModel());
+        var timer = new DispatcherTimer(DispatcherPriority.Normal, ui.Dispatcher)
+        {
+            Interval = TimeSpan.FromMilliseconds(10),
+        };
+        long last = Stopwatch.GetTimestamp();
+        var beats = 0;
+        var maxGapMs = 0.0;
+        timer.Tick += (_, _) =>
+        {
+            var now = Stopwatch.GetTimestamp();
+            maxGapMs = Math.Max(maxGapMs, Stopwatch.GetElapsedTime(last, now).TotalMilliseconds);
+            last = now;
+            beats++;
+        };
+
+        ui.Invoke(() =>
+        {
+            timer.Start();
+            vm.Activate();
+        });
+        await ui.InvokeAsync(() => vm.WaitForSourceLoadAsync()).Unwrap();
+        ui.Drain();
+        var observation = ui.Invoke(() =>
+        {
+            timer.Stop();
+            maxGapMs = Math.Max(maxGapMs, Stopwatch.GetElapsedTime(last).TotalMilliseconds);
+            return (beats, maxGapMs, lines: vm.Lines.Count);
+        });
+
+        Assert.InRange(observation.lines, 1, 2000);
+        Assert.True(observation.beats >= 3, $"大日志加载期间 Dispatcher 未持续运行，仅观察到 {observation.beats} 次心跳。");
+        Assert.True(observation.maxGapMs < 1000,
+            $"大日志加载期间 UI Dispatcher 长时间停顿：{observation.maxGapMs:F1} ms。");
         ui.Invoke(() => vm.Dispose());
     }
 

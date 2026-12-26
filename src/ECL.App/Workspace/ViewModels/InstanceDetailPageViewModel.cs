@@ -27,7 +27,7 @@ namespace Ecl.App.Workspace.ViewModels;
 /// B2 步骤 3b-4a：新增「修改」页，只生成只读变更计划与影响预览（受控执行属 3b-4b）。
 /// 关闭标签时 <see cref="Dispose"/> 释放这些状态与导航。
 /// </summary>
-public sealed partial class InstanceDetailPageViewModel : ObservableObject, IDisposable
+public sealed partial class InstanceDetailPageViewModel : ObservableObject, IDisposable, IWorkspaceDirtySource
 {
     private readonly HashSet<object> _initializedPages = new(ReferenceEqualityComparer.Instance);
     private readonly Microsoft.Extensions.Logging.ILogger<InstanceDetailPageViewModel> _logger;
@@ -75,6 +75,9 @@ public sealed partial class InstanceDetailPageViewModel : ObservableObject, IDis
         ResourcePacks = contentPackFactory.Create(state.InstanceId, ContentPackKind.ResourcePack);
         Shaders = contentPackFactory.Create(state.InstanceId, ContentPackKind.ShaderPack);
         DataPacks = dataPackFactory.Create(state.InstanceId);
+        ResourcePacks.UnsavedChangesChanged += OnChildUnsavedChangesChanged;
+        Shaders.UnsavedChangesChanged += OnChildUnsavedChangesChanged;
+        DataPacks.UnsavedChangesChanged += OnChildUnsavedChangesChanged;
         Screenshots = screenshotFactory.Create(state.InstanceId);
         Schematics = schematicFactory.Create(state.InstanceId);
         Export = exportFactory.Create(state.InstanceId);
@@ -96,6 +99,12 @@ public sealed partial class InstanceDetailPageViewModel : ObservableObject, IDis
         Navigation.OpenLogs = () => openLogs?.Invoke(State.InstanceId, State.Item.Name);
         Navigation.PropertyChanged += OnNavigationPropertyChanged;
     }
+
+    /// <summary>实例工作区任一可编辑二级页有未应用更改时，整个标签都必须受关闭保护。</summary>
+    public bool HasUnsavedChanges =>
+        ResourcePacks.HasUnsavedChanges || Shaders.HasUnsavedChanges || DataPacks.HasUnsavedChanges;
+
+    public event EventHandler? UnsavedChangesChanged;
 
     public InstanceWorkspaceState State { get; }
 
@@ -196,6 +205,9 @@ public sealed partial class InstanceDetailPageViewModel : ObservableObject, IDis
         }
     }
 
+    private void OnChildUnsavedChangesChanged(object? sender, EventArgs e) =>
+        UnsavedChangesChanged?.Invoke(this, EventArgs.Empty);
+
     /// <summary>
     /// 首次进入二级页时加载该页数据；重复进入复用已有结果，不重复扫描。
     /// </summary>
@@ -274,6 +286,9 @@ public sealed partial class InstanceDetailPageViewModel : ObservableObject, IDis
         Navigation.PropertyChanged -= OnNavigationPropertyChanged;
         Navigation.Dispose();
         Modify.Dispose();
+        ResourcePacks.UnsavedChangesChanged -= OnChildUnsavedChangesChanged;
+        Shaders.UnsavedChangesChanged -= OnChildUnsavedChangesChanged;
+        DataPacks.UnsavedChangesChanged -= OnChildUnsavedChangesChanged;
         ResourcePacks.Dispose();
         Shaders.Dispose();
         DataPacks.Dispose();

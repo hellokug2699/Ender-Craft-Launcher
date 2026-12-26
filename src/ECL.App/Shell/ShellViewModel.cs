@@ -117,6 +117,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _logger = logger;
         _runningGames = runningGames;
         _workspaces = workspaces;
+        _workspaces.LayoutChanged += OnHostLayoutChanged;
         _workspaceService = workspaceService;
         _paths = paths;
         _dialogs = dialogs;
@@ -349,17 +350,30 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             return;
         }
 
+        DetachWorkspaceDirtySource(tab.Id);
+        _detached.Remove(tab.Id);
         Workspaces.Remove(tab);
+        PublishWorkspacePresentation();
         OnPropertyChanged(nameof(HasWorkspaces));
 
         // 关闭即释放该工作区拥有的页面状态与订阅（ADR 0055 §4、迁移规划 §8.3）。
-        if (tab.Page is IDisposable disposablePage)
+        if (tab.TargetResource is not null && tab.Page is IDisposable disposablePage)
         {
             disposablePage.Dispose();
         }
 
-        // 宿主已经按标签顺序选出新的活动工作区；UI 只跟随它。
-        ActiveWorkspace = Workspaces.FirstOrDefault(candidate => candidate.Id == _workspaces.Active?.Id);
+        // 宿主不知道 Detached 归属：若它把分离工作区提升成了唯一可见布局，改选仍停靠的工作区；
+        // 没有停靠项时保留分离项活动，但让主窗口布局保持为空，避免页面同屏出现两次。
+        var hostActive = Workspaces.FirstOrDefault(candidate => candidate.Id == _workspaces.Active?.Id);
+        if (hostActive is not null && _detached.ContainsKey(hostActive.Id))
+        {
+            _workspaces.TrySetLayout(WorkspaceLayout.Empty);
+            ActiveWorkspace = Workspaces.FirstOrDefault(candidate => !_detached.ContainsKey(candidate.Id)) ?? hostActive;
+        }
+        else
+        {
+            ActiveWorkspace = hostActive;
+        }
     }
 
     private void CycleWorkspace(int delta)
@@ -388,7 +402,15 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
         var destination = NavigationItems.First(item =>
             string.Equals(item.Key, resolved, StringComparison.Ordinal));
-        SelectedNavigationItem = destination;
+        if (ReferenceEquals(SelectedNavigationItem, destination))
+        {
+            OpenDestination(destination);
+        }
+        else
+        {
+            SelectedNavigationItem = destination;
+        }
+
         return true;
     }
 
@@ -862,6 +884,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
         var tab = new WorkspaceTabViewModel(entry, page, toolDisplayName);
         Workspaces.Add(tab);
+        AttachWorkspaceDirtySource(tab);
         OnPropertyChanged(nameof(HasWorkspaces));
         ActiveWorkspace = tab;
         if (target == WorkspaceTarget.Destination)
@@ -908,7 +931,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         }
 
         value.SyncFromEntry();
-        _workspaces.Activate(value.Id);
+        ActivateWorkspacePresentation(value);
 
         // 选择层属于页面上下文：切换工作区必须先清空，避免把上一工作区的选中对象显示到新工作区。
         Inspector.ClearSelection();
@@ -964,11 +987,13 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        DisposeWorkspaceDirtySources();
         _runningGames?.Dispose();
         _logs.InspectorSelectionChanged -= OnLogsInspectorSelectionChanged;
         _workspaceService.Changed -= OnWorkspaceServiceChanged;
         _instances.PropertyChanged -= OnInstancesPropertyChanged;
         _workspaceChanges.Dispose();
+        _workspaces.LayoutChanged -= OnHostLayoutChanged;
     }
 
     /// <summary>

@@ -26,6 +26,7 @@
         </Style>
         <Style x:Key="ShellTabItemStyle" TargetType="ListBoxItem" BasedOn="{StaticResource TabStripItemStyle}">
             <Setter Property="AutomationProperties.Name" Value="{Binding Title}" />
+            <EventSetter Event="Loaded" Handler="OnWorkspaceTabLoaded" />
         </Style>
     </Window.Resources>
     <Window.InputBindings>
@@ -293,8 +294,10 @@
                             BorderThickness="0,0,0,1"
                             Padding="16,8,16,0"
                             Visibility="{Binding HasWorkspaces, Converter={StaticResource BoolToVisibility}}">
-                        <ListBox ItemsSource="{Binding Workspaces}"
+                        <ListBox x:Name="WorkspaceTabs"
+                                 ItemsSource="{Binding Workspaces}"
                                  SelectedItem="{Binding ActiveWorkspace, Mode=TwoWay}"
+                                 PreviewMouseRightButtonDown="OnWorkspaceTabStripRightButtonDown"
                                  ItemContainerStyle="{StaticResource ShellTabItemStyle}"
                                  Background="Transparent"
                                  BorderThickness="0"
@@ -354,15 +357,12 @@
                                      Opacity="0.16"
                                      IsHitTestVisible="False" />
                             <ContentControl x:Name="PageHost"
-                                            Content="{Binding ActiveWorkspace.Page, NotifyOnTargetUpdated=True}"
-                                            TargetUpdated="OnPageTargetUpdated"
                                             Margin="{StaticResource PageInset}" />
 
-                            <!-- 空工作区：不是伪工具入口，只提示从导航打开页面 -->
-                            <StackPanel HorizontalAlignment="Center"
+                            <ContentControl x:Name="SplitHost" SizeChanged="OnWorkspaceViewportChanged" />
+                            <StackPanel x:Name="EmptyWorkspace" HorizontalAlignment="Center"
                                         VerticalAlignment="Center"
-                                        MaxWidth="420"
-                                        Visibility="{Binding HasActiveWorkspace, Converter={StaticResource InverseBoolToVisibility}}">
+                                        MaxWidth="420">
                                 <TextBlock Text="{loc:Loc Key=shell.workspace.emptyTitle}"
                                            Style="{StaticResource SectionText}"
                                            TextAlignment="Center" />

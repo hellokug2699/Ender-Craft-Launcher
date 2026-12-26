@@ -3,7 +3,7 @@
 using System.Collections.Specialized;
 using System.ComponentModel;
 using System.IO;
-using Ecl.App.Shell;
+using System.Windows.Threading;
 using Ecl.App.Workspace.ViewModels;
 using Ecl.Core.Workspace;
 using Ecl.Core.Workspace.Session;
@@ -11,23 +11,17 @@ using Microsoft.Extensions.Logging;
 
 namespace Ecl.App.Shell.Lifecycle;
 
-/// <summary>
-/// 最小工作区会话快照（F-12 最小切片）。
-///
-/// 边界（有意不做的部分）：
-/// - 只记录当前导航目的地与打开过的实例工作区身份，不恢复内容页签、Split、Addition 布局；
-/// - 不记录滚动位置、筛选条件或未保存的编辑状态：这些属于页面自身，恢复它们会伪造“之前的状态”；
-/// - 快照只是便利数据：写入失败只记日志，绝不影响导航或退出。
-///
-/// 线程契约：只订阅 UI 线程上的 Shell 属性/集合变更，因此读写都在 UI 线程；
-/// <see cref="Save"/> 在退出前也会由宿主显式调用一次。
-/// </summary>
 public sealed class WorkspaceSessionTracker : IDisposable
 {
     private readonly ShellViewModel _shell;
     private readonly IWorkspaceSessionStore _store;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<WorkspaceSessionTracker> _logger;
+    private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(400) };
+    private readonly HashSet<InstanceWorkspaceNavigationViewModel> _navigation = [];
+    private readonly object _writerGate = new();
+    private WorkspaceSessionSnapshot? _pending;
+    private Task? _writer;
     private bool _captureEnabled;
     private bool _disposed;
 
@@ -37,19 +31,17 @@ public sealed class WorkspaceSessionTracker : IDisposable
         TimeProvider timeProvider,
         ILogger<WorkspaceSessionTracker> logger)
     {
-        _shell = shell ?? throw new ArgumentNullException(nameof(shell));
-        _store = store ?? throw new ArgumentNullException(nameof(store));
-        _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
-        _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-
-        _shell.PropertyChanged += OnShellPropertyChanged;
-        _shell.Workspaces.CollectionChanged += OnWorkspacesChanged;
+        _shell = shell;
+        _store = store;
+        _timeProvider = timeProvider;
+        _logger = logger;
+        _shell.Workspaces.CollectionChanged += OnTabsChanged;
+        _shell.WorkspacePresentationChanged += OnLayoutChanged;
+        _timer.Tick += OnSaveTick;
+        SyncNavigationSubscriptions();
     }
 
-    /// <summary>
-    /// 启动恢复询问结束后才允许写快照。Shell 构造时会先打开默认目的地；
-    /// 若那时就写盘，会覆盖“上次退出”的快照，让恢复询问永远看不到旧会话。
-    /// </summary>
+    // Keep the old snapshot available until the startup choice has been applied.
     public void EnableCapture()
     {
         if (_captureEnabled || _disposed)
@@ -58,53 +50,96 @@ public sealed class WorkspaceSessionTracker : IDisposable
         }
 
         _captureEnabled = true;
-        Save();
+        _ = SaveAsync();
     }
 
-    public void Save()
+    public Task SaveAsync()
     {
-        if (_disposed)
+        _timer.Stop();
+        if (!_captureEnabled || _disposed)
         {
-            return;
+            return Task.CompletedTask;
         }
 
-        try
+        var snapshot = Capture();
+        lock (_writerGate)
         {
-            _store.Save(Capture());
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            // 会话快照是可再生的便利数据：写不进去不能阻断退出或导航。
-            _logger.LogWarning(exception, "保存工作区会话快照失败；不影响启动与退出。");
+            _pending = snapshot;
+            return _writer ??= Task.Run(WritePendingSnapshots);
         }
     }
 
-    /// <summary>按当前 Shell 状态构造快照；不修改任何页面或工作区。</summary>
+    private void WritePendingSnapshots()
+    {
+        while (true)
+        {
+            WorkspaceSessionSnapshot? snapshot;
+            lock (_writerGate)
+            {
+                snapshot = _pending;
+                _pending = null;
+                if (snapshot is null)
+                {
+                    _writer = null;
+                    return;
+                }
+            }
+
+            try
+            {
+                _store.Save(snapshot);
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                _logger.LogWarning(exception, "保存工作区会话快照失败。");
+            }
+        }
+    }
+
     public WorkspaceSessionSnapshot Capture()
     {
         var open = new List<WorkspaceSessionEntry>();
-        var activeIndex = 0;
+        var indexes = new Dictionary<WorkspaceId, int>();
         foreach (var tab in _shell.Workspaces)
         {
-            if (!IsInstanceWorkspace(tab, out var instanceId))
+            WorkspaceSessionEntry entry;
+            if (tab.Page is InstanceDetailPageViewModel detail)
+            {
+                entry = new WorkspaceSessionEntry("instance", detail.InstanceId, null)
+                {
+                    InstancePage = detail.Navigation.CurrentPageKey,
+                };
+            }
+            else if (tab.TargetResource is null && _shell.CanRestoreDestination(tab.ToolId))
+            {
+                entry = new WorkspaceSessionEntry(tab.ToolId, null, tab.ToolId);
+            }
+            else
             {
                 continue;
             }
 
-            if (ReferenceEquals(tab, _shell.ActiveWorkspace))
+            if (_shell.DetachedWorkspaces.TryGetValue(tab.Id, out var placement))
             {
-                activeIndex = open.Count;
+                entry = entry with { IsDetached = true, Placement = placement };
             }
 
-            open.Add(new WorkspaceSessionEntry(ToolId: null, InstanceId: instanceId, Destination: null));
+            indexes.Add(tab.Id, open.Count);
+            open.Add(entry);
         }
 
+        var activeIndex = _shell.ActiveWorkspace is { } active && indexes.TryGetValue(active.Id, out var index)
+            ? index
+            : -1;
         return new WorkspaceSessionSnapshot(
             WorkspaceSessionSnapshot.CurrentSchemaVersion,
             open,
             activeIndex,
             _shell.SelectedNavigationItem?.Key,
-            _timeProvider.GetUtcNow());
+            _timeProvider.GetUtcNow())
+        {
+            Layout = WorkspaceSessionLayout.Capture(_shell.WorkspaceLayout.Root, indexes),
+        };
     }
 
     public void Dispose()
@@ -115,46 +150,60 @@ public sealed class WorkspaceSessionTracker : IDisposable
         }
 
         _disposed = true;
-        _shell.PropertyChanged -= OnShellPropertyChanged;
-        _shell.Workspaces.CollectionChanged -= OnWorkspacesChanged;
-    }
-
-    /// <summary>只把“实例工作区”当作可恢复条目；固定目的地由 NavigationDestination 表达。</summary>
-    private static bool IsInstanceWorkspace(WorkspaceTabViewModel tab, out string instanceId)
-    {
-        instanceId = string.Empty;
-        if (!string.Equals(tab.ToolId, "instance", StringComparison.Ordinal))
+        _timer.Stop();
+        _timer.Tick -= OnSaveTick;
+        _shell.Workspaces.CollectionChanged -= OnTabsChanged;
+        _shell.WorkspacePresentationChanged -= OnLayoutChanged;
+        foreach (var navigation in _navigation)
         {
-            return false;
+            navigation.PropertyChanged -= OnInstanceNavigationChanged;
         }
 
-        if (!WorkspaceTargetSerializer.TryParse(tab.TargetResource, out var target) ||
-            target is not { Kind: WorkspaceTargetKind.Instance, StableInstanceId: { } stableId } ||
-            string.IsNullOrWhiteSpace(stableId))
-        {
-            return false;
-        }
-
-        instanceId = stableId;
-        return true;
+        _navigation.Clear();
     }
 
-    private void OnShellPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    private void OnSaveTick(object? sender, EventArgs e) => _ = SaveAsync();
+
+    private void OnLayoutChanged(object? sender, EventArgs e) => ScheduleSave();
+
+    private void OnInstanceNavigationChanged(object? sender, PropertyChangedEventArgs e)
     {
-        // 只关心“当前在哪个目的地/工作区”，进度刷新等属性变化不触发写盘。
-        if (e.PropertyName is nameof(ShellViewModel.ActiveWorkspace) or nameof(ShellViewModel.SelectedNavigationItem))
+        if (e.PropertyName == nameof(InstanceWorkspaceNavigationViewModel.CurrentPageKey))
         {
-            SaveIfCapturing();
+            ScheduleSave();
         }
     }
 
-    private void OnWorkspacesChanged(object? sender, NotifyCollectionChangedEventArgs e) => SaveIfCapturing();
-
-    private void SaveIfCapturing()
+    private void OnTabsChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        if (_captureEnabled)
+        SyncNavigationSubscriptions();
+        ScheduleSave();
+    }
+
+    private void SyncNavigationSubscriptions()
+    {
+        var active = _shell.Workspaces.Select(tab => tab.Page).OfType<InstanceDetailPageViewModel>()
+            .Select(detail => detail.Navigation).ToHashSet();
+        foreach (var navigation in _navigation.Except(active).ToArray())
         {
-            Save();
+            navigation.PropertyChanged -= OnInstanceNavigationChanged;
+            _navigation.Remove(navigation);
+        }
+
+        foreach (var navigation in active)
+        {
+            if (_navigation.Add(navigation))
+            {
+                navigation.PropertyChanged += OnInstanceNavigationChanged;
+            }
+        }
+    }
+
+    private void ScheduleSave()
+    {
+        if (_captureEnabled && !_disposed && !_timer.IsEnabled)
+        {
+            _timer.Start();
         }
     }
 }

@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 using System.Diagnostics;
+using System.Windows.Threading;
 using Ecl.App.Services.Lifecycle;
 using Ecl.Core.Runtime;
+using Ecl.Core.Workspace;
 using Ecl.Operations;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
@@ -127,21 +129,49 @@ public sealed class AppShutdownCoordinatorTests
     }
 
     [Fact]
-    public void ProbeReadsActiveOperationsAndNeverInventsDirtyWorkspaceState()
+    public async Task ServiceContainerIsReleasedOnTheRegisteredUiDispatcher()
+    {
+        using var ui = new UiThread();
+        using var lifecycle = new ApplicationLifecycleCoordinator(FastLifecycleOptions());
+        lifecycle.BeginStart();
+        lifecycle.MarkRunning();
+        var provider = new DispatcherBoundServiceProvider(ui.Dispatcher);
+        var coordinator = new AppShutdownCoordinator(
+            lifecycle,
+            new TestOperationService(),
+            provider,
+            NullLogger<AppShutdownCoordinator>.Instance,
+            FastShutdownOptions());
+
+        await coordinator.ShutdownAsync().WaitAsync(Timeout);
+
+        Assert.Equal(1, provider.DisposeCount);
+        Assert.Equal(ui.Dispatcher.Thread.ManagedThreadId, provider.DisposeThreadId);
+    }
+
+    [Fact]
+    public void ProbeReadsActiveOperationsAndRealWorkspaceDirtyState()
     {
         using var lifecycle = new ApplicationLifecycleCoordinator(FastLifecycleOptions());
         lifecycle.BeginStart();
         lifecycle.MarkRunning();
         var operations = new TestOperationService();
         operations.AddRunning("安装实例");
+        var workspaces = new WorkspaceHost();
+        var entry = workspaces.Open(WorkspaceDescriptor.Create("editor", "编辑器"));
+        workspaces.MarkReady(entry.Id);
+        workspaces.Activate(entry.Id);
+        workspaces.MarkDirty(entry.Id, true);
 
-        var readiness = new CloseReadinessProbe(operations, lifecycle).Read();
+        var readiness = new CloseReadinessProbe(operations, lifecycle, workspaces).Read();
 
         Assert.Equal(1, readiness.ActiveOperations);
         Assert.Equal(0, readiness.ActiveBackgroundWork);
-        // 工作区脏状态尚未接入：探测必须诚实地返回 false，而不是猜测。
-        Assert.False(readiness.HasDirtyWorkspaces);
+        Assert.True(readiness.HasDirtyWorkspaces);
         Assert.False(readiness.HasUnsafeToAbort);
+
+        workspaces.MarkDirty(entry.Id, false);
+        Assert.False(new CloseReadinessProbe(operations, lifecycle, workspaces).Read().HasDirtyWorkspaces);
     }
 
     private sealed class CountingServiceProvider : IServiceProvider, IAsyncDisposable
@@ -153,6 +183,22 @@ public sealed class AppShutdownCoordinatorTests
         public ValueTask DisposeAsync()
         {
             DisposeCount++;
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    private sealed class DispatcherBoundServiceProvider(Dispatcher dispatcher) : IServiceProvider, IAsyncDisposable
+    {
+        public int DisposeCount { get; private set; }
+
+        public int DisposeThreadId { get; private set; }
+
+        public object? GetService(Type serviceType) => serviceType == typeof(Dispatcher) ? dispatcher : null;
+
+        public ValueTask DisposeAsync()
+        {
+            DisposeCount++;
+            DisposeThreadId = Environment.CurrentManagedThreadId;
             return ValueTask.CompletedTask;
         }
     }

@@ -133,7 +133,7 @@ public sealed class DatapackRowViewModel : ObservableObject
 /// <see cref="DatapackTarget"/>，领域在每次写入前重新验证目标仍属于当前实例。
 /// </para>
 /// </summary>
-public sealed partial class InstanceDataPacksViewModel : ObservableObject, IDisposable
+public sealed partial class InstanceDataPacksViewModel : ObservableObject, IDisposable, IWorkspaceDirtySource
 {
     private readonly string _instanceId;
     private readonly IDatapackService _datapacks;
@@ -207,6 +207,13 @@ public sealed partial class InstanceDataPacksViewModel : ObservableObject, IDisp
 
     [ObservableProperty]
     private bool _hasPendingChanges;
+
+    public bool HasUnsavedChanges => HasPendingChanges;
+
+    public event EventHandler? UnsavedChangesChanged;
+
+    partial void OnHasPendingChangesChanged(bool value) =>
+        UnsavedChangesChanged?.Invoke(this, EventArgs.Empty);
 
     public bool CanApply => SelectedWorld is not null && HasPendingChanges && !IsBusy;
 

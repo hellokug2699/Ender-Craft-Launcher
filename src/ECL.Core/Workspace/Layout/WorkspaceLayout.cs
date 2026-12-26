@@ -121,6 +121,16 @@ public sealed class WorkspaceLayout
         return root is null ? Empty : new WorkspaceLayout(root);
     }
 
+    public WorkspaceLayout Replace(WorkspaceId current, WorkspaceId replacement)
+    {
+        if (Root is null || !Contains(current) || Contains(replacement))
+        {
+            return this;
+        }
+
+        return new WorkspaceLayout(ReplaceLeaf(Root, current, new WorkspaceLeafNode(replacement)));
+    }
+
     public WorkspaceLayout WithRatio(WorkspaceId leftMostWorkspaceOfSplit, double ratio)
     {
         if (Root is null)

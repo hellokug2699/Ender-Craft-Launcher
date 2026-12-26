@@ -24,12 +24,18 @@ public sealed record WorkspaceRestoreCandidate(
     string? InstanceId,
     string? Destination,
     bool CanRestore,
-    string? Reason);
+    string? Reason)
+{
+    public WorkspaceSessionEntry? Entry { get; init; }
+}
 
 public sealed record WorkspaceRestorePlan(
     WorkspaceRestoreAvailability Availability,
     IReadOnlyList<WorkspaceRestoreCandidate> Candidates,
-    int Skipped);
+    int Skipped)
+{
+    public WorkspaceSessionSnapshot? Snapshot { get; init; }
+}
 
 public sealed record WorkspaceRestoreFailure(
     string? ToolId,
@@ -57,6 +63,13 @@ public sealed record WorkspaceRestoreResult(
 public interface IWorkspaceRestoreTarget
 {
     void Restore(WorkspaceSessionEntry entry);
+
+    bool CanRestoreDestination(string destination) => true;
+
+    Task<bool> CompleteAsync(
+        WorkspaceSessionSnapshot snapshot,
+        IReadOnlyList<int> restoredIndexes,
+        CancellationToken cancellationToken) => Task.FromResult(true);
 }
 
 /// <summary>
@@ -74,6 +87,8 @@ public sealed class WorkspaceRestoreService(
     ILogger<WorkspaceRestoreService>? logger = null)
 {
     public const string ReasonInstanceMissing = "workspace.restore.reason.instance_missing";
+    public const string ReasonDestinationUnavailable = "workspace.restore.reason.destination_unavailable";
+    public const string ReasonLayoutUnavailable = "workspace.restore.reason.layout_unavailable";
     public const string ReasonEntryEmpty = "workspace.restore.reason.entry_empty";
     public const string ReasonTargetUnavailable = "workspace.restore.reason.target_unavailable";
     public const string ReasonApplyFailed = "workspace.restore.reason.apply_failed";
@@ -82,8 +97,9 @@ public sealed class WorkspaceRestoreService(
     /// 检查快照。同步入口供启动流程（后台线程）使用：<see cref="IInstanceService"/> 的读取是
     /// 文件系统调用，阻塞时间以毫秒计；UI 线程请改用 <see cref="InspectAsync"/>。
     /// </summary>
-    public WorkspaceRestorePlan Inspect()
+    public WorkspaceRestorePlan Inspect(CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         var snapshot = store.Load();
         if (snapshot is null)
         {
@@ -93,18 +109,22 @@ public sealed class WorkspaceRestoreService(
         var candidates = new List<WorkspaceRestoreCandidate>(snapshot.Open.Count);
         foreach (var entry in snapshot.Open)
         {
-            candidates.Add(BuildCandidate(entry));
+            cancellationToken.ThrowIfCancellationRequested();
+            candidates.Add(BuildCandidate(entry, cancellationToken) with { Entry = entry });
         }
 
         return new WorkspaceRestorePlan(
             WorkspaceRestoreAvailability.Available,
             candidates,
-            candidates.Count(candidate => !candidate.CanRestore));
+            candidates.Count(candidate => !candidate.CanRestore))
+        {
+            Snapshot = snapshot,
+        };
     }
 
     /// <summary>异步包装，供 UI 线程调用而不阻塞消息循环。</summary>
     public Task<WorkspaceRestorePlan> InspectAsync(CancellationToken cancellationToken = default) =>
-        Task.Run(Inspect, cancellationToken);
+        Task.Run(() => Inspect(cancellationToken), cancellationToken);
 
     public async Task<WorkspaceRestoreResult> RestoreAsync(
         WorkspaceRestorePlan plan,
@@ -116,8 +136,11 @@ public sealed class WorkspaceRestoreService(
         var skipped = 0;
         var failures = new List<WorkspaceRestoreFailure>();
 
-        foreach (var candidate in plan.Candidates)
+        var restoredIndexes = new List<int>();
+
+        for (var index = 0; index < plan.Candidates.Count; index++)
         {
+            var candidate = plan.Candidates[index];
             cancellationToken.ThrowIfCancellationRequested();
 
             if (!candidate.CanRestore)
@@ -134,11 +157,12 @@ public sealed class WorkspaceRestoreService(
 
             try
             {
-                target.Restore(new WorkspaceSessionEntry(
+                target.Restore(candidate.Entry ?? new WorkspaceSessionEntry(
                     candidate.ToolId,
                     candidate.InstanceId,
                     candidate.Destination));
                 restored++;
+                restoredIndexes.Add(index);
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
@@ -147,36 +171,54 @@ public sealed class WorkspaceRestoreService(
             }
         }
 
+        if (target is not null && plan.Snapshot is { } snapshot && restored > 0)
+        {
+            try
+            {
+                if (!await target.CompleteAsync(snapshot, restoredIndexes, cancellationToken).ConfigureAwait(true))
+                {
+                    failures.Add(new WorkspaceRestoreFailure(null, null, null, ReasonLayoutUnavailable));
+                }
+            }
+            catch (Exception exception) when (exception is not OperationCanceledException)
+            {
+                // 页面已经打开，不能把用户的恢复选择回滚或把成功项报告为失败；只报告布局未完成。
+                logger?.LogWarning(exception, "完成工作区布局恢复失败。");
+                failures.Add(new WorkspaceRestoreFailure(null, null, null, ReasonLayoutUnavailable));
+            }
+        }
+
         return new WorkspaceRestoreResult(restored, skipped, failures);
     }
 
-    private WorkspaceRestoreCandidate BuildCandidate(WorkspaceSessionEntry entry)
+    private WorkspaceRestoreCandidate BuildCandidate(WorkspaceSessionEntry? entry, CancellationToken cancellationToken)
     {
-        if (string.IsNullOrWhiteSpace(entry.ToolId) &&
+        if (entry is null || (string.IsNullOrWhiteSpace(entry.ToolId) &&
             string.IsNullOrWhiteSpace(entry.InstanceId) &&
-            string.IsNullOrWhiteSpace(entry.Destination))
+            string.IsNullOrWhiteSpace(entry.Destination)))
         {
             // 空条目没有任何可恢复目标：跳过并计数，不把它当成“恢复成功”。
             return new WorkspaceRestoreCandidate(
-                entry.ToolId,
-                entry.InstanceId,
-                entry.Destination,
+                entry?.ToolId,
+                entry?.InstanceId,
+                entry?.Destination,
                 CanRestore: false,
                 ReasonEntryEmpty);
         }
 
         if (string.IsNullOrWhiteSpace(entry.InstanceId))
         {
-            // 工具页/固定目的地不依赖实例记录，直接可恢复。
+            var destination = string.IsNullOrWhiteSpace(entry.Destination) ? entry.ToolId : entry.Destination;
+            var available = destination is not null && (target?.CanRestoreDestination(destination) ?? true);
             return new WorkspaceRestoreCandidate(
                 entry.ToolId,
                 entry.InstanceId,
                 entry.Destination,
-                CanRestore: true,
-                Reason: null);
+                CanRestore: available,
+                Reason: available ? null : ReasonDestinationUnavailable);
         }
 
-        var instance = instances.GetAsync(entry.InstanceId).GetAwaiter().GetResult();
+        var instance = instances.GetAsync(entry.InstanceId, cancellationToken).GetAwaiter().GetResult();
         return instance is null
             ? new WorkspaceRestoreCandidate(
                 entry.ToolId,

@@ -45,7 +45,14 @@ public sealed class JsonWorkspaceSessionStore : IWorkspaceSessionStore
 
         try
         {
-            using var stream = File.OpenRead(path);
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            if (stream.Length > 1024 * 1024)
+            {
+                SetStatus(WorkspaceSessionLoadStatus.Unreadable);
+                _logger.LogWarning("工作区会话快照超过读取上限。");
+                return null;
+            }
+
             var snapshot = JsonSerializer.Deserialize<WorkspaceSessionSnapshot>(stream, EclJson.Default);
             if (snapshot is null || snapshot.SchemaVersion != WorkspaceSessionSnapshot.CurrentSchemaVersion)
             {
@@ -54,6 +61,12 @@ public sealed class JsonWorkspaceSessionStore : IWorkspaceSessionStore
                     "工作区会话快照版本不受支持（{Version}），已忽略。",
                     snapshot?.SchemaVersion);
                 SetStatus(WorkspaceSessionLoadStatus.Incompatible);
+                return null;
+            }
+
+            if (snapshot.Open is null)
+            {
+                SetStatus(WorkspaceSessionLoadStatus.Unreadable);
                 return null;
             }
 

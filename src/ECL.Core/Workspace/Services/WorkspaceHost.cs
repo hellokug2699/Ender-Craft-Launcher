@@ -74,7 +74,7 @@ public sealed class WorkspaceHost : IWorkspaceHost
         _entries.FirstOrDefault(entry =>
             WorkspaceDedupKey.AreEqual(entry.ToolId, entry.TargetResource, toolId, targetResource));
 
-    public bool Activate(WorkspaceId id)
+    public bool Activate(WorkspaceId id, bool keepLayout = false)
     {
         var entry = Find(id);
         if (entry is null || !CanActivate(entry))
@@ -92,7 +92,7 @@ public sealed class WorkspaceHost : IWorkspaceHost
 
         // 单工作区模式：被激活但不在可见布局中的工作区成为唯一可见工作区。
         // 分割模式由 TrySetLayout 建立，并保留其中已可见的工作区。
-        if (!_layout.Contains(entry.Id))
+        if (!keepLayout && !_layout.Contains(entry.Id))
         {
             _layout = WorkspaceLayout.Single(entry.Id);
             LayoutChanged?.Invoke(this, EventArgs.Empty);
@@ -187,7 +187,11 @@ public sealed class WorkspaceHost : IWorkspaceHost
             _layout = _layout.Remove(entry.Id);
         }
 
-        if (_active is not null && !_layout.Contains(_active.Id))
+        if (closedActive && !_layout.IsEmpty && _active is not null && !_layout.Contains(_active.Id))
+        {
+            _active = Find(_layout.Workspaces[0]);
+        }
+        else if (closedActive && _active is not null && !_layout.Contains(_active.Id))
         {
             _layout = WorkspaceLayout.Single(_active.Id);
             layoutChanged = true;

@@ -56,6 +56,13 @@ public sealed class StartupRestorePrompt(
             return null;
         }
 
+        if (plan.Candidates.All(candidate => !candidate.CanRestore))
+        {
+            await ShowPartialFailureAsync(plan, new WorkspaceRestoreResult(0, plan.Skipped, []), cancellationToken)
+                .ConfigureAwait(true);
+            return null;
+        }
+
         if (!dialogs.IsAvailable)
         {
             // 宿主尚未附加时不能恢复：没有用户确认的自动恢复会改变用户启动后的落点。
@@ -154,7 +161,9 @@ public sealed class StartupRestorePrompt(
         {
             message.Append('\n').Append(localizer.Get(
                 "workspace.restore.result.item",
-                Describe(failure.InstanceId, failure.Destination, failure.ToolId),
+                failure.Reason == WorkspaceRestoreService.ReasonLayoutUnavailable
+                    ? localizer.Get("shell.workspaces")
+                    : Describe(failure.InstanceId, failure.Destination, failure.ToolId),
                 localizer.Get(failure.Reason)));
         }
 

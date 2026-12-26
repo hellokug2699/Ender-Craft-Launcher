@@ -85,6 +85,37 @@ public sealed class WorkspaceRestoreServiceTests
     }
 
     [Fact]
+    public void UnavailableDestinationIsSkippedWithAStableReason()
+    {
+        var store = new FakeSessionStore
+        {
+            Snapshot = Snapshot(
+                new WorkspaceSessionEntry("mods", null, "mods"),
+                new WorkspaceSessionEntry("logs", null, "logs")),
+        };
+        var service = Create(store, out var target);
+        target.UnavailableDestination = "mods";
+
+        var plan = service.Inspect();
+
+        Assert.False(plan.Candidates[0].CanRestore);
+        Assert.Equal(WorkspaceRestoreService.ReasonDestinationUnavailable, plan.Candidates[0].Reason);
+        Assert.True(plan.Candidates[1].CanRestore);
+        Assert.Equal(1, plan.Skipped);
+    }
+
+    [Fact]
+    public void CanceledInspectionStopsBeforeReadingAnAbsentSnapshot()
+    {
+        var store = new FakeSessionStore { Status = WorkspaceSessionLoadStatus.None };
+        var service = Create(store, out _);
+        using var cancellation = new CancellationTokenSource();
+        cancellation.Cancel();
+
+        Assert.ThrowsAny<OperationCanceledException>(() => service.Inspect(cancellation.Token));
+    }
+
+    [Fact]
     public void JsonStoreRoundTripsEntriesAndReportsAvailable()
     {
         var root = Path.Combine(Path.GetTempPath(), $"ecl-f12-restore-{Guid.NewGuid():N}");
@@ -257,6 +288,35 @@ public sealed class WorkspaceRestoreServiceTests
         Assert.Empty(target.Entries);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LayoutCompletionFailureKeepsSuccessfullyRestoredPagesAndReportsTheGap(bool throws)
+    {
+        var store = new FakeSessionStore
+        {
+            Snapshot = Snapshot(
+                new WorkspaceSessionEntry("mods", null, "mods"),
+                new WorkspaceSessionEntry("logs", null, "logs")),
+        };
+        var service = Create(store, out var target);
+        target.CompleteResult = false;
+        if (throws)
+        {
+            target.CompleteException = new IOException("snapshot layout invalid");
+        }
+
+        var result = await service.RestoreAsync(service.Inspect());
+
+        Assert.Equal(2, result.Restored);
+        Assert.Equal(new[] { 0, 1 }, target.CompletedIndexes);
+        Assert.NotNull(target.CompletedSnapshot);
+        var failure = Assert.Single(result.Failures);
+        Assert.Equal(WorkspaceRestoreService.ReasonLayoutUnavailable, failure.Reason);
+        Assert.Null(failure.InstanceId);
+        Assert.Equal(2, target.Entries.Count);
+    }
+
     private static WorkspaceRestoreService Create(FakeSessionStore store, out RecordingTarget target)
         => Create(store, out target, out _);
 
@@ -307,6 +367,19 @@ public sealed class WorkspaceRestoreServiceTests
 
         public string? FailForInstanceId { get; set; }
 
+        public string? UnavailableDestination { get; set; }
+
+        public bool CompleteResult { get; set; } = true;
+
+        public Exception? CompleteException { get; set; }
+
+        public List<int> CompletedIndexes { get; } = [];
+
+        public WorkspaceSessionSnapshot? CompletedSnapshot { get; private set; }
+
+        public bool CanRestoreDestination(string destination) =>
+            !string.Equals(destination, UnavailableDestination, StringComparison.Ordinal);
+
         public void Restore(WorkspaceSessionEntry entry)
         {
             if (FailForInstanceId is not null &&
@@ -316,6 +389,21 @@ public sealed class WorkspaceRestoreServiceTests
             }
 
             Entries.Add(entry);
+        }
+
+        public Task<bool> CompleteAsync(
+            WorkspaceSessionSnapshot snapshot,
+            IReadOnlyList<int> restoredIndexes,
+            CancellationToken cancellationToken)
+        {
+            CompletedSnapshot = snapshot;
+            CompletedIndexes.AddRange(restoredIndexes);
+            if (CompleteException is not null)
+            {
+                throw CompleteException;
+            }
+
+            return Task.FromResult(CompleteResult);
         }
     }
 }

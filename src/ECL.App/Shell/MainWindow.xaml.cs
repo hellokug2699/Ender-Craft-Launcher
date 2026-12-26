@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 using System.Windows;
-using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
@@ -23,6 +22,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         DataContext = viewModel;
+        InitializeWorkspacePresentation();
         PreviewKeyDown += OnPreviewKeyDown;
         Loaded += OnLoaded;
         Closed += OnClosed;
@@ -54,6 +54,7 @@ public partial class MainWindow : Window
     /// </summary>
     private void OnClosed(object? sender, EventArgs e)
     {
+        DisposeWorkspacePresentation();
         ViewModel.Dialogs.Shutdown();
         if (_dialogHostAttached)
         {
@@ -87,7 +88,7 @@ public partial class MainWindow : Window
     private double ReadToken(string key, double fallback) =>
         TryFindResource(key) is double value ? value : fallback;
 
-    private void OnPageTargetUpdated(object? sender, DataTransferEventArgs e)
+    private void AnimatePageTransition()
     {
         if (PageHost.Content is null || !MotionSettings.TryBeginPageTransition(PageHost))
         {
@@ -129,7 +130,8 @@ public partial class MainWindow : Window
     /// <summary>Ctrl+1…9 直接激活对应导航目的地；其余快捷键由 XAML InputBindings 声明。</summary>
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (Keyboard.Modifiers != ModifierKeys.Control || DataContext is not ShellViewModel viewModel)
+        if (!ViewModel.Dialogs.IsShellInteractive || Keyboard.Modifiers != ModifierKeys.Control ||
+            DataContext is not ShellViewModel viewModel)
         {
             return;
         }

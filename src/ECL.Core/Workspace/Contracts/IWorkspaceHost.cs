@@ -50,8 +50,11 @@ public interface IWorkspaceHost : IWorkspaceChangeSource
 
     WorkspaceEntry? FindByTarget(string toolId, string? targetResource);
 
-    /// <summary>激活工作区（Opening 阶段之后可激活 Ready / Suspended 的工作区）。</summary>
-    bool Activate(WorkspaceId id);
+    /// <summary>
+    /// 激活工作区（Opening 阶段之后可激活 Ready / Suspended 的工作区）。
+    /// <paramref name="keepLayout"/> 为 true 时允许激活不在当前可见布局中的分离窗口，且不改写标签布局。
+    /// </summary>
+    bool Activate(WorkspaceId id, bool keepLayout = false);
 
     bool MarkReady(WorkspaceId id);
 
