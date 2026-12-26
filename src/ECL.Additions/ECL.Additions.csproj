@@ -9,8 +9,13 @@
 
   <ItemGroup>
     <ProjectReference Include="..\ECL.Core\ECL.Core.csproj" />
+    <ProjectReference Include="..\ECL.Additions.Contracts\ECL.Additions.Contracts.csproj" />
     <ProjectReference Include="..\ECL.Deployment\ECL.Deployment.csproj" />
     <ProjectReference Include="..\ECL.Download\ECL.Download.csproj" />
+    <ProjectReference Include="..\ECL.AdditionHost\ECL.AdditionHost.csproj">
+      <ReferenceOutputAssembly>false</ReferenceOutputAssembly>
+      <Private>false</Private>
+    </ProjectReference>
   </ItemGroup>
 
   <ItemGroup>

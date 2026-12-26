@@ -199,8 +199,8 @@ ADR 将**决策生命周期**与**实施生命周期**分开记录。批准一�
 | [0050 ECL UI Architecture and Design System Overhaul](0050-ecl-ui-architecture-and-design-system-overhaul.md) | Accepted | In Progress | UI 设计系统、Application Shell、全局导航、Right Auxiliary Rail 全局视觉、排版与 DPI 适配（UI 领域最高优先级；Rail 具体职责由 0056 细化） |
 | [0051 统一安装、更新与恢复架构](0051-unified-installation-update-and-recovery-architecture.md) | Accepted | In Progress | Installer 离线释放 Bootstrapper Bootstrap Payload、受控清洁重装、更新源容灾、发布验证、部署、Repair Mode 与离线恢复 |
 | [0052 Unified Dialog Engine and Incremental Migration](0052-unified-dialog-engine-and-incremental-migration.md) | Accepted | In Progress | 统一弹窗引擎、应用内背景暗化、模态交互与旧弹窗渐进迁移 |
-| [0053 Additions 能力权限模型与用户授权流程](0053-addition-capability-permission-and-user-consent.md) | Accepted | Not Started | 扩展权限声明、安装前知情授权、宿主能力执行控制与撤销 |
-| [0054 Addition 注册表、清单与生命周期治理](0054-addition-registry-and-manifest-governance.md) | Accepted | Not Started | 官方 Addition 统一目录、Manifest、登记审核、生命周期与既有扩展 ADR 迁移 |
+| [0053 Additions 能力权限模型与用户授权流程](0053-addition-capability-permission-and-user-consent.md) | Accepted | In Progress | 扩展权限声明、安装前知情授权、宿主能力执行控制与撤销 |
+| [0054 Addition 注册表、清单与生命周期治理](0054-addition-registry-and-manifest-governance.md) | Accepted | In Progress | 官方 Addition 统一目录、Manifest、登记审核、生命周期与既有扩展 ADR 迁移 |
 | [0055 ECL 混合工作区与原生工具平台架构](0055-ecl-hybrid-workspace-and-native-tool-platform-architecture.md) | Accepted | In Progress | Workspace Core 已部分实现；Native UI SDK、独立进程 Addition Runtime、IPC、Event Bus、资源边界与完整启动恢复仍待实施 |
 | [0056 Right Auxiliary Rail and Inspector Integration](0056-right-auxiliary-rail-and-inspector-integration.md) | Accepted | Not Started | Right Auxiliary Rail：协调右侧 Tools 与 Inspector 两种模式 |
 | [0057 ECL Multiplayer Session Architecture](0057-ecl-multiplayer-session-architecture.md) | Accepted | Not Started | ECL Multiplayer Addition、私人会话、网络传输适配、环境兼容检查与模组安全边界 |

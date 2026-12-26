@@ -1,0 +1,89 @@
+<UserControl x:Class="Ecl.App.Dialogs.Views.AdditionPermissionsDialogView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <StackPanel Margin="{StaticResource DialogBodyMargin}">
+        <TextBlock Text="{Binding Subtitle}"
+                   FontSize="12"
+                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                   TextWrapping="Wrap"
+                   Margin="0,0,0,10" />
+
+        <ScrollViewer MaxHeight="320" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel>
+                <TextBlock Text="{Binding EmptyMessage}"
+                           FontSize="12"
+                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                           TextWrapping="Wrap"
+                           Visibility="{Binding HasCapabilities, Converter={StaticResource InverseBoolToVisibility}}" />
+                <ItemsControl ItemsSource="{Binding Capabilities}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border BorderBrush="{DynamicResource MdOutlineVariantBrush}"
+                                    BorderThickness="0,0,0,1"
+                                    Padding="0,8">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel Grid.Column="0">
+                                        <TextBlock Text="{Binding Name}"
+                                                   FontSize="12"
+                                                   Style="{StaticResource EmphasisText}"
+                                                   TextWrapping="Wrap" />
+                                        <TextBlock FontSize="12"
+                                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}">
+                                            <Run Text="{Binding IdText, Mode=OneWay}" />
+                                            <Run Text=" · " />
+                                            <Run Text="{Binding RequiredText, Mode=OneWay}" />
+                                            <Run Text=" · " />
+                                            <Run Text="{Binding StatusText, Mode=OneWay}" />
+                                        </TextBlock>
+                                        <TextBlock Text="{Binding Description}"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,2,0,0" />
+                                        <TextBlock Text="{Binding ScopeText}"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,2,0,0" />
+                                        <TextBlock Text="{Binding GrantedAtText}"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                                   Margin="0,2,0,0" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1"
+                                            Content="{Binding ActionText}"
+                                            Command="{Binding DataContext.ToggleCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                            CommandParameter="{Binding}"
+                                            Style="{StaticResource GhostButton}"
+                                            VerticalAlignment="Center"
+                                            Margin="10,0,0,0" />
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </ScrollViewer>
+
+        <TextBlock Text="{Binding BoundaryNote}"
+                   FontSize="12"
+                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                   TextWrapping="Wrap"
+                   Margin="0,10,0,0" />
+        <TextBlock Text="{Binding StatusMessage}"
+                   FontSize="12"
+                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                   TextWrapping="Wrap"
+                   Margin="0,6,0,0" />
+
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="{StaticResource DialogFooterSpacing}">
+            <Button Content="{Binding CloseText}"
+                    Command="{Binding CloseCommand}"
+                    Style="{StaticResource GhostButton}" />
+        </StackPanel>
+    </StackPanel>
+</UserControl>

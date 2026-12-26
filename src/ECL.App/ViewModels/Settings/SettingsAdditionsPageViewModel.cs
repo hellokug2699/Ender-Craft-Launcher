@@ -5,6 +5,8 @@ using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ecl.Additions;
+using Ecl.App.Dialogs;
+using Ecl.App.Dialogs.ViewModels;
 using Ecl.App.Services;
 using Ecl.Core;
 using Ecl.Core.Localization;
@@ -30,6 +32,7 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
     private readonly IAdditionsService _additions;
     private readonly IDialogService _dialogs;
     private readonly ILocalizer _localizer;
+    private readonly IDialogEngine? _dialogEngine;
     private readonly AdditionPageText _text;
 
     private readonly List<InstalledAdditionRowViewModel> _allInstalled = [];
@@ -44,7 +47,8 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
     public SettingsAdditionsPageViewModel(
         IAdditionsService additions,
         IDialogService dialogs,
-        ILocalizer localizer)
+        ILocalizer localizer,
+        IDialogEngine? dialogEngine = null)
     {
         ArgumentNullException.ThrowIfNull(additions);
         ArgumentNullException.ThrowIfNull(dialogs);
@@ -53,6 +57,7 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
         _additions = additions;
         _dialogs = dialogs;
         _localizer = localizer;
+        _dialogEngine = dialogEngine;
         _text = new AdditionPageText(localizer);
 
         _statusFilters =
@@ -303,23 +308,64 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
             return;
         }
 
-        var names = string.Join(
-            ", ",
-            plan.All.Select(item => item.Entry.Name).Where(name => !string.IsNullOrWhiteSpace(name)));
-        var accepted = _dialogs.Confirm(
-            _text.Get("plan.confirmTitle"),
-            _text.Get("plan.confirmMessage", plan.Install.Count, plan.Update.Count, names),
-            acknowledgementToken: null);
-        if (!accepted)
+        var promptResult = await _additions.CreateConsentPromptAsync(plan).ConfigureAwait(true);
+        if (!promptResult.IsSuccess)
         {
-            StatusMessage = _text.Get("status.cancelled");
+            StatusMessage = Describe(promptResult.Error);
             return;
+        }
+
+        var prompt = promptResult.Value!;
+        AdditionConsentDecision? decision = null;
+        if (prompt.RequiresConsent)
+        {
+            if (_dialogEngine is not { IsAvailable: true })
+            {
+                StatusMessage = _text.Get("consent.dialogUnavailable");
+                return;
+            }
+
+            var consentView = new AdditionConsentDialogViewModel(prompt, _localizer);
+            var result = await _dialogEngine.ShowAsync(new DialogRequest
+            {
+                Title = consentView.Title,
+                Content = consentView,
+                IsModal = true,
+                CanClose = true,
+                CloseOutcome = DialogOutcome.Cancel,
+                InitialFocus = DialogInitialFocus.Cancel,
+                MinWidth = 460,
+                MaxWidth = 560,
+                MaxHeight = 620,
+            }).ConfigureAwait(true);
+            if (!result.IsPrimary || result.Value is not AdditionConsentDecision acceptedDecision)
+            {
+                StatusMessage = _text.Get("status.cancelled");
+                return;
+            }
+
+            decision = acceptedDecision;
+        }
+        else
+        {
+            var names = string.Join(
+                ", ",
+                plan.All.Select(item => item.Entry.Name).Where(name => !string.IsNullOrWhiteSpace(name)));
+            var accepted = _dialogs.Confirm(
+                _text.Get("plan.confirmTitle"),
+                _text.Get("plan.confirmMessage", plan.Install.Count, plan.Update.Count, names),
+                acknowledgementToken: null);
+            if (!accepted)
+            {
+                StatusMessage = _text.Get("status.cancelled");
+                return;
+            }
         }
 
         IsBusy = true;
         try
         {
-            var applied = await _additions.ApplyPlanAsync(plan).ConfigureAwait(true);
+            var applied = await _additions.ApplyPlanAsync(plan, decision).ConfigureAwait(true);
             if (!applied.IsSuccess)
             {
                 StatusMessage = Describe(applied.Error);
@@ -336,6 +382,36 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
         {
             IsBusy = false;
         }
+    }
+
+    /// <summary>查看已安装扩展的声明能力、实际授予状态，并支持撤销/重新授权。</summary>
+    [RelayCommand]
+    private async Task ShowPermissionsAsync(InstalledAdditionRowViewModel? row)
+    {
+        if (IsBusy || row is null)
+        {
+            return;
+        }
+
+        if (_dialogEngine is not { IsAvailable: true })
+        {
+            StatusMessage = _text.Get("permissions.dialogUnavailable");
+            return;
+        }
+
+        var view = new AdditionPermissionsDialogViewModel(_additions, row.Record, _localizer);
+        await _dialogEngine.ShowAsync(new DialogRequest
+        {
+            Title = view.Title,
+            Content = view,
+            IsModal = true,
+            CanClose = true,
+            CloseOutcome = DialogOutcome.Closed,
+            MinWidth = 460,
+            MaxWidth = 540,
+            MaxHeight = 560,
+        }).ConfigureAwait(true);
+        ReloadInstalled();
     }
 
     [RelayCommand]

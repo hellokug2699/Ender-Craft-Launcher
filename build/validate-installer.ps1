@@ -69,7 +69,7 @@ try {
     $zip = [System.IO.Compression.ZipFile]::OpenRead($package)
     try {
         $names = $zip.Entries | ForEach-Object { $_.FullName }
-        foreach ($required in @("ECL.exe", "ECL.LogHost.exe", "ECL.Uninstaller.exe")) {
+        foreach ($required in @("ECL.exe", "ECL.LogHost.exe", "ECL.AdditionHost.exe", "ECL.Uninstaller.exe")) {
             if ($names -notcontains $required) { throw "程序包缺少 $required" }
         }
     }

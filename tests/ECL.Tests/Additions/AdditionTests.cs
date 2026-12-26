@@ -143,6 +143,85 @@ public sealed class AdditionTests
     }
 
     [Fact]
+    public void ConsentDecisionBindsPermissionsAndRequiresReconsentWhenCapabilitiesChange()
+    {
+        using var fixture = new AdditionFixture();
+        var manager = fixture.CreateCapabilityManager();
+        var declarations = new[]
+        {
+            new AdditionCapabilityDeclaration(AdditionCapabilityCatalog.SelfDataRead, "1.0.0", Required: false),
+            new AdditionCapabilityDeclaration(AdditionCapabilityCatalog.SelfDataWrite, "1.0.0", Required: true),
+        };
+        var entry = AdditionsTestData.CreateEntry("ecl.demo", capabilities: declarations);
+        var installed = new InstalledAddition(
+            entry.Id,
+            entry.Type,
+            entry.Version,
+            Path.Combine(fixture.AdditionsRoot, "packages", "ecl.demo", "1.0.0"),
+            "demo.dll",
+            Enabled: true,
+            DataSchemaVersion: null,
+            Files: [],
+            InstalledAt: DateTimeOffset.UtcNow)
+        {
+            PublisherKeyId = "ecl-additions",
+            PermissionsDigest = AdditionCapabilityCatalog.ComputePermissionsDigest(declarations),
+            Capabilities = declarations,
+        };
+
+        var prompt = manager.BuildPrompt([new PlannedAddition(entry, "test")], [], "ecl-additions");
+        Assert.True(prompt.IsSuccess, prompt.Error?.ToString());
+        Assert.True(prompt.Value!.RequiresConsent);
+
+        var incomplete = manager.RecordConsent(
+            prompt.Value,
+            new AdditionConsentDecision([], [], DateTimeOffset.UtcNow));
+        Assert.Equal("additions.consent_incomplete", incomplete.Error?.Code);
+
+        var deniedRequired = manager.RecordConsent(
+            prompt.Value,
+            new AdditionConsentDecision(
+                [entry.Id],
+                [new AdditionCapabilityApproval(entry.Id, AdditionCapabilityCatalog.SelfDataRead, "1.0.0", Required: false)],
+                DateTimeOffset.UtcNow));
+        Assert.Equal("additions.capability_required_denied", deniedRequired.Error?.Code);
+
+        var accepted = manager.RecordConsent(
+            prompt.Value,
+            new AdditionConsentDecision(
+                [entry.Id],
+                [new AdditionCapabilityApproval(entry.Id, AdditionCapabilityCatalog.SelfDataWrite, "1.0.0", Required: true)],
+                DateTimeOffset.UtcNow));
+        Assert.True(accepted.IsSuccess, accepted.Error?.ToString());
+
+        // 同一发布者、同一权限清单的更新不需要重复打扰用户；可选能力仍未授予。
+        var unchanged = manager.BuildPrompt([new PlannedAddition(entry with { Version = ReleaseVersion.Parse("1.0.1") }, "update")], [installed], "ecl-additions");
+        Assert.True(unchanged.IsSuccess, unchanged.Error?.ToString());
+        Assert.False(unchanged.Value!.RequiresConsent);
+        var states = manager.GetStates(installed);
+        Assert.True(states.IsSuccess);
+        Assert.False(states.Value!.Single(state => state.Definition.Id == AdditionCapabilityCatalog.SelfDataRead).Granted);
+        Assert.True(states.Value!.Single(state => state.Definition.Id == AdditionCapabilityCatalog.SelfDataWrite).Granted);
+        Assert.True(manager.RegrantCapability(installed, AdditionCapabilityCatalog.SelfDataRead).IsSuccess);
+        Assert.True(manager.GetStates(installed).Value!.Single(state => state.Definition.Id == AdditionCapabilityCatalog.SelfDataRead).Granted);
+        Assert.True(manager.RevokeCapability(installed, AdditionCapabilityCatalog.SelfDataWrite).IsSuccess);
+        Assert.Equal(
+            "additions.capability_denied",
+            manager.AuthorizeCapability(installed, AdditionCapabilityCatalog.SelfDataWrite, AdditionCapabilityOperations.Write).Error?.Code);
+
+        // 权限范围扩大（可选变必需）后权限摘要变化，必须重新取得授权。
+        var expanded = new[]
+        {
+            new AdditionCapabilityDeclaration(AdditionCapabilityCatalog.SelfDataRead, "1.0.0", Required: true),
+            new AdditionCapabilityDeclaration(AdditionCapabilityCatalog.SelfDataWrite, "1.0.0", Required: true),
+        };
+        var expandedEntry = entry with { Version = ReleaseVersion.Parse("1.1.0"), Capabilities = expanded };
+        var expandedPrompt = manager.BuildPrompt([new PlannedAddition(expandedEntry, "update")], [installed], "ecl-additions");
+        Assert.True(expandedPrompt.IsSuccess, expandedPrompt.Error?.ToString());
+        Assert.True(expandedPrompt.Value!.RequiresConsent);
+    }
+
+    [Fact]
     public async Task PackageIsVerifiedAndInstalledTransactionally()
     {
         using var fixture = new AdditionFixture();
@@ -235,28 +314,146 @@ public sealed class AdditionTests
     }
 
     [Fact]
-    public async Task RuntimeLoadsModuleOnDemandIntoIsolatedDataDirectory()
+    public async Task RuntimeLoadsModuleOnDemandInSeparateProcessAndEnforcesCapabilities()
     {
         using var fixture = new AdditionFixture();
-        var package = AdditionsTestData.CreatePackage(fixture.PackageDirectory, "ecl.runtime", "1.0.0");
+        var capabilities = new[]
+        {
+            new AdditionCapabilityDeclaration(AdditionCapabilityCatalog.SelfDataRead, "1.0.0", Required: false),
+            new AdditionCapabilityDeclaration(AdditionCapabilityCatalog.SelfDataWrite, "1.0.0", Required: true),
+        };
+        var package = AdditionsTestData.CreatePackage(
+            fixture.PackageDirectory,
+            "ecl.runtime",
+            "1.0.0",
+            capabilities: capabilities);
         var installer = fixture.CreateInstaller();
-        Assert.True((await installer.InstallAsync(package.Entry)).IsSuccess);
-        var installedState = fixture.StateStore.Load();
-        Assert.True(
-            installedState.Document.Additions.Count == 1,
-            installedState.Error ?? File.ReadAllText(fixture.StateStore.Path));
+        var installed = await installer.InstallAsync(package.Entry, publisherKeyId: "ecl-test-publisher");
+        Assert.True(installed.IsSuccess, installed.Error?.ToString());
+        var record = fixture.StateStore.Load().Document.Additions.Single();
+        Assert.Equal("ecl-test-publisher", record.PublisherKeyId);
+        var manager = fixture.CreateCapabilityManager();
+        AdditionsTestData.GrantAll(manager, package.Entry, record, "ecl-test-publisher");
+
         var runtime = new AdditionRuntime(
             fixture.StateStore,
             fixture.AdditionsRoot,
-            ReleaseVersion.Parse("1.0.0"));
+            ReleaseVersion.Parse("1.0.0"),
+            capabilityManager: manager);
+        await using var _ = runtime;
         var activated = await runtime.ActivateAsync(package.Entry.Id);
 
         Assert.True(activated.IsSuccess, activated.Error?.ToString());
+        Assert.NotEqual(Environment.ProcessId, activated.Value!.ProcessId);
         var dataDirectory = installer.DataDirectory(package.Entry.Id);
         Assert.True(File.Exists(Path.Combine(dataDirectory, "initialized.txt")));
         Assert.Contains(package.Entry.Id.Value, await File.ReadAllTextAsync(Path.Combine(dataDirectory, "initialized.txt")));
         Assert.Contains(runtime.Snapshot(), item => item.Id == package.Entry.Id && item.State == AdditionLoadState.Loaded);
+
+        var read = await runtime.ExecuteAsync(package.Entry.Id, "read", "initialized.txt");
+        Assert.True(read.IsSuccess, read.Error?.ToString());
+        Assert.Contains("ecl.runtime", read.Value);
+
+        // 撤销写入能力后，下一次隔离宿主请求立即被父进程 Broker 拒绝；读取能力仍保留。
+        Assert.True(manager.RevokeCapability(record, AdditionCapabilityCatalog.SelfDataWrite).IsSuccess);
+        var denied = await runtime.ExecuteAsync(package.Entry.Id, "write", "denied.txt");
+        Assert.Equal("additions.capability_denied", denied.Error?.Code);
+        Assert.False(File.Exists(Path.Combine(dataDirectory, "denied.txt")));
+        Assert.True((await runtime.ExecuteAsync(package.Entry.Id, "read", "initialized.txt")).IsSuccess);
+
         Assert.True((await runtime.DeactivateAsync(package.Entry.Id)).IsSuccess);
+        Assert.Contains(runtime.Snapshot(), item => item.Id == package.Entry.Id && item.State == AdditionLoadState.NotLoaded);
+    }
+
+    [Fact]
+    public async Task RuntimeRefusesActivationWithoutRequiredCapabilityGrant()
+    {
+        using var fixture = new AdditionFixture();
+        var package = AdditionsTestData.CreatePackage(
+            fixture.PackageDirectory,
+            "ecl.runtime",
+            "1.0.0",
+            capabilities:
+            [
+                new AdditionCapabilityDeclaration(AdditionCapabilityCatalog.SelfDataWrite, "1.0.0", Required: true),
+            ]);
+        Assert.True((await fixture.CreateInstaller().InstallAsync(package.Entry, publisherKeyId: "ecl-test-publisher")).IsSuccess);
+        var runtime = new AdditionRuntime(fixture.StateStore, fixture.AdditionsRoot, ReleaseVersion.Parse("1.0.0"));
+        await using var _ = runtime;
+
+        var activated = await runtime.ActivateAsync(package.Entry.Id);
+
+        Assert.Equal("additions.capability_required_missing", activated.Error?.Code);
+    }
+
+    [Fact]
+    public async Task RuntimeCrashIsIsolatedAndRestartRequiresExplicitNewRuntimeId()
+    {
+        using var fixture = new AdditionFixture();
+        var package = AdditionsTestData.CreatePackage(
+            fixture.PackageDirectory,
+            "ecl.runtime",
+            "1.0.0",
+            capabilities:
+            [
+                new AdditionCapabilityDeclaration(AdditionCapabilityCatalog.SelfDataWrite, "1.0.0", Required: true),
+            ]);
+        var installer = fixture.CreateInstaller();
+        Assert.True((await installer.InstallAsync(package.Entry, publisherKeyId: "ecl-test-publisher")).IsSuccess);
+        var record = fixture.StateStore.Load().Document.Additions.Single();
+        var manager = fixture.CreateCapabilityManager();
+        AdditionsTestData.GrantAll(manager, package.Entry, record, "ecl-test-publisher");
+        var runtime = new AdditionRuntime(fixture.StateStore, fixture.AdditionsRoot, ReleaseVersion.Parse("1.0.0"), capabilityManager: manager);
+        await using var _ = runtime;
+        var first = await runtime.ActivateAsync(package.Entry.Id);
+        Assert.True(first.IsSuccess, first.Error?.ToString());
+
+        var crashed = await runtime.ExecuteAsync(package.Entry.Id, "crash");
+
+        Assert.Equal("additions.runtime_crashed", crashed.Error?.Code);
+        var broken = Assert.Single(runtime.Snapshot(), item => item.Id == package.Entry.Id);
+        Assert.Equal(AdditionLoadState.Broken, broken.State);
+        // 崩溃后不会自动重启；显式激活时才创建新的 Runtime ID。
+        var restarted = await runtime.ActivateAsync(package.Entry.Id);
+        Assert.True(restarted.IsSuccess, restarted.Error?.ToString());
+        Assert.NotEqual(first.Value!.RuntimeId, restarted.Value!.RuntimeId);
+        Assert.NotEqual(first.Value.ProcessId, restarted.Value.ProcessId);
+    }
+
+    [Fact]
+    public async Task ReleasedVanillaToolkitModuleLoadsInIsolatedHostWithoutCoreAssemblies()
+    {
+        using var fixture = new AdditionFixture();
+        var capabilities = new[]
+        {
+            new AdditionCapabilityDeclaration(AdditionCapabilityCatalog.SelfDataRead, "1.0.0", Required: false),
+            new AdditionCapabilityDeclaration(AdditionCapabilityCatalog.SelfDataWrite, "1.0.0", Required: true),
+        };
+        var package = AdditionsTestData.CreatePackage(
+            fixture.PackageDirectory,
+            "ecl.vanilla-toolkit",
+            "0.1.0",
+            capabilities: capabilities,
+            entryAssemblyPath: typeof(Ecl.VanillaToolkit.VanillaToolkitModule).Assembly.Location);
+        var installer = fixture.CreateInstaller();
+        var installed = await installer.InstallAsync(package.Entry, publisherKeyId: "ecl-additions");
+        Assert.True(installed.IsSuccess, installed.Error?.ToString());
+        var record = fixture.StateStore.Load().Document.Additions.Single();
+        var manager = fixture.CreateCapabilityManager();
+        AdditionsTestData.GrantAll(manager, package.Entry, record, "ecl-additions");
+        var runtime = new AdditionRuntime(
+            fixture.StateStore,
+            fixture.AdditionsRoot,
+            ReleaseVersion.Parse("1.0.0"),
+            capabilityManager: manager);
+        await using var _ = runtime;
+
+        var activated = await runtime.ActivateAsync(package.Entry.Id);
+        Assert.True(activated.IsSuccess, activated.Error?.ToString());
+        var status = await runtime.ExecuteAsync(package.Entry.Id, "status");
+        Assert.True(status.IsSuccess, status.Error?.ToString());
+        Assert.Contains("ecl.vanilla-toolkit", status.Value);
+        Assert.Contains("0.1.0", status.Value);
     }
 
     [Fact]
@@ -423,6 +620,9 @@ public sealed class AdditionTests
 
         public AdditionInstaller CreateInstaller() => Installer;
 
+        public AdditionCapabilityManager CreateCapabilityManager() =>
+            new(new AdditionGrantStore(Path.Combine(AdditionsRoot, "grants.json")));
+
         public void Dispose()
         {
             try
@@ -475,7 +675,8 @@ internal static class AdditionsTestData
         string coreMax = "9.9.9",
         IReadOnlyList<string>? platforms = null,
         int? dataSchemaVersion = null,
-        string sha256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+        string sha256 = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        IReadOnlyList<AdditionCapabilityDeclaration>? capabilities = null)
     {
         return new AdditionEntry(
             AdditionId.Parse(id),
@@ -489,7 +690,10 @@ internal static class AdditionsTestData
             [],
             dataSchemaVersion ?? (type == AdditionType.Data ? 1 : null),
             platforms ?? [],
-            Withdrawn: false);
+            Withdrawn: false)
+        {
+            Capabilities = capabilities ?? [],
+        };
     }
 
     public static InstalledAddition CreateInstalled(string id, string version, AdditionType type) =>
@@ -525,10 +729,13 @@ internal static class AdditionsTestData
         int? dataSchemaVersion = null,
         string coreMin = "1.0.0",
         string coreMax = "9.9.9",
-        IReadOnlyDictionary<string, byte[]>? extraFiles = null)
+        IReadOnlyDictionary<string, byte[]>? extraFiles = null,
+        IReadOnlyList<AdditionCapabilityDeclaration>? capabilities = null,
+        string? entryAssemblyPath = null)
     {
         Directory.CreateDirectory(packageDirectory);
-        var assemblyPath = typeof(TestAdditionModule).Assembly.Location;
+        var assemblyPath = entryAssemblyPath ?? typeof(TestAdditionModule).Assembly.Location;
+        var entryAssemblyName = Path.GetFileName(assemblyPath);
         var assemblyBytes = File.ReadAllBytes(assemblyPath);
         var assemblyHash = UpdateHash.ComputeSha256(assemblyBytes);
         var manifest = JsonSerializer.Serialize(new
@@ -536,17 +743,24 @@ internal static class AdditionsTestData
             schemaVersion = AdditionCatalogParser.CurrentSchemaVersion,
             id,
             version,
-            entryAssembly = "Ecl.TestAddition.dll",
+            entryAssembly = entryAssemblyName,
             files = new[]
             {
-                new { path = "Ecl.TestAddition.dll", size = assemblyBytes.Length, sha256 = assemblyHash },
+                new { path = entryAssemblyName, size = assemblyBytes.Length, sha256 = assemblyHash },
             },
             dataSchemaVersion,
+            capabilities = (capabilities ?? []).Select(capability => new
+            {
+                id = capability.Id,
+                version = capability.Version,
+                required = capability.Required,
+                purpose = capability.Purpose,
+            }).ToList(),
         });
         var zipPath = Path.Combine(packageDirectory, $"{id}-{version}.zip");
         using (var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create))
         {
-            var assemblyEntry = archive.CreateEntry("Ecl.TestAddition.dll");
+            var assemblyEntry = archive.CreateEntry(entryAssemblyName);
             using (var stream = assemblyEntry.Open())
             {
                 stream.Write(assemblyBytes);
@@ -582,8 +796,31 @@ internal static class AdditionsTestData
             [],
             dataSchemaVersion,
             [],
-            Withdrawn: false);
+            Withdrawn: false)
+        {
+            Capabilities = capabilities ?? [],
+        };
         return new AdditionPackageResult(entry, zipPath);
+    }
+
+    public static void GrantAll(
+        AdditionCapabilityManager manager,
+        AdditionEntry entry,
+        InstalledAddition installed,
+        string publisherKeyId)
+    {
+        var prompt = manager.BuildPrompt([new PlannedAddition(entry, "test")], [installed], publisherKeyId);
+        Assert.True(prompt.IsSuccess, prompt.Error?.ToString());
+        var approvals = prompt.Value!.Entries
+            .SelectMany(item => item.Capabilities.Select(capability =>
+                new AdditionCapabilityApproval(item.Entry.Id, capability.Definition.Id, capability.Definition.Version, capability.Declaration.Required)))
+            .ToArray();
+        var decision = new AdditionConsentDecision(
+            prompt.Value.Entries.Select(item => item.Entry.Id).ToArray(),
+            approvals,
+            DateTimeOffset.UtcNow);
+        var recorded = manager.RecordConsent(prompt.Value, decision);
+        Assert.True(recorded.IsSuccess, recorded.Error?.ToString());
     }
 
     internal sealed record AdditionPackageResult(AdditionEntry Entry, string ZipPath);

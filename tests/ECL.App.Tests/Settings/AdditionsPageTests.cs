@@ -3,6 +3,7 @@
 using System.Globalization;
 using System.IO;
 using Ecl.Additions;
+using Ecl.App.Dialogs;
 using Ecl.App.Services;
 using Ecl.App.Tests.Support;
 using Ecl.App.ViewModels.Settings;
@@ -369,22 +370,100 @@ public sealed class AdditionsPageTests
     }
 
     [Fact]
-    public void InstallationNoteIsConciseInsteadOfExplainingUnavailableIsolation()
+    public void InstallationNoteReflectsImplementedConsentAndIsolationBoundaries()
     {
         var host = new PageHost();
         host.Page.Activate();
 
         Assert.Equal(4, host.Page.Boundaries.Items.Count);
-        Assert.Contains("不能声明", host.Page.Boundaries.Items[0].Reason);
+        Assert.Contains("自身数据目录", host.Page.Boundaries.Items[0].Reason);
         Assert.DoesNotContain("ADR", host.Page.Boundaries.Items[0].Reason, StringComparison.Ordinal);
         Assert.Contains("沙箱", host.Page.Boundaries.Items[1].Title);
-        Assert.Contains("没有内置在线扩展目录", host.Page.Boundaries.Items[2].Reason);
+        Assert.Contains("独立宿主进程", host.Page.Boundaries.Items[1].Reason);
+        Assert.Contains("不是操作系统级沙箱", host.Page.Boundaries.Items[1].Reason);
+        Assert.Contains("HTTPS", host.Page.Boundaries.Items[2].Reason);
         Assert.DoesNotContain("ADR", host.Page.Boundaries.Items[2].Reason, StringComparison.Ordinal);
         Assert.Contains("发布者", host.Page.Boundaries.Items[3].Title);
+        Assert.Contains("keyId", host.Page.Boundaries.Items[3].Reason);
 
-        Assert.Equal("安装与更新会先展示计划，并在确认后执行。", host.Page.AuthorizationNote);
-        Assert.DoesNotContain("逐项授权", host.Page.AuthorizationNote, StringComparison.Ordinal);
-        Assert.DoesNotContain("沙箱", host.Page.AuthorizationNote, StringComparison.Ordinal);
+        Assert.Contains("逐项授权弹窗", host.Page.AuthorizationNote);
+        Assert.Contains("5 秒", host.Page.AuthorizationNote);
+    }
+
+    [Fact]
+    public async Task ConsentDialogIsRequiredBeforeApplyingAPlanWithNewCapabilities()
+    {
+        var host = new PageHost();
+        var entry = Entry("ecl.alpha", name: "Alpha");
+        host.Service.Catalog = Snapshot(entry);
+        host.Service.ConsentPrompt = new AdditionConsentPrompt(
+        [
+            new AdditionConsentPromptEntry(
+                entry,
+                "ecl-additions",
+                SignatureVerified: true,
+                IsUpdate: false,
+                RequiresAuthorization: true,
+                [
+                    new AdditionCapabilityPrompt(
+                        AdditionCapabilityCatalog.Supported[0],
+                        new AdditionCapabilityDeclaration(AdditionCapabilityCatalog.SelfDataRead, "1.0.0", Required: true),
+                        AlreadyGranted: false),
+                ]),
+        ]);
+        await host.Page.CheckCatalogCommand.ExecuteAsync(null);
+        await host.Page.PlanCommand.ExecuteAsync("ecl.alpha");
+
+        // 用户拒绝或关闭授权弹窗：不执行安装。
+        host.DialogEngine.Result = new DialogResult(DialogOutcome.Cancel);
+        await host.Page.ConfirmPlanCommand.ExecuteAsync(null);
+        Assert.Equal(0, host.Service.ApplyCalls);
+        Assert.Contains("已取消", host.Page.StatusMessage);
+        Assert.IsType<Ecl.App.Dialogs.ViewModels.AdditionConsentDialogViewModel>(host.DialogEngine.LastRequest!.Content);
+
+        // 用户完成逐项授权后点击允许：把明确选择传给领域服务。
+        var decision = new AdditionConsentDecision(
+            [entry.Id],
+            [new AdditionCapabilityApproval(entry.Id, AdditionCapabilityCatalog.SelfDataRead, "1.0.0", Required: true)],
+            DateTimeOffset.UtcNow);
+        host.DialogEngine.Result = new DialogResult(DialogOutcome.Primary, decision);
+        await host.Page.ConfirmPlanCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, host.Service.ApplyCalls);
+        Assert.Same(decision, host.Service.LastDecision);
+        Assert.Contains("已完成安装", host.Page.StatusMessage);
+    }
+
+    [Fact]
+    public async Task PermissionsDialogShowsStatesAndRevokesThroughDomainService()
+    {
+        var host = new PageHost();
+        var entry = Entry("ecl.alpha", name: "Alpha");
+        host.Service.Catalog = Snapshot(entry);
+        host.Service.Installed.Add(Installed("ecl.alpha"));
+        host.Service.CapabilityStates.Add(new AdditionCapabilityState(
+            AdditionCapabilityCatalog.Supported[0],
+            new AdditionCapabilityDeclaration(AdditionCapabilityCatalog.SelfDataRead, "1.0.0", Required: false),
+            Granted: true,
+            DateTimeOffset.Parse("2026-12-26T10:00:00Z", CultureInfo.InvariantCulture)));
+        await host.Page.CheckCatalogCommand.ExecuteAsync(null);
+        host.Page.Activate();
+
+        var row = Assert.Single(host.Page.Installed);
+        host.DialogEngine.Result = new DialogResult(DialogOutcome.Secondary);
+
+        await host.Page.ShowPermissionsCommand.ExecuteAsync(row);
+
+        var permissions = Assert.IsType<Ecl.App.Dialogs.ViewModels.AdditionPermissionsDialogViewModel>(
+            host.DialogEngine.LastRequest!.Content);
+        await permissions.LoadAsync();
+        var capability = Assert.Single(permissions.Capabilities);
+        Assert.True(capability.IsGranted);
+        Assert.Contains("已授予", capability.StatusText);
+
+        await permissions.ToggleCommand.ExecuteAsync(capability);
+        Assert.Equal([(AdditionId.Parse("ecl.alpha"), AdditionCapabilityCatalog.SelfDataRead)], host.Service.RevokedCapabilities);
+        Assert.False(Assert.Single(permissions.Capabilities).IsGranted);
     }
 
     [Fact]
@@ -475,19 +554,48 @@ public sealed class AdditionsPageTests
         {
             Dialogs = new FakeDialogService();
             Service = new FakeAdditionsService();
+            DialogEngine = new FakeDialogEngine();
             Page = new SettingsAdditionsPageViewModel(
                 Service,
                 Dialogs,
-                new JsonLocalizer(CultureInfo.GetCultureInfo("zh-CN")));
+                new JsonLocalizer(CultureInfo.GetCultureInfo("zh-CN")),
+                DialogEngine);
         }
 
         public FakeDialogService Dialogs { get; }
+
+        public FakeDialogEngine DialogEngine { get; }
 
         public FakeAdditionsService Service { get; }
 
         public SettingsAdditionsPageViewModel Page { get; }
     }
 
+
+    private sealed class FakeDialogEngine : Ecl.App.Dialogs.IDialogEngine
+    {
+        public bool IsAvailable { get; set; } = true;
+
+        public Ecl.App.Dialogs.DialogRequest? LastRequest { get; private set; }
+
+        public Ecl.App.Dialogs.DialogResult Result { get; set; } = new(Ecl.App.Dialogs.DialogOutcome.Cancel);
+
+        public Ecl.App.Dialogs.DialogResult Show(Ecl.App.Dialogs.DialogRequest request)
+        {
+            LastRequest = request;
+            return Result;
+        }
+
+        public Task<Ecl.App.Dialogs.DialogResult> ShowAsync(
+            Ecl.App.Dialogs.DialogRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            LastRequest = request;
+            return Task.FromResult(Result);
+        }
+
+        public bool CloseTop(Ecl.App.Dialogs.DialogOutcome outcome) => false;
+    }
 
     private sealed class FakeDialogService : IDialogService
     {

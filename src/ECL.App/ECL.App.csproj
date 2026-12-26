@@ -89,4 +89,18 @@
     <InternalsVisibleTo Include="Ecl.App.Tests" />
   </ItemGroup>
 
+  <Target Name="CopyAdditionHostForLocalRun" AfterTargets="Build">
+    <ItemGroup>
+      <AdditionHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\ECL.AdditionHost\bin\$(Configuration)\net10.0\ECL.AdditionHost.exe" Condition="Exists('$(MSBuildThisFileDirectory)..\ECL.AdditionHost\bin\$(Configuration)\net10.0\ECL.AdditionHost.exe')" />
+      <AdditionHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\ECL.AdditionHost\bin\$(Configuration)\net10.0\ECL.AdditionHost" Condition="Exists('$(MSBuildThisFileDirectory)..\ECL.AdditionHost\bin\$(Configuration)\net10.0\ECL.AdditionHost')" />
+      <AdditionHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\ECL.AdditionHost\bin\$(Configuration)\net10.0\ECL.AdditionHost.dll" Condition="Exists('$(MSBuildThisFileDirectory)..\ECL.AdditionHost\bin\$(Configuration)\net10.0\ECL.AdditionHost.dll')" />
+      <AdditionHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\ECL.AdditionHost\bin\$(Configuration)\net10.0\ECL.AdditionHost.deps.json" Condition="Exists('$(MSBuildThisFileDirectory)..\ECL.AdditionHost\bin\$(Configuration)\net10.0\ECL.AdditionHost.deps.json')" />
+      <AdditionHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\ECL.AdditionHost\bin\$(Configuration)\net10.0\ECL.AdditionHost.runtimeconfig.json" Condition="Exists('$(MSBuildThisFileDirectory)..\ECL.AdditionHost\bin\$(Configuration)\net10.0\ECL.AdditionHost.runtimeconfig.json')" />
+      <AdditionHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\ECL.AdditionHost\bin\$(Configuration)\net10.0\Ecl.Additions.Contracts.dll" Condition="Exists('$(MSBuildThisFileDirectory)..\ECL.AdditionHost\bin\$(Configuration)\net10.0\Ecl.Additions.Contracts.dll')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(AdditionHostRuntimeFiles)"
+          DestinationFolder="$(OutDir)"
+          SkipUnchangedFiles="true"
+          Condition="'@(AdditionHostRuntimeFiles)' != ''" />
+  </Target>
 </Project>

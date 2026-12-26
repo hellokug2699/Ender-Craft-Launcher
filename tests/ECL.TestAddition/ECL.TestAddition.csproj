@@ -8,7 +8,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\src\ECL.Additions\ECL.Additions.csproj" />
+    <ProjectReference Include="..\..\src\ECL.Additions.Contracts\ECL.Additions.Contracts.csproj" />
   </ItemGroup>
 
 </Project>

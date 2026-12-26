@@ -1,65 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-using System.Diagnostics.CodeAnalysis;
-using System.Text.RegularExpressions;
+using System.Text.Json.Serialization;
 using Ecl.Deployment;
 
 namespace Ecl.Additions;
-
-/// <summary>
-/// 稳定且全局唯一的 Addition ID，例如 <c>ecl.vanilla-toolkit</c>。只允许小写字母、数字、
-/// 点与连字符；它用于目录名与依赖引用，不接受路径分隔符（ADR 0032 §6）。
-/// </summary>
-public readonly partial struct AdditionId : IEquatable<AdditionId>
-{
-    public AdditionId(string value)
-    {
-        if (string.IsNullOrWhiteSpace(value) || !IdRegex().IsMatch(value))
-        {
-            throw new ArgumentException($"Addition ID 无效：{value}", nameof(value));
-        }
-
-        Value = value;
-    }
-
-    public string Value { get; }
-
-    public static bool TryParse([NotNullWhen(true)] string? value, out AdditionId id)
-    {
-        id = default;
-        if (string.IsNullOrWhiteSpace(value) || !IdRegex().IsMatch(value))
-        {
-            return false;
-        }
-
-        id = new AdditionId(value);
-        return true;
-    }
-
-    public static AdditionId Parse(string value) =>
-        TryParse(value, out var id) ? id : throw new FormatException($"Addition ID 无效：{value}");
-
-    public bool Equals(AdditionId other) => string.Equals(Value, other.Value, StringComparison.Ordinal);
-
-    public override bool Equals(object? obj) => obj is AdditionId other && Equals(other);
-
-    public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Value);
-
-    public static bool operator ==(AdditionId left, AdditionId right) => left.Equals(right);
-
-    public static bool operator !=(AdditionId left, AdditionId right) => !left.Equals(right);
-
-    public override string ToString() => Value;
-
-    [GeneratedRegex("^[a-z0-9]+(?:[.-][a-z0-9]+)*$")]
-    private static partial Regex IdRegex();
-}
-
-public enum AdditionType
-{
-    Feature,
-    Data,
-}
 
 /// <summary>扩展的生命周期状态；Installed、Enabled、Loaded 是不同概念（ADR 0032 §7）。</summary>
 public enum AdditionState
@@ -91,7 +35,10 @@ public sealed record AdditionDependency(
         version.CompareTo(MinVersion) >= 0 && (MaxVersion is null || version.CompareTo(MaxVersion) <= 0);
 }
 
-/// <summary>官方目录中的一条扩展。目录本身由发布者签名，条目中的哈希用于包校验。</summary>
+/// <summary>
+/// 官方目录中的一条扩展。目录本身由发布者签名，条目中的哈希用于包校验；
+/// Capabilities 是该目录声明并随后在安装前由用户授权的宿主能力。
+/// </summary>
 public sealed record AdditionEntry(
     AdditionId Id,
     AdditionType Type,
@@ -108,6 +55,8 @@ public sealed record AdditionEntry(
 {
     public bool SupportsPlatform(string platform) =>
         Platforms.Count == 0 || Platforms.Contains(platform, StringComparer.OrdinalIgnoreCase);
+
+    public IReadOnlyList<AdditionCapabilityDeclaration> Capabilities { get; init; } = [];
 }
 
 public sealed record AdditionCatalog(
@@ -122,7 +71,10 @@ public sealed record AdditionPackageManifest(
     ReleaseVersion Version,
     string EntryAssembly,
     IReadOnlyList<AdditionPackageFile> Files,
-    int? DataSchemaVersion = null);
+    int? DataSchemaVersion = null)
+{
+    public IReadOnlyList<AdditionCapabilityDeclaration> Capabilities { get; init; } = [];
+}
 
 public sealed record AdditionPackageFile(string Path, long Size, string Sha256);
 
@@ -151,6 +103,15 @@ public sealed record InstalledAddition(
     public ReleaseVersion? CoreApiMin { get; init; }
 
     public ReleaseVersion? CoreApiMax { get; init; }
+
+    /// <summary>验证目录签名时使用的发布者密钥 ID；授权记录必须与其绑定。</summary>
+    public string? PublisherKeyId { get; init; }
+
+    /// <summary>安装时声明的完整权限清单摘要；权限变更后旧授权不再适用。</summary>
+    public string? PermissionsDigest { get; init; }
+
+    /// <summary>安装时目录声明的能力列表，用于权限查看与运行时检查。</summary>
+    public IReadOnlyList<AdditionCapabilityDeclaration> Capabilities { get; init; } = [];
 }
 
 public sealed class InstalledAdditionsDocument
@@ -180,18 +141,3 @@ public sealed record AdditionInstallPlan(
 
     public bool IsEmpty => Install.Count == 0 && Update.Count == 0 && Remove.Count == 0;
 }
-
-/// <summary>受控能力接口：扩展只能通过 ECL 定义的领域接口提供能力，不能注入任意 UI。</summary>
-public interface IAdditionModule
-{
-    ValueTask InitializeAsync(AdditionHostContext context, CancellationToken cancellationToken);
-
-    ValueTask ShutdownAsync(CancellationToken cancellationToken);
-}
-
-/// <summary>宿主提供给扩展的最小上下文；不暴露启动器内部对象、ViewModel 或 UI 线程。</summary>
-public sealed record AdditionHostContext(
-    AdditionId Id,
-    ReleaseVersion AdditionVersion,
-    ReleaseVersion CoreApiVersion,
-    string DataDirectory);

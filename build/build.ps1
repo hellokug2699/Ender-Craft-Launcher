@@ -48,6 +48,14 @@ try {
             -o $output
         if ($LASTEXITCODE -ne 0) { throw "发布 ECL.LogHost 失败" }
 
+        # 隔离扩展宿主必须与主程序一起发布，按需加载扩展时不会回退到进程内加载。
+        dotnet publish src/ECL.AdditionHost/ECL.AdditionHost.csproj `
+            -c $Configuration `
+            -r win-x64 `
+            --self-contained false `
+            -o $output
+        if ($LASTEXITCODE -ne 0) { throw "发布 ECL.AdditionHost 失败" }
+
         if (Test-Path $archive) { Remove-Item $archive -Force }
         Compress-Archive -Path (Join-Path $output "*") -DestinationPath $archive -Force
         Write-Host "输出：$archive" -ForegroundColor Green

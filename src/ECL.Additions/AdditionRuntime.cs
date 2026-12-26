@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-using System.Reflection;
-using System.Runtime.Loader;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.IO.Pipes;
+using System.Security.Cryptography;
+using System.Text;
 using Ecl.Core;
 using Ecl.Deployment;
 using Microsoft.Extensions.Logging;
@@ -21,41 +24,65 @@ public enum AdditionLoadState
 
 public sealed record AdditionRuntimeSnapshot(AdditionId Id, AdditionLoadState State, string? Error);
 
+public sealed record ActivatedAddition(
+    AdditionId Id,
+    ReleaseVersion Version,
+    Guid RuntimeId,
+    int ProcessId);
+
+/// <summary>宿主进程路径等可选运行参数；默认与 ECL 主程序位于同一目录。</summary>
+public sealed record AdditionRuntimeOptions(string? HostExecutablePath = null, TimeSpan? CommandTimeout = null);
+
 /// <summary>
-/// 按需加载扩展能力（ADR 0032 §7）。安装不等于加载：只有用户进入对应功能或明确调用时才加载；
-/// 扩展通过 <see cref="IAdditionModule"/> 接入，不获得启动器内部对象或 UI 注入能力。
-/// 加载失败只影响该扩展，不影响普通启动或其他扩展。
+/// 隔离 Addition 运行时（ADR 0055 §7–§9）：每个被激活的扩展在独立宿主进程中运行，通过经过
+/// 握手令牌、协议版本与帧大小校验的命名管道通信。宿主进程崩溃只影响该运行时；不会自动重启，
+/// 用户再次显式激活时才创建新的 Runtime ID 与新 IPC 会话。宿主进程不是操作系统沙箱。
 /// </summary>
-public sealed class AdditionRuntime
+public sealed class AdditionRuntime : IAsyncDisposable
 {
+    private const int MaxPayloadBytes = 64 * 1024;
+
     private readonly AdditionStateStore _stateStore;
     private readonly ReleaseVersion _coreApiVersion;
     private readonly ILogger _logger;
+    private readonly AdditionRuntimeOptions _options;
+    private readonly AdditionCapabilityManager _capabilityManager;
+    private readonly AdditionResourceBroker _broker;
     private readonly SemaphoreSlim _gate = new(1, 1);
-    private readonly Dictionary<AdditionId, LoadedAddition> _loaded = [];
+    private readonly Dictionary<AdditionId, RuntimeInstance> _loaded = [];
 
     public AdditionRuntime(
         AdditionStateStore stateStore,
         string additionsRoot,
         ReleaseVersion coreApiVersion,
-        ILogger<AdditionRuntime>? logger = null)
+        ILogger<AdditionRuntime>? logger = null,
+        AdditionCapabilityManager? capabilityManager = null,
+        AdditionRuntimeOptions? options = null)
     {
         _stateStore = stateStore;
         AdditionsRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(additionsRoot));
         _coreApiVersion = coreApiVersion;
         _logger = logger ?? NullLogger<AdditionRuntime>.Instance;
+        _options = options ?? new AdditionRuntimeOptions();
+        _capabilityManager = capabilityManager ?? new AdditionCapabilityManager(
+            new AdditionGrantStore(Path.Combine(AdditionsRoot, "grants.json")));
+        _broker = new AdditionResourceBroker(stateStore, _capabilityManager, AdditionsRoot);
     }
 
     public string AdditionsRoot { get; }
+
+    public AdditionCapabilityManager CapabilityManager => _capabilityManager;
 
     public IReadOnlyList<AdditionRuntimeSnapshot> Snapshot()
     {
         var load = _stateStore.Load();
         return load.Document.Additions.Select(record =>
         {
-            if (_loaded.TryGetValue(record.Id, out var loaded))
+            if (_loaded.TryGetValue(record.Id, out var instance))
             {
-                return new AdditionRuntimeSnapshot(record.Id, AdditionLoadState.Loaded, null);
+                return instance.Error is null
+                    ? new AdditionRuntimeSnapshot(record.Id, AdditionLoadState.Loaded, null)
+                    : new AdditionRuntimeSnapshot(record.Id, AdditionLoadState.Broken, instance.Error);
             }
 
             return new AdditionRuntimeSnapshot(
@@ -65,7 +92,7 @@ public sealed class AdditionRuntime
         }).ToArray();
     }
 
-    public async Task<Result<IAdditionModule>> ActivateAsync(
+    public async Task<Result<ActivatedAddition>> ActivateAsync(
         AdditionId id,
         CancellationToken cancellationToken = default)
     {
@@ -74,13 +101,20 @@ public sealed class AdditionRuntime
         {
             if (_loaded.TryGetValue(id, out var existing))
             {
-                return Result<IAdditionModule>.Ok(existing.Module);
+                if (existing.IsAlive)
+                {
+                    return Result<ActivatedAddition>.Ok(existing.Activation);
+                }
+
+                // 崩溃或已退出的运行时不得复用；显式激活创建全新的 Runtime ID。
+                _loaded.Remove(id);
+                await existing.DisposeAsync().ConfigureAwait(false);
             }
 
             var load = _stateStore.Load();
             if (load.IsCorrupt)
             {
-                return Result<IAdditionModule>.Fail(
+                return Result<ActivatedAddition>.Fail(
                     "additions.state_corrupt",
                     "扩展状态文件损坏，无法安全加载扩展。",
                     load.Error);
@@ -89,19 +123,19 @@ public sealed class AdditionRuntime
             var record = load.Document.Additions.FirstOrDefault(item => item.Id == id);
             if (record is null)
             {
-                return Result<IAdditionModule>.Fail("additions.not_installed", $"扩展 {id.Value} 未安装。");
+                return Result<ActivatedAddition>.Fail("additions.not_installed", $"扩展 {id.Value} 未安装。");
             }
 
             if (!record.Enabled)
             {
-                return Result<IAdditionModule>.Fail("additions.disabled", $"扩展 {id.Value} 已安装但未启用。");
+                return Result<ActivatedAddition>.Fail("additions.disabled", $"扩展 {id.Value} 已安装但未启用。");
             }
 
             if (record.CoreApiMin is not null &&
                 record.CoreApiMax is not null &&
                 (_coreApiVersion.CompareTo(record.CoreApiMin) < 0 || _coreApiVersion.CompareTo(record.CoreApiMax) > 0))
             {
-                return Result<IAdditionModule>.Fail(
+                return Result<ActivatedAddition>.Fail(
                     "additions.incompatible_core_api",
                     $"扩展 {id.Value} 与当前 Core API {_coreApiVersion} 不兼容。");
             }
@@ -109,7 +143,7 @@ public sealed class AdditionRuntime
             var directory = Path.GetFullPath(record.Directory);
             if (!UpdatePathSafety.IsContainedIn(AdditionsRoot, directory) || !Directory.Exists(directory))
             {
-                return Result<IAdditionModule>.Fail(
+                return Result<ActivatedAddition>.Fail(
                     "additions.install_missing",
                     $"扩展 {id.Value} 的安装目录不存在或越界。");
             }
@@ -119,51 +153,90 @@ public sealed class AdditionRuntime
                 record.EntryAssembly.Replace('/', Path.DirectorySeparatorChar)));
             if (!UpdatePathSafety.IsContainedIn(directory, entryAssembly) || !File.Exists(entryAssembly))
             {
-                return Result<IAdditionModule>.Fail(
+                return Result<ActivatedAddition>.Fail(
                     "additions.entry_missing",
                     $"扩展 {id.Value} 的入口程序集缺失。");
             }
 
-            AdditionLoadContext? context = null;
+            var capabilities = _capabilityManager.RequireAllRequiredGranted(record);
+            if (!capabilities.IsSuccess)
+            {
+                return Result<ActivatedAddition>.Fail(capabilities.Error!);
+            }
+
+            var host = ResolveHost();
+            if (!host.IsSuccess)
+            {
+                return Result<ActivatedAddition>.Fail(host.Error!);
+            }
+
+            var runtimeId = Guid.NewGuid();
+            var pipeName = $"ecl-addition-{runtimeId:N}";
+            var token = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+            RuntimeInstance? instance = null;
             try
             {
-                context = new AdditionLoadContext(entryAssembly);
-                var assembly = context.LoadFromAssemblyPath(entryAssembly);
-                var moduleType = assembly
-                    .GetTypes()
-                    .FirstOrDefault(type =>
-                        typeof(IAdditionModule).IsAssignableFrom(type) &&
-                        type is { IsAbstract: false, IsInterface: false } &&
-                        type.GetConstructor(Type.EmptyTypes) is not null);
-                if (moduleType is null)
+                instance = await StartHostAsync(
+                        record,
+                        runtimeId,
+                        pipeName,
+                        token,
+                        directory,
+                        entryAssembly,
+                        host.Value!,
+                        cancellationToken)
+                    .ConfigureAwait(false);
+                var initialized = await SendCommandAsync(
+                        instance,
+                        "initialize",
+                        payload: null,
+                        _options.CommandTimeout ?? TimeSpan.FromSeconds(AdditionRuntimeProtocol.CommandTimeoutSeconds),
+                        cancellationToken)
+                    .ConfigureAwait(false);
+                if (!initialized.IsSuccess)
                 {
-                    context.Unload();
-                    return Result<IAdditionModule>.Fail(
-                        "additions.entry_incompatible",
-                        $"扩展 {id.Value} 没有可用的 IAdditionModule 实现。");
+                    await instance.DisposeAsync().ConfigureAwait(false);
+                    return Result<ActivatedAddition>.Fail(initialized.Error!);
                 }
 
-                var module = (IAdditionModule)Activator.CreateInstance(moduleType)!;
-                var dataDirectory = Path.Combine(AdditionsRoot, "data", id.Value);
-                Directory.CreateDirectory(dataDirectory);
-                var hostContext = new AdditionHostContext(id, record.Version, _coreApiVersion, dataDirectory);
-                await module.InitializeAsync(hostContext, cancellationToken).ConfigureAwait(false);
-                _loaded[id] = new LoadedAddition(record.Version, module, context);
-                _logger.LogInformation("扩展 {Addition} {Version} 已按需加载。", id.Value, record.Version);
-                return Result<IAdditionModule>.Ok(module);
+                var response = initialized.Value!;
+                if (!response.Success)
+                {
+                    await instance.DisposeAsync().ConfigureAwait(false);
+                    return Result<ActivatedAddition>.Fail(
+                        response.ErrorCode ?? "additions.runtime_initialize_failed",
+                        response.ErrorMessage ?? $"扩展 {id.Value} 初始化失败。");
+                }
+
+                _loaded[id] = instance;
+                _logger.LogInformation(
+                    "扩展 {Addition} {Version} 已在独立运行时 {RuntimeId}（PID {ProcessId}）加载。",
+                    id.Value,
+                    record.Version,
+                    runtimeId,
+                    instance.Process.Id);
+                return Result<ActivatedAddition>.Ok(instance.Activation);
             }
             catch (OperationCanceledException)
             {
-                context?.Unload();
+                if (instance is not null)
+                {
+                    await instance.DisposeAsync().ConfigureAwait(false);
+                }
+
                 throw;
             }
-            catch (Exception exception) when (exception is not OutOfMemoryException)
+            catch (Exception exception) when (exception is IOException or InvalidDataException or TimeoutException or InvalidOperationException or UnauthorizedAccessException)
             {
-                context?.Unload();
-                _logger.LogWarning(exception, "加载扩展 {Addition} 失败。", id.Value);
-                return Result<IAdditionModule>.Fail(
-                    "additions.load_failed",
-                    $"扩展 {id.Value} 加载失败；不影响普通启动。",
+                if (instance is not null)
+                {
+                    await instance.DisposeAsync().ConfigureAwait(false);
+                }
+
+                _logger.LogWarning(exception, "启动扩展 {Addition} 的隔离运行时失败。", id.Value);
+                return Result<ActivatedAddition>.Fail(
+                    "additions.runtime_start_failed",
+                    $"扩展 {id.Value} 的隔离运行时启动失败；不影响普通启动。",
                     exception.Message);
             }
         }
@@ -173,6 +246,55 @@ public sealed class AdditionRuntime
         }
     }
 
+    /// <summary>向已激活扩展发送受控命令；命令中的资源访问仍由宿主 Broker 在调用时逐次检查授权。</summary>
+    public async Task<Result<string?>> ExecuteAsync(
+        AdditionId id,
+        string command,
+        string? payload = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(command) || command.Length > 128)
+        {
+            return Result<string?>.Fail("additions.command_invalid", "扩展命令无效。");
+        }
+
+        if (payload is not null && Encoding.UTF8.GetByteCount(payload) > MaxPayloadBytes)
+        {
+            return Result<string?>.Fail("additions.command_too_large", "扩展命令负载超出上限。");
+        }
+
+        if (!_loaded.TryGetValue(id, out var instance))
+        {
+            return Result<string?>.Fail("additions.runtime_not_active", $"扩展 {id.Value} 没有运行中的隔离运行时。");
+        }
+
+        if (!instance.IsAlive)
+        {
+            return Result<string?>.Fail(
+                "additions.runtime_crashed",
+                $"扩展 {id.Value} 的隔离运行时已异常退出；不会自动重启。",
+                instance.Error);
+        }
+
+        var response = await SendCommandAsync(
+                instance,
+                command,
+                payload,
+                _options.CommandTimeout ?? TimeSpan.FromSeconds(AdditionRuntimeProtocol.CommandTimeoutSeconds),
+                cancellationToken)
+            .ConfigureAwait(false);
+        if (!response.IsSuccess)
+        {
+            return Result<string?>.Fail(response.Error!);
+        }
+
+        return response.Value!.Success
+            ? Result<string?>.Ok(response.Value.Payload)
+            : Result<string?>.Fail(
+                response.Value.ErrorCode ?? "additions.command_failed",
+                response.Value.ErrorMessage ?? $"扩展命令 {command} 执行失败。");
+    }
+
     public async Task<Result> DeactivateAsync(
         AdditionId id,
         CancellationToken cancellationToken = default)
@@ -180,24 +302,12 @@ public sealed class AdditionRuntime
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (!_loaded.Remove(id, out var loaded))
+            if (!_loaded.Remove(id, out var instance))
             {
                 return Result.Ok();
             }
 
-            try
-            {
-                await loaded.Module.ShutdownAsync(cancellationToken).ConfigureAwait(false);
-            }
-            catch (Exception exception) when (exception is not OutOfMemoryException)
-            {
-                _logger.LogWarning(exception, "扩展 {Addition} 停止时失败。", id.Value);
-            }
-            finally
-            {
-                loaded.Context.Unload();
-            }
-
+            await instance.DisposeAsync().ConfigureAwait(false);
             return Result.Ok();
         }
         finally
@@ -214,22 +324,795 @@ public sealed class AdditionRuntime
         }
     }
 
-    private sealed record LoadedAddition(
-        ReleaseVersion Version,
-        IAdditionModule Module,
-        AdditionLoadContext Context);
-
-    private sealed class AdditionLoadContext(string assemblyPath) : AssemblyLoadContext(isCollectible: true)
+    public async ValueTask DisposeAsync()
     {
-        private readonly AssemblyDependencyResolver? _resolver =
-            File.Exists(Path.ChangeExtension(assemblyPath, ".deps.json"))
-                ? new AssemblyDependencyResolver(assemblyPath)
-                : null;
-
-        protected override Assembly? Load(AssemblyName assemblyName)
+        var gate = _gate.WaitAsync();
+        try
         {
-            var path = _resolver?.ResolveAssemblyToPath(assemblyName);
-            return path is null ? null : LoadFromAssemblyPath(path);
+            await gate.ConfigureAwait(false);
+            foreach (var instance in _loaded.Values.ToArray())
+            {
+                await instance.DisposeAsync().ConfigureAwait(false);
+            }
+
+            _loaded.Clear();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
+    private Result<string> ResolveHost()
+    {
+        if (!string.IsNullOrWhiteSpace(_options.HostExecutablePath))
+        {
+            return File.Exists(_options.HostExecutablePath)
+                ? Result<string>.Ok(Path.GetFullPath(_options.HostExecutablePath))
+                : Result<string>.Fail("additions.host_missing", "配置的 Addition 宿主程序不存在。", _options.HostExecutablePath);
+        }
+
+        var executable = Path.Combine(
+            AppContext.BaseDirectory,
+            OperatingSystem.IsWindows() ? "ECL.AdditionHost.exe" : "ECL.AdditionHost");
+        if (File.Exists(executable))
+        {
+            return Result<string>.Ok(executable);
+        }
+
+        var assembly = Path.Combine(AppContext.BaseDirectory, "ECL.AdditionHost.dll");
+        if (File.Exists(assembly))
+        {
+            return Result<string>.Ok(assembly);
+        }
+
+        return Result<string>.Fail(
+            "additions.host_missing",
+            "未找到 ECL.AdditionHost；无法启动隔离扩展运行时。");
+    }
+
+    private async Task<RuntimeInstance> StartHostAsync(
+        InstalledAddition record,
+        Guid runtimeId,
+        string pipeName,
+        string token,
+        string packageDirectory,
+        string entryAssembly,
+        string hostPath,
+        CancellationToken cancellationToken)
+    {
+        var server = new NamedPipeServerStream(
+            pipeName,
+            PipeDirection.InOut,
+            1,
+            PipeTransmissionMode.Byte,
+            PipeOptions.Asynchronous);
+        var startInfo = new ProcessStartInfo
+        {
+            UseShellExecute = false,
+            CreateNoWindow = true,
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            WorkingDirectory = packageDirectory,
+        };
+        if (string.Equals(Path.GetExtension(hostPath), ".dll", StringComparison.OrdinalIgnoreCase))
+        {
+            startInfo.FileName = "dotnet";
+            startInfo.ArgumentList.Add(hostPath);
+        }
+        else
+        {
+            startInfo.FileName = hostPath;
+        }
+
+        startInfo.ArgumentList.Add("--pipe");
+        startInfo.ArgumentList.Add(pipeName);
+        startInfo.ArgumentList.Add("--runtime-id");
+        startInfo.ArgumentList.Add(runtimeId.ToString("D"));
+        startInfo.ArgumentList.Add("--addition-id");
+        startInfo.ArgumentList.Add(record.Id.Value);
+        startInfo.ArgumentList.Add("--addition-version");
+        startInfo.ArgumentList.Add(record.Version.ToString());
+        startInfo.ArgumentList.Add("--core-api-version");
+        startInfo.ArgumentList.Add(_coreApiVersion.ToString());
+        startInfo.ArgumentList.Add("--entry-assembly");
+        startInfo.ArgumentList.Add(entryAssembly);
+        startInfo.Environment[AdditionRuntimeProtocol.TokenEnvironmentVariable] = token;
+
+        var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
+        try
+        {
+            if (!process.Start())
+            {
+                throw new InvalidOperationException("无法启动 Addition 宿主进程。");
+            }
+
+            using var handshakeTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            handshakeTimeout.CancelAfter(TimeSpan.FromSeconds(AdditionRuntimeProtocol.HandshakeTimeoutSeconds));
+            await server.WaitForConnectionAsync(handshakeTimeout.Token).ConfigureAwait(false);
+
+            var body = await AdditionRuntimeProtocol.ReadFrameAsync(server, handshakeTimeout.Token).ConfigureAwait(false)
+                       ?? throw new InvalidDataException("Addition 宿主进程未发送握手消息。");
+            var type = AdditionRuntimeFrame.ReadType(body);
+            if (!string.Equals(type, AdditionRuntimeProtocol.HandshakeMessageType, StringComparison.Ordinal))
+            {
+                throw new InvalidDataException("Addition 宿主进程发送了意外的握手消息。");
+            }
+
+            var hello = AdditionRuntimeFrame.Deserialize<AdditionRuntimeHelloMessage>(body);
+            var tokenMatch = FixedTimeEquals(token, hello.Token);
+            var identityMatch =
+                string.Equals(hello.RuntimeId, runtimeId.ToString("D"), StringComparison.Ordinal) &&
+                string.Equals(hello.AdditionId, record.Id.Value, StringComparison.Ordinal) &&
+                string.Equals(hello.AdditionVersion, record.Version.ToString(), StringComparison.Ordinal);
+            var protocolMatch = hello.ProtocolVersion == AdditionRuntimeProtocol.CurrentVersion;
+            if (!tokenMatch || !identityMatch)
+            {
+                await AdditionRuntimeProtocol.WriteFrameAsync(
+                        server,
+                        new AdditionRuntimeHelloAckMessage
+                        {
+                            Accepted = false,
+                            ProtocolVersion = AdditionRuntimeProtocol.CurrentVersion,
+                            CoreApiVersion = _coreApiVersion.ToString(),
+                            ErrorCode = "additions.runtime_identity_mismatch",
+                            ErrorMessage = "运行时身份或握手令牌不匹配。",
+                        },
+                        handshakeTimeout.Token)
+                    .ConfigureAwait(false);
+                throw new InvalidDataException("Addition 宿主进程握手身份不匹配。");
+            }
+
+            if (!protocolMatch)
+            {
+                await AdditionRuntimeProtocol.WriteFrameAsync(
+                        server,
+                        new AdditionRuntimeHelloAckMessage
+                        {
+                            Accepted = false,
+                            ProtocolVersion = AdditionRuntimeProtocol.CurrentVersion,
+                            CoreApiVersion = _coreApiVersion.ToString(),
+                            ErrorCode = "additions.runtime_protocol_mismatch",
+                            ErrorMessage = $"IPC 协议版本不兼容：{hello.ProtocolVersion}。",
+                        },
+                        handshakeTimeout.Token)
+                    .ConfigureAwait(false);
+                throw new InvalidDataException("Addition 宿主进程 IPC 协议版本不兼容。");
+            }
+
+            await AdditionRuntimeProtocol.WriteFrameAsync(
+                    server,
+                    new AdditionRuntimeHelloAckMessage
+                    {
+                        Accepted = true,
+                        ProtocolVersion = AdditionRuntimeProtocol.CurrentVersion,
+                        CoreApiVersion = _coreApiVersion.ToString(),
+                    },
+                    handshakeTimeout.Token)
+                .ConfigureAwait(false);
+
+            var instance = new RuntimeInstance(
+                record.Id,
+                record.Version,
+                runtimeId,
+                process,
+                server,
+                new ActivatedAddition(record.Id, record.Version, runtimeId, process.Id),
+                _broker,
+                _logger);
+            instance.Start();
+            return instance;
+        }
+        catch
+        {
+            try
+            {
+                if (!process.HasExited)
+                {
+                    process.Kill(entireProcessTree: true);
+                }
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or Win32Exception)
+            {
+            }
+
+            process.Dispose();
+            server.Dispose();
+            throw;
+        }
+    }
+
+    private async Task<Result<AdditionRuntimeCommandResponseMessage>> SendCommandAsync(
+        RuntimeInstance instance,
+        string command,
+        string? payload,
+        TimeSpan timeout,
+        CancellationToken cancellationToken)
+    {
+        if (instance.Error is { } error)
+        {
+            return Result<AdditionRuntimeCommandResponseMessage>.Fail(
+                "additions.runtime_crashed",
+                "隔离 Addition 运行时已异常退出。",
+                error);
+        }
+
+        var requestId = Interlocked.Increment(ref instance.NextRequestId).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        var completion = new TaskCompletionSource<AdditionRuntimeCommandResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (!instance.TryAddCommand(requestId, completion))
+        {
+            return Result<AdditionRuntimeCommandResponseMessage>.Fail(
+                "additions.runtime_busy",
+                "隔离 Addition 运行时正忙或已退出。");
+        }
+
+        using var timeoutSource = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, instance.LifetimeToken);
+        timeoutSource.CancelAfter(timeout);
+        try
+        {
+            await instance.WriteFrameAsync(
+                    new AdditionRuntimeCommandMessage
+                    {
+                        RequestId = requestId,
+                        Command = command,
+                        Payload = payload,
+                    },
+                    timeoutSource.Token)
+                .ConfigureAwait(false);
+            var response = await completion.Task.WaitAsync(timeoutSource.Token).ConfigureAwait(false);
+            instance.RemoveCommand(requestId);
+            return Result<AdditionRuntimeCommandResponseMessage>.Ok(response);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            instance.RemoveCommand(requestId);
+            if (instance.Error is { } runtimeError)
+            {
+                return Result<AdditionRuntimeCommandResponseMessage>.Fail(
+                    "additions.runtime_crashed",
+                    "隔离 Addition 运行时已异常退出。",
+                    runtimeError);
+            }
+
+            await instance.MarkTimedOutAsync($"命令 {command} 超时，已终止隔离运行时。").ConfigureAwait(false);
+            return Result<AdditionRuntimeCommandResponseMessage>.Fail(
+                "additions.runtime_timeout",
+                $"扩展命令 {command} 超时，隔离运行时已终止。");
+        }
+        catch (IOException exception)
+        {
+            instance.RemoveCommand(requestId);
+            return Result<AdditionRuntimeCommandResponseMessage>.Fail(
+                "additions.runtime_crashed",
+                "隔离 Addition 运行时连接已中断。",
+                exception.Message);
+        }
+    }
+
+    private static bool FixedTimeEquals(string left, string right)
+    {
+        var leftBytes = Encoding.UTF8.GetBytes(left);
+        var rightBytes = Encoding.UTF8.GetBytes(right);
+        return leftBytes.Length == rightBytes.Length &&
+               CryptographicOperations.FixedTimeEquals(leftBytes, rightBytes);
+    }
+
+    private sealed class RuntimeInstance : IAsyncDisposable
+    {
+        private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(AdditionRuntimeProtocol.ShutdownTimeoutSeconds);
+
+        private readonly ReleaseVersion _version;
+        private readonly Process _process;
+        private readonly NamedPipeServerStream _pipe;
+        private readonly AdditionResourceBroker _broker;
+        private readonly ILogger _logger;
+        private readonly SemaphoreSlim _writeGate = new(1, 1);
+        private readonly SemaphoreSlim _hostRequestSlots = new(AdditionRuntimeProtocol.MaxConcurrentHostRequests, AdditionRuntimeProtocol.MaxConcurrentHostRequests);
+        private readonly Dictionary<string, TaskCompletionSource<AdditionRuntimeCommandResponseMessage>> _pendingCommands = [];
+        private readonly object _pendingLock = new();
+        private readonly CancellationTokenSource _lifetime = new();
+        private readonly List<string> _stderrTail = [];
+        private int _rateWindowSecond;
+        private int _rateWindowCount;
+        private int _rateViolations;
+        private volatile string? _error;
+        private volatile bool _stopping;
+        private Task? _readerTask;
+        private Task? _exitTask;
+        private int _disposed;
+
+        public RuntimeInstance(
+            AdditionId id,
+            ReleaseVersion version,
+            Guid runtimeId,
+            Process process,
+            NamedPipeServerStream pipe,
+            ActivatedAddition activation,
+            AdditionResourceBroker broker,
+            ILogger logger)
+        {
+            Id = id;
+            _version = version;
+            RuntimeId = runtimeId;
+            _process = process;
+            _pipe = pipe;
+            Activation = activation;
+            _broker = broker;
+            _logger = logger;
+        }
+
+        public AdditionId Id { get; }
+
+        public Guid RuntimeId { get; }
+
+        public Process Process => _process;
+
+        public ActivatedAddition Activation { get; }
+
+        public CancellationToken LifetimeToken => _lifetime.Token;
+
+        public string? Error => _error;
+
+        public bool IsAlive => _error is null && !_stopping && !_process.HasExited;
+
+        public int NextRequestId;
+
+        public void Start()
+        {
+            _ = Task.Run(() => DrainAsync(_process.StandardOutput));
+            _ = Task.Run(() => DrainAsync(_process.StandardError, _stderrTail));
+            _readerTask = Task.Run(ReadLoopAsync);
+            _exitTask = Task.Run(MonitorExitAsync);
+        }
+
+        private static async Task DrainAsync(StreamReader reader, List<string>? tail = null)
+        {
+            try
+            {
+                while (await reader.ReadLineAsync().ConfigureAwait(false) is { } line)
+                {
+                    if (tail is null)
+                    {
+                        continue;
+                    }
+
+                    lock (tail)
+                    {
+                        if (tail.Count >= 16)
+                        {
+                            tail.RemoveAt(0);
+                        }
+
+                        tail.Add(line.Length > 300 ? line[..300] : line);
+                    }
+                }
+            }
+            catch (Exception exception) when (exception is IOException or ObjectDisposedException or InvalidOperationException)
+            {
+            }
+        }
+
+        public bool TryAddCommand(string requestId, TaskCompletionSource<AdditionRuntimeCommandResponseMessage> completion)
+        {
+            lock (_pendingLock)
+            {
+                if (_error is not null || _pendingCommands.Count >= 32)
+                {
+                    return false;
+                }
+
+                return _pendingCommands.TryAdd(requestId, completion);
+            }
+        }
+
+        public void RemoveCommand(string requestId)
+        {
+            lock (_pendingLock)
+            {
+                _pendingCommands.Remove(requestId);
+            }
+        }
+
+        public async Task WriteFrameAsync(object payload, CancellationToken cancellationToken)
+        {
+            await _writeGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await AdditionRuntimeProtocol.WriteFrameAsync(_pipe, payload, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                _writeGate.Release();
+            }
+        }
+
+        private async Task ReadLoopAsync()
+        {
+            try
+            {
+                while (!_lifetime.IsCancellationRequested)
+                {
+                    var body = await AdditionRuntimeProtocol.ReadFrameAsync(_pipe, _lifetime.Token).ConfigureAwait(false);
+                    if (body is null)
+                    {
+                        Fail(_stopping ? null : "Addition 宿主进程关闭了 IPC 连接。");
+                        return;
+                    }
+
+                    var type = AdditionRuntimeFrame.ReadType(body);
+                    switch (type)
+                    {
+                        case AdditionRuntimeProtocol.HostRequestMessageType:
+                            HandleHostRequest(body);
+                            break;
+                        case AdditionRuntimeProtocol.CommandResponseMessageType:
+                            HandleCommandResponse(body);
+                            break;
+                        default:
+                            Fail($"Addition 宿主进程发送了不允许的消息类型：{type}");
+                            return;
+                    }
+                }
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception exception) when (exception is IOException or InvalidDataException or ObjectDisposedException)
+            {
+                Fail(_stopping ? null : $"Addition 宿主进程 IPC 失败：{exception.Message}");
+            }
+        }
+
+        private async Task MonitorExitAsync()
+        {
+            try
+            {
+                await _process.WaitForExitAsync(_lifetime.Token).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (InvalidOperationException)
+            {
+            }
+
+            if (!_stopping)
+            {
+                var detail = string.Join(" | ", _stderrTail.TakeLast(3));
+                Fail($"Addition 宿主进程异常退出（退出码 {SafeExitCode()}）{(string.IsNullOrWhiteSpace(detail) ? string.Empty : $"：{detail}")}");
+            }
+        }
+
+        private int SafeExitCode()
+        {
+            try
+            {
+                return _process.ExitCode;
+            }
+            catch (InvalidOperationException)
+            {
+                return -1;
+            }
+        }
+
+        private void HandleCommandResponse(byte[] body)
+        {
+            AdditionRuntimeCommandResponseMessage response;
+            try
+            {
+                response = AdditionRuntimeFrame.Deserialize<AdditionRuntimeCommandResponseMessage>(body);
+            }
+            catch (InvalidDataException exception)
+            {
+                Fail($"Addition 宿主进程发送了无效响应：{exception.Message}");
+                return;
+            }
+
+            TaskCompletionSource<AdditionRuntimeCommandResponseMessage>? completion;
+            lock (_pendingLock)
+            {
+                if (!_pendingCommands.Remove(response.RequestId, out completion))
+                {
+                    return;
+                }
+            }
+
+            completion.TrySetResult(response);
+        }
+
+        private void HandleHostRequest(byte[] body)
+        {
+            AdditionRuntimeHostRequestMessage request;
+            try
+            {
+                request = AdditionRuntimeFrame.Deserialize<AdditionRuntimeHostRequestMessage>(body);
+            }
+            catch (InvalidDataException exception)
+            {
+                _ = WriteHostErrorAsync("0", "additions.runtime_invalid_message", exception.Message);
+                Fail($"Addition 宿主进程发送了无效请求：{exception.Message}");
+                return;
+            }
+
+            if (request.RequestId.Length is 0 or > 64 ||
+                request.Operation.Length is 0 or > 64 ||
+                (request.Path is not null && request.Path.Length > 1024))
+            {
+                _ = WriteHostErrorAsync(request.RequestId, "additions.runtime_invalid_message", "宿主请求字段超出限制。");
+                return;
+            }
+
+            if (!AllowHostRequest())
+            {
+                _ = WriteHostErrorAsync(request.RequestId, "additions.runtime_rate_limited", "宿主请求超过速率限制。");
+                return;
+            }
+
+            if (!_hostRequestSlots.Wait(0))
+            {
+                _ = WriteHostErrorAsync(request.RequestId, "additions.runtime_busy", "并发宿主请求超出上限。");
+                return;
+            }
+
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await ProcessHostRequestAsync(request).ConfigureAwait(false);
+                }
+                finally
+                {
+                    _hostRequestSlots.Release();
+                }
+            });
+        }
+
+        private bool AllowHostRequest()
+        {
+            var now = Environment.TickCount64;
+            var second = (int)(now / 1000);
+            lock (_pendingLock)
+            {
+                if (second != _rateWindowSecond)
+                {
+                    _rateWindowSecond = second;
+                    _rateWindowCount = 0;
+                }
+
+                _rateWindowCount++;
+                if (_rateWindowCount <= AdditionRuntimeProtocol.MaxCommandsPerSecond)
+                {
+                    return true;
+                }
+
+                _rateViolations++;
+                if (_rateViolations > 3)
+                {
+                    Fail("Addition 宿主进程持续超出消息速率限制，已终止运行时。");
+                }
+
+                return false;
+            }
+        }
+
+        private async Task ProcessHostRequestAsync(AdditionRuntimeHostRequestMessage request)
+        {
+            try
+            {
+                AdditionHostDataResult result;
+                switch (request.Operation)
+                {
+                    case "data.read":
+                        result = await _broker.ReadSelfDataAsync(Id, request.Path, _lifetime.Token).ConfigureAwait(false);
+                        break;
+                    case "data.write":
+                        if (string.IsNullOrEmpty(request.ContentBase64))
+                        {
+                            result = new AdditionHostDataResult(false, "additions.data_content_missing", "写入请求缺少内容。");
+                            break;
+                        }
+
+                        byte[] content;
+                        try
+                        {
+                            content = Convert.FromBase64String(request.ContentBase64);
+                        }
+                        catch (FormatException)
+                        {
+                            result = new AdditionHostDataResult(false, "additions.data_content_invalid", "写入内容不是有效的 Base64。");
+                            break;
+                        }
+
+                        result = await _broker.WriteSelfDataAsync(Id, request.Path, content, _lifetime.Token).ConfigureAwait(false);
+                        break;
+                    default:
+                        result = new AdditionHostDataResult(false, "additions.host_operation_unknown", $"未知宿主操作：{request.Operation}");
+                        break;
+                }
+
+                await WriteFrameAsync(
+                        new AdditionRuntimeHostResponseMessage
+                        {
+                            RequestId = request.RequestId,
+                            Success = result.Success,
+                            ErrorCode = result.ErrorCode,
+                            ErrorMessage = result.ErrorMessage,
+                            ContentBase64 = result.Content is null ? null : Convert.ToBase64String(result.Content),
+                        },
+                        _lifetime.Token)
+                    .ConfigureAwait(false);
+            }
+            catch (OperationCanceledException)
+            {
+            }
+            catch (Exception exception) when (exception is IOException or ObjectDisposedException)
+            {
+                Fail(_stopping ? null : $"向 Addition 宿主进程返回响应失败：{exception.Message}");
+            }
+        }
+
+        private async Task WriteHostErrorAsync(string requestId, string code, string message)
+        {
+            try
+            {
+                await WriteFrameAsync(
+                        new AdditionRuntimeHostResponseMessage
+                        {
+                            RequestId = requestId,
+                            Success = false,
+                            ErrorCode = code,
+                            ErrorMessage = message,
+                        },
+                        _lifetime.Token)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is IOException or OperationCanceledException or ObjectDisposedException)
+            {
+            }
+        }
+
+        public async Task MarkTimedOutAsync(string message)
+        {
+            Fail(message);
+            await DisposeAsync().ConfigureAwait(false);
+        }
+
+        private void Fail(string? message)
+        {
+            if (message is null)
+            {
+                return;
+            }
+
+            if (_error is null)
+            {
+                _error = message;
+                _logger.LogWarning("扩展 {Addition} 的隔离运行时终止：{Message}", Id.Value, message);
+            }
+
+            _lifetime.Cancel();
+            FailPending(message);
+            try
+            {
+                if (!_process.HasExited)
+                {
+                    _process.Kill(entireProcessTree: true);
+                }
+            }
+            catch (Exception exception) when (exception is InvalidOperationException or Win32Exception)
+            {
+            }
+
+            try
+            {
+                _pipe.Dispose();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+
+        private void FailPending(string message)
+        {
+            TaskCompletionSource<AdditionRuntimeCommandResponseMessage>[] pending;
+            lock (_pendingLock)
+            {
+                pending = _pendingCommands.Values.ToArray();
+                _pendingCommands.Clear();
+            }
+
+            foreach (var completion in pending)
+            {
+                completion.TrySetException(new IOException(message));
+            }
+        }
+
+        public async ValueTask DisposeAsync()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            {
+                return;
+            }
+
+            var wasAlive = _error is null && !_process.HasExited;
+            _stopping = true;
+            try
+            {
+                if (wasAlive)
+                {
+                    using var shutdown = new CancellationTokenSource(ShutdownTimeout);
+                    try
+                    {
+                        var requestId = Interlocked.Increment(ref NextRequestId).ToString(System.Globalization.CultureInfo.InvariantCulture);
+                        var completion = new TaskCompletionSource<AdditionRuntimeCommandResponseMessage>(TaskCreationOptions.RunContinuationsAsynchronously);
+                        if (TryAddCommand(requestId, completion))
+                        {
+                            await WriteFrameAsync(
+                                    new AdditionRuntimeCommandMessage { RequestId = requestId, Command = "shutdown" },
+                                    shutdown.Token)
+                                .ConfigureAwait(false);
+                            await completion.Task.WaitAsync(shutdown.Token).ConfigureAwait(false);
+                        }
+                    }
+                    catch (Exception exception) when (exception is IOException or OperationCanceledException or ObjectDisposedException)
+                    {
+                    }
+
+                    using var exitWait = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                    try
+                    {
+                        await _process.WaitForExitAsync(exitWait.Token).ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        try
+                        {
+                            if (!_process.HasExited)
+                            {
+                                _process.Kill(entireProcessTree: true);
+                            }
+                        }
+                        catch (Exception exception) when (exception is InvalidOperationException or Win32Exception)
+                        {
+                        }
+                    }
+                }
+            }
+            finally
+            {
+                _lifetime.Cancel();
+                FailPending("隔离运行时已关闭。");
+                try
+                {
+                    _pipe.Dispose();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+
+                try
+                {
+                    _process.Dispose();
+                }
+                catch (InvalidOperationException)
+                {
+                }
+
+                _lifetime.Dispose();
+                _writeGate.Dispose();
+                _hostRequestSlots.Dispose();
+                if (_readerTask is not null)
+                {
+                    try
+                    {
+                        await _readerTask.ConfigureAwait(false);
+                    }
+                    catch (Exception)
+                    {
+                    }
+                }
+            }
         }
     }
 }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+using Ecl.App.Dialogs;
 using Ecl.App.Services;
 using Ecl.Configuration.Network;
 using Ecl.Configuration.Settings;
@@ -75,7 +76,8 @@ public static class SettingsPageCatalog
         IWorkspaceService? workspace = null,
         IWorkspaceMigrationService? migration = null,
         IOperationStore? operations = null,
-        IAdditionsService? additions = null)
+        IAdditionsService? additions = null,
+        IDialogEngine? dialogEngine = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -121,7 +123,8 @@ public static class SettingsPageCatalog
             pages[SettingsPageKeys.Additions] = new SettingsAdditionsPageViewModel(
                 additions,
                 dialogs,
-                localizer);
+                localizer,
+                dialogEngine);
         }
 
         foreach (var spec in Specs)

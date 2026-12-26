@@ -47,7 +47,7 @@
                     <ColumnDefinition Width="84" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="116" />
-                    <ColumnDefinition Width="92" />
+                    <ColumnDefinition Width="128" />
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="8,0">
@@ -139,7 +139,7 @@
 
 
                 <!-- 操作列固定两行两列（启用/更新、回滚/移除），窄窗口下也不会被截断。 -->
-                <WrapPanel Grid.Column="3" Orientation="Horizontal" Width="92" VerticalAlignment="Center">
+                <WrapPanel Grid.Column="3" Orientation="Horizontal" Width="128" VerticalAlignment="Center">
                     <Button Content="{Binding ToggleText}"
                             Command="{Binding DataContext.ToggleEnabledCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
                             CommandParameter="{Binding}"
@@ -149,6 +149,11 @@
                             ToolTipService.ShowOnDisabled="True"
                             AutomationProperties.Name="{Binding ToggleText}"
                             AutomationProperties.HelpText="{Binding EnableBlockedReason}" />
+                    <Button Content="{loc:Loc Key=settings.page.additions.action.permissions}"
+                            Command="{Binding DataContext.ShowPermissionsCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                            CommandParameter="{Binding}"
+                            Style="{StaticResource AdditionRowToolButton}"
+                            AutomationProperties.Name="{loc:Loc Key=settings.page.additions.action.permissions}" />
                     <Button Content="{loc:Loc Key=settings.page.additions.action.update}"
                             Command="{Binding DataContext.PlanCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
                             CommandParameter="{Binding IdText}"
@@ -185,7 +190,7 @@
                     <ColumnDefinition Width="70" />
                     <ColumnDefinition Width="130" />
                     <ColumnDefinition Width="140" />
-                    <ColumnDefinition Width="92" />
+                    <ColumnDefinition Width="128" />
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="8,4">
@@ -387,7 +392,7 @@
                                         <ColumnDefinition Width="84" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="116" />
-                                        <ColumnDefinition Width="92" />
+                                        <ColumnDefinition Width="128" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="{loc:Loc Key=settings.page.additions.installed.column.state}" Style="{StaticResource AdditionTableHeaderText}" Margin="8,0" />
                                     <TextBlock Grid.Column="1" Text="{loc:Loc Key=settings.page.additions.installed.column.name}" Style="{StaticResource AdditionTableHeaderText}" Margin="8,0" />
@@ -474,7 +479,7 @@
                                         <ColumnDefinition Width="70" />
                                         <ColumnDefinition Width="130" />
                                         <ColumnDefinition Width="140" />
-                                        <ColumnDefinition Width="92" />
+                                        <ColumnDefinition Width="128" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="{loc:Loc Key=settings.page.additions.catalog.column.name}" Style="{StaticResource AdditionTableHeaderText}" Margin="8,0" />
                                     <TextBlock Grid.Column="1" Text="{loc:Loc Key=settings.page.additions.catalog.column.version}" Style="{StaticResource AdditionTableHeaderText}" Margin="8,0" />

@@ -1,5 +1,44 @@
 {
   "schemaVersion": 1,
   "coreApiVersion": "1.0.0",
-  "additions": []
+  "additions": [
+    {
+      "id": "ecl.vanilla-toolkit",
+      "type": "feature",
+      "name": "Vanilla Toolkit",
+      "description": "面向 Minecraft 原版规则的查询、计算、模拟与辅助工具集合.",
+      "version": "0.1.0",
+      "package": {
+        "url": "https://github.com/hellokug2699/Ender-Craft-Launcher/releases/download/additions-ecl.vanilla-toolkit-0.1.0/ecl.vanilla-toolkit-0.1.0.zip",
+        "size": 23571,
+        "sha256": "ead942f4810a91d677e86f42d4c9ffd9401525c72bc8f62ea9b2bbdafb72577e",
+        "releaseTag": "additions-ecl.vanilla-toolkit-0.1.0"
+      },
+      "coreApi": {
+        "min": "1.0.0",
+        "max": "1.0.0"
+      },
+      "dependencies": [],
+      "conflictsWith": [],
+      "dataSchemaVersion": null,
+      "platforms": [
+        "windows"
+      ],
+      "withdrawn": false,
+      "capabilities": [
+        {
+          "id": "ecl.additions.self-data.read",
+          "version": "1.0.0",
+          "required": false,
+          "purpose": "读取扩展自己保存的初始化与查询状态。"
+        },
+        {
+          "id": "ecl.additions.self-data.write",
+          "version": "1.0.0",
+          "required": true,
+          "purpose": "在扩展专属数据目录保存初始化标记与用户配置。"
+        }
+      ]
+    }
+  ]
 }

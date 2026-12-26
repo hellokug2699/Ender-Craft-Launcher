@@ -1,7 +1,7 @@
 # ADR 0053：Additions 能力权限模型与用户授权流程
 
 - Decision: Accepted
-- Implementation: Not Started
+- Implementation: In Progress
 - Date: 2026-11-04
 - Scope: Additions 权限声明、宿主能力授予、安装前用户知情授权、权限撤销与运行时访问控制
 - Related: [ADR 0024：用户授权的自签名代码证书信任](0024-user-authorized-self-signed-code-signing.md)、[ADR 0032：原生功能入口与按需 Additions 扩展体系](0032-native-feature-interfaces-and-optional-additions.md)、[ADR 0045：原生 Instance Engine 架构与能力边界](0045-native-instance-engine-architecture.md)、[ADR 0052：统一弹窗引擎与渐进迁移](0052-unified-dialog-engine-and-incremental-migration.md)
@@ -178,6 +178,8 @@ Instance 文件访问继续遵循 ADR 0045 和 Instance Engine 的所有权、�
 - 权限系统不会影响未安装扩展时的普通启动、实例管理和游戏启动路径。
 
 ## 修订记录
+
+- 2026-12-26（阶段 0 实施记录）：落地最小授权闭环——宿主能力目录（扩展自身数据读写）、Catalog/包 Manifest 能力声明与一致性校验、逐项安装前授权弹窗与 5 秒阅读缓冲、绑定发布者/版本/权限摘要的授权记录（`additions/grants.json`）、撤销/重新授权 UI，以及隔离运行时父进程 Broker 的每次调用授权检查。仅覆盖 v1 的两项自有数据能力；凭据/网络/实例能力、细粒度重新同意流程与 OS 级隔离仍未实现，Implementation 更新为 In Progress。
 
 - 2026-11-07：维护者确认批准本决策；Implementation 保持 Not Started，批准不代表实现完成。
 

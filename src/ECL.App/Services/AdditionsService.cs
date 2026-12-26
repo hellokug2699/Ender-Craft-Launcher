@@ -34,8 +34,33 @@ public interface IAdditionsService
         IReadOnlyList<AdditionId> targets,
         CancellationToken cancellationToken = default);
 
-    /// <summary>按计划给出的顺序安装/更新；任一项失败即停止并返回该失败。</summary>
-    Task<Result> ApplyPlanAsync(AdditionInstallPlan plan, CancellationToken cancellationToken = default);
+    /// <summary>生成安装前知情授权清单；未知能力、清单不匹配或授权记录损坏时返回稳定错误。</summary>
+    Task<Result<AdditionConsentPrompt>> CreateConsentPromptAsync(
+        AdditionInstallPlan plan,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>按计划给出的顺序安装/更新；有新增权限时必须以用户明确授权决定执行。</summary>
+    Task<Result> ApplyPlanAsync(
+        AdditionInstallPlan plan,
+        AdditionConsentDecision? decision = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>读取某已安装扩展的声明能力、实际授予状态与授权时间。</summary>
+    Task<Result<IReadOnlyList<AdditionCapabilityState>>> GetCapabilityStatesAsync(
+        AdditionId id,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>撤销一项已授予能力；后续运行时请求立即被拒绝。</summary>
+    Task<Result> RevokeCapabilityAsync(
+        AdditionId id,
+        string capabilityId,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>重新授予已声明且仍在宿主目录中的能力。</summary>
+    Task<Result> GrantCapabilityAsync(
+        AdditionId id,
+        string capabilityId,
+        CancellationToken cancellationToken = default);
 
     /// <summary>只改写启用标记，不删除扩展文件或用户数据。</summary>
     Task<Result> SetEnabledAsync(AdditionId id, bool enabled, CancellationToken cancellationToken = default);
@@ -55,6 +80,7 @@ public sealed class AdditionsService : IAdditionsService
     private readonly IHttpClientProvider _http;
     private readonly ILogger<AdditionsService> _logger;
     private readonly AdditionStateStore _state;
+    private readonly AdditionCapabilityManager _capabilities;
     private readonly AdditionInstaller _installer;
     private readonly AdditionPlanner _planner = new();
 
@@ -76,6 +102,8 @@ public sealed class AdditionsService : IAdditionsService
 
         var root = Path.Combine(paths.Root, "additions");
         _state = new AdditionStateStore(Path.Combine(root, "installed.json"));
+        _capabilities = new AdditionCapabilityManager(
+            new AdditionGrantStore(Path.Combine(root, "grants.json")));
         _installer = new AdditionInstaller(
             new DownloadAdditionPackageProvider(download, Path.Combine(root, "tmp")),
             _state,
@@ -161,24 +189,155 @@ public sealed class AdditionsService : IAdditionsService
             CurrentPlatform()));
     }
 
-    public async Task<Result> ApplyPlanAsync(
+    public Task<Result<AdditionConsentPrompt>> CreateConsentPromptAsync(
         AdditionInstallPlan plan,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(plan);
+        if (_catalog is null)
+        {
+            return Task.FromResult(Result<AdditionConsentPrompt>.Fail(
+                "additions.catalog_not_loaded",
+                "尚未读取官方扩展目录，无法生成授权清单。"));
+        }
+
+        var load = _state.Load();
+        if (load.IsCorrupt)
+        {
+            return Task.FromResult(Result<AdditionConsentPrompt>.Fail(
+                "additions.state_corrupt",
+                "扩展状态文件损坏，无法生成授权清单。",
+                load.Error));
+        }
+
+        return Task.FromResult(_capabilities.BuildPrompt(
+            plan.All,
+            load.Document.Additions,
+            _catalog.PublisherKeyId));
+    }
+
+    public async Task<Result> ApplyPlanAsync(
+        AdditionInstallPlan plan,
+        AdditionConsentDecision? decision = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(plan);
+        var promptResult = await CreateConsentPromptAsync(plan, cancellationToken).ConfigureAwait(false);
+        if (!promptResult.IsSuccess)
+        {
+            return Result.Fail(promptResult.Error!);
+        }
+
+        var prompt = promptResult.Value!;
+        if (decision is null && prompt.RequiresConsent)
+        {
+            return Result.Fail(
+                "additions.consent_missing",
+                "该安装或更新请求需要用户逐项授权，未执行任何安装操作。");
+        }
+
+        if (decision is not null)
+        {
+            var validated = AdditionConsentValidation.ValidateDecision(prompt, decision);
+            if (!validated.IsSuccess)
+            {
+                return validated;
+            }
+        }
 
         foreach (var item in plan.All)
         {
-            var installed = await _installer.InstallAsync(item.Entry, cancellationToken).ConfigureAwait(false);
+            var installed = await _installer
+                .InstallAsync(item.Entry, cancellationToken, _catalog!.PublisherKeyId)
+                .ConfigureAwait(false);
             if (!installed.IsSuccess)
             {
                 return Result.Fail(installed.Error!);
+            }
+
+            if (decision is not null)
+            {
+                var singlePromptResult = _capabilities.BuildPrompt(
+                    [item],
+                    _state.Load().Document.Additions.Where(record => record.Id != item.Entry.Id).ToArray(),
+                    _catalog.PublisherKeyId);
+                if (!singlePromptResult.IsSuccess)
+                {
+                    await _installer.UninstallAsync(item.Entry.Id, force: true, cancellationToken).ConfigureAwait(false);
+                    return Result.Fail(singlePromptResult.Error!);
+                }
+
+                var approvedIds = decision.ApprovedAdditions.Where(id => id == item.Entry.Id).ToArray();
+                var approvedCaps = decision.ApprovedCapabilities.Where(capability => capability.Id == item.Entry.Id).ToArray();
+                var singleDecision = new AdditionConsentDecision(approvedIds, approvedCaps, decision.DecidedAtUtc);
+                var recorded = _capabilities.RecordConsent(singlePromptResult.Value!, singleDecision);
+                if (!recorded.IsSuccess)
+                {
+                    // 授权写入失败时撤除刚安装的版本，避免留下“已安装但无授权记录”的半成品。
+                    await _installer.UninstallAsync(item.Entry.Id, force: true, cancellationToken).ConfigureAwait(false);
+                    return Result.Fail(recorded.Error!);
+                }
             }
 
             _logger.LogInformation("扩展 {Addition} {Version} 已完成安装或更新。", item.Entry.Id.Value, item.Entry.Version);
         }
 
         return Result.Ok();
+    }
+
+    public Task<Result<IReadOnlyList<AdditionCapabilityState>>> GetCapabilityStatesAsync(
+        AdditionId id,
+        CancellationToken cancellationToken = default)
+    {
+        var record = FindInstalled(id);
+        return Task.FromResult(record.IsSuccess
+            ? _capabilities.GetStates(record.Value!)
+            : Result<IReadOnlyList<AdditionCapabilityState>>.Fail(record.Error!));
+    }
+
+    public Task<Result> RevokeCapabilityAsync(
+        AdditionId id,
+        string capabilityId,
+        CancellationToken cancellationToken = default)
+    {
+        var record = FindInstalled(id);
+        if (!record.IsSuccess)
+        {
+            return Task.FromResult(Result.Fail(record.Error!));
+        }
+
+        return Task.FromResult(_capabilities.RevokeCapability(record.Value!, capabilityId));
+    }
+
+    public Task<Result> GrantCapabilityAsync(
+        AdditionId id,
+        string capabilityId,
+        CancellationToken cancellationToken = default)
+    {
+        var record = FindInstalled(id);
+        if (!record.IsSuccess)
+        {
+            return Task.FromResult(Result.Fail(record.Error!));
+        }
+
+        return Task.FromResult(_capabilities.RegrantCapability(record.Value!, capabilityId));
+    }
+
+    private Result<InstalledAddition> FindInstalled(AdditionId id)
+    {
+        var load = _state.Load();
+        if (load.IsCorrupt)
+        {
+            return Result<InstalledAddition>.Fail(
+                "additions.state_corrupt",
+                "扩展状态文件损坏，无法读取扩展记录。",
+                load.Error);
+        }
+
+        var record = load.Document.Additions.FirstOrDefault(item => item.Id == id);
+        return record is null
+            ? Result<InstalledAddition>.Fail("additions.not_installed", $"扩展 {id.Value} 未安装。")
+            : Result<InstalledAddition>.Ok(record);
     }
 
     public Task<Result> SetEnabledAsync(

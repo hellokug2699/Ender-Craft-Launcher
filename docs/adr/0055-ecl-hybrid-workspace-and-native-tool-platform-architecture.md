@@ -351,6 +351,8 @@ ADR 0053 和 ADR 0054 在本 ADR 撰写时（2026-11-04）为 Proposed；两者�
 
 ## 修订记录
 
+- 2026-12-26（阶段 0 实施记录）：新增独立进程 Addition 运行时基础——`ECL.AdditionHost` 宿主进程、带随机令牌握手/协议版本校验/帧大小与速率限制的命名管道 IPC、父进程受控 Resource Broker（每次调用按安装与授权记录检查）、进程崩溃隔离与显式新 Runtime ID 重启，以及独立 ECL.Additions.Contracts 契约。Native UI Host、Event Bus、Document Service、Shared/Service Runtime 与 OS 级隔离仍未实现。
+
 - 2026-11-04：根据 ECL 混合工作区、Native UI SDK、Addition 独立进程、混合 Runtime 隔离、Event Bus 和受控资源访问讨论形成决策。Decision 为 Accepted，Implementation 为 Not Started；具体技术实现和平台隔离能力仍须在实施阶段验证。
 - 2026-11-05：根据 Accepted ADR 0056，右侧 Inspector 由统一 Right Auxiliary Rail 承载；本 ADR 对 Inspector 内容语义、工作区上下文隔离、生命周期与权限的规定不变。
 - 2026-11-05：明确启动恢复只在至少存在一个通过预检的可恢复工作区时询问；无有效恢复候选时直接进入默认目的地，避免每次启动无条件弹出恢复询问。

@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+using System.Text.Json;
+
+namespace Ecl.Additions;
+
+public sealed class AdditionRuntimeHelloMessage
+{
+    public string Type { get; init; } = AdditionRuntimeProtocol.HandshakeMessageType;
+
+    public string Token { get; init; } = string.Empty;
+
+    public string RuntimeId { get; init; } = string.Empty;
+
+    public string AdditionId { get; init; } = string.Empty;
+
+    public string AdditionVersion { get; init; } = string.Empty;
+
+    public int ProtocolVersion { get; init; }
+
+    public string CoreApiVersion { get; init; } = string.Empty;
+}
+
+public sealed class AdditionRuntimeHelloAckMessage
+{
+    public string Type { get; init; } = AdditionRuntimeProtocol.HandshakeAckMessageType;
+
+    public bool Accepted { get; init; }
+
+    public int ProtocolVersion { get; init; }
+
+    public string CoreApiVersion { get; init; } = string.Empty;
+
+    public string? ErrorCode { get; init; }
+
+    public string? ErrorMessage { get; init; }
+}
+
+public sealed class AdditionRuntimeHostRequestMessage
+{
+    public string Type { get; init; } = AdditionRuntimeProtocol.HostRequestMessageType;
+
+    public string RequestId { get; init; } = string.Empty;
+
+    public string Operation { get; init; } = string.Empty;
+
+    public string? Path { get; init; }
+
+    public string? ContentBase64 { get; init; }
+}
+
+public sealed class AdditionRuntimeHostResponseMessage
+{
+    public string Type { get; init; } = AdditionRuntimeProtocol.HostResponseMessageType;
+
+    public string RequestId { get; init; } = string.Empty;
+
+    public bool Success { get; init; }
+
+    public string? ErrorCode { get; init; }
+
+    public string? ErrorMessage { get; init; }
+
+    public string? ContentBase64 { get; init; }
+}
+
+public sealed class AdditionRuntimeCommandMessage
+{
+    public string Type { get; init; } = AdditionRuntimeProtocol.CommandMessageType;
+
+    public string RequestId { get; init; } = string.Empty;
+
+    public string Command { get; init; } = string.Empty;
+
+    public string? Payload { get; init; }
+}
+
+public sealed class AdditionRuntimeCommandResponseMessage
+{
+    public string Type { get; init; } = AdditionRuntimeProtocol.CommandResponseMessageType;
+
+    public string RequestId { get; init; } = string.Empty;
+
+    public bool Success { get; init; }
+
+    public string? Payload { get; init; }
+
+    public string? ErrorCode { get; init; }
+
+    public string? ErrorMessage { get; init; }
+}
+
+/// <summary>按帧内 type 字段分派到严格 DTO，避免反序列化时静默忽略未知字段。</summary>
+public static class AdditionRuntimeFrame
+{
+    public static string ReadType(ReadOnlySpan<byte> body)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(body.ToArray());
+            if (document.RootElement.ValueKind != JsonValueKind.Object ||
+                !document.RootElement.TryGetProperty("type", out var type) ||
+                type.ValueKind != JsonValueKind.String)
+            {
+                throw new InvalidDataException("IPC 帧缺少 type 字段。");
+            }
+
+            return type.GetString() ?? throw new InvalidDataException("IPC 帧 type 为空。");
+        }
+        catch (JsonException exception)
+        {
+            throw new InvalidDataException("IPC 帧不是有效的 JSON。", exception);
+        }
+    }
+
+    public static T Deserialize<T>(ReadOnlySpan<byte> body)
+        where T : class
+    {
+        try
+        {
+            return AdditionRuntimeProtocol.Deserialize<T>(body);
+        }
+        catch (JsonException exception)
+        {
+            throw new InvalidDataException("IPC 帧字段无效或包含未知字段。", exception);
+        }
+    }
+}

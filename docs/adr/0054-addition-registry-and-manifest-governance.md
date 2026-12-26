@@ -1,7 +1,7 @@
 # ADR 0054：Addition 注册表、清单与生命周期治理
 
 - Decision: Accepted
-- Implementation: Not Started
+- Implementation: In Progress
 - Date: 2026-11-04
 - Scope: 官方 Addition 的身份分配、统一注册目录、机器可读 Manifest、登记审核、版本发布、兼容性、生命周期与历史 ADR 迁移
 - Related: [ADR 0032：原生功能入口与按需 Additions 扩展体系](0032-native-feature-interfaces-and-optional-additions.md)、[ADR 0053：Additions 能力权限模型与用户授权流程](0053-addition-capability-permission-and-user-consent.md)
@@ -223,6 +223,8 @@ Registry 是供发现和管理扩展的入口，不得成为普通用户启动 E
 - 不会仅因 ADR 曾为扩展而创建，就错误废弃仍然有效的领域架构决策。
 
 ## 修订记录
+
+- 2026-12-26（阶段 0 实施记录）：新增 `docs/additions/schema/manifest.schema.json` 与 `ECL.AdditionRegistryValidator` / `tools/ECL.AdditionValidator` / `scripts/validate-additions.ps1` 自动校验器，覆盖 Manifest 字段语义、README 一致性、依赖/能力标识、Release Asset 与签名 catalog 交叉校验；修复 `ecl.ai` 的错误依赖与 ADR 链接，并发布 `ecl.vanilla-toolkit 0.1.0` 首个真实签名目录条目与 GitHub Release Asset。登记审核、弃用/撤回自动化与后续审计仍待完善，Implementation 更新为 In Progress。
 
 - 2026-11-15（事实校正，维护者授权）：`docs/additions` 已完成 22 项首批登记（README + manifest.json 占位），但 JSON Schema、一致性校验器、运行时消费与发布者身份验证仍未实现；Implementation 保持 Not Started。
 - 2026-11-07：维护者确认批准本决策；Implementation 保持 Not Started，批准不代表实现完成。完成首批 Addition Registry 登记时，按已批准规则建立单项 README 与 Manifest。

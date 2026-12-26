@@ -106,6 +106,15 @@ try {
         $versionProperty
     if ($LASTEXITCODE -ne 0) { throw "发布 ECL.LogHost 失败" }
 
+    # 隔离 Addition 宿主与主程序一起部署：扩展在独立进程中运行并通过认证 IPC 访问宿主 API。
+    dotnet publish src/ECL.AdditionHost/ECL.AdditionHost.csproj `
+        -c Release `
+        -r $Runtime `
+        --self-contained $selfContainedValue `
+        -o $publish `
+        $versionProperty
+    if ($LASTEXITCODE -ne 0) { throw "发布 ECL.AdditionHost 失败" }
+
     # 独立卸载器发布为单文件；安装器同时把它放到安装根目录，避免依赖同目录 DLL。
     $uninstallerSingle = Join-Path $releaseRoot "uninstaller-single"
     New-Item -ItemType Directory -Force -Path $uninstallerSingle | Out-Null
@@ -124,6 +133,7 @@ try {
     # 发布链中的可执行文件在最终产物确定后签名；签名后不得再修改。
     Invoke-CodeSign (Join-Path $publish "ECL.exe")
     Invoke-CodeSign (Join-Path $publish "ECL.LogHost.exe")
+    Invoke-CodeSign (Join-Path $publish "ECL.AdditionHost.exe")
     Invoke-CodeSign (Join-Path $publish "ECL.Uninstaller.exe")
 
     # Every zip/installer deployment carries the reviewed source/package notices.

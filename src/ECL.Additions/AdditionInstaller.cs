@@ -141,12 +141,13 @@ public sealed class AdditionInstaller(
 
     public async Task<Result<InstalledAddition>> InstallAsync(
         AdditionEntry entry,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? publisherKeyId = null)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await InstallCoreAsync(entry, cancellationToken).ConfigureAwait(false);
+            return await InstallCoreAsync(entry, cancellationToken, publisherKeyId).ConfigureAwait(false);
         }
         finally
         {
@@ -156,7 +157,8 @@ public sealed class AdditionInstaller(
 
     private async Task<Result<InstalledAddition>> InstallCoreAsync(
         AdditionEntry entry,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? publisherKeyId)
     {
         if (entry.Withdrawn)
         {
@@ -211,7 +213,7 @@ public sealed class AdditionInstaller(
             }
 
             Directory.Move(staging, destination);
-            return CommitInstall(entry, manifest, destination);
+            return CommitInstall(entry, manifest, destination, publisherKeyId);
         }
         catch (OperationCanceledException)
         {
@@ -235,7 +237,8 @@ public sealed class AdditionInstaller(
     private Result<InstalledAddition> CommitInstall(
         AdditionEntry entry,
         AdditionPackageManifest manifest,
-        string destination)
+        string destination,
+        string? publisherKeyId)
     {
         var load = stateStore.Load();
         if (load.IsCorrupt)
@@ -265,6 +268,9 @@ public sealed class AdditionInstaller(
             Dependencies = entry.Dependencies.Where(dependency => !dependency.Optional).Select(dependency => dependency.Id).ToArray(),
             CoreApiMin = entry.CoreApi.Min,
             CoreApiMax = entry.CoreApi.Max,
+            PublisherKeyId = publisherKeyId,
+            PermissionsDigest = AdditionCapabilityCatalog.ComputePermissionsDigest(entry.Capabilities),
+            Capabilities = entry.Capabilities.ToArray(),
         };
 
         document.Additions.RemoveAll(item => item.Id == entry.Id);
@@ -519,6 +525,13 @@ public sealed class AdditionInstaller(
                 "扩展包数据 schema 与目录声明不一致。");
         }
 
+        if (!CapabilitiesEqual(entry.Capabilities, manifest.Capabilities))
+        {
+            return Result<AdditionPackageManifest>.Fail(
+                "additions.package_capability_mismatch",
+                "扩展包能力声明与目录条目不一致，拒绝安装。");
+        }
+
         var expected = new Dictionary<string, AdditionPackageFile>(StringComparer.OrdinalIgnoreCase);
         foreach (var file in manifest.Files)
         {
@@ -573,6 +586,28 @@ public sealed class AdditionInstaller(
         }
 
         return Result<AdditionPackageManifest>.Ok(manifest);
+    }
+
+    private static bool CapabilitiesEqual(
+        IReadOnlyList<AdditionCapabilityDeclaration> left,
+        IReadOnlyList<AdditionCapabilityDeclaration> right)
+    {
+        if (left.Count != right.Count)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < left.Count; index++)
+        {
+            if (!string.Equals(left[index].Id, right[index].Id, StringComparison.Ordinal) ||
+                !string.Equals(left[index].Version, right[index].Version, StringComparison.Ordinal) ||
+                left[index].Required != right[index].Required)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private void PruneOldVersions(AdditionId id, ReleaseVersion current, ReleaseVersion? previous)

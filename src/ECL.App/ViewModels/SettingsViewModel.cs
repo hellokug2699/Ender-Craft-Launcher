@@ -3,6 +3,7 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Ecl.App.Dialogs;
 using Ecl.App.Services;
 using Ecl.App.ViewModels.Settings;
 using Ecl.Configuration.Settings;
@@ -41,7 +42,8 @@ public sealed partial class SettingsViewModel : ObservableObject
         Ecl.Core.Storage.IWorkspaceService? workspace = null,
         Ecl.Core.Storage.IWorkspaceMigrationService? migration = null,
         Ecl.Operations.IOperationStore? operations = null,
-        IAdditionsService? additions = null)
+        IAdditionsService? additions = null,
+        IDialogEngine? dialogEngine = null)
     {
         _localizer = localizer;
         Navigation = SettingsPageCatalog.CreateNavigation(
@@ -58,7 +60,8 @@ public sealed partial class SettingsViewModel : ObservableObject
             workspace,
             migration,
             operations,
-            additions);
+            additions,
+            dialogEngine);
         Navigation.PropertyChanged += OnNavigationPropertyChanged;
     }
 

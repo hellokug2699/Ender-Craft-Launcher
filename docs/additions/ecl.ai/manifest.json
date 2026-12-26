@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "requiredAdditions": [
-      "ecl.ai-harness"
+      "ecl.ai-agent-runtime"
     ],
     "optionalAdditions": [
       "ecl.diagnostic-engine",
@@ -41,7 +41,7 @@
   },
   "relatedDocuments": [
     "../../adr/0061-ecl-ai-conversation-and-capability-architecture.md",
-    "../../adr/0062-ecl-ai-harness-and-controlled-execution-architecture.md",
+    "../../adr/0062-ecl-ai-agent-runtime-and-orchestration-architecture.md",
     "../../adr/0033-local-minecraft-diagnostic-and-knowledge-engine.md",
     "../../adr/0032-native-feature-interfaces-and-optional-additions.md"
   ],

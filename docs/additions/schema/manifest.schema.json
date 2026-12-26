@@ -1,0 +1,429 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ender-craft-launcher.invalid/schema/additions/manifest-1.0.0.json",
+  "title": "ECL Official Addition Manifest",
+  "description": "ADR 0054 registry manifest. Schema versions are independent from Addition versions, Data Schema versions and Core API versions.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "manifestSchemaVersion",
+    "additionId",
+    "name",
+    "type",
+    "category",
+    "summary",
+    "registryStatus",
+    "currentVersion",
+    "coreApiCompatibility",
+    "dependencies",
+    "capabilitiesPermissions",
+    "environmentCompatibility",
+    "dataSchema",
+    "releaseAssets",
+    "licenseDataSources",
+    "relatedDocuments",
+    "lifecycleMetadata"
+  ],
+  "properties": {
+    "manifestSchemaVersion": {
+      "const": "1.0.0"
+    },
+    "additionId": {
+      "$ref": "#/$defs/additionId"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120
+    },
+    "type": {
+      "enum": [
+        "Feature",
+        "Data"
+      ]
+    },
+    "category": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "registryStatus": {
+      "enum": [
+        "Proposed",
+        "Planned",
+        "In Development",
+        "Available",
+        "Deprecated",
+        "Withdrawn"
+      ]
+    },
+    "currentVersion": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/version"
+        }
+      ]
+    },
+    "coreApiCompatibility": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "minimum",
+        "maximum"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "pending-definition",
+            "defined"
+          ]
+        },
+        "minimum": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/version"
+            }
+          ]
+        },
+        "maximum": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/version"
+            }
+          ]
+        }
+      }
+    },
+    "dependencies": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "requiredAdditions",
+        "optionalAdditions",
+        "conflicts"
+      ],
+      "properties": {
+        "requiredAdditions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/additionId"
+          },
+          "uniqueItems": true
+        },
+        "optionalAdditions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/additionId"
+          },
+          "uniqueItems": true
+        },
+        "conflicts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/additionId"
+          },
+          "uniqueItems": true
+        }
+      }
+    },
+    "capabilitiesPermissions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "declaredCapabilities"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "pending-definition",
+            "defined"
+          ]
+        },
+        "declaredCapabilities": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "version",
+              "required"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9]+(?:[.-][a-z0-9]+)*$",
+                "maxLength": 120
+              },
+              "version": {
+                "$ref": "#/$defs/version"
+              },
+              "required": {
+                "type": "boolean"
+              },
+              "purpose": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 300
+              }
+            }
+          }
+        }
+      }
+    },
+    "environmentCompatibility": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "status"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "pending-validation",
+            "validated"
+          ]
+        },
+        "minecraft": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "loaders": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "platforms": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "dataSchema": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "status",
+            "schemaVersion"
+          ],
+          "properties": {
+            "status": {
+              "enum": [
+                "pending-definition",
+                "defined"
+              ]
+            },
+            "schemaVersion": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "type": "integer",
+                  "minimum": 1
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "releaseAssets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "url",
+          "size",
+          "sha256",
+          "publishedAtUtc",
+          "signature"
+        ],
+        "properties": {
+          "version": {
+            "$ref": "#/$defs/version"
+          },
+          "url": {
+            "type": "string",
+            "format": "uri",
+            "pattern": "^https://"
+          },
+          "size": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^[a-f0-9]{64}$"
+          },
+          "publishedAtUtc": {
+            "$ref": "#/$defs/dateTime"
+          },
+          "signature": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "scheme",
+              "algorithm",
+              "keyId"
+            ],
+            "properties": {
+              "scheme": {
+                "const": "catalog-detached-signature"
+              },
+              "algorithm": {
+                "const": "RSA-PSS-SHA256"
+              },
+              "keyId": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "licenseDataSources": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "codeLicense",
+        "dataSources"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "pending-review",
+            "reviewed"
+          ]
+        },
+        "codeLicense": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "minLength": 1
+        },
+        "dataSources": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "name",
+              "license",
+              "source"
+            ],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1
+              },
+              "license": {
+                "type": "string",
+                "minLength": 1
+              },
+              "source": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "relatedDocuments": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "lifecycleMetadata": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "firstRegistered",
+        "lastUpdated",
+        "deprecation",
+        "replacement"
+      ],
+      "properties": {
+        "firstRegistered": {
+          "$ref": "#/$defs/date"
+        },
+        "lastUpdated": {
+          "$ref": "#/$defs/date"
+        },
+        "deprecation": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "replacement": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    }
+  },
+  "$defs": {
+    "additionId": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:[.-][a-z0-9]+)*$",
+      "maxLength": 120
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"
+    },
+    "date": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "dateTime": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    }
+  }
+}
