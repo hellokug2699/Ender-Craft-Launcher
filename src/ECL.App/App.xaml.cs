@@ -197,6 +197,12 @@ public partial class App : Application
                     provider.GetRequiredService<Ecl.Minecraft.Engine.Transactions.IInstanceTransactionService>()));
             services.AddSingleton<IAdditionCredentialGateway>(provider =>
                 new HostManagedCredentialGateway(provider.GetRequiredService<IAccountService>()));
+            // 扩展功能页只通过受控入口读取安装/授权状态、调用隔离运行时或读取已校验数据文件。
+            services.AddSingleton<IAdditionFeatureService, AdditionFeatureService>();
+            services.AddSingleton<VanillaToolkitPageViewModel>();
+            services.AddSingleton<DiagnosticEnginePageViewModel>();
+            services.AddSingleton<KnowledgeBasePageViewModel>();
+            services.AddSingleton<PerformanceMonitorPageViewModel>();
             // 工具中心的原生条目只在 NativeToolsCenterCatalog 登记一次；工具内容仍是既有页面对象。
             services.AddSingleton<IToolsCenterCatalog, NativeToolsCenterCatalog>();
             services.AddSingleton<DiagnosticsViewModel>();

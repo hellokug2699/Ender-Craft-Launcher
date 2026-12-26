@@ -61,6 +61,18 @@
 - 状态机测试覆盖启动、正常、退化、持续 Stall、疑似 Hang 与退出，以及缺少游戏侧 telemetry 时的明确降级/不可用语义。
 - 打包产物（本地暂存）：`ecl.performance-monitor-0.1.0.zip`，27,231 字节，SHA-256 `52c53c98e1a6045fa55040cbc10a4ea9396f326b412cb167f55b7737799e4066`。
 
+### 原生页面与 App 接线
+
+- 新增 `IAdditionFeatureService` / `AdditionFeatureService`（`src/ECL.App/Services/AdditionFeatureService.cs`）：与扩展管理共享同一 `additions/` 安装与授权记录，按需启动隔离运行时执行 `IAdditionRuntime` 命令，或通过 `AdditionDataStore` 读取已校验数据文件；未安装、禁用或缺少必需授权时在调用前拒绝。
+- 工具中心新增四个始终存在的原生入口（`NativeToolsCenterCatalog`），对应页面对象与 `ToolsView.xaml` 数据模板：
+  - `VanillaToolkitPageViewModel`「原版工具数据」：显示数据包版本、适用 Minecraft 版本与条目数；经受控数据读取后由 `VanillaDataPackLoader` / `RegistryQueryService` 查询标识符并展示类型、匹配方式、质量与来源。
+  - `DiagnosticEnginePageViewModel`「诊断引擎（扩展）」：选择实例与日志/崩溃报告相对路径，若诊断知识库可用则附带其 JSON，调用隔离模块 `analyze`，展示结论、严重度、置信度、证据行、候选原因与建议。
+  - `KnowledgeBasePageViewModel`「诊断知识库」：读取 `data/knowledge.json` 并经 `KnowledgeBaseLoader` 校验，展示知识库版本、发布时间、规则列表（启用/停用状态、解释、建议）与来源。
+  - `PerformanceMonitorPageViewModel`「性能监控」：选择实例与 telemetry 相对路径，调用隔离模块 `telemetry`，展示最终阶段、采样数、警告与逐条 HangPhase 评估；不可用时显示失败原因。
+- 未安装、禁用、缺少必需授权或状态损坏时，页面始终显示真实状态与「前往扩展管理」入口；页面不直接构造宿主进程、不访问安装目录、不联网。
+- 补充中英文 `additions.*` / `tools.entry.*` 界面文案；`ECL.App.csproj` 引用官方 `ECL.VanillaToolkit` 以复用查询与数据加载校验实现。
+- 自动化测试：`tests/ECL.App.Tests/Tools/AdditionPagesTests.cs`（8 项）覆盖四个页面的未安装/就绪/失败/命令参数/结果渲染，以及工具中心登记与 XAML 模板、DI 接线检查。
+
 ### 打包、Manifest 与文档
 
 - 新增 `scripts/pack-additions.ps1`：按固定时间戳与文件顺序生成可复现包（`addition.json` 列出逐文件大小/SHA-256、数据 schema、能力声明），输出包大小与 SHA-256；不修改 catalog 或上传资产。
@@ -74,13 +86,13 @@
 - `dotnet build ECL.sln -c Release`：通过（0 警告 / 0 错误）。
 - `dotnet run --project tools/ECL.AdditionValidator --configuration Release --no-build -- D:/Ender-Craft-Launcher`：`Additions registry is valid.`
 - `dotnet test tests/ECL.Tests/ECL.Tests.csproj -c Release --no-build`：通过 1,532 项（含新增 `AdditionPriorityTwoToFiveTests` 5 项：Data Addition 安装/受控读取/篡改拒绝、真实数据包验证与查询、知识库加载/规则证据链、诊断引擎隔离模块内联与实例读取/撤销、性能监控状态机与 telemetry/撤销）。
-- `dotnet test tests/ECL.App.Tests/ECL.App.Tests.csproj -c Release --no-build`：通过 778 项。
+- `dotnet test tests/ECL.App.Tests/ECL.App.Tests.csproj -c Release --no-build`：通过 786 项（含新增 `AdditionPagesTests` 8 项）。
 - `pwsh -NoProfile -File scripts/pack-additions.ps1 -RepositoryRoot D:/Ender-Craft-Launcher -OutputDirectory D:/temp/addition-release-2-5`：生成 4 个包，大小与 SHA-256 如文中所列。
 
 ## 未完成与边界
 
 - **未上传 Release Asset / 未签名登记**：GitHub 连接受限，尚未创建 `additions-<id>-<version>` Release、未更新 `additions/catalog.json`，因此四项均不声明 `Available`，客户端目录中不可下载安装。
-- **未接原生页面**：Vanilla Toolkit 数据页、诊断中心/性能页仍由 Core 既有原生页面按 `IDiagnosticAnalysisService` / `IPerformanceMonitorService` 工作；尚未把四项 Addition 的安装状态与命令接入对应原生 UI 流程。
+- **实机 UI 走查待补**：四项原生页面、状态/安装提示、受控服务与自动化页面测试已完成；尚未在真实桌面会话中启动 ECL 并截图走查四项页面的实际视觉布局与真实安装包端到端交互。
 - **跨 Addition 数据传递**：诊断引擎通过命令参数接收知识库 JSON，Vanilla Toolkit 数据由受控 `AdditionDataStore` 读取；尚未在隔离宿主 API 中增加跨扩展数据读取能力，也未把两者自动串联进 App。
 - **隔离边界**：独立宿主进程与 IPC 提供进程故障隔离和 API 调用边界，不是 OS 级沙箱；模块源码通过链接复用领域实现，包内不含 Core 程序集，但不构成第三方不可信代码的完整安全隔离。
 - **游戏侧 telemetry 实机验收**：未在真实 Minecraft 运行中产生 `.ecl/telemetry/tick.jsonl` 并进行端到端验证；现有测试覆盖状态机与模拟 telemetry 文件。

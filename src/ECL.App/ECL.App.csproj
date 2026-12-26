@@ -40,6 +40,7 @@
     <ProjectReference Include="..\ECL.Additions\ECL.Additions.csproj" />
     <ProjectReference Include="..\ECL.Wardrobe\ECL.Wardrobe.csproj" />
     <ProjectReference Include="..\ECL.Diagnostics\ECL.Diagnostics.csproj" />
+    <ProjectReference Include="..\..\additions\vanilla-toolkit\src\ECL.VanillaToolkit\ECL.VanillaToolkit.csproj" />
     <!--
       独立日志宿主是采集隔离开关：本地 build/运行（bin 目录）也必须随带 ECL.LogHost.exe，
       否则每次启动都会降级为进程内采集并在会话里记录“采集降级”。正式打包仍由

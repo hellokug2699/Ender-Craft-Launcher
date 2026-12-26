@@ -75,6 +75,10 @@ public interface IToolsCenterCatalog
 public sealed class NativeToolsCenterCatalog(
     EngineToolsViewModel engine,
     DiagnosticsViewModel diagnostics,
+    VanillaToolkitPageViewModel toolkit,
+    DiagnosticEnginePageViewModel diagnosticEngine,
+    KnowledgeBasePageViewModel knowledgeBase,
+    PerformanceMonitorPageViewModel performanceMonitor,
     ILocalizer localizer) : IToolsCenterCatalog
 {
     public IReadOnlyList<ToolsCenterTool> GetTools() =>
@@ -95,5 +99,37 @@ public sealed class NativeToolsCenterCatalog(
             localizer.Get("tools.entry.diagnostics.note"),
             diagnostics,
             diagnostics.ActivateAsync),
+        new ToolsCenterTool(
+            "vanilla-toolkit-data",
+            localizer.Get("tools.entry.toolkit.title"),
+            localizer.Get("tools.entry.toolkit.description"),
+            localizer.Get("tools.entry.status.addition"),
+            localizer.Get("tools.entry.toolkit.note"),
+            toolkit,
+            toolkit.ActivateAsync),
+        new ToolsCenterTool(
+            "diagnostic-engine-addition",
+            localizer.Get("tools.entry.diagnostic-engine.title"),
+            localizer.Get("tools.entry.diagnostic-engine.description"),
+            localizer.Get("tools.entry.status.addition"),
+            localizer.Get("tools.entry.diagnostic-engine.note"),
+            diagnosticEngine,
+            diagnosticEngine.ActivateAsync),
+        new ToolsCenterTool(
+            "diagnostic-knowledge-base",
+            localizer.Get("tools.entry.knowledge-base.title"),
+            localizer.Get("tools.entry.knowledge-base.description"),
+            localizer.Get("tools.entry.status.addition"),
+            localizer.Get("tools.entry.knowledge-base.note"),
+            knowledgeBase,
+            knowledgeBase.ActivateAsync),
+        new ToolsCenterTool(
+            "performance-monitor-addition",
+            localizer.Get("tools.entry.performance-monitor.title"),
+            localizer.Get("tools.entry.performance-monitor.description"),
+            localizer.Get("tools.entry.status.addition"),
+            localizer.Get("tools.entry.performance-monitor.note"),
+            performanceMonitor,
+            performanceMonitor.ActivateAsync),
     ];
 }

@@ -342,6 +342,475 @@
                 </Border>
             </StackPanel>
         </DataTemplate>
+
+        <!--
+            P1 优先级 2–5 官方扩展的原生功能页：页面始终存在，未安装/禁用/缺少授权时展示真实状态与扩展管理入口；
+            安装后只经 IAdditionFeatureService 调用隔离运行时或读取经清单校验的数据文件。
+        -->
+        <DataTemplate DataType="{x:Type vm:VanillaToolkitPageViewModel}">
+            <StackPanel>
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{loc:Loc Key=tools.entry.toolkit.title}" Style="{StaticResource SectionText}" />
+                            <TextBlock Grid.Column="1" Text="{Binding AvailabilityText}" FontSize="11"
+                                       Foreground="{DynamicResource MdPrimaryBrush}" VerticalAlignment="Center" />
+                        </Grid>
+                        <TextBlock Text="{loc:Loc Key=tools.entry.toolkit.description}" FontSize="11" Margin="0,6,0,0"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding VersionText}" FontSize="11" Margin="0,6,0,0"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                   Visibility="{Binding VersionText, Converter={StaticResource StringToVisibility}}" />
+                        <StackPanel Visibility="{Binding ShowInstallHint, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="{loc:Loc Key=additions.page.installHint}" FontSize="11" Margin="0,8,0,0"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap" />
+                            <Button Content="{loc:Loc Key=tools.additions.openManagement}"
+                                    Command="{Binding DataContext.ManageAdditionsCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                                    Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding Status}" FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                    </StackPanel>
+                </Border>
+
+                <StackPanel Visibility="{Binding IsReady, Converter={StaticResource BoolToVisibility}}">
+                    <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock Text="{Binding DataVersionText}" FontSize="12" />
+                            <TextBlock Text="{Binding MinecraftVersionText}" FontSize="12" Margin="0,4,0,0"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                            <TextBlock Text="{Binding EntryCountText}" FontSize="12" Margin="0,4,0,0"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Key=additions.toolkit.query.label}" FontSize="12"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap" />
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <TextBox Text="{Binding QueryText, UpdateSourceTrigger=PropertyChanged}" Width="360"
+                                         VerticalContentAlignment="Center" />
+                                <ComboBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding SelectedKind}"
+                                          DisplayMemberPath="Label" Width="140" Margin="8,0,0,0" />
+                                <Button Content="{loc:Loc Key=additions.toolkit.query.button}"
+                                        Command="{Binding QueryCommand}"
+                                        Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" />
+                                <ProgressBar Width="110" Height="4" Margin="12,0,0,0" IsIndeterminate="True"
+                                             Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding Status}" FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                            <TextBlock Text="{loc:Loc Key=additions.toolkit.results.title}"
+                                       Style="{StaticResource SectionText}" Margin="0,12,0,0" />
+                            <TextBlock Text="{loc:Loc Key=additions.toolkit.query.noResults}" FontSize="11"
+                                       Margin="0,6,0,0" Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                       Visibility="{Binding ShowNoResults, Converter={StaticResource BoolToVisibility}}" />
+                            <ItemsControl ItemsSource="{Binding Results}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                                                BorderBrush="{DynamicResource MdOutlineVariantBrush}"
+                                                BorderThickness="1" CornerRadius="{StaticResource MdShapeSmall}"
+                                                Padding="10,8" Margin="0,6,0,0">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel>
+                                                    <TextBlock FontSize="12" Style="{StaticResource EmphasisText}">
+                                                        <Run Text="{Binding Name, Mode=OneWay}" />
+                                                        <Run Text=" · " />
+                                                        <Run Text="{Binding Id, Mode=OneWay}" />
+                                                    </TextBlock>
+                                                    <TextBlock FontSize="11" Margin="0,3,0,0"
+                                                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}">
+                                                        <Run Text="{Binding KindText, Mode=OneWay}" />
+                                                        <Run Text=" · " />
+                                                        <Run Text="{Binding SourceId, Mode=OneWay}" />
+                                                    </TextBlock>
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="1" Text="{Binding MatchText}" FontSize="11"
+                                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                                           VerticalAlignment="Center" Margin="10,0,0,0" />
+                                                <TextBlock Grid.Column="2" Text="{Binding QualityText}" FontSize="11"
+                                                           Foreground="{DynamicResource MdPrimaryBrush}"
+                                                           VerticalAlignment="Center" Margin="10,0,0,0" />
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type vm:DiagnosticEnginePageViewModel}">
+            <StackPanel>
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{loc:Loc Key=tools.entry.diagnostic-engine.title}" Style="{StaticResource SectionText}" />
+                            <TextBlock Grid.Column="1" Text="{Binding AvailabilityText}" FontSize="11"
+                                       Foreground="{DynamicResource MdPrimaryBrush}" VerticalAlignment="Center" />
+                        </Grid>
+                        <TextBlock Text="{loc:Loc Key=tools.entry.diagnostic-engine.description}" FontSize="11" Margin="0,6,0,0"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding VersionText}" FontSize="11" Margin="0,6,0,0"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                   Visibility="{Binding VersionText, Converter={StaticResource StringToVisibility}}" />
+                        <StackPanel Visibility="{Binding ShowInstallHint, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="{loc:Loc Key=additions.page.installHint}" FontSize="11" Margin="0,8,0,0"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap" />
+                            <Button Content="{loc:Loc Key=tools.additions.openManagement}"
+                                    Command="{Binding DataContext.ManageAdditionsCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                                    Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding Status}" FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                    </StackPanel>
+                </Border>
+
+                <StackPanel Visibility="{Binding IsReady, Converter={StaticResource BoolToVisibility}}">
+                    <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Key=additions.diagnostic.instance.label}" FontSize="12"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                <ComboBox ItemsSource="{Binding Instances}" SelectedItem="{Binding SelectedInstance}"
+                                          DisplayMemberPath="Name" Width="300" />
+                                <TextBlock Text="{loc:Loc Key=additions.diagnostic.log.label}" FontSize="12"
+                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                           VerticalAlignment="Center" Margin="12,0,8,0" />
+                                <TextBox Text="{Binding LogRelativePath, UpdateSourceTrigger=PropertyChanged}" Width="240"
+                                         VerticalContentAlignment="Center" />
+                                <Button Content="{loc:Loc Key=additions.diagnostic.analyze}"
+                                        Command="{Binding AnalyzeCommand}"
+                                        Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" />
+                                <ProgressBar Width="110" Height="4" Margin="12,0,0,0" IsIndeterminate="True"
+                                             Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding KnowledgeBaseStatus}" FontSize="11" Margin="0,8,0,0"
+                                       Foreground="{DynamicResource MdWarningBrush}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock Text="{Binding Summary}" FontSize="12" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Uncertainty}" FontSize="11" Margin="0,6,0,0"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap"
+                                       Visibility="{Binding Uncertainty, Converter={StaticResource StringToVisibility}}" />
+                            <TextBlock Text="{loc:Loc Key=additions.diagnostic.findings.title}"
+                                       Style="{StaticResource SectionText}" Margin="0,12,0,0" />
+                            <TextBlock Text="{loc:Loc Key=additions.diagnostic.findings.empty}" FontSize="11"
+                                       Margin="0,6,0,0" Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                       Visibility="{Binding ShowNoFindings, Converter={StaticResource BoolToVisibility}}" />
+                            <ItemsControl ItemsSource="{Binding Findings}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                                                BorderBrush="{DynamicResource MdOutlineVariantBrush}"
+                                                BorderThickness="1" CornerRadius="{StaticResource MdShapeSmall}"
+                                                Padding="12,10" Margin="0,8,0,0">
+                                            <StackPanel>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding Title}" FontSize="13"
+                                                               Style="{StaticResource EmphasisText}" TextWrapping="Wrap" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding SeverityText}" FontSize="11"
+                                                               Foreground="{DynamicResource MdWarningBrush}" Margin="10,0,0,0" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding ConfidenceText}" FontSize="11"
+                                                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}" Margin="10,0,0,0" />
+                                                </Grid>
+                                                <TextBlock Text="{Binding Category}" FontSize="12" Margin="0,3,0,0"
+                                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
+                                                <ItemsControl ItemsSource="{Binding EvidenceLines}" Margin="0,6,0,0"
+                                                              Visibility="{Binding HasEvidence, Converter={StaticResource BoolToVisibility}}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <TextBlock Text="{Binding}" FontSize="12" FontFamily="Consolas"
+                                                                       TextWrapping="Wrap"
+                                                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                                <TextBlock Text="{Binding Explanation}" FontSize="11" Margin="0,6,0,0"
+                                                           TextWrapping="Wrap"
+                                                           Visibility="{Binding HasExplanation, Converter={StaticResource BoolToVisibility}}" />
+                                                <TextBlock Text="{loc:Loc Key=diagnostics.hypotheses}" FontSize="11"
+                                                           Margin="0,8,0,0" Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                                           Visibility="{Binding HasHypotheses, Converter={StaticResource BoolToVisibility}}" />
+                                                <ItemsControl ItemsSource="{Binding Hypotheses}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <TextBlock Text="{Binding}" FontSize="12" Margin="8,2,0,0"
+                                                                       TextWrapping="Wrap"
+                                                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                                <TextBlock Text="{loc:Loc Key=diagnostics.missingEvidence}" FontSize="11"
+                                                           Margin="0,8,0,0" Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                                           Visibility="{Binding HasMissingEvidence, Converter={StaticResource BoolToVisibility}}" />
+                                                <ItemsControl ItemsSource="{Binding MissingEvidence}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <TextBlock Text="{Binding}" FontSize="12" Margin="8,2,0,0"
+                                                                       TextWrapping="Wrap"
+                                                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                                <ItemsControl ItemsSource="{Binding SuggestedActions}" Margin="0,6,0,0"
+                                                              Visibility="{Binding HasSuggestedActions, Converter={StaticResource BoolToVisibility}}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <TextBlock Text="{Binding}" FontSize="12" Margin="0,2,0,0"
+                                                                       TextWrapping="Wrap"
+                                                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type vm:KnowledgeBasePageViewModel}">
+            <StackPanel>
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{loc:Loc Key=tools.entry.knowledge-base.title}" Style="{StaticResource SectionText}" />
+                            <TextBlock Grid.Column="1" Text="{Binding AvailabilityText}" FontSize="11"
+                                       Foreground="{DynamicResource MdPrimaryBrush}" VerticalAlignment="Center" />
+                        </Grid>
+                        <TextBlock Text="{loc:Loc Key=tools.entry.knowledge-base.description}" FontSize="11" Margin="0,6,0,0"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap" />
+                        <StackPanel Visibility="{Binding ShowInstallHint, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="{loc:Loc Key=additions.page.installHint}" FontSize="11" Margin="0,8,0,0"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap" />
+                            <Button Content="{loc:Loc Key=tools.additions.openManagement}"
+                                    Command="{Binding DataContext.ManageAdditionsCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                                    Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding Status}" FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                    </StackPanel>
+                </Border>
+
+                <StackPanel Visibility="{Binding IsReady, Converter={StaticResource BoolToVisibility}}">
+                    <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock Text="{Binding VersionText}" FontSize="12" />
+                            <TextBlock Text="{Binding PublishedText}" FontSize="12" Margin="0,4,0,0"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                            <TextBlock Text="{Binding RuleCountText}" FontSize="12" Margin="0,4,0,0"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Key=additions.knowledge.rules.title}"
+                                       Style="{StaticResource SectionText}" />
+                            <TextBlock Text="{loc:Loc Key=additions.knowledge.rules.empty}" FontSize="11" Margin="0,6,0,0"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                       Visibility="{Binding ShowNoRules, Converter={StaticResource BoolToVisibility}}" />
+                            <ItemsControl ItemsSource="{Binding Rules}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                                                BorderBrush="{DynamicResource MdOutlineVariantBrush}"
+                                                BorderThickness="1" CornerRadius="{StaticResource MdShapeSmall}"
+                                                Padding="12,10" Margin="0,8,0,0">
+                                            <StackPanel>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding Title}" FontSize="13"
+                                                               Style="{StaticResource EmphasisText}" TextWrapping="Wrap" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding SeverityText}" FontSize="11"
+                                                               Foreground="{DynamicResource MdWarningBrush}" Margin="10,0,0,0" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding StateText}" FontSize="11"
+                                                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}" Margin="10,0,0,0" />
+                                                </Grid>
+                                                <TextBlock FontSize="11" Margin="0,3,0,0"
+                                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}">
+                                                    <Run Text="{Binding Id, Mode=OneWay}" />
+                                                    <Run Text=" · " />
+                                                    <Run Text="{Binding Category, Mode=OneWay}" />
+                                                    <Run Text=" · " />
+                                                    <Run Text="{Binding ConfidenceText, Mode=OneWay}" />
+                                                </TextBlock>
+                                                <TextBlock Text="{Binding Explanation}" FontSize="11" Margin="0,6,0,0"
+                                                           TextWrapping="Wrap" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                                                <TextBlock Text="{Binding ActionsText}" FontSize="11" Margin="0,6,0,0"
+                                                           TextWrapping="Wrap" Foreground="{DynamicResource MdPrimaryBrush}"
+                                                           Visibility="{Binding HasActions, Converter={StaticResource BoolToVisibility}}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Key=additions.knowledge.sources.title}"
+                                       Style="{StaticResource SectionText}" />
+                            <TextBlock Text="{loc:Loc Key=additions.knowledge.sources.empty}" FontSize="11" Margin="0,6,0,0"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                       Visibility="{Binding HasSources, Converter={StaticResource InverseBoolToVisibility}}" />
+                            <ItemsControl ItemsSource="{Binding Sources}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="0,6,0,0">
+                                            <TextBlock Text="{Binding Title}" FontSize="12" Style="{StaticResource EmphasisText}" TextWrapping="Wrap" />
+                                            <TextBlock Text="{Binding SourceText}" FontSize="11"
+                                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" TextWrapping="Wrap" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type vm:PerformanceMonitorPageViewModel}">
+            <StackPanel>
+                <Border Style="{StaticResource Card}">
+                    <StackPanel>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="{loc:Loc Key=tools.entry.performance-monitor.title}" Style="{StaticResource SectionText}" />
+                            <TextBlock Grid.Column="1" Text="{Binding AvailabilityText}" FontSize="11"
+                                       Foreground="{DynamicResource MdPrimaryBrush}" VerticalAlignment="Center" />
+                        </Grid>
+                        <TextBlock Text="{loc:Loc Key=tools.entry.performance-monitor.description}" FontSize="11" Margin="0,6,0,0"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding VersionText}" FontSize="11" Margin="0,6,0,0"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                   Visibility="{Binding VersionText, Converter={StaticResource StringToVisibility}}" />
+                        <StackPanel Visibility="{Binding ShowInstallHint, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="{loc:Loc Key=additions.page.installHint}" FontSize="11" Margin="0,8,0,0"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap" />
+                            <Button Content="{loc:Loc Key=tools.additions.openManagement}"
+                                    Command="{Binding DataContext.ManageAdditionsCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                                    Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding Status}" FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                    </StackPanel>
+                </Border>
+
+                <StackPanel Visibility="{Binding IsReady, Converter={StaticResource BoolToVisibility}}">
+                    <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Key=additions.performance.telemetryNote}" FontSize="11"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap" />
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <TextBlock Text="{loc:Loc Key=additions.performance.instance.label}" FontSize="12"
+                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                           VerticalAlignment="Center" />
+                                <ComboBox ItemsSource="{Binding Instances}" SelectedItem="{Binding SelectedInstance}"
+                                          DisplayMemberPath="Name" Width="260" Margin="8,0,12,0" />
+                                <TextBlock Text="{loc:Loc Key=additions.performance.path.label}" FontSize="12"
+                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                           VerticalAlignment="Center" />
+                                <TextBox Text="{Binding TelemetryRelativePath, UpdateSourceTrigger=PropertyChanged}" Width="230"
+                                         Margin="8,0,0,0" VerticalContentAlignment="Center" />
+                                <Button Content="{loc:Loc Key=additions.performance.assess}"
+                                        Command="{Binding AssessCommand}"
+                                        Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" />
+                                <ProgressBar Width="110" Height="4" Margin="12,0,0,0" IsIndeterminate="True"
+                                             Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding Summary}" FontSize="12" Margin="0,10,0,0" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding Warning}" FontSize="11" Margin="0,6,0,0"
+                                       Foreground="{DynamicResource MdWarningBrush}" TextWrapping="Wrap"
+                                       Visibility="{Binding Warning, Converter={StaticResource StringToVisibility}}" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Key=additions.performance.assessments.title}"
+                                       Style="{StaticResource SectionText}" />
+                            <TextBlock Text="{loc:Loc Key=additions.performance.assessments.empty}" FontSize="11"
+                                       Margin="0,6,0,0" Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                       Visibility="{Binding ShowNoAssessments, Converter={StaticResource BoolToVisibility}}" />
+                            <ItemsControl ItemsSource="{Binding Assessments}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                                                BorderBrush="{DynamicResource MdOutlineVariantBrush}"
+                                                BorderThickness="1" CornerRadius="{StaticResource MdShapeSmall}"
+                                                Padding="10,8" Margin="0,6,0,0">
+                                            <StackPanel>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock Text="{Binding PhaseText}" FontSize="12"
+                                                               Style="{StaticResource EmphasisText}" />
+                                                    <TextBlock Grid.Column="1" Text="{Binding AttentionText}" FontSize="11"
+                                                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                                                </Grid>
+                                                <TextBlock Text="{Binding Reason}" FontSize="11" Margin="0,4,0,0"
+                                                           TextWrapping="Wrap"
+                                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                                                <TextBlock Text="{Binding EvidenceText}" FontSize="11" Margin="0,4,0,0"
+                                                           TextWrapping="Wrap"
+                                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                                           Visibility="{Binding HasEvidence, Converter={StaticResource BoolToVisibility}}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </StackPanel>
+        </DataTemplate>
     </UserControl.Resources>
 
     <Grid>

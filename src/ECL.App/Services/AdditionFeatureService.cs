@@ -1,0 +1,166 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+using System.IO;
+using Ecl.Additions;
+using Ecl.Core;
+
+namespace Ecl.App.Services;
+
+/// <summary>扩展功能页所需的真实安装/授权状态快照。</summary>
+public sealed record AdditionFeatureState(
+    bool Installed,
+    bool Enabled,
+    bool RequiredCapabilitiesGranted,
+    string? Version,
+    int? DataSchemaVersion,
+    IReadOnlyList<string> MissingCapabilities)
+{
+    public bool IsReady => Installed && Enabled && RequiredCapabilitiesGranted;
+}
+
+/// <summary>
+/// 工具中心扩展页面的受控入口（ADR 0032 §5、ADR 0053/0055）：页面只通过它查询安装/授权状态、
+/// 调用隔离运行时命令或读取经清单校验的 Data Addition 文件，不直接构造宿主进程或访问安装目录。
+/// </summary>
+public interface IAdditionFeatureService
+{
+    Task<Result<AdditionFeatureState>> GetStateAsync(AdditionId id, CancellationToken cancellationToken = default);
+
+    Task<Result<string?>> ExecuteCommandAsync(
+        AdditionId id,
+        string command,
+        string? payload = null,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<byte[]>> ReadDataFileAsync(
+        AdditionId id,
+        string relativePath,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>
+/// 默认实现：与扩展管理共享同一 <c>additions/</c> 目录下的安装记录与授权记录；
+/// 隔离运行时按需启动，未安装、禁用或缺少必需权限时在执行前拒绝。
+/// </summary>
+public sealed class AdditionFeatureService : IAdditionFeatureService, IAsyncDisposable
+{
+    private readonly AdditionStateStore _state;
+    private readonly AdditionCapabilityManager _capabilities;
+    private readonly AdditionDataStore _data;
+    private readonly AdditionRuntime _runtime;
+
+    public AdditionFeatureService(
+        IAppPaths paths,
+        IAdditionNetworkGateway network,
+        IAdditionInstanceGateway instances,
+        IAdditionCredentialGateway credentials)
+    {
+        ArgumentNullException.ThrowIfNull(paths);
+        ArgumentNullException.ThrowIfNull(network);
+        ArgumentNullException.ThrowIfNull(instances);
+        ArgumentNullException.ThrowIfNull(credentials);
+
+        var root = Path.Combine(paths.Root, "additions");
+        _state = new AdditionStateStore(Path.Combine(root, "installed.json"));
+        _capabilities = new AdditionCapabilityManager(new AdditionGrantStore(Path.Combine(root, "grants.json")));
+        _data = new AdditionDataStore(_state);
+        _runtime = new AdditionRuntime(
+            _state,
+            root,
+            AdditionCoreApi.Version,
+            capabilityManager: _capabilities,
+            gateways: new AdditionRuntimeGateways(network, instances, credentials));
+    }
+
+    public Task<Result<AdditionFeatureState>> GetStateAsync(
+        AdditionId id,
+        CancellationToken cancellationToken = default)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        var load = _state.Load();
+        if (load.IsCorrupt)
+        {
+            return Task.FromResult(Result<AdditionFeatureState>.Fail(
+                "additions.state_corrupt",
+                "扩展状态文件损坏，无法读取扩展状态。",
+                load.Error));
+        }
+
+        var record = load.Document.Additions.FirstOrDefault(item => item.Id == id);
+        if (record is null)
+        {
+            return Task.FromResult(Result<AdditionFeatureState>.Ok(new AdditionFeatureState(
+                false,
+                false,
+                false,
+                null,
+                null,
+                [])));
+        }
+
+        var states = _capabilities.GetStates(record);
+        if (!states.IsSuccess)
+        {
+            return Task.FromResult(Result<AdditionFeatureState>.Fail(states.Error!));
+        }
+
+        var missing = states.Value!
+            .Where(item => item.Declaration.Required && !item.Granted)
+            .Select(item => item.Definition.Id)
+            .ToArray();
+        return Task.FromResult(Result<AdditionFeatureState>.Ok(new AdditionFeatureState(
+            true,
+            record.Enabled,
+            missing.Length == 0,
+            record.Version.ToString(),
+            record.DataSchemaVersion,
+            missing)));
+    }
+
+    public async Task<Result<string?>> ExecuteCommandAsync(
+        AdditionId id,
+        string command,
+        string? payload = null,
+        CancellationToken cancellationToken = default)
+    {
+        var state = await GetStateAsync(id, cancellationToken).ConfigureAwait(false);
+        if (!state.IsSuccess)
+        {
+            return Result<string?>.Fail(state.Error!);
+        }
+
+        var value = state.Value!;
+        if (!value.Installed)
+        {
+            return Result<string?>.Fail("additions.not_installed", $"扩展 {id.Value} 未安装。");
+        }
+
+        if (!value.Enabled)
+        {
+            return Result<string?>.Fail("additions.disabled", $"扩展 {id.Value} 已禁用。");
+        }
+
+        if (!value.RequiredCapabilitiesGranted)
+        {
+            return Result<string?>.Fail(
+                "additions.capability_required_missing",
+                $"必需能力未获授权：{string.Join("、", value.MissingCapabilities)}；扩展不能启用或加载。");
+        }
+
+        var activated = await _runtime.ActivateAsync(id, cancellationToken).ConfigureAwait(false);
+        if (!activated.IsSuccess)
+        {
+            return Result<string?>.Fail(activated.Error!);
+        }
+
+        return await _runtime.ExecuteAsync(id, command, payload, cancellationToken).ConfigureAwait(false);
+    }
+
+    public Task<Result<byte[]>> ReadDataFileAsync(
+        AdditionId id,
+        string relativePath,
+        CancellationToken cancellationToken = default) =>
+        _data.ReadFileAsync(id, relativePath, cancellationToken: cancellationToken);
+
+    public ValueTask DisposeAsync() => _runtime.DisposeAsync();
+}
