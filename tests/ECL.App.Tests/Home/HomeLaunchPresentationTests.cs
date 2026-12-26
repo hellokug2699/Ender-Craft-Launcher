@@ -140,7 +140,7 @@ public sealed class HomeLaunchPresentationTests
 
         Assert.Contains("45", row.Note, StringComparison.Ordinal);
         Assert.Contains("20", row.Note, StringComparison.Ordinal);
-        Assert.Contains("不等于失败", row.Note, StringComparison.Ordinal);
+        Assert.Contains("仍在等待结果", row.Note, StringComparison.Ordinal);
     }
 }
 

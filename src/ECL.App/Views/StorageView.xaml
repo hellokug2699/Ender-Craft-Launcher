@@ -398,11 +398,6 @@
                 </ItemsControl.ItemTemplate>
             </ItemsControl>
 
-            <TextBlock Text="{loc:Loc Key=storage.privacy.note}"
-                       FontSize="12"
-                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
-                       TextWrapping="Wrap"
-                       Margin="2,8,2,24" />
         </StackPanel>
     </ScrollViewer>
 </UserControl>

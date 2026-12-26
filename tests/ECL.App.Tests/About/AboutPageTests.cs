@@ -109,7 +109,7 @@ public sealed class AboutPageTests
     }
 
     [Fact]
-    public async Task UnavailableCheckExplainsTheMissingPrerequisiteAndStaysRetryable()
+    public async Task UnavailableCheckOffersARetryWithoutExposingUpdateSourceInternals()
     {
         var host = new Host();
         host.Updates.Reports.Enqueue(new UpdateCheckReport(
@@ -125,7 +125,8 @@ public sealed class AboutPageTests
         await host.Page.CheckForUpdatesCommand.ExecuteAsync(null);
 
         Assert.Contains("未配置更新源", host.Page.UpdateStatusText);
-        Assert.Contains("ECL_UPDATE_FEED", host.Page.UpdateDetailText);
+        Assert.Contains("稍后重试", host.Page.UpdateDetailText);
+        Assert.DoesNotContain("ECL_UPDATE_FEED", host.Page.UpdateDetailText, StringComparison.Ordinal);
         Assert.True(host.Page.CanCheckForUpdates);
         Assert.True(host.Page.IsUpdateCheckButtonEnabled);
     }
@@ -268,6 +269,8 @@ public sealed class AboutPageTests
         Assert.DoesNotContain("<TabControl", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("Ender-Craft-Launcher-Core", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("DataDirectory", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("about.license.note", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("about.thirdParty.note", xaml, StringComparison.Ordinal);
     }
 
     private static InstalledAddition Installed(string id, bool enabled) =>

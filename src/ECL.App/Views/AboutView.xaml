@@ -233,11 +233,6 @@
                             Style="{StaticResource GhostButton}"
                             HorizontalAlignment="Left"
                             Margin="0,10,0,0" />
-                    <TextBlock Text="{loc:Loc Key=about.license.note}"
-                               FontSize="12"
-                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
-                               TextWrapping="Wrap"
-                               Margin="0,8,0,0" />
                 </StackPanel>
             </Border>
 
@@ -248,11 +243,6 @@
                     <ItemsControl ItemsSource="{Binding ThirdPartyComponents}"
                                   ItemTemplate="{StaticResource ThirdPartyComponentTemplate}"
                                   Margin="0,10,0,0" />
-                    <TextBlock Text="{loc:Loc Key=about.thirdParty.note}"
-                               FontSize="12"
-                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
-                               TextWrapping="Wrap"
-                               Margin="0,2,0,0" />
                 </StackPanel>
             </Border>
 

@@ -292,7 +292,6 @@
                     </Border>
                 </StackPanel>
 
-                <ContentControl Content="{Binding Boundaries}" />
             </StackPanel>
         </ScrollViewer>
     </Grid>

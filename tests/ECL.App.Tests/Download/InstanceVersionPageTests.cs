@@ -101,7 +101,7 @@ public sealed class InstanceVersionPageTests
         Assert.Equal("2 MB", vm.FabricApiItem.SizeText);
         Assert.Equal(DeploymentItemStatus.Idle, vm.FabricApiItem.Status);
         Assert.Equal(
-            "安装Fabric必须同时安装Fabric api才能正常加载模组",
+            "安装 Fabric 时需同时安装 Fabric API，才能正常加载模组。",
             vm.FabricApiNoticeText);
     }
 

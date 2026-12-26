@@ -122,7 +122,6 @@
                            Visibility="{Binding HasSystemMotionLimit, Converter={StaticResource BoolToVisibility}}" />
 
                 <!-- 固定边界：逐控件字号、字体导入等能力不在本页提供。 -->
-                <ContentControl Content="{Binding Boundaries}" />
             </StackPanel>
         </ScrollViewer>
     </Grid>

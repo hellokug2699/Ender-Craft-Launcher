@@ -225,7 +225,7 @@ public sealed class GameLaunchAndDownloadsPageTests
         autoRetry.BoolValue = true;
         Assert.True(maxAttempts.IsVisible);
 
-        // 旧的“未接入”缺口不再出现，改为真实控件 + 新的边界说明。
+        // 下载页只呈现真实设置，不再附加“尚未接入的能力”说明列表。
         var gapTitles = downloads.Sections
             .OfType<SettingsUnavailableSectionViewModel>()
             .SelectMany(gap => gap.Items)
@@ -233,7 +233,7 @@ public sealed class GameLaunchAndDownloadsPageTests
             .ToArray();
         Assert.DoesNotContain("自动重试与最大重试次数", gapTitles);
         Assert.DoesNotContain("下载限速", gapTitles);
-        Assert.Contains("关闭完整性校验", gapTitles);
+        Assert.Empty(gapTitles);
     }
 
     [Fact]

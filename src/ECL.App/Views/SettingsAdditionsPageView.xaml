@@ -615,7 +615,6 @@
                        Margin="0,18,0,10" />
 
             <!-- 权限、沙箱、注册目录与发布者验证的固定边界。 -->
-            <ContentControl Content="{Binding Boundaries}" />
         </StackPanel>
     </ScrollViewer>
 </UserControl>

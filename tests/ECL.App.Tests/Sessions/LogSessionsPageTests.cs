@@ -385,7 +385,7 @@ public sealed class LogSessionsPageTests : IDisposable
         await ui.InvokeAsync(() => vm.PollAsync()).Unwrap();
 
         Assert.True(vm.HasStallHint);
-        Assert.Contains("不能据此判定卡死", vm.StallHint);
+        Assert.Contains("加载、暂停或高负载", vm.StallHint);
 
         ui.Invoke(() =>
         {
@@ -400,7 +400,7 @@ public sealed class LogSessionsPageTests : IDisposable
         });
         await ui.InvokeAsync(() => vm.WaitForSourceLoadAsync()).Unwrap();
         await ui.InvokeAsync(() => vm.PollAsync()).Unwrap();
-        Assert.Contains("没有 stdout/stderr 采集", vm.StallHint);
+        Assert.Contains("控制台模式", vm.StallHint);
 
         ui.Invoke(() => vm.Dispose());
     }

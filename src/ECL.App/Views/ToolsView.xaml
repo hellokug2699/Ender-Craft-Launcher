@@ -112,7 +112,7 @@
                 <Border Style="{StaticResource Card}" Margin="0,0,0,10">
                     <StackPanel>
                         <TextBlock Text="共享 Instance Inventory 与用户快照" Style="{StaticResource SectionText}" />
-                        <TextBlock Text="扫描与快照均在本地完成；恢复通过实例事务执行，并默认先创建恢复前快照。安全扫描已迁入独立安全中心。"
+                        <TextBlock Text="扫描实例资源并创建或恢复用户快照。"
                                    FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"
                                    Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
@@ -192,7 +192,7 @@
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
                         <TextBlock Text="本地诊断中心" Style="{StaticResource SectionText}" />
-                        <TextBlock Text="只读取本地会话登记的日志与证据；默认不上传日志、存档或服务器地址，也不自行枚举实例目录。"
+                        <TextBlock Text="读取已登记会话的日志与证据，整理关键诊断结果。"
                                    FontSize="11" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap" Margin="0,4,0,0" />
                         <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                             <ComboBox ItemsSource="{Binding Instances}" SelectedItem="{Binding SelectedInstance}"

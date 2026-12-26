@@ -473,7 +473,6 @@
                     </StackPanel>
                 </Border>
 
-                <ContentControl Content="{Binding Boundaries}" Margin="0,16,0,0" />
             </StackPanel>
         </ScrollViewer>
     </Grid>

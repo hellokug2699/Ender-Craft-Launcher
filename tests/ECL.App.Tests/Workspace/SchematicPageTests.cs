@@ -155,7 +155,7 @@ public sealed class SchematicPageTests
         Assert.Contains("Addition", page.NbtExplorerHint);
         Assert.Contains("G-03", page.NbtExplorerHint);
         Assert.Contains("三维预览", page.RendererTitle);
-        Assert.Contains("Addition", page.RendererHint);
+        Assert.Contains("投影渲染扩展", page.RendererHint, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -256,7 +256,7 @@ public sealed class ModsPageTests
 
         Assert.False(viewModel.UpdateModCommand.CanExecute(viewModel.FilteredMods[0]));
         Assert.False(viewModel.UpdateSelectedCommand.CanExecute(null));
-        Assert.Contains("更新来源未实现", viewModel.UpdateUnavailableHint);
+        Assert.Equal("当前无法检查更新或安装新版本。", viewModel.UpdateUnavailableHint);
 
         viewModel.UpdateSelectedCommand.Execute(null);
     }

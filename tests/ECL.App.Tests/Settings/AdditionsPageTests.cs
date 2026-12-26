@@ -41,7 +41,7 @@ public sealed class AdditionsPageTests
     }
 
     [Fact]
-    public void EmptyStateExplainsThatNoCatalogIsBundled()
+    public void EmptyStateUsesConciseStatusMessages()
     {
         var host = new PageHost();
         host.Page.Activate();
@@ -49,7 +49,7 @@ public sealed class AdditionsPageTests
         Assert.False(host.Page.HasInstalled);
         Assert.False(host.Page.HasAvailable);
         Assert.Contains("尚未安装任何扩展", host.Page.InstalledEmptyMessage);
-        Assert.Contains("不内置官方目录", host.Page.AvailableEmptyMessage);
+        Assert.Equal("没有可安装的扩展。", host.Page.AvailableEmptyMessage);
         Assert.Contains("尚未读取官方扩展目录", host.Page.CatalogStatus);
     }
 
@@ -245,7 +245,7 @@ public sealed class AdditionsPageTests
 
         Assert.Empty(host.Page.Available);
         // 已知错误码走本地化文案；不会显示为“目录为空”。
-        Assert.Contains("没有内置官方扩展目录", host.Page.CatalogStatus);
+        Assert.Contains("尚未配置扩展目录", host.Page.CatalogStatus);
         Assert.DoesNotContain("目录中没有可安装", host.Page.CatalogStatus);
     }
 
@@ -369,7 +369,7 @@ public sealed class AdditionsPageTests
     }
 
     [Fact]
-    public void PermissionAndSandboxBoundariesAreDeclaredInsteadOfFaked()
+    public void InstallationNoteIsConciseInsteadOfExplainingUnavailableIsolation()
     {
         var host = new PageHost();
         host.Page.Activate();
@@ -382,9 +382,9 @@ public sealed class AdditionsPageTests
         Assert.DoesNotContain("ADR", host.Page.Boundaries.Items[2].Reason, StringComparison.Ordinal);
         Assert.Contains("发布者", host.Page.Boundaries.Items[3].Title);
 
-        // 安装确认不冒充逐项授权，也不宣称已获得权限或隔离。
-        Assert.Contains("逐项授权", host.Page.AuthorizationNote);
-        Assert.Contains("不会把扩展描述为已隔离", host.Page.AuthorizationNote);
+        Assert.Equal("安装与更新会先展示计划，并在确认后执行。", host.Page.AuthorizationNote);
+        Assert.DoesNotContain("逐项授权", host.Page.AuthorizationNote, StringComparison.Ordinal);
+        Assert.DoesNotContain("沙箱", host.Page.AuthorizationNote, StringComparison.Ordinal);
     }
 
     [Fact]

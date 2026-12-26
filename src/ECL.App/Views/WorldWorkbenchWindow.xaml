@@ -23,7 +23,7 @@
             </Grid.ColumnDefinitions>
             <StackPanel>
                 <TextBlock Text="{Binding InstanceName}" Style="{StaticResource TitleText}" FontSize="24" />
-                <TextBlock Text="存档、服务器、世界诊断与只读地图。所有浏览操作不会修改世界数据。"
+                <TextBlock Text="存档、服务器、世界诊断与只读地图。"
                            Style="{StaticResource SubtitleText}"
                            Margin="0,5,0,0" />
             </StackPanel>
@@ -147,7 +147,7 @@
                                         </Image>
                                     </ScrollViewer>
                                 </Border>
-                                <TextBlock Text="地图来自磁盘上实际保存的区块。未知生物群系/方块使用独立颜色，不会冒充原版内容；诊断标记以红框叠加。"
+                                <TextBlock Text="地图显示已保存的区块、生物群系与方块；诊断标记以红框叠加。"
                                            Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                            FontSize="12"
                                            Margin="0,6,0,0"
@@ -166,7 +166,7 @@
                     </Grid.RowDefinitions>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                         <Button Content="查询服务器状态" Command="{Binding PingServersCommand}" Style="{StaticResource PrimaryButton}" />
-                        <TextBlock Text="查询只读取 servers.dat 并连接服务器，不会启动 Minecraft。"
+                        <TextBlock Text="读取 servers.dat 并查询服务器状态。"
                                    Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                    FontSize="12"
                                    VerticalAlignment="Center"
@@ -210,7 +210,7 @@
                     </Grid.RowDefinitions>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                         <Button Content="分析日志与崩溃报告" Command="{Binding AnalyzeDiagnosticsCommand}" Style="{StaticResource PrimaryButton}" />
-                        <TextBlock Text="日志异常不等于存档损坏；定位可信度与风险等级分开显示。"
+                        <TextBlock Text="查看存档相关的日志异常、定位可信度与风险等级。"
                                    Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                    FontSize="12"
                                    VerticalAlignment="Center"
@@ -247,7 +247,7 @@
                     </Grid.RowDefinitions>
                     <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                         <Button Content="清空最近访问" Command="{Binding ClearRecentCommand}" Style="{StaticResource GhostButton}" />
-                        <TextBlock Text="仅保存在本机，不写入游戏存档，也不上传。"
+                        <TextBlock Text="最近访问记录保存在本机。"
                                    Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                    FontSize="12"
                                    VerticalAlignment="Center"

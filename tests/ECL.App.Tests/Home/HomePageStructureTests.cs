@@ -45,6 +45,16 @@ public sealed class HomePageStructureTests
     }
 
     [Fact]
+    public void InstancesViewDoesNotShowHistoricalMigrationOrSourcePolicyHints()
+    {
+        var xaml = ReadSource("src/ECL.App/Views/InstancesView.xaml");
+
+        Assert.DoesNotContain("instances.createMovedHint", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("instances.installMovedHint", xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("instances.sources.hint", xaml, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void HomeViewNoLongerContainsRemovedDuplicateBlocks()
     {
         var xaml = ReadSource("src/ECL.App/Views/HomeView.xaml");

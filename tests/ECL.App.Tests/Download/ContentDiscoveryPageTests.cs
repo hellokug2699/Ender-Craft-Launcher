@@ -180,7 +180,7 @@ public sealed class ContentDiscoveryPageTests
         Assert.True(page.IsSearchInputInvalid);
         await page.SearchCommand.ExecuteAsync(null);
         Assert.Equal(0, harness.Search.Calls);
-        Assert.Equal("搜索只支持英文输入；中文输入不会被提交。", page.StatusMessage);
+        Assert.Equal("搜索使用英文关键词。", page.StatusMessage);
 
         page.Query = "sodium";
         Assert.False(page.IsSearchInputInvalid);

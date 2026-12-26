@@ -20,21 +20,17 @@ namespace Ecl.App.ViewModels.Settings;
 /// 这里按 Approved 页面规格做一次呈现层映射：页面 → 分组 → 设置键。
 /// 映射只决定“哪个键显示在哪一页”，不复制默认值、校验或持久化语义（ADR 0002）。
 ///
-/// 未实现的分类不创建空页，只保留导航项和准确的不可用原因；
-/// 规格要求但当前版本没有底层能力的项集中列在“尚未接入的能力”分组，不放置不生效的控件。
+/// 未实现的分类不创建空页，只保留导航项和准确的不可用原因。
 /// </summary>
 public static class SettingsPageCatalog
 {
     private sealed record GroupSpec(string TitleKey, string[] OptionKeys);
 
-    private sealed record GapSpec(string TitleKey, string ReasonKey);
-
     private sealed record PageSpec(
         string Key,
         string TitleKey,
         string SubtitleKey,
-        GroupSpec[] Groups,
-        GapSpec[] Gaps);
+        GroupSpec[] Groups);
 
     /// <summary>
     /// D-01：Stable/Beta 是现有 main/dev 频道的展示名与别名。旧值（例如 "stable"）
@@ -58,12 +54,6 @@ public static class SettingsPageCatalog
                 new("settings.page.downloads.group.source", ["network.downloadSource"]),
                 new("settings.page.downloads.group.concurrency", ["network.maxConcurrentDownloads", "network.speedLimitMbps"]),
                 new("settings.page.downloads.group.retry", ["network.autoRetry", "network.maxRetryAttempts"]),
-            ],
-            [
-                new("settings.page.downloads.gap.autoInstall.title", "settings.page.downloads.gap.autoInstall.reason"),
-                new("settings.page.downloads.gap.integrity.title", "settings.page.downloads.gap.integrity.reason"),
-                new("settings.page.downloads.gap.mirror.title", "settings.page.downloads.gap.mirror.reason"),
-                new("settings.page.downloads.gap.cache.title", "settings.page.downloads.gap.cache.reason"),
             ]),
     ];
 
@@ -186,17 +176,6 @@ public static class SettingsPageCatalog
                 .ToArray();
             options.AddRange(groupOptions);
             sections.Add(new SettingsOptionGroupViewModel(localizer.Get(group.TitleKey), groupOptions));
-        }
-
-        if (spec.Gaps.Length > 0)
-        {
-            sections.Add(new SettingsUnavailableSectionViewModel(
-                localizer.Get("settings.page.gap.title"),
-                spec.Gaps
-                    .Select(gap => new SettingsUnavailableItemViewModel(
-                        localizer.Get(gap.TitleKey),
-                        localizer.Get(gap.ReasonKey)))
-                    .ToArray()));
         }
 
         return new SettingsOptionsPageViewModel(

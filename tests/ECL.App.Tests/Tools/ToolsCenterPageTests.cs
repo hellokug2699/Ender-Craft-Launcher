@@ -47,7 +47,7 @@ public sealed class ToolsCenterPageTests
         Assert.Equal("1.2.0", alpha.VersionText);
         Assert.Equal("功能扩展", alpha.TypeText);
         Assert.Equal("已启用", alpha.StatusText);
-        Assert.Contains("Addition Runtime", alpha.Note);
+        Assert.Contains("暂无可用工具工作区", alpha.Note, StringComparison.Ordinal);
 
         var beta = host.Page.InstalledAdditions[1];
         Assert.Equal("数据扩展", beta.TypeText);
