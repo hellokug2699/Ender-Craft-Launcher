@@ -47,8 +47,9 @@ public sealed class DiagnosticEngine
     }
 
     /// <summary>执行一次本地诊断。不会因知识库/输入问题抛出异常。</summary>
-    public DiagnosticReport Analyze(DiagnosticAnalysisRequest request)
+    public DiagnosticReport Analyze(DiagnosticAnalysisRequest request, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
         if (request is null)
         {
             request = new DiagnosticAnalysisRequest();
@@ -150,6 +151,7 @@ public sealed class DiagnosticEngine
         {
             foreach (var rule in knowledgeBase.Rules)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (rule.Disabled)
                 {
                     continue;
@@ -171,7 +173,7 @@ public sealed class DiagnosticEngine
                 }
 
                 var compiled = new CompiledRule(rule, pattern!, requiredAny, requiredAll);
-                var finding = AnalyzeRule(compiled, events, knowledgeBase.KnowledgeVersion, requiredFacts, warnings);
+                var finding = AnalyzeRule(compiled, events, knowledgeBase.KnowledgeVersion, requiredFacts, warnings, cancellationToken);
                 if (finding is not null)
                 {
                     findings.Add(finding);
@@ -223,7 +225,8 @@ public sealed class DiagnosticEngine
         IReadOnlyList<ParsedLogEvent> events,
         string knowledgeVersion,
         IReadOnlyList<DiagnosticFact> requiredFacts,
-        List<string> warnings)
+        List<string> warnings,
+        CancellationToken cancellationToken)
     {
         var rule = compiled.Rule;
         var evidence = new List<DiagnosticEvidence>();
@@ -233,7 +236,8 @@ public sealed class DiagnosticEngine
 
         foreach (var logEvent in events)
         {
-            var match = Match(compiled, logEvent, out var eventTimedOut);
+            cancellationToken.ThrowIfCancellationRequested();
+            var match = Match(compiled, logEvent, cancellationToken, out var eventTimedOut);
             if (eventTimedOut)
             {
                 timedOut = true;
@@ -346,6 +350,7 @@ public sealed class DiagnosticEngine
     private static IReadOnlyList<SourceLine>? Match(
         CompiledRule compiled,
         ParsedLogEvent logEvent,
+        CancellationToken cancellationToken,
         out bool timedOut)
     {
         timedOut = false;
@@ -358,6 +363,7 @@ public sealed class DiagnosticEngine
         var matched = new List<SourceLine>();
         foreach (var line in lines)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             if (TryIsMatch(compiled.Pattern, line.Text, out var lineTimedOut))
             {
                 matched.Add(line);
@@ -378,6 +384,7 @@ public sealed class DiagnosticEngine
             var satisfied = false;
             foreach (var line in lines)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 if (TryIsMatch(required, line.Text, out var lineTimedOut))
                 {
                     satisfied = true;
@@ -401,6 +408,7 @@ public sealed class DiagnosticEngine
             var satisfied = false;
             foreach (var line in lines)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 foreach (var required in compiled.RequiredAny)
                 {
                     if (TryIsMatch(required, line.Text, out var lineTimedOut))

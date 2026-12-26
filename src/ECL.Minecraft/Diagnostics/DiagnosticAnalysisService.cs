@@ -223,10 +223,16 @@ public sealed class DiagnosticAnalysisService : IDiagnosticAnalysisService
         _logger = logger;
     }
 
-    public async Task<Result<DiagnosticReport>> AnalyzeAsync(
+    public Task<Result<DiagnosticReport>> AnalyzeAsync(
         string instanceId,
         DiagnosticAnalysisOptions? options = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        Task.Run(() => AnalyzeCoreAsync(instanceId, options, cancellationToken), cancellationToken);
+
+    private async Task<Result<DiagnosticReport>> AnalyzeCoreAsync(
+        string instanceId,
+        DiagnosticAnalysisOptions? options,
+        CancellationToken cancellationToken)
     {
         options ??= new DiagnosticAnalysisOptions();
 
@@ -260,8 +266,21 @@ public sealed class DiagnosticAnalysisService : IDiagnosticAnalysisService
             LoadSessionEvidence(session, evidence, warnings, issues);
             AddSharedLogWarnings(session, evidence, warnings);
 
-            foreach (var item in evidence)
+            const int maxReadableArtifacts = 8;
+            var readableCount = 0;
+            var skippedCount = 0;
+            foreach (var item in evidence
+                         .OrderBy(item => item.Artifact.Kind == SessionArtifactKinds.RotatedLog)
+                         .ThenByDescending(item => item.Artifact.ObservedAtUtc))
             {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (item.Availability is SessionSourceAvailability.Available or SessionSourceAvailability.Partial &&
+                    ++readableCount > maxReadableArtifacts)
+                {
+                    skippedCount++;
+                    continue;
+                }
+
                 await ReadEvidenceAsync(
                         session,
                         item,
@@ -272,6 +291,13 @@ public sealed class DiagnosticAnalysisService : IDiagnosticAnalysisService
                         issues,
                         cancellationToken)
                     .ConfigureAwait(false);
+            }
+
+            if (skippedCount > 0)
+            {
+                const string message = "已达到单次诊断的证据读取上限。原始文件仍可在日志页查看。";
+                warnings.Add($"{message}（{skippedCount} 项未读取）");
+                issues.Add(new DiagnosticInputIssue(session.SessionId, "diagnostics.evidence_limit", message));
             }
 
             if (evidence.Count == 0)
@@ -307,6 +333,7 @@ public sealed class DiagnosticAnalysisService : IDiagnosticAnalysisService
             }
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         var knowledgeBase = LoadKnowledgeBase(options.KnowledgeBasePath, warnings);
         var environment = BuildEnvironment(instance, session);
 
@@ -323,8 +350,9 @@ public sealed class DiagnosticAnalysisService : IDiagnosticAnalysisService
             SessionId = session?.SessionId,
             Facts = facts,
             WorldTargets = worldTargets,
-        });
+        }, cancellationToken);
 
+        cancellationToken.ThrowIfCancellationRequested();
         if (options.SaveHistory)
         {
             var saved = _history.Save(report);
@@ -542,11 +570,12 @@ public sealed class DiagnosticAnalysisService : IDiagnosticAnalysisService
             return;
         }
 
-        if (chunk.HasMoreBefore)
+        if (chunk.HasMoreBefore || chunk.HasMoreAfter || chunk.SkippedPartialLine)
         {
             warnings.Add($"{displayName}：证据超过单次读取上限，报告中的行号相对于已读取片段。");
         }
 
+        cancellationToken.ThrowIfCancellationRequested();
         var text = string.Join('\n', chunk.Lines);
         ParseEvidenceText(
             displayName,

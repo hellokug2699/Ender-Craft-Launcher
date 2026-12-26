@@ -88,6 +88,36 @@ public sealed class LogSessionsResponsivenessTests : IDisposable
     }
 
     [Fact]
+    public async Task ClosingReaderCancelsPendingReadOnDispatcher()
+    {
+        using var ui = new UiThread();
+        var session = CreateSession("cancel", "1.21.1");
+        File.WriteAllText(Path.Combine(session.DirectoryPath, "game.log"), "evidence\n");
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cancelled = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reader = new ThreadTrackingLogReader(new SessionLogReader())
+        {
+            OnReadLatest = async (token) =>
+            {
+                using var registration = token.Register(() => cancelled.TrySetResult());
+                started.TrySetResult();
+                await Task.Delay(Timeout.InfiniteTimeSpan, token);
+                throw new InvalidOperationException();
+            },
+        };
+        var vm = await ui.InvokeAsync(() => CreateViewModel(reader: reader));
+        ui.Invoke(() => vm.Activate());
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
+
+        ui.Invoke(() => vm.Dispose());
+
+        await cancelled.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        await ui.InvokeAsync(() => vm.WaitForSourceLoadAsync()).Unwrap();
+        Assert.Empty(await ui.InvokeAsync(() => vm.Lines.ToArray()));
+        Assert.Equal("evidence\n", File.ReadAllText(Path.Combine(session.DirectoryPath, "game.log")));
+    }
+
+    [Fact]
     public void TheLogListUsesRealVirtualization()
     {
         var xaml = ReadSource("src/ECL.App/Views/LogSessionsView.xaml");
@@ -229,6 +259,8 @@ public sealed class LogSessionsResponsivenessTests : IDisposable
     /// <summary>记录来源/证据清单读取线程；正文读取转发给真实阅读器。</summary>
     private sealed class ThreadTrackingLogReader(ISessionLogReader inner) : ISessionLogReader
     {
+        public Func<CancellationToken, Task<SessionLogChunk>>? OnReadLatest { get; init; }
+
         public int DescribeSourcesThreadId { get; private set; }
 
         public int DescribeEvidenceThreadId { get; private set; }
@@ -250,7 +282,7 @@ public sealed class LogSessionsResponsivenessTests : IDisposable
             SessionLogSourceKind kind,
             int maxBytes = SessionLogReader.DefaultChunkBytes,
             CancellationToken cancellationToken = default) =>
-            inner.ReadLatestAsync(session, kind, maxBytes, cancellationToken);
+            OnReadLatest?.Invoke(cancellationToken) ?? inner.ReadLatestAsync(session, kind, maxBytes, cancellationToken);
 
         public Task<SessionLogChunk> ReadFromAsync(
             GameLogSession session,

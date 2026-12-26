@@ -68,6 +68,7 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
     private int _maxLines = MaxLines;
     private bool _disposed;
     private bool _polling;
+    private bool _draining;
     private bool _loadingDisplayPreferences;
     private long _sourceOffset;
     private long _sourceWindowStart;
@@ -90,7 +91,7 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
     private CancellationTokenSource? _searchCancellation;
     private int _searchVersion;
     /// <summary>来源/会话切换代次：异步读取返回时若代次已变，丢弃过期结果，避免旧来源覆盖新视图。</summary>
-    private int _loadGeneration;
+    private CancellationTokenSource _sourceCancellation = new();
     private CancellationTokenSource? _filterDebounce;
     // 小集合直接同步搜索（测试与低延迟），大集合才移出 UI 线程，避免每次键入都等待全量扫描。
     private const int SynchronousSearchThreshold = 4000;
@@ -746,6 +747,11 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
 
     partial void OnSelectedSessionChanged(LogSessionRowViewModel? value)
     {
+        if (_disposed)
+        {
+            return;
+        }
+
         if (!_suppressFilterRefresh &&
             value is not null &&
             _targetSessionId is { Length: > 0 } target &&
@@ -755,6 +761,7 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
             SetTargetUnavailable(string.Empty);
         }
 
+        ResetSourceRead();
         ClearLoadedLines();
         Evidence.Clear();
         Sources.Clear();
@@ -785,7 +792,7 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
     }
 
     private bool IsCurrentSession(LogSessionRowViewModel row) =>
-        ReferenceEquals(SelectedSession, row);
+        !_disposed && ReferenceEquals(SelectedSession, row);
 
     /// <summary>
     /// 读取来源/证据清单需要访问磁盘（文件存在性、大小与写入时间）。放到后台线程，
@@ -995,8 +1002,13 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         // F-09 S5：换来源重新判定，避免把另一个来源的静默算到当前来源上。
         SetStallHint(string.Empty);
 
-        if (value is null)
+        if (value is null || _disposed)
         {
+            if (!_disposed)
+            {
+                ResetSourceRead();
+            }
+
             return;
         }
 
@@ -1035,7 +1047,7 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
             return;
         }
 
-        var generation = ++_loadGeneration;
+        var cancellationToken = ResetSourceRead();
         ClearLoadedLines();
         _evidenceArtifact = null;
 
@@ -1069,8 +1081,8 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
                 return;
             }
 
-            var loaded = await _reader.ReadLatestAsync(row.Session, source.Kind, InitialChunkBytes);
-            if (generation != _loadGeneration || !IsCurrent(row, source))
+            var loaded = await _reader.ReadLatestAsync(row.Session, source.Kind, InitialChunkBytes, cancellationToken);
+            if (cancellationToken.IsCancellationRequested || !IsCurrent(row, source))
             {
                 return;
             }
@@ -1078,8 +1090,8 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
             _sourceWindowStart = loaded.StartOffset;
             _sourceOffset = loaded.EndOffset;
             HasOlderLines = loaded.HasMoreBefore;
-            await AppendLinesAsync(loaded.Lines, initial: true).ConfigureAwait(true);
-            if (generation != _loadGeneration)
+            await AppendLinesAsync(loaded.Lines, initial: true, cancellationToken).ConfigureAwait(true);
+            if (cancellationToken.IsCancellationRequested)
             {
                 return;
             }
@@ -1095,8 +1107,16 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
                 RequestScrollToEnd();
             }
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
+            if (cancellationToken.IsCancellationRequested || !IsCurrent(row, source))
+            {
+                return;
+            }
+
             _logger.LogWarning(exception, "读取日志来源失败：{SessionId}", row.Id);
             StatusMessage = _localizer.Get("logs.readError", exception.Message);
         }
@@ -1123,7 +1143,7 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         LogEvidenceRowViewModel evidence,
         SessionEvidenceAnchor anchor)
     {
-        var generation = ++_loadGeneration;
+        var cancellationToken = ResetSourceRead();
         ClearLoadedLines();
         SelectedEvidence = evidence;
         _evidenceArtifact = evidence.Artifact;
@@ -1133,9 +1153,9 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         try
         {
             var chunk = await _reader
-                .ReadEvidenceAsync(row.Session, evidence.Artifact, InitialChunkBytes, anchor)
+                .ReadEvidenceAsync(row.Session, evidence.Artifact, InitialChunkBytes, anchor, cancellationToken)
                 .ConfigureAwait(true);
-            if (generation != _loadGeneration || !IsCurrent(row, source))
+            if (cancellationToken.IsCancellationRequested || !IsCurrent(row, source))
             {
                 return;
             }
@@ -1144,8 +1164,8 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
             _sourceOffset = chunk.EndOffset;
             HasOlderLines = chunk.HasMoreBefore;
             HasNewerLines = chunk.HasMoreAfter;
-            await AppendLinesAsync(chunk.Lines, initial: true).ConfigureAwait(true);
-            if (generation != _loadGeneration)
+            await AppendLinesAsync(chunk.Lines, initial: true, cancellationToken).ConfigureAwait(true);
+            if (cancellationToken.IsCancellationRequested)
             {
                 return;
             }
@@ -1161,8 +1181,16 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
                 RequestScrollToEnd();
             }
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
+            if (cancellationToken.IsCancellationRequested || !IsCurrent(row, source))
+            {
+                return;
+            }
+
             _logger.LogWarning(
                 exception,
                 "读取证据失败：{SessionId} {Kind}",
@@ -1212,7 +1240,15 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         };
 
     private bool IsCurrent(LogSessionRowViewModel row, LogSourceViewModel source) =>
-        ReferenceEquals(SelectedSession, row) && ReferenceEquals(SelectedSource, source);
+        IsCurrentSession(row) && ReferenceEquals(SelectedSource, source);
+
+    private CancellationToken ResetSourceRead()
+    {
+        _sourceCancellation.Cancel();
+        _sourceCancellation.Dispose();
+        _sourceCancellation = new CancellationTokenSource();
+        return _sourceCancellation.Token;
+    }
 
     private void ClearLoadedLines()
     {
@@ -1233,7 +1269,7 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
     /// 增量追加日志行。解析（每行最多 4 个正则）放到后台线程；UI 线程只做有界增量插入，
     /// 不再每次清空并重建整个可见集合，也不逐行 <c>RemoveAt(0)</c>（logs.md §9 背压与锚点）。
     /// </summary>
-    private async Task AppendLinesAsync(IReadOnlyList<string> rawLines, bool initial)
+    private async Task AppendLinesAsync(IReadOnlyList<string> rawLines, bool initial, CancellationToken cancellationToken)
     {
         if (rawLines.Count == 0)
         {
@@ -1242,7 +1278,6 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
 
         var createdAt = SelectedSession?.Manifest.CreatedAtUtc ?? DateTimeOffset.UtcNow;
         var startNumber = _allLines.Count + 1;
-        var generation = _loadGeneration;
 
         var parsed = await Task.Run(() =>
         {
@@ -1250,14 +1285,15 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
             var number = startNumber;
             foreach (var raw in rawLines)
             {
+                cancellationToken.ThrowIfCancellationRequested();
                 list.Add(new LogLineViewModel(number++, LogLineParser.Parse(raw, createdAt)));
             }
 
             return list;
-        }).ConfigureAwait(true);
+        }, cancellationToken).ConfigureAwait(true);
 
         // 读取期间会话/来源可能已切换：过期结果直接丢弃，不能写进新视图。
-        if (_disposed || generation != _loadGeneration)
+        if (_disposed || cancellationToken.IsCancellationRequested)
         {
             return;
         }
@@ -1642,6 +1678,7 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
             return;
         }
 
+        var cancellationToken = _sourceCancellation.Token;
         try
         {
             // 证据同样按真实字节偏移分页；重新读取末尾会重复追加同一段内容。
@@ -1650,8 +1687,25 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
                     row.Session,
                     _evidenceArtifact!,
                     _sourceWindowStart,
-                    InitialChunkBytes)
-                : await _reader.ReadBeforeAsync(row.Session, source.Kind, _sourceWindowStart, InitialChunkBytes);
+                    InitialChunkBytes, cancellationToken)
+                : await _reader.ReadBeforeAsync(row.Session, source.Kind, _sourceWindowStart, InitialChunkBytes, cancellationToken);
+            cancellationToken.ThrowIfCancellationRequested();
+            if (chunk.Error is { } error)
+            {
+                StatusMessage = _localizer.Get("logs.readError", error);
+                return;
+            }
+
+            var createdAt = row.Manifest.CreatedAtUtc;
+            var prepended = await Task.Run(() => chunk.Lines
+                .Select(raw => LogLineParser.Parse(raw, createdAt))
+                .Select(parsed => new LogLineViewModel(0, parsed))
+                .ToList(), cancellationToken).ConfigureAwait(true);
+            if (cancellationToken.IsCancellationRequested || !IsCurrent(row, source))
+            {
+                return;
+            }
+
             if (chunk.Lines.Count == 0)
             {
                 HasOlderLines = false;
@@ -1665,14 +1719,11 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
                 HasNewerLines = chunk.HasMoreAfter;
             }
 
-            var createdAt = row.Manifest.CreatedAtUtc;
-            var prepended = await Task.Run(() => chunk.Lines
-                .Select(raw => LogLineParser.Parse(raw, createdAt))
-                .Select(parsed => new LogLineViewModel(0, parsed))
-                .ToList()).ConfigureAwait(true);
-            if (SelectedSession != row || SelectedSource != source)
+            var capacity = Math.Max(0, _maxLines - _allLines.Count);
+            if (prepended.Count > capacity)
             {
-                return;
+                prepended.RemoveRange(0, prepended.Count - capacity);
+                HasOlderLines = true;
             }
 
             _allLines.InsertRange(0, prepended);
@@ -1682,8 +1733,16 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
             UpdateLoadedRangeText();
             StatusMessage = _localizer.Get("logs.loadedOlder", prepended.Count);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
+            if (cancellationToken.IsCancellationRequested || !IsCurrent(row, source))
+            {
+                return;
+            }
+
             StatusMessage = _localizer.Get("logs.readError", exception.Message);
         }
     }
@@ -1700,13 +1759,20 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
             return;
         }
 
+        var cancellationToken = _sourceCancellation.Token;
         try
         {
             var chunk = await _reader
-                .ReadEvidenceAfterAsync(row.Session, artifact, _sourceOffset, InitialChunkBytes)
+                .ReadEvidenceAfterAsync(row.Session, artifact, _sourceOffset, InitialChunkBytes, cancellationToken)
                 .ConfigureAwait(true);
-            if (!IsCurrent(row, source))
+            if (cancellationToken.IsCancellationRequested || !IsCurrent(row, source))
             {
+                return;
+            }
+
+            if (chunk.Error is { } error)
+            {
+                StatusMessage = _localizer.Get("logs.readError", error);
                 return;
             }
 
@@ -1719,8 +1785,8 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
             _sourceOffset = chunk.EndOffset;
             HasNewerLines = chunk.HasMoreAfter;
             var beforeCount = _allLines.Count;
-            await AppendLinesAsync(chunk.Lines, initial: false).ConfigureAwait(true);
-            if (!IsCurrent(row, source))
+            await AppendLinesAsync(chunk.Lines, initial: false, cancellationToken).ConfigureAwait(true);
+            if (cancellationToken.IsCancellationRequested || !IsCurrent(row, source))
             {
                 return;
             }
@@ -1735,8 +1801,16 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
                 StatusMessage = _localizer.Get("logs.loadedNewer", chunk.Lines.Count);
             }
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
+            if (cancellationToken.IsCancellationRequested || !IsCurrent(row, source))
+            {
+                return;
+            }
+
             StatusMessage = _localizer.Get("logs.readError", exception.Message);
         }
     }
@@ -2089,7 +2163,12 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         _polling = true;
         try
         {
-            var current = _sessions.Get(row.Id);
+            var current = await Task.Run(() => _sessions.Get(row.Id)).ConfigureAwait(true);
+            if (!IsCurrentSession(row))
+            {
+                return;
+            }
+
             if (current is null)
             {
                 SetTargetUnavailable(_localizer.Get("logs.targetUnavailable", row.Id));
@@ -2121,7 +2200,10 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
             }
 
             await DrainPendingAsync();
-            UpdateStallHint(row, source);
+            if (IsCurrent(row, source))
+            {
+                UpdateStallHint(row, source);
+            }
         }
         finally
         {
@@ -2351,18 +2433,20 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
 
     private async Task DrainPendingAsync()
     {
-        if (SelectedSession is not { } row ||
+        if (_disposed || _draining || !_sourceLoad.IsCompleted || SelectedSession is not { } row ||
             SelectedSource is not { IsAvailable: true, IsEvidence: false } source)
         {
             return;
         }
 
+        var cancellationToken = _sourceCancellation.Token;
+        _draining = true;
         try
         {
             for (var attempt = 0; attempt < 8; attempt++)
             {
-                var chunk = await _reader.ReadFromAsync(row.Session, source.Kind, _sourceOffset, PollChunkBytes);
-                if (!IsCurrent(row, source))
+                var chunk = await _reader.ReadFromAsync(row.Session, source.Kind, _sourceOffset, PollChunkBytes, cancellationToken);
+                if (cancellationToken.IsCancellationRequested || !IsCurrent(row, source))
                 {
                     return;
                 }
@@ -2380,29 +2464,44 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
                     _sourceWindowStart = 0;
                     ClearLoadedLines();
                     await LoadSourceAsync(source);
-                    StatusMessage = _localizer.Get("logs.rotated");
+                    if (IsCurrent(row, source))
+                    {
+                        StatusMessage = _localizer.Get("logs.rotated");
+                    }
                     return;
                 }
 
                 if (chunk.Lines.Count > 0)
                 {
                     _sourceOffset = chunk.EndOffset;
-                    await AppendLinesAsync(chunk.Lines, initial: false).ConfigureAwait(true);
+                    await AppendLinesAsync(chunk.Lines, initial: false, cancellationToken).ConfigureAwait(true);
                 }
                 else
                 {
                     _sourceOffset = chunk.EndOffset;
                 }
 
-                if (!chunk.HasMoreAfter)
+                if (cancellationToken.IsCancellationRequested || !chunk.HasMoreAfter)
                 {
                     break;
                 }
             }
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
+            if (cancellationToken.IsCancellationRequested || !IsCurrent(row, source))
+            {
+                return;
+            }
+
             SetSourceWarning(exception.Message);
+        }
+        finally
+        {
+            _draining = false;
         }
     }
 
@@ -2752,6 +2851,8 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         _disposed = true;
         _timer.Stop();
         _timer.Tick -= OnTimerTick;
+        _sourceCancellation.Cancel();
+        _sourceCancellation.Dispose();
         _pressure.LevelChanged -= OnPressureChanged;
         _searchCancellation?.Cancel();
         _searchCancellation?.Dispose();
