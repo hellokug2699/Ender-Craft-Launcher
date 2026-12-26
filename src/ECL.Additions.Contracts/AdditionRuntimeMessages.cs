@@ -47,6 +47,8 @@ public sealed class AdditionRuntimeHostRequestMessage
     public string? Path { get; init; }
 
     public string? ContentBase64 { get; init; }
+
+    public string? ArgumentJson { get; init; }
 }
 
 public sealed class AdditionRuntimeHostResponseMessage
@@ -62,6 +64,8 @@ public sealed class AdditionRuntimeHostResponseMessage
     public string? ErrorMessage { get; init; }
 
     public string? ContentBase64 { get; init; }
+
+    public string? Payload { get; init; }
 }
 
 public sealed class AdditionRuntimeCommandMessage
@@ -89,6 +93,20 @@ public sealed class AdditionRuntimeCommandResponseMessage
 
     public string? ErrorMessage { get; init; }
 }
+
+public sealed record AdditionHttpRequestArgument(
+    string Method,
+    string Url,
+    Dictionary<string, string>? Headers = null);
+
+public sealed record AdditionInstanceArgument(string InstanceId);
+
+public sealed record AdditionCredentialArgument(string Operation, string? PayloadJson = null);
+
+public sealed record AdditionHttpResponseMetadata(
+    int StatusCode,
+    string? ContentType = null,
+    string? Location = null);
 
 /// <summary>按帧内 type 字段分派到严格 DTO，避免反序列化时静默忽略未知字段。</summary>
 public static class AdditionRuntimeFrame

@@ -202,7 +202,10 @@ public static class AdditionCatalogParser
                 capability.Id,
                 capability.Version!,
                 capability.Required,
-                capability.Purpose));
+                capability.Purpose)
+            {
+                Targets = capability.Targets?.ToArray() ?? [],
+            });
         }
 
         if (type == AdditionType.Data && item.DataSchemaVersion is null or <= 0)
@@ -269,6 +272,7 @@ public static class AdditionCatalogParser
             Version = capability.Version,
             Required = capability.Required,
             Purpose = capability.Purpose,
+            Targets = capability.Targets.Count == 0 ? null : capability.Targets.ToList(),
         }).ToList(),
     };
 
@@ -338,6 +342,8 @@ public static class AdditionCatalogParser
         public bool Required { get; init; }
 
         public string? Purpose { get; init; }
+
+        public List<string>? Targets { get; init; }
     }
 
     private sealed class PackageDto
@@ -456,7 +462,10 @@ public static class AdditionPackageManifestParser
                 capability.Id,
                 capability.Version!,
                 capability.Required,
-                capability.Purpose));
+                capability.Purpose)
+            {
+                Targets = capability.Targets?.ToArray() ?? [],
+            });
         }
 
         return Result<AdditionPackageManifest>.Ok(new AdditionPackageManifest(
@@ -509,6 +518,8 @@ public static class AdditionPackageManifestParser
         public bool Required { get; init; }
 
         public string? Purpose { get; init; }
+
+        public List<string>? Targets { get; init; }
     }
 }
 

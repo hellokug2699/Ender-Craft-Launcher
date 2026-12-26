@@ -278,6 +278,9 @@ public sealed partial class AdditionCapabilityConsentViewModel : ObservableObjec
         IdText = $"{capability.Definition.Id} {capability.Definition.Version}";
         Description = capability.Definition.Description;
         ScopeText = localizer.Get("settings.page.additions.consent.scope", capability.Definition.Scope);
+        TargetsText = capability.Declaration.Targets.Count == 0
+            ? string.Empty
+            : localizer.Get("settings.page.additions.consent.targets", string.Join(", ", capability.Declaration.Targets));
         OperationsText = localizer.Get(
             "settings.page.additions.consent.operations",
             FormatOperations(capability.Definition.Operations, localizer));
@@ -305,6 +308,10 @@ public sealed partial class AdditionCapabilityConsentViewModel : ObservableObjec
     public string Description { get; }
 
     public string ScopeText { get; }
+
+    public string TargetsText { get; }
+
+    public bool HasTargets => !string.IsNullOrEmpty(TargetsText);
 
     public string OperationsText { get; }
 

@@ -184,6 +184,15 @@
                   "null"
                 ],
                 "maxLength": 300
+              },
+              "targets": {
+                "type": "array",
+                "maxItems": 16,
+                "items": {
+                  "type": "string",
+                  "pattern": "^https://[^/?#@]+(:[0-9]{1,5})?/?$"
+                },
+                "description": "Required for capabilities that access declared network origins (ecl.network.http.request); forbidden for other capabilities."
               }
             }
           }

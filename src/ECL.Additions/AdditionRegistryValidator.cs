@@ -357,9 +357,17 @@ public static partial class AdditionRegistryValidator
                 continue;
             }
 
-            if (!AdditionCapabilityCatalog.TryGet(declaration.Id, declaration.Version, out _))
+            var resolved = AdditionCapabilityCatalog.ResolveDeclaration(new AdditionCapabilityDeclaration(
+                declaration.Id ?? string.Empty,
+                declaration.Version ?? string.Empty,
+                declaration.Required,
+                declaration.Purpose)
             {
-                violations.Add(new("registry.capability_version", path, $"能力 {declaration.Id} 的版本不受支持：{declaration.Version}"));
+                Targets = declaration.Targets ?? [],
+            });
+            if (!resolved.IsSuccess)
+            {
+                violations.Add(new("registry.capability_invalid", path, $"能力声明无效：{declaration.Id}：{resolved.Error!.Message}"));
             }
         }
     }
@@ -814,7 +822,11 @@ public static partial class AdditionRegistryValidator
                     !entry.Capabilities.Any(c =>
                         string.Equals(c.Id, d.Id, StringComparison.Ordinal) &&
                         string.Equals(c.Version, d.Version, StringComparison.Ordinal) &&
-                        c.Required == d.Required)))
+                        c.Required == d.Required &&
+                        c.Targets.OrderBy(t => t, StringComparer.OrdinalIgnoreCase)
+                            .SequenceEqual(
+                                (d.Targets ?? []).OrderBy(t => t, StringComparer.OrdinalIgnoreCase),
+                                StringComparer.OrdinalIgnoreCase))))
             {
                 violations.Add(new("registry.catalog_capability_mismatch", "additions/catalog.json", $"catalog 中 {id} 的能力声明与 Manifest 不一致。"));
             }
@@ -910,6 +922,8 @@ public static partial class AdditionRegistryValidator
         public bool Required { get; init; }
 
         public string? Purpose { get; init; }
+
+        public List<string>? Targets { get; init; }
     }
 
     private sealed class EnvironmentCompatibilityDto

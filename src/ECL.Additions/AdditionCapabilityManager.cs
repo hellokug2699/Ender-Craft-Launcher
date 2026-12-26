@@ -67,10 +67,11 @@ public sealed class AdditionCapabilityManager(AdditionGrantStore grantStore)
             {
                 var declaration = entry.Capabilities[index];
                 var definition = resolved.Value![index];
+                var effectiveScope = AdditionCapabilityCatalog.EffectiveScope(definition, declaration);
                 var grant = validGrants.FirstOrDefault(candidate =>
                     string.Equals(candidate.CapabilityId, definition.Id, StringComparison.Ordinal) &&
                     string.Equals(candidate.CapabilityVersion, definition.Version, StringComparison.Ordinal) &&
-                    string.Equals(candidate.Scope, definition.Scope, StringComparison.Ordinal));
+                    string.Equals(candidate.Scope, effectiveScope, StringComparison.Ordinal));
                 allGranted &= !declaration.Required || grant is not null;
                 prompts.Add(new AdditionCapabilityPrompt(definition, declaration, grant is not null));
             }
@@ -145,7 +146,7 @@ public sealed class AdditionCapabilityManager(AdditionGrantStore grantStore)
                     digest,
                     capability.Definition.Id,
                     capability.Definition.Version,
-                    capability.Definition.Scope,
+                    AdditionCapabilityCatalog.EffectiveScope(capability.Definition, capability.Declaration),
                     now));
             }
         }
@@ -199,13 +200,14 @@ public sealed class AdditionCapabilityManager(AdditionGrantStore grantStore)
             record.Id == installed.Id &&
             string.Equals(record.PublisherKeyId, installed.PublisherKeyId, StringComparison.Ordinal) &&
             string.Equals(record.PermissionsDigest, digest, StringComparison.Ordinal));
+        var effectiveScope = AdditionCapabilityCatalog.EffectiveScope(definition, declaration);
         var hasGrant = load.Document.Grants.Any(grant =>
             grant.Id == installed.Id &&
             string.Equals(grant.PublisherKeyId, installed.PublisherKeyId, StringComparison.Ordinal) &&
             string.Equals(grant.PermissionsDigest, digest, StringComparison.Ordinal) &&
             string.Equals(grant.CapabilityId, definition.Id, StringComparison.Ordinal) &&
             string.Equals(grant.CapabilityVersion, definition.Version, StringComparison.Ordinal) &&
-            string.Equals(grant.Scope, definition.Scope, StringComparison.Ordinal));
+            string.Equals(grant.Scope, effectiveScope, StringComparison.Ordinal));
         if (!hasConsent || !hasGrant)
         {
             return Result<AdditionCapabilityDefinition>.Fail(
@@ -260,7 +262,7 @@ public sealed class AdditionCapabilityManager(AdditionGrantStore grantStore)
                 string.Equals(item.PermissionsDigest, digest, StringComparison.Ordinal) &&
                 string.Equals(item.CapabilityId, definition.Id, StringComparison.Ordinal) &&
                 string.Equals(item.CapabilityVersion, definition.Version, StringComparison.Ordinal) &&
-                string.Equals(item.Scope, definition.Scope, StringComparison.Ordinal));
+                string.Equals(item.Scope, AdditionCapabilityCatalog.EffectiveScope(definition, declaration), StringComparison.Ordinal));
             states.Add(new AdditionCapabilityState(definition, declaration, grant is not null, grant?.GrantedAtUtc));
         }
 
@@ -351,7 +353,7 @@ public sealed class AdditionCapabilityManager(AdditionGrantStore grantStore)
             digest,
             definition.Id,
             definition.Version,
-            definition.Scope,
+            AdditionCapabilityCatalog.EffectiveScope(definition, declaration),
             (timeProvider ?? TimeProvider.System).GetUtcNow()));
         return GrantStore.Save(load.Document);
     }

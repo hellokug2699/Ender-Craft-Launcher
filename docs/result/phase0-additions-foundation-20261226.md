@@ -1,15 +1,19 @@
 # 阶段 0：Additions 前置基础与首个签名发布
 
 - 日期：2026-12-26
-- 依据：`D:/Ender-Craft-Launcher-Core/local/develop.md` §6 阶段 0、ADR 0053 / 0054 / 0055
+- 依据：私有仓库 `local/develop.md` §6 阶段 0、ADR 0053 / 0054 / 0055
 - 范围：最小授权闭环、Manifest Schema 与一致性校验、隔离运行时基础、首个真实签名目录条目与 Release Asset
 
 ## 交付内容
 
 ### ADR 0053：最小能力授权闭环
 
-- 宿主能力目录（`AdditionCapabilityCatalog`）定义两项 v1 能力：`ecl.additions.self-data.read` 与 `ecl.additions.self-data.write`，包含稳定 ID/版本、访问范围、允许操作、端点与 API 版本。
-- Catalog 与包内 `addition.json` 均声明能力；安装器校验包与目录声明一致，规划器拒绝宿主未知或版本不支持的能力。
+- 宿主能力目录（`AdditionCapabilityCatalog`）覆盖四层受控能力：
+  - 自有数据：`ecl.additions.self-data.read` / `.write`
+  - 网络：`ecl.network.http.request`（声明并绑定 HTTPS 来源白名单，禁止凭据头，不自动跟随跳转，请求/响应限额）
+  - 实例：`ecl.instance.metadata.read`、`ecl.instance.files.read`、`ecl.instance.files.write`（路径经实例引擎规范化，写入必须通过实例事务服务）
+  - 凭据：`ecl.auth.proxy.request`（仅 Core 白名单脱敏代理操作，不暴露任何登录令牌/Refresh Token/Client Token；原始凭据读取能力不存在）
+- Catalog 与包内 `addition.json` 均声明能力及网络目标来源；安装器校验包与目录声明（含 targets）一致，规划器/校验器拒绝未知能力、缺失或非法目标来源。
 - 安装前授权弹窗（`AdditionConsentDialogViewModel`）逐项展示扩展身份、发布者签名密钥、验证结果、依赖、影响与能力范围：
   - 必需能力固定勾选，可选能力默认不勾选；
   - 主按钮需完整显示 5 秒阅读缓冲后才可点击，倒计时结束不自动授权；
@@ -17,6 +21,7 @@
 - 授权记录（`additions/grants.json`）绑定 Addition ID、发布者密钥 ID、版本、权限清单摘要、能力 ID/版本/范围与授权时间；无能力扩展也记录完整授权确认。
 - 权限查看与撤销/重新授权 UI；撤销后后续隔离宿主请求立即由父进程 Broker 拒绝。
 - 隔离运行时激活前检查必需能力；缺失必需授权时拒绝加载。
+- 受控网关：`HostManagedNetworkGateway`（复用既有下载代理配置、禁止跳转/限制响应大小）、`HostManagedInstanceGateway`（复用实例文件访问与实例事务）、`HostManagedCredentialGateway`（只返回脱敏账户摘要）；未注入网关时能力调用 fail-closed。
 
 ### ADR 0054：Manifest Schema 与一致性校验
 
@@ -49,13 +54,13 @@
 ## 验证
 
 - `dotnet build ECL.sln`：通过。
-- `dotnet run --project tools/ECL.AdditionValidator --no-build -- D:/Ender-Craft-Launcher`：`Additions registry is valid.`
+- `dotnet run --project tools/ECL.AdditionValidator --no-build -- <repo-root>`：`Additions registry is valid.`
 - `dotnet test tests/ECL.Tests/ECL.Tests.csproj --filter "FullyQualifiedName~Ecl.Tests.Additions"`：通过（含隔离进程激活/命令/能力撤销/崩溃隔离/显式重启、真实 VanillaToolkit 模块无 Ecl.Core 加载、Registry 负向校验、官方目录验签）。
 - `dotnet test tests/ECL.App.Tests/ECL.App.Tests.csproj --filter "FullyQualifiedName~Additions"`：通过（含授权弹窗 5 秒缓冲/拒绝/暂停重置、权限查看与撤销、页面计划授权流程）。
 
 ## 已知限制
 
-- 能力目录仅覆盖自有数据读写；网络、实例、凭据等能力与细粒度重新同意流程尚未实现。
+- 能力目录已覆盖自有数据、声明来源的 HTTPS 网络、受管理实例元数据/文件（含事务写入）与脱敏凭据代理；凭据代理目前只实现 `account.summary`，其他认证操作必须逐项加入 Core 白名单；尚不支持任意端点、任意文件系统或原始凭据访问。
 - 隔离运行时提供进程故障隔离与 API 边界，不是操作系统级沙箱。
 - 官方目录地址仍需通过 `ECL_ADDITIONS_CATALOG`（HTTPS）显式配置；Catalog 签名公钥随程序提供。
 - 发布品类与页面的完整验收仍属后续 P1 阶段；0.1.0 为基础运行时版本。

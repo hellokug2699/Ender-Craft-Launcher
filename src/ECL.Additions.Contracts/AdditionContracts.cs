@@ -70,7 +70,46 @@ public sealed record AdditionCapabilityDeclaration(
     string Id,
     string Version,
     bool Required,
-    string? Purpose = null);
+    string? Purpose = null)
+{
+    /// <summary>能力所需的资源目标范围（例如 HTTPS 来源白名单）；具体合法性由宿主能力定义决定。</summary>
+    public IReadOnlyList<string> Targets { get; init; } = [];
+}
+
+/// <summary>宿主代扩展发起的 HTTPS 请求（ADR 0053 §8）。不携带或注入用户凭据。</summary>
+public sealed record AdditionHostHttpRequest(
+    string Method,
+    string Url,
+    IReadOnlyDictionary<string, string>? Headers = null,
+    byte[]? Content = null);
+
+public sealed record AdditionHostHttpResult(
+    bool Success,
+    int StatusCode = 0,
+    string? ContentType = null,
+    byte[]? Content = null,
+    string? Location = null,
+    string? ErrorCode = null,
+    string? ErrorMessage = null);
+
+public sealed record AdditionHostInstanceSummary(
+    string Id,
+    string Name,
+    string GameVersion,
+    string Loader,
+    string? LoaderVersion = null);
+
+public sealed record AdditionHostInstanceListResult(
+    bool Success,
+    IReadOnlyList<AdditionHostInstanceSummary> Instances,
+    string? ErrorCode = null,
+    string? ErrorMessage = null);
+
+public sealed record AdditionHostOperationResult(
+    bool Success,
+    string? PayloadJson = null,
+    string? ErrorCode = null,
+    string? ErrorMessage = null);
 
 /// <summary>
 /// 宿主提供给扩展的最低上下文。扩展不能获得启动器内部对象、ViewModel 或 UI 线程；
@@ -114,6 +153,26 @@ public interface IAdditionHostOperations
         string relativePath,
         byte[] content,
         CancellationToken cancellationToken = default);
+
+    Task<AdditionHostHttpResult> SendHttpAsync(AdditionHostHttpRequest request, CancellationToken cancellationToken = default);
+
+    Task<AdditionHostInstanceListResult> ListManagedInstancesAsync(CancellationToken cancellationToken = default);
+
+    Task<AdditionHostDataResult> ReadInstanceFileAsync(
+        string instanceId,
+        string relativePath,
+        CancellationToken cancellationToken = default);
+
+    Task<AdditionHostOperationResult> WriteInstanceFileAsync(
+        string instanceId,
+        string relativePath,
+        byte[] content,
+        CancellationToken cancellationToken = default);
+
+    Task<AdditionHostOperationResult> ExecuteCredentialOperationAsync(
+        string operation,
+        string? payloadJson = null,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed class AdditionHostContext
@@ -153,6 +212,33 @@ public sealed class AdditionHostContext
         byte[] content,
         CancellationToken cancellationToken = default) =>
         _operations.WriteSelfDataAsync(relativePath, content, cancellationToken);
+
+    public Task<AdditionHostHttpResult> SendHttpAsync(
+        AdditionHostHttpRequest request,
+        CancellationToken cancellationToken = default) =>
+        _operations.SendHttpAsync(request, cancellationToken);
+
+    public Task<AdditionHostInstanceListResult> ListManagedInstancesAsync(CancellationToken cancellationToken = default) =>
+        _operations.ListManagedInstancesAsync(cancellationToken);
+
+    public Task<AdditionHostDataResult> ReadInstanceFileAsync(
+        string instanceId,
+        string relativePath,
+        CancellationToken cancellationToken = default) =>
+        _operations.ReadInstanceFileAsync(instanceId, relativePath, cancellationToken);
+
+    public Task<AdditionHostOperationResult> WriteInstanceFileAsync(
+        string instanceId,
+        string relativePath,
+        byte[] content,
+        CancellationToken cancellationToken = default) =>
+        _operations.WriteInstanceFileAsync(instanceId, relativePath, content, cancellationToken);
+
+    public Task<AdditionHostOperationResult> ExecuteCredentialOperationAsync(
+        string operation,
+        string? payloadJson = null,
+        CancellationToken cancellationToken = default) =>
+        _operations.ExecuteCredentialOperationAsync(operation, payloadJson, cancellationToken);
 }
 
 /// <summary>

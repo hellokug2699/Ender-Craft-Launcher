@@ -3,6 +3,7 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Threading;
+using Ecl.Additions;
 using Ecl.App.Dialogs;
 using Ecl.App.Localization;
 using Ecl.App.Services;
@@ -186,6 +187,16 @@ public partial class App : Application
             services.AddSingleton<LogSessionsViewModel>();
             // 扩展生命周期与目录读取收敛到领域入口；设置 → 扩展管理页只做呈现与确认。
             services.AddSingleton<Ecl.App.Services.IAdditionsService, Ecl.App.Services.AdditionsService>();
+            // 隔离扩展运行时使用的受控领域网关：网络走现有下载代理配置，实例走实例引擎与事务，凭据只走脱敏代理。
+            services.AddSingleton<IAdditionNetworkGateway>(provider =>
+                new HostManagedNetworkGateway(provider.GetRequiredService<IHttpClientProvider>()));
+            services.AddSingleton<IAdditionInstanceGateway>(provider =>
+                new HostManagedInstanceGateway(
+                    provider.GetRequiredService<Ecl.Minecraft.Instances.IInstanceService>(),
+                    provider.GetRequiredService<Ecl.Minecraft.Engine.Files.InstanceFileAccessService>(),
+                    provider.GetRequiredService<Ecl.Minecraft.Engine.Transactions.IInstanceTransactionService>()));
+            services.AddSingleton<IAdditionCredentialGateway>(provider =>
+                new HostManagedCredentialGateway(provider.GetRequiredService<IAccountService>()));
             // 工具中心的原生条目只在 NativeToolsCenterCatalog 登记一次；工具内容仍是既有页面对象。
             services.AddSingleton<IToolsCenterCatalog, NativeToolsCenterCatalog>();
             services.AddSingleton<DiagnosticsViewModel>();

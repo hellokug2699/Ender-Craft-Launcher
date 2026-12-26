@@ -48,6 +48,63 @@ public sealed class TestAdditionModule : IAdditionModule, IAdditionModuleCommand
                 : new AdditionModuleCommandResult(false, ErrorCode: read.ErrorCode, ErrorMessage: read.ErrorMessage);
         }
 
+        if (string.Equals(command, "http", StringComparison.Ordinal))
+        {
+            var url = string.IsNullOrWhiteSpace(payload) ? "https://api.example.com/v1" : payload;
+            var result = await context.SendHttpAsync(new AdditionHostHttpRequest("GET", url), cancellationToken).ConfigureAwait(false);
+            return result.Success
+                ? new AdditionModuleCommandResult(true, $"{result.StatusCode}|{Encoding.UTF8.GetString(result.Content ?? [])}")
+                : new AdditionModuleCommandResult(false, ErrorCode: result.ErrorCode, ErrorMessage: result.ErrorMessage);
+        }
+
+        if (string.Equals(command, "instances", StringComparison.Ordinal))
+        {
+            var result = await context.ListManagedInstancesAsync(cancellationToken).ConfigureAwait(false);
+            return result.Success
+                ? new AdditionModuleCommandResult(true, string.Join(",", result.Instances.Select(item => item.Id)))
+                : new AdditionModuleCommandResult(false, ErrorCode: result.ErrorCode, ErrorMessage: result.ErrorMessage);
+        }
+
+        if (string.Equals(command, "read-instance", StringComparison.Ordinal))
+        {
+            var parts = (payload ?? string.Empty).Split('|', 2);
+            if (parts.Length != 2)
+            {
+                return new AdditionModuleCommandResult(false, ErrorCode: "test.invalid_payload", ErrorMessage: "需要 instanceId|path");
+            }
+
+            var result = await context.ReadInstanceFileAsync(parts[0], parts[1], cancellationToken).ConfigureAwait(false);
+            return result.Success
+                ? new AdditionModuleCommandResult(true, Encoding.UTF8.GetString(result.Content ?? []))
+                : new AdditionModuleCommandResult(false, ErrorCode: result.ErrorCode, ErrorMessage: result.ErrorMessage);
+        }
+
+        if (string.Equals(command, "write-instance", StringComparison.Ordinal))
+        {
+            var parts = (payload ?? string.Empty).Split('|', 3);
+            if (parts.Length != 3)
+            {
+                return new AdditionModuleCommandResult(false, ErrorCode: "test.invalid_payload", ErrorMessage: "需要 instanceId|path|text");
+            }
+
+            var result = await context
+                .WriteInstanceFileAsync(parts[0], parts[1], Encoding.UTF8.GetBytes(parts[2]), cancellationToken)
+                .ConfigureAwait(false);
+            return result.Success
+                ? new AdditionModuleCommandResult(true, "written")
+                : new AdditionModuleCommandResult(false, ErrorCode: result.ErrorCode, ErrorMessage: result.ErrorMessage);
+        }
+
+        if (string.Equals(command, "credential", StringComparison.Ordinal))
+        {
+            var result = await context
+                .ExecuteCredentialOperationAsync(payload ?? "account.summary", null, cancellationToken)
+                .ConfigureAwait(false);
+            return result.Success
+                ? new AdditionModuleCommandResult(true, result.PayloadJson)
+                : new AdditionModuleCommandResult(false, ErrorCode: result.ErrorCode, ErrorMessage: result.ErrorMessage);
+        }
+
         if (string.Equals(command, "crash", StringComparison.Ordinal))
         {
             Environment.FailFast("test addition crash");

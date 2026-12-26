@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+using System.Text;
 using Ecl.Core;
 using Ecl.Deployment;
 
@@ -13,12 +14,264 @@ namespace Ecl.Additions;
 public sealed class AdditionResourceBroker(
     AdditionStateStore stateStore,
     AdditionCapabilityManager capabilityManager,
-    string additionsRoot)
+    string additionsRoot,
+    AdditionRuntimeGateways? gateways = null)
 {
     public const long MaxSelfDataFileBytes = AdditionRuntimeProtocol.MaxDataBytes;
     public const int MaxReadBytes = AdditionRuntimeProtocol.MaxDataBytes;
+    public const int MaxCredentialPayloadBytes = 16 * 1024;
+    public const int MaxHeaderTotalBytes = 4096;
 
     public string AdditionsRoot { get; } = Path.TrimEndingDirectorySeparator(Path.GetFullPath(additionsRoot));
+
+    private readonly AdditionRuntimeGateways _gateways = gateways ?? new AdditionRuntimeGateways();
+
+    public async Task<AdditionHttpResponse> SendHttpAsync(
+        AdditionId id,
+        AdditionHttpRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        var method = (request.Method ?? string.Empty).Trim().ToUpperInvariant();
+        if (!AdditionNetworkPolicy.AllowedMethods.Contains(method))
+        {
+            return HttpFail("additions.network_method_denied", $"不允许的网络方法：{request.Method}");
+        }
+
+        if (!Uri.TryCreate(request.Url, UriKind.Absolute, out var uri) ||
+            !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
+            !string.IsNullOrEmpty(uri.UserInfo) ||
+            string.IsNullOrWhiteSpace(uri.Host) ||
+            uri.HostNameType == UriHostNameType.Unknown)
+        {
+            return HttpFail("additions.network_url_invalid", "网络请求必须使用不含用户信息的 HTTPS 绝对地址。");
+        }
+
+        var headers = request.Headers ?? new Dictionary<string, string>();
+        if (headers.Count > AdditionNetworkPolicy.MaxHeaderCount)
+        {
+            return HttpFail("additions.network_header_denied", "网络请求头数量超出上限。");
+        }
+
+        var totalHeaderBytes = 0;
+        foreach (var (name, value) in headers)
+        {
+            if (!AdditionNetworkPolicy.IsAllowedHeader(name, value))
+            {
+                return HttpFail("additions.network_header_denied", $"不允许的网络请求头：{name}");
+            }
+
+            totalHeaderBytes += name.Length + value.Length;
+        }
+
+        if (totalHeaderBytes > MaxHeaderTotalBytes)
+        {
+            return HttpFail("additions.network_header_denied", "网络请求头总大小超出上限。");
+        }
+
+        var content = request.Content ?? [];
+        if (content.Length > AdditionNetworkPolicy.MaxRequestContentBytes)
+        {
+            return HttpFail("additions.network_request_too_large", "网络请求体超出上限。");
+        }
+
+        var authorized = Authorize(id, AdditionCapabilityCatalog.NetworkHttpRequest, AdditionCapabilityOperations.Network, out var declaration);
+        if (!authorized.IsSuccess)
+        {
+            return HttpFail(authorized.Error!);
+        }
+
+        if (!AdditionCapabilityCatalog.IsOriginAllowed(declaration!, uri))
+        {
+            return HttpFail(new EclError(
+                "additions.capability_target_denied",
+                $"目标来源未在授权清单中：{AdditionCapabilityCatalog.NormalizeHttpsOrigin(uri)}"));
+        }
+
+        if (_gateways.Network is not { } gateway)
+        {
+            return HttpFail(new EclError("additions.gateway_unavailable", "宿主未提供网络网关。"));
+        }
+
+        var normalized = request with { Method = method, Content = content.Length == 0 ? null : content };
+        var response = await gateway.SendAsync(normalized, cancellationToken).ConfigureAwait(false);
+        if (response.Success && response.Content is { Length: > AdditionNetworkPolicy.MaxResponseBytes })
+        {
+            return HttpFail("additions.network_response_too_large", "远程响应超出大小上限。");
+        }
+
+        return response;
+    }
+
+    public async Task<Result<IReadOnlyList<AdditionInstanceSummary>>> ListInstancesAsync(
+        AdditionId id,
+        CancellationToken cancellationToken = default)
+    {
+        var authorized = Authorize(id, AdditionCapabilityCatalog.InstanceMetadataRead, AdditionCapabilityOperations.Read, out _);
+        if (!authorized.IsSuccess)
+        {
+            return Result<IReadOnlyList<AdditionInstanceSummary>>.Fail(authorized.Error!);
+        }
+
+        if (_gateways.Instances is not { } gateway)
+        {
+            return Result<IReadOnlyList<AdditionInstanceSummary>>.Fail("additions.gateway_unavailable", "宿主未提供实例网关。");
+        }
+
+        return await gateway.ListAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<AdditionHostDataResult> ReadInstanceFileAsync(
+        AdditionId id,
+        string? instanceId,
+        string? relativePath,
+        CancellationToken cancellationToken = default)
+    {
+        if (!AppPaths.IsValidInstanceId(instanceId) || !UpdatePathSafety.TryNormalizeRelativePath(relativePath, out var normalized))
+        {
+            return new AdditionHostDataResult(false, "additions.instance_path_invalid", "实例 ID 或文件相对路径无效。");
+        }
+
+        var authorized = Authorize(id, AdditionCapabilityCatalog.InstanceFilesRead, AdditionCapabilityOperations.Read, out _);
+        if (!authorized.IsSuccess)
+        {
+            return Fail(authorized.Error!);
+        }
+
+        if (_gateways.Instances is not { } gateway)
+        {
+            return new AdditionHostDataResult(false, "additions.gateway_unavailable", "宿主未提供实例网关。");
+        }
+
+        var read = await gateway.ReadFileAsync(instanceId!, normalized, cancellationToken).ConfigureAwait(false);
+        if (!read.IsSuccess)
+        {
+            return Fail(read.Error!);
+        }
+
+        return read.Value!.Length > MaxReadBytes
+            ? new AdditionHostDataResult(false, "additions.data_too_large", "实例文件超出读取上限。")
+            : new AdditionHostDataResult(true, Content: read.Value);
+    }
+
+    public async Task<AdditionHostOperationResult> WriteInstanceFileAsync(
+        AdditionId id,
+        string? instanceId,
+        string? relativePath,
+        byte[] content,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        if (!AppPaths.IsValidInstanceId(instanceId) || !UpdatePathSafety.TryNormalizeRelativePath(relativePath, out var normalized))
+        {
+            return OperationFail("additions.instance_path_invalid", "实例 ID 或文件相对路径无效。");
+        }
+
+        if (content.Length > MaxSelfDataFileBytes)
+        {
+            return OperationFail("additions.instance_content_too_large", "实例文件内容超出写入上限。");
+        }
+
+        var authorized = Authorize(
+            id,
+            AdditionCapabilityCatalog.InstanceFilesWrite,
+            AdditionCapabilityOperations.Write | AdditionCapabilityOperations.Create,
+            out _);
+        if (!authorized.IsSuccess)
+        {
+            return OperationFail(authorized.Error!);
+        }
+
+        if (_gateways.Instances is not { } gateway)
+        {
+            return OperationFail("additions.gateway_unavailable", "宿主未提供实例网关。");
+        }
+
+        var written = await gateway.WriteFileAsync(instanceId!, normalized, content, cancellationToken).ConfigureAwait(false);
+        return written.IsSuccess
+            ? new AdditionHostOperationResult(true)
+            : OperationFail(written.Error!);
+    }
+
+    public async Task<AdditionHostOperationResult> ExecuteCredentialOperationAsync(
+        AdditionId id,
+        string? operation,
+        string? payloadJson,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(operation) ||
+            operation.Length > 64 ||
+            !operation.All(character => char.IsAsciiLetterOrDigit(character) || character is '.' or '-' or '_'))
+        {
+            return OperationFail("additions.credential_operation_invalid", "凭据代理操作名称无效。");
+        }
+
+        if (payloadJson is not null && Encoding.UTF8.GetByteCount(payloadJson) > MaxCredentialPayloadBytes)
+        {
+            return OperationFail("additions.credential_payload_too_large", "凭据代理参数超出上限。");
+        }
+
+        var authorized = Authorize(
+            id,
+            AdditionCapabilityCatalog.CredentialProxyRequest,
+            AdditionCapabilityOperations.Execute,
+            out _);
+        if (!authorized.IsSuccess)
+        {
+            return OperationFail(authorized.Error!);
+        }
+
+        if (_gateways.Credentials is not { } gateway)
+        {
+            return OperationFail("additions.gateway_unavailable", "宿主未提供凭据代理网关。");
+        }
+
+        var result = await gateway.ExecuteAsync(id, operation, payloadJson, cancellationToken).ConfigureAwait(false);
+        return result.IsSuccess
+            ? new AdditionHostOperationResult(true, result.Value)
+            : OperationFail(result.Error!);
+    }
+
+    private Result<InstalledAddition> Authorize(
+        AdditionId id,
+        string capabilityId,
+        AdditionCapabilityOperations operation,
+        out AdditionCapabilityDeclaration? declaration)
+    {
+        declaration = null;
+        var load = stateStore.Load();
+        if (load.IsCorrupt)
+        {
+            return Result<InstalledAddition>.Fail(
+                "additions.state_corrupt",
+                "扩展状态文件损坏，拒绝资源访问。",
+                load.Error);
+        }
+
+        var installed = load.Document.Additions.FirstOrDefault(item => item.Id == id);
+        if (installed is null)
+        {
+            return Result<InstalledAddition>.Fail("additions.not_installed", $"扩展 {id.Value} 未安装。");
+        }
+
+        declaration = installed.Capabilities.FirstOrDefault(item => item.Id == capabilityId);
+        var authorized = capabilityManager.AuthorizeCapability(installed, capabilityId, operation);
+        return authorized.IsSuccess
+            ? Result<InstalledAddition>.Ok(installed)
+            : Result<InstalledAddition>.Fail(authorized.Error!);
+    }
+
+    private static AdditionHttpResponse HttpFail(EclError error) =>
+        new(false, 0, null, null, null, error.Code, error.Message + (string.IsNullOrWhiteSpace(error.Detail) ? string.Empty : $"：{error.Detail}"));
+
+    private static AdditionHttpResponse HttpFail(string code, string message) =>
+        new(false, 0, null, null, null, code, message);
+
+    private static AdditionHostOperationResult OperationFail(EclError error) =>
+        new(false, null, error.Code, error.Message + (string.IsNullOrWhiteSpace(error.Detail) ? string.Empty : $"：{error.Detail}"));
+
+    private static AdditionHostOperationResult OperationFail(string code, string message) =>
+        new(false, null, code, message);
 
     public async Task<AdditionHostDataResult> ReadSelfDataAsync(
         AdditionId id,

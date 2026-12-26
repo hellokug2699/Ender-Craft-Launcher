@@ -109,6 +109,49 @@ public sealed class AdditionsConsentTests
         Assert.Contains("（5s）", viewModel.ApproveText);
     }
 
+    [Fact]
+    public void NetworkCapabilityDisplaysDeclaredTargetOrigins()
+    {
+        var entry = new AdditionEntry(
+            AdditionId.Parse("ecl.net"),
+            AdditionType.Feature,
+            "Net",
+            "net purpose",
+            Ecl.Deployment.ReleaseVersion.Parse("1.0.0"),
+            new AdditionPackage("https://example.invalid/net.zip", 10, new string('a', 64)),
+            new AdditionCoreApiRange(Ecl.Deployment.ReleaseVersion.Parse("1.0.0"), Ecl.Deployment.ReleaseVersion.Parse("1.0.0")),
+            [],
+            [],
+            DataSchemaVersion: null,
+            Platforms: ["windows"],
+            Withdrawn: false);
+        var prompt = new AdditionConsentPrompt(
+        [
+            new AdditionConsentPromptEntry(
+                entry,
+                "ecl-additions",
+                SignatureVerified: true,
+                IsUpdate: false,
+                RequiresAuthorization: true,
+                [
+                    new AdditionCapabilityPrompt(
+                        AdditionCapabilityCatalog.Supported.Single(item => item.Id == AdditionCapabilityCatalog.NetworkHttpRequest),
+                        new AdditionCapabilityDeclaration(AdditionCapabilityCatalog.NetworkHttpRequest, "1.0.0", Required: false)
+                        {
+                            Targets = ["https://api.example.com", "https://cdn.example.com"],
+                        },
+                        AlreadyGranted: false),
+                ]),
+        ]);
+
+        var viewModel = new AdditionConsentDialogViewModel(prompt, Localizer, new FakeTimeProvider());
+        var capability = Assert.Single(Assert.Single(viewModel.Entries).Capabilities);
+
+        Assert.True(capability.HasTargets);
+        Assert.Contains("https://api.example.com", capability.TargetsText);
+        Assert.Contains("https://cdn.example.com", capability.TargetsText);
+    }
+
     private static AdditionConsentPrompt CreatePrompt()
     {
         var entry = new AdditionEntry(

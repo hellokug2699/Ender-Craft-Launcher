@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.IO.Pipes;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
 using Ecl.Core;
 using Ecl.Deployment;
 using Microsoft.Extensions.Logging;
@@ -57,7 +58,8 @@ public sealed class AdditionRuntime : IAsyncDisposable
         ReleaseVersion coreApiVersion,
         ILogger<AdditionRuntime>? logger = null,
         AdditionCapabilityManager? capabilityManager = null,
-        AdditionRuntimeOptions? options = null)
+        AdditionRuntimeOptions? options = null,
+        AdditionRuntimeGateways? gateways = null)
     {
         _stateStore = stateStore;
         AdditionsRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(additionsRoot));
@@ -66,7 +68,7 @@ public sealed class AdditionRuntime : IAsyncDisposable
         _options = options ?? new AdditionRuntimeOptions();
         _capabilityManager = capabilityManager ?? new AdditionCapabilityManager(
             new AdditionGrantStore(Path.Combine(AdditionsRoot, "grants.json")));
-        _broker = new AdditionResourceBroker(stateStore, _capabilityManager, AdditionsRoot);
+        _broker = new AdditionResourceBroker(stateStore, _capabilityManager, AdditionsRoot, gateways);
     }
 
     public string AdditionsRoot { get; }
@@ -837,7 +839,8 @@ public sealed class AdditionRuntime : IAsyncDisposable
 
             if (request.RequestId.Length is 0 or > 64 ||
                 request.Operation.Length is 0 or > 64 ||
-                (request.Path is not null && request.Path.Length > 1024))
+                (request.Path is not null && request.Path.Length > 1024) ||
+                (request.ArgumentJson is not null && request.ArgumentJson.Length > 32 * 1024))
             {
                 _ = WriteHostErrorAsync(request.RequestId, "additions.runtime_invalid_message", "宿主请求字段超出限制。");
                 return;
@@ -900,48 +903,8 @@ public sealed class AdditionRuntime : IAsyncDisposable
         {
             try
             {
-                AdditionHostDataResult result;
-                switch (request.Operation)
-                {
-                    case "data.read":
-                        result = await _broker.ReadSelfDataAsync(Id, request.Path, _lifetime.Token).ConfigureAwait(false);
-                        break;
-                    case "data.write":
-                        if (string.IsNullOrEmpty(request.ContentBase64))
-                        {
-                            result = new AdditionHostDataResult(false, "additions.data_content_missing", "写入请求缺少内容。");
-                            break;
-                        }
-
-                        byte[] content;
-                        try
-                        {
-                            content = Convert.FromBase64String(request.ContentBase64);
-                        }
-                        catch (FormatException)
-                        {
-                            result = new AdditionHostDataResult(false, "additions.data_content_invalid", "写入内容不是有效的 Base64。");
-                            break;
-                        }
-
-                        result = await _broker.WriteSelfDataAsync(Id, request.Path, content, _lifetime.Token).ConfigureAwait(false);
-                        break;
-                    default:
-                        result = new AdditionHostDataResult(false, "additions.host_operation_unknown", $"未知宿主操作：{request.Operation}");
-                        break;
-                }
-
-                await WriteFrameAsync(
-                        new AdditionRuntimeHostResponseMessage
-                        {
-                            RequestId = request.RequestId,
-                            Success = result.Success,
-                            ErrorCode = result.ErrorCode,
-                            ErrorMessage = result.ErrorMessage,
-                            ContentBase64 = result.Content is null ? null : Convert.ToBase64String(result.Content),
-                        },
-                        _lifetime.Token)
-                    .ConfigureAwait(false);
+                var response = await ExecuteHostOperationAsync(request).ConfigureAwait(false);
+                await WriteFrameAsync(response, _lifetime.Token).ConfigureAwait(false);
             }
             catch (OperationCanceledException)
             {
@@ -950,6 +913,242 @@ public sealed class AdditionRuntime : IAsyncDisposable
             {
                 Fail(_stopping ? null : $"向 Addition 宿主进程返回响应失败：{exception.Message}");
             }
+        }
+
+        private async Task<AdditionRuntimeHostResponseMessage> ExecuteHostOperationAsync(
+            AdditionRuntimeHostRequestMessage request)
+        {
+            try
+            {
+                switch (request.Operation)
+                {
+                    case "data.read":
+                        {
+                            var result = await _broker.ReadSelfDataAsync(Id, request.Path, _lifetime.Token).ConfigureAwait(false);
+                            return DataResponse(request.RequestId, result);
+                        }
+
+                    case "data.write":
+                        {
+                            var content = DecodeContent(request.ContentBase64);
+                            if (content.IsFailure)
+                            {
+                                return ErrorResponse(request.RequestId, content.Error!);
+                            }
+
+                            var result = await _broker
+                                .WriteSelfDataAsync(Id, request.Path, content.Value!, _lifetime.Token)
+                                .ConfigureAwait(false);
+                            return DataResponse(request.RequestId, result);
+                        }
+
+                    case "network.http.request":
+                        {
+                            var argument = DeserializeArgument<AdditionHttpRequestArgument>(request.ArgumentJson);
+                            if (argument is null)
+                            {
+                                return ErrorResponse(request.RequestId, "additions.network_argument_invalid", "网络请求参数无效。");
+                            }
+
+                            byte[]? content = null;
+                            if (!string.IsNullOrEmpty(request.ContentBase64))
+                            {
+                                var decoded = DecodeContent(request.ContentBase64);
+                                if (decoded.IsFailure)
+                                {
+                                    return ErrorResponse(request.RequestId, decoded.Error!);
+                                }
+
+                                content = decoded.Value;
+                            }
+
+                            var result = await _broker.SendHttpAsync(
+                                    Id,
+                                    new AdditionHttpRequest(argument.Method, argument.Url, argument.Headers ?? new Dictionary<string, string>(), content),
+                                    _lifetime.Token)
+                                .ConfigureAwait(false);
+                            var metadata = JsonSerializer.Serialize(
+                                new AdditionHttpResponseMetadata(result.StatusCode, result.ContentType, result.Location),
+                                AdditionRuntimeProtocol.JsonOptions);
+                            return new AdditionRuntimeHostResponseMessage
+                            {
+                                RequestId = request.RequestId,
+                                Success = result.Success,
+                                ErrorCode = result.ErrorCode,
+                                ErrorMessage = result.ErrorMessage,
+                                Payload = result.Success ? metadata : null,
+                                ContentBase64 = result.Content is null ? null : Convert.ToBase64String(result.Content),
+                            };
+                        }
+
+                    case "instance.metadata.read":
+                        {
+                            var result = await _broker.ListInstancesAsync(Id, _lifetime.Token).ConfigureAwait(false);
+                            if (!result.IsSuccess)
+                            {
+                                return ErrorResponse(request.RequestId, result.Error!);
+                            }
+
+                            return new AdditionRuntimeHostResponseMessage
+                            {
+                                RequestId = request.RequestId,
+                                Success = true,
+                                Payload = JsonSerializer.Serialize(
+                                    result.Value!.Select(item => new AdditionHostInstanceSummary(
+                                        item.Id,
+                                        item.Name,
+                                        item.GameVersion,
+                                        item.Loader,
+                                        item.LoaderVersion)),
+                                    AdditionRuntimeProtocol.JsonOptions),
+                            };
+                        }
+
+                    case "instance.files.read":
+                        {
+                            var argument = DeserializeArgument<AdditionInstanceArgument>(request.ArgumentJson);
+                            if (argument is null)
+                            {
+                                return ErrorResponse(request.RequestId, "additions.instance_argument_invalid", "实例请求参数无效。");
+                            }
+
+                            var result = await _broker
+                                .ReadInstanceFileAsync(Id, argument.InstanceId, request.Path, _lifetime.Token)
+                                .ConfigureAwait(false);
+                            return DataResponse(request.RequestId, result);
+                        }
+
+                    case "instance.files.write":
+                        {
+                            var argument = DeserializeArgument<AdditionInstanceArgument>(request.ArgumentJson);
+                            var content = DecodeContent(request.ContentBase64);
+                            if (argument is null || content.IsFailure)
+                            {
+                                return ErrorResponse(
+                                    request.RequestId,
+                                    content.IsFailure ? content.Error! : new EclError("additions.instance_argument_invalid", "实例请求参数无效。"));
+                            }
+
+                            var result = await _broker
+                                .WriteInstanceFileAsync(Id, argument.InstanceId, request.Path, content.Value!, _lifetime.Token)
+                                .ConfigureAwait(false);
+                            return new AdditionRuntimeHostResponseMessage
+                            {
+                                RequestId = request.RequestId,
+                                Success = result.Success,
+                                ErrorCode = result.ErrorCode,
+                                ErrorMessage = result.ErrorMessage,
+                            };
+                        }
+
+                    case "auth.proxy":
+                        {
+                            var argument = DeserializeArgument<AdditionCredentialArgument>(request.ArgumentJson);
+                            if (argument is null)
+                            {
+                                return ErrorResponse(request.RequestId, "additions.credential_argument_invalid", "凭据代理请求参数无效。");
+                            }
+
+                            var result = await _broker
+                                .ExecuteCredentialOperationAsync(Id, argument.Operation, argument.PayloadJson, _lifetime.Token)
+                                .ConfigureAwait(false);
+                            return new AdditionRuntimeHostResponseMessage
+                            {
+                                RequestId = request.RequestId,
+                                Success = result.Success,
+                                Payload = result.PayloadJson,
+                                ErrorCode = result.ErrorCode,
+                                ErrorMessage = result.ErrorMessage,
+                            };
+                        }
+
+                    default:
+                        return ErrorResponse(
+                            request.RequestId,
+                            "additions.host_operation_unknown",
+                            $"未知宿主操作：{request.Operation}");
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                return ErrorResponse(request.RequestId, "additions.host_operation_cancelled", "宿主操作已取消。");
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException or JsonException)
+            {
+                return ErrorResponse(request.RequestId, "additions.host_operation_failed", exception.Message);
+            }
+        }
+
+        private static T? DeserializeArgument<T>(string? json)
+            where T : class
+        {
+            if (string.IsNullOrWhiteSpace(json))
+            {
+                return null;
+            }
+
+            try
+            {
+                return JsonSerializer.Deserialize<T>(json, AdditionRuntimeProtocol.JsonOptions);
+            }
+            catch (JsonException)
+            {
+                return null;
+            }
+        }
+
+        private static DecodedContentResult DecodeContent(string? base64)
+        {
+            if (string.IsNullOrEmpty(base64))
+            {
+                return DecodedContentResult.Fail(new EclError("additions.content_missing", "请求缺少内容。"));
+            }
+
+            try
+            {
+                return DecodedContentResult.Ok(Convert.FromBase64String(base64));
+            }
+            catch (FormatException)
+            {
+                return DecodedContentResult.Fail(new EclError("additions.content_invalid", "内容不是有效的 Base64。"));
+            }
+        }
+
+        private static AdditionRuntimeHostResponseMessage DataResponse(string requestId, AdditionHostDataResult result) =>
+            new()
+            {
+                RequestId = requestId,
+                Success = result.Success,
+                ErrorCode = result.ErrorCode,
+                ErrorMessage = result.ErrorMessage,
+                ContentBase64 = result.Content is null ? null : Convert.ToBase64String(result.Content),
+            };
+
+        private static AdditionRuntimeHostResponseMessage ErrorResponse(string requestId, EclError error) =>
+            new()
+            {
+                RequestId = requestId,
+                Success = false,
+                ErrorCode = error.Code,
+                ErrorMessage = error.Message,
+            };
+
+        private static AdditionRuntimeHostResponseMessage ErrorResponse(string requestId, string code, string message) =>
+            new()
+            {
+                RequestId = requestId,
+                Success = false,
+                ErrorCode = code,
+                ErrorMessage = message,
+            };
+
+        private sealed record DecodedContentResult(bool IsSuccess, byte[]? Value, EclError? Error)
+        {
+            public bool IsFailure => !IsSuccess;
+
+            public static DecodedContentResult Ok(byte[] value) => new(true, value, null);
+
+            public static DecodedContentResult Fail(EclError error) => new(false, null, error);
         }
 
         private async Task WriteHostErrorAsync(string requestId, string code, string message)

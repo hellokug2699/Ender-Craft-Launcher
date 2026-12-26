@@ -132,6 +132,9 @@ public sealed class AdditionPermissionRowViewModel
         IdText = $"{state.Definition.Id} {state.Definition.Version}";
         Description = state.Definition.Description;
         ScopeText = localizer.Get("settings.page.additions.consent.scope", state.Definition.Scope);
+        TargetsText = state.Declaration.Targets.Count == 0
+            ? string.Empty
+            : localizer.Get("settings.page.additions.consent.targets", string.Join(", ", state.Declaration.Targets));
         RequiredText = state.Declaration.Required
             ? localizer.Get("settings.page.additions.consent.required")
             : localizer.Get("settings.page.additions.consent.optional");
@@ -156,6 +159,8 @@ public sealed class AdditionPermissionRowViewModel
     public string Description { get; }
 
     public string ScopeText { get; }
+
+    public string TargetsText { get; }
 
     public string RequiredText { get; }
 

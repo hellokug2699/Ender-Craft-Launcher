@@ -755,6 +755,7 @@ internal static class AdditionsTestData
                 version = capability.Version,
                 required = capability.Required,
                 purpose = capability.Purpose,
+                targets = capability.Targets.Count == 0 ? null : capability.Targets.ToList(),
             }).ToList(),
         });
         var zipPath = Path.Combine(packageDirectory, $"{id}-{version}.zip");

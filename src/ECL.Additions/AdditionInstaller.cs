@@ -601,7 +601,8 @@ public sealed class AdditionInstaller(
         {
             if (!string.Equals(left[index].Id, right[index].Id, StringComparison.Ordinal) ||
                 !string.Equals(left[index].Version, right[index].Version, StringComparison.Ordinal) ||
-                left[index].Required != right[index].Required)
+                left[index].Required != right[index].Required ||
+                !TargetsEqual(left[index].Targets, right[index].Targets))
             {
                 return false;
             }
@@ -609,6 +610,11 @@ public sealed class AdditionInstaller(
 
         return true;
     }
+
+    private static bool TargetsEqual(IReadOnlyList<string> left, IReadOnlyList<string> right) =>
+        left.Count == right.Count &&
+        left.OrderBy(item => item, StringComparer.OrdinalIgnoreCase)
+            .SequenceEqual(right.OrderBy(item => item, StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
 
     private void PruneOldVersions(AdditionId id, ReleaseVersion current, ReleaseVersion? previous)
     {

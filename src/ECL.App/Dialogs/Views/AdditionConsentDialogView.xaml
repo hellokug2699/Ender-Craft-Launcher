@@ -99,6 +99,12 @@
                                                                Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                                                TextWrapping="Wrap"
                                                                Margin="26,2,0,0" />
+                                                    <TextBlock Text="{Binding TargetsText}"
+                                                               FontSize="12"
+                                                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                                               TextWrapping="Wrap"
+                                                               Margin="26,2,0,0"
+                                                               Visibility="{Binding HasTargets, Converter={StaticResource BoolToVisibility}}" />
                                                     <TextBlock Text="{Binding OperationsText}"
                                                                FontSize="12"
                                                                Foreground="{DynamicResource MdOnSurfaceVariantBrush}"

@@ -34,7 +34,8 @@ public sealed record AdditionCapabilityDefinition(
     string Endpoint,
     string ApiVersion,
     string Trigger,
-    bool Revocable);
+    bool Revocable,
+    bool RequiresTargets = false);
 
 /// <summary>
 /// v1 宿主能力目录。当前只开放隔离运行时真实强制执行的两项能力：扩展读取与写入自己的数据目录。
@@ -44,7 +45,13 @@ public static class AdditionCapabilityCatalog
 {
     public const string SelfDataRead = "ecl.additions.self-data.read";
     public const string SelfDataWrite = "ecl.additions.self-data.write";
+    public const string NetworkHttpRequest = "ecl.network.http.request";
+    public const string InstanceMetadataRead = "ecl.instance.metadata.read";
+    public const string InstanceFilesRead = "ecl.instance.files.read";
+    public const string InstanceFilesWrite = "ecl.instance.files.write";
+    public const string CredentialProxyRequest = "ecl.auth.proxy.request";
     public const string CurrentVersion = "1.0.0";
+    public const int MaxTargets = 16;
 
     private static readonly IReadOnlyList<AdditionCapabilityDefinition> Definitions =
     [
@@ -70,6 +77,62 @@ public static class AdditionCapabilityCatalog
             "1.0.0",
             "扩展保存初始化标记、偏好或用户主动生成的数据。",
             Revocable: true),
+        new AdditionCapabilityDefinition(
+            NetworkHttpRequest,
+            "1.0.0",
+            "访问声明的 HTTPS 端点",
+            "由宿主代为发送 HTTPS 请求；仅限清单声明并经用户授权的来源，禁止凭据头，不自动跟随跳转。",
+            "清单 targets 声明的 HTTPS 来源",
+            AdditionCapabilityOperations.Network,
+            "network.http.request",
+            "1.0.0",
+            "扩展处理用户请求时访问已声明的远程 API。",
+            Revocable: true,
+            RequiresTargets: true),
+        new AdditionCapabilityDefinition(
+            InstanceMetadataRead,
+            "1.0.0",
+            "读取受管理实例元数据",
+            "列出 ECL 受管理实例的 ID、名称、Minecraft 版本与 Loader；不返回目录路径、日志或凭据。",
+            "ecl-managed-instances/metadata",
+            AdditionCapabilityOperations.Read,
+            "instance.metadata.read",
+            "1.0.0",
+            "扩展展示或选择目标实例时读取基础元数据。",
+            Revocable: true),
+        new AdditionCapabilityDefinition(
+            InstanceFilesRead,
+            "1.0.0",
+            "读取受管理实例文件",
+            "读取受管理实例游戏目录内的文件；路径由实例引擎规范化并限制在实例目录内，文件大小受限。",
+            "ecl-managed-instances/game-directory/files",
+            AdditionCapabilityOperations.Read,
+            "instance.files.read",
+            "1.0.0",
+            "扩展分析用户选定实例的配置、模组清单或存档文件时读取内容。",
+            Revocable: true),
+        new AdditionCapabilityDefinition(
+            InstanceFilesWrite,
+            "1.0.0",
+            "写入受管理实例文件",
+            "在受管理实例游戏目录内创建或更新文件；必须经实例引擎事务执行并遵守并发与恢复边界。",
+            "ecl-managed-instances/game-directory/files",
+            AdditionCapabilityOperations.Write | AdditionCapabilityOperations.Create,
+            "instance.files.write",
+            "1.0.0",
+            "扩展执行用户确认的配置修正或受控文件更新。",
+            Revocable: true),
+        new AdditionCapabilityDefinition(
+            CredentialProxyRequest,
+            "1.0.0",
+            "使用宿主凭据代理操作",
+            "由 Core 使用受保护凭据执行白名单操作并只返回脱敏结果；扩展永远不能读取登录令牌、Refresh Token、API Key 或私钥。",
+            "core-credential-proxy",
+            AdditionCapabilityOperations.Execute,
+            "auth.proxy",
+            "1.0.0",
+            "扩展需要代表用户执行外部服务操作时，请求 Core 凭据代理完成。",
+            Revocable: true),
     ];
 
     public static IReadOnlyList<AdditionCapabilityDefinition> Supported => Definitions;
@@ -93,7 +156,7 @@ public static class AdditionCapabilityCatalog
     public static bool IsKnownId(string? id) =>
         Definitions.Any(candidate => string.Equals(candidate.Id, id, StringComparison.Ordinal));
 
-    /// <summary>校验声明引用宿主已知且版本匹配的能力；未知能力不会被静默授予。</summary>
+    /// <summary>校验声明引用宿主已知且版本匹配的能力；未知能力、缺失目标清单或越权目标不会被静默授予。</summary>
     public static Result<IReadOnlyList<AdditionCapabilityDefinition>> ResolveDeclarations(
         IReadOnlyList<AdditionCapabilityDeclaration> declarations)
     {
@@ -114,24 +177,130 @@ public static class AdditionCapabilityCatalog
                     $"能力声明重复或缺少 ID：{declaration.Id}");
             }
 
-            if (!IsKnownId(declaration.Id))
+            var validated = ResolveDeclaration(declaration);
+            if (!validated.IsSuccess)
             {
-                return Result<IReadOnlyList<AdditionCapabilityDefinition>>.Fail(
-                    "additions.capability_unknown",
-                    $"宿主不支持能力 {declaration.Id}，拒绝静默授予。");
+                return Result<IReadOnlyList<AdditionCapabilityDefinition>>.Fail(validated.Error!);
             }
 
-            if (!TryGet(declaration.Id, declaration.Version, out var definition))
-            {
-                return Result<IReadOnlyList<AdditionCapabilityDefinition>>.Fail(
-                    "additions.capability_version_unsupported",
-                    $"宿主不支持能力 {declaration.Id} 的版本 {declaration.Version}。");
-            }
-
-            resolved.Add(definition);
+            resolved.Add(validated.Value!);
         }
 
         return Result<IReadOnlyList<AdditionCapabilityDefinition>>.Ok(resolved);
+    }
+
+    /// <summary>校验单项能力声明：宿主目录匹配、版本受支持，以及目标范围规则。</summary>
+    public static Result<AdditionCapabilityDefinition> ResolveDeclaration(
+        AdditionCapabilityDeclaration declaration)
+    {
+        ArgumentNullException.ThrowIfNull(declaration);
+        if (!IsKnownId(declaration.Id))
+        {
+            return Result<AdditionCapabilityDefinition>.Fail(
+                "additions.capability_unknown",
+                $"宿主不支持能力 {declaration.Id}，拒绝静默授予。");
+        }
+
+        if (!TryGet(declaration.Id, declaration.Version, out var definition))
+        {
+            return Result<AdditionCapabilityDefinition>.Fail(
+                "additions.capability_version_unsupported",
+                $"宿主不支持能力 {declaration.Id} 的版本 {declaration.Version}。");
+        }
+
+        var targets = declaration.Targets ?? [];
+        if (definition.RequiresTargets)
+        {
+            if (targets.Count == 0 || targets.Count > MaxTargets)
+            {
+                return Result<AdditionCapabilityDefinition>.Fail(
+                    "additions.capability_scope_missing",
+                    $"能力 {declaration.Id} 必须声明 1–{MaxTargets} 个目标来源。");
+            }
+
+            var seenTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var target in targets)
+            {
+                if (!TryNormalizeHttpsOrigin(target, out var origin))
+                {
+                    return Result<AdditionCapabilityDefinition>.Fail(
+                        "additions.capability_target_invalid",
+                        $"能力 {declaration.Id} 的来源必须是 HTTPS 来源（scheme://host[:port]）：{target}");
+                }
+
+                if (!seenTargets.Add(origin))
+                {
+                    return Result<AdditionCapabilityDefinition>.Fail(
+                        "additions.capability_target_duplicate",
+                        $"能力 {declaration.Id} 声明了重复来源：{origin}");
+                }
+            }
+        }
+        else if (targets.Count > 0)
+        {
+            return Result<AdditionCapabilityDefinition>.Fail(
+                "additions.capability_target_unexpected",
+                $"能力 {declaration.Id} 不接受额外目标来源声明。");
+        }
+
+        return Result<AdditionCapabilityDefinition>.Ok(definition);
+    }
+
+    /// <summary>能力授权范围标识：含目标白名单的能力把规范化来源集合绑定进授权记录。</summary>
+    public static string EffectiveScope(
+        AdditionCapabilityDefinition definition,
+        AdditionCapabilityDeclaration declaration)
+    {
+        if (!definition.RequiresTargets)
+        {
+            return definition.Scope;
+        }
+
+        return string.Join(
+            ',',
+            (declaration.Targets ?? [])
+                .Select(target => TryNormalizeHttpsOrigin(target, out var origin) ? origin : target)
+                .OrderBy(origin => origin, StringComparer.OrdinalIgnoreCase));
+    }
+
+    public static bool IsOriginAllowed(AdditionCapabilityDeclaration declaration, Uri uri)
+    {
+        if (!uri.IsAbsoluteUri ||
+            !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var origin = NormalizeHttpsOrigin(uri);
+        return (declaration.Targets ?? []).Any(target =>
+            TryNormalizeHttpsOrigin(target, out var candidate) &&
+            string.Equals(candidate, origin, StringComparison.OrdinalIgnoreCase));
+    }
+
+    public static string NormalizeHttpsOrigin(Uri uri)
+    {
+        var builder = new UriBuilder(uri.Scheme, uri.Host, uri.IsDefaultPort ? -1 : uri.Port);
+        return builder.Uri.GetLeftPart(UriPartial.Authority).TrimEnd('/');
+    }
+
+    public static bool TryNormalizeHttpsOrigin(string? value, out string origin)
+    {
+        origin = string.Empty;
+        if (string.IsNullOrWhiteSpace(value) ||
+            !Uri.TryCreate(value.Trim(), UriKind.Absolute, out var uri) ||
+            !string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase) ||
+            !string.IsNullOrEmpty(uri.UserInfo) ||
+            !string.IsNullOrEmpty(uri.Query) ||
+            !string.IsNullOrEmpty(uri.Fragment) ||
+            uri.AbsolutePath != "/" && !string.IsNullOrEmpty(uri.AbsolutePath) && uri.AbsolutePath != string.Empty ||
+            uri.HostNameType == UriHostNameType.Unknown ||
+            value.Contains('*', StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        origin = NormalizeHttpsOrigin(uri);
+        return true;
     }
 
     /// <summary>
@@ -143,7 +312,15 @@ public static class AdditionCapabilityCatalog
         var lines = declarations
             .OrderBy(item => item.Id, StringComparer.Ordinal)
             .ThenBy(item => item.Version, StringComparer.Ordinal)
-            .Select(item => $"{item.Id}@{item.Version}:{(item.Required ? "required" : "optional")}");
+            .Select(item =>
+            {
+                var targets = string.Join(
+                    ",",
+                    (item.Targets ?? [])
+                        .Select(target => TryNormalizeHttpsOrigin(target, out var origin) ? origin : target)
+                        .OrderBy(target => target, StringComparer.OrdinalIgnoreCase));
+                return $"{item.Id}@{item.Version}:{(item.Required ? "required" : "optional")}:{targets}";
+            });
         var canonical = string.Join('\n', lines);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(canonical))).ToLowerInvariant();
     }

@@ -2,6 +2,7 @@
 
 using System.Reflection;
 using System.Runtime.Loader;
+using System.Text.Json;
 using Ecl.Additions;
 
 namespace Ecl.AdditionHost;
@@ -388,10 +389,11 @@ internal sealed class HostTransport : IDisposable
         return ((IAdditionModule)Activator.CreateInstance(moduleType)!, context);
     }
 
-    public async Task<AdditionHostDataResult> CallHostAsync(
+    public async Task<HostCallResult> CallHostRawAsync(
         string operation,
         string? path,
         byte[]? content,
+        string? argumentJson,
         CancellationToken cancellationToken)
     {
         var requestId = Interlocked.Increment(ref _nextRequestId).ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -400,7 +402,9 @@ internal sealed class HostTransport : IDisposable
         {
             if (_pending.Count >= AdditionRuntimeProtocol.MaxConcurrentHostRequests)
             {
-                return new AdditionHostDataResult(false, "additions.runtime_busy", "并发宿主请求超出上限。");
+                return new HostCallResult(
+                    new AdditionHostDataResult(false, "additions.runtime_busy", "并发宿主请求超出上限。"),
+                    null);
             }
 
             _pending[requestId] = completion;
@@ -425,6 +429,7 @@ internal sealed class HostTransport : IDisposable
                         Operation = operation,
                         Path = path,
                         ContentBase64 = content is null ? null : Convert.ToBase64String(content),
+                        ArgumentJson = argumentJson,
                     },
                     timeout.Token)
                 .ConfigureAwait(false);
@@ -435,12 +440,16 @@ internal sealed class HostTransport : IDisposable
                 bytes = Convert.FromBase64String(response.ContentBase64);
             }
 
-            return new AdditionHostDataResult(response.Success, response.ErrorCode, response.ErrorMessage, bytes);
+            return new HostCallResult(
+                new AdditionHostDataResult(response.Success, response.ErrorCode, response.ErrorMessage, bytes),
+                response.Payload);
         }
         catch (Exception exception) when (exception is IOException or OperationCanceledException or FormatException or ObjectDisposedException)
         {
             RemovePending(requestId);
-            return new AdditionHostDataResult(false, "additions.host_api_failed", exception.Message);
+            return new HostCallResult(
+                new AdditionHostDataResult(false, "additions.host_api_failed", exception.Message),
+                null);
         }
     }
 
@@ -515,16 +524,135 @@ internal sealed class HostTransport : IDisposable
         _commandGate.Dispose();
     }
 
+    public sealed record HostCallResult(AdditionHostDataResult Result, string? Payload);
+
     private sealed class RemoteHostOperations(HostTransport transport) : IAdditionHostOperations
     {
-        public Task<AdditionHostDataResult> ReadSelfDataAsync(string relativePath, CancellationToken cancellationToken = default) =>
-            transport.CallHostAsync("data.read", relativePath, content: null, cancellationToken);
+        public async Task<AdditionHostDataResult> ReadSelfDataAsync(string relativePath, CancellationToken cancellationToken = default) =>
+            (await transport.CallHostRawAsync("data.read", relativePath, null, null, cancellationToken).ConfigureAwait(false)).Result;
 
-        public Task<AdditionHostDataResult> WriteSelfDataAsync(
+        public async Task<AdditionHostDataResult> WriteSelfDataAsync(
             string relativePath,
             byte[] content,
             CancellationToken cancellationToken = default) =>
-            transport.CallHostAsync("data.write", relativePath, content, cancellationToken);
+            (await transport.CallHostRawAsync("data.write", relativePath, content, null, cancellationToken).ConfigureAwait(false)).Result;
+
+        public async Task<AdditionHostHttpResult> SendHttpAsync(
+            AdditionHostHttpRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            var argument = JsonSerializer.Serialize(
+                new AdditionHttpRequestArgument(
+                    request.Method,
+                    request.Url,
+                    request.Headers is null ? null : new Dictionary<string, string>(request.Headers, StringComparer.OrdinalIgnoreCase)),
+                AdditionRuntimeProtocol.JsonOptions);
+            var call = await transport
+                .CallHostRawAsync("network.http.request", null, request.Content, argument, cancellationToken)
+                .ConfigureAwait(false);
+            if (!call.Result.Success)
+            {
+                return new AdditionHostHttpResult(false, 0, ErrorCode: call.Result.ErrorCode, ErrorMessage: call.Result.ErrorMessage);
+            }
+
+            AdditionHttpResponseMetadata? metadata;
+            try
+            {
+                metadata = string.IsNullOrWhiteSpace(call.Payload)
+                    ? null
+                    : JsonSerializer.Deserialize<AdditionHttpResponseMetadata>(call.Payload, AdditionRuntimeProtocol.JsonOptions);
+            }
+            catch (JsonException)
+            {
+                metadata = null;
+            }
+
+            return metadata is null
+                ? new AdditionHostHttpResult(false, 0, ErrorCode: "additions.network_response_invalid", ErrorMessage: "网络响应元数据无效。")
+                : new AdditionHostHttpResult(
+                    true,
+                    metadata.StatusCode,
+                    metadata.ContentType,
+                    call.Result.Content,
+                    metadata.Location);
+        }
+
+        public async Task<AdditionHostInstanceListResult> ListManagedInstancesAsync(CancellationToken cancellationToken = default)
+        {
+            var call = await transport
+                .CallHostRawAsync("instance.metadata.read", null, null, null, cancellationToken)
+                .ConfigureAwait(false);
+            if (!call.Result.Success)
+            {
+                return new AdditionHostInstanceListResult(false, [], call.Result.ErrorCode, call.Result.ErrorMessage);
+            }
+
+            try
+            {
+                var instances = string.IsNullOrWhiteSpace(call.Payload)
+                    ? []
+                    : JsonSerializer.Deserialize<AdditionHostInstanceSummary[]>(call.Payload, AdditionRuntimeProtocol.JsonOptions) ?? [];
+                return new AdditionHostInstanceListResult(true, instances);
+            }
+            catch (JsonException)
+            {
+                return new AdditionHostInstanceListResult(
+                    false,
+                    [],
+                    "additions.instance_list_invalid",
+                    "实例列表响应无效。");
+            }
+        }
+
+        public async Task<AdditionHostDataResult> ReadInstanceFileAsync(
+            string instanceId,
+            string relativePath,
+            CancellationToken cancellationToken = default)
+        {
+            var argument = JsonSerializer.Serialize(
+                new AdditionInstanceArgument(instanceId),
+                AdditionRuntimeProtocol.JsonOptions);
+            return (await transport
+                .CallHostRawAsync("instance.files.read", relativePath, null, argument, cancellationToken)
+                .ConfigureAwait(false)).Result;
+        }
+
+        public async Task<AdditionHostOperationResult> WriteInstanceFileAsync(
+            string instanceId,
+            string relativePath,
+            byte[] content,
+            CancellationToken cancellationToken = default)
+        {
+            var argument = JsonSerializer.Serialize(
+                new AdditionInstanceArgument(instanceId),
+                AdditionRuntimeProtocol.JsonOptions);
+            var call = await transport
+                .CallHostRawAsync("instance.files.write", relativePath, content, argument, cancellationToken)
+                .ConfigureAwait(false);
+            return new AdditionHostOperationResult(
+                call.Result.Success,
+                call.Payload,
+                call.Result.ErrorCode,
+                call.Result.ErrorMessage);
+        }
+
+        public async Task<AdditionHostOperationResult> ExecuteCredentialOperationAsync(
+            string operation,
+            string? payloadJson = null,
+            CancellationToken cancellationToken = default)
+        {
+            var argument = JsonSerializer.Serialize(
+                new AdditionCredentialArgument(operation, payloadJson),
+                AdditionRuntimeProtocol.JsonOptions);
+            var call = await transport
+                .CallHostRawAsync("auth.proxy", null, null, argument, cancellationToken)
+                .ConfigureAwait(false);
+            return new AdditionHostOperationResult(
+                call.Result.Success,
+                call.Payload,
+                call.Result.ErrorCode,
+                call.Result.ErrorMessage);
+        }
     }
 
     private sealed class AdditionLoadContext : AssemblyLoadContext
