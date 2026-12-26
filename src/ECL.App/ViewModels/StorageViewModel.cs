@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -27,6 +28,7 @@ public sealed partial class StorageViewModel : ObservableObject
     private readonly IOperationService _operations;
     private readonly IDialogEngine _dialogs;
     private readonly IDialogService _dialogService;
+    private readonly Action<string> _openDirectory;
     private readonly ILogger<StorageViewModel> _logger;
     private readonly List<StorageCategoryViewModel> _categories = [];
 
@@ -40,7 +42,8 @@ public sealed partial class StorageViewModel : ObservableObject
         IOperationService operations,
         IDialogEngine dialogs,
         IDialogService dialogService,
-        ILogger<StorageViewModel> logger)
+        ILogger<StorageViewModel> logger,
+        Action<string>? openDirectory = null)
     {
         _inventory = inventory;
         _localizer = localizer;
@@ -48,6 +51,7 @@ public sealed partial class StorageViewModel : ObservableObject
         _dialogs = dialogs;
         _dialogService = dialogService;
         _logger = logger;
+        _openDirectory = openDirectory ?? OpenDirectoryInShell;
     }
 
     public ObservableCollection<StorageDiskViewModel> Disks { get; } = [];
@@ -240,7 +244,7 @@ public sealed partial class StorageViewModel : ObservableObject
 
         foreach (var category in inventory.Categories)
         {
-            _categories.Add(new StorageCategoryViewModel(category, _localizer, RequestDelete));
+            _categories.Add(new StorageCategoryViewModel(category, _localizer, RequestDelete, OpenSavesFolder));
         }
 
         foreach (var group in new[]
@@ -282,8 +286,31 @@ public sealed partial class StorageViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowEmptyState));
     }
 
-    private void RequestDelete(StorageCategoryViewModel category) =>
-        _ = OpenDeleteDialogAsync(category);
+    private void RequestDelete(StorageCategoryViewModel category) => _ = OpenDeleteDialogAsync(category);
+
+    private void OpenSavesFolder(StorageFileEntry entry)
+    {
+        if (!entry.IsDirectory ||
+            !string.Equals(entry.CategoryId, "instance.saves", StringComparison.Ordinal) ||
+            string.IsNullOrWhiteSpace(entry.FullPath))
+        {
+            return;
+        }
+
+        try
+        {
+            _openDirectory(entry.FullPath);
+        }
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException or InvalidOperationException or System.ComponentModel.Win32Exception)
+        {
+            _logger.LogWarning(exception, "无法打开存档文件夹：{Folder}", entry.FullPath);
+            StatusMessage = _localizer.Get("storage.openSaves.failed", exception.Message);
+        }
+    }
+
+    private static void OpenDirectoryInShell(string path) =>
+        Process.Start(new ProcessStartInfo(path) { UseShellExecute = true });
 
     private async Task OpenDeleteDialogAsync(StorageCategoryViewModel category)
     {

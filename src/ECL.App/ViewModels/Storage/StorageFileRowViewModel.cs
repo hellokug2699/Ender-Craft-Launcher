@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Ecl.App.Services;
 using Ecl.Core.Localization;
 using Ecl.Minecraft.Storage;
@@ -8,17 +9,22 @@ using Ecl.Minecraft.Storage;
 namespace Ecl.App.ViewModels.Storage;
 
 /// <summary>
-/// 存储分类表格中的一行。复选框只对白名单内的项目启用；风险提示统一为“谨慎清理”，
-/// 未列入白名单的项目显示保护原因而不是伪造可清理状态。
+/// 存储分类表格中的一行。复选框只对白名单内的项目启用；清理建议分为绿色的推荐清理、
+/// 黄色的谨慎清理与红色的不可清理。其他运行状态显示中性原因，不伪装成可清理项目。
 /// </summary>
 public sealed partial class StorageFileRowViewModel : ObservableObject
 {
     private readonly ILocalizer _localizer;
+    private readonly Action<StorageFileEntry>? _openSavesFolder;
 
-    public StorageFileRowViewModel(StorageFileEntry entry, ILocalizer localizer)
+    public StorageFileRowViewModel(
+        StorageFileEntry entry,
+        ILocalizer localizer,
+        Action<StorageFileEntry>? openSavesFolder = null)
     {
         Entry = entry;
         _localizer = localizer;
+        _openSavesFolder = openSavesFolder;
     }
 
     public StorageFileEntry Entry { get; }
@@ -40,9 +46,42 @@ public sealed partial class StorageFileRowViewModel : ObservableObject
 
     public bool IsSelectable => Entry.CanClean;
 
-    public string SuggestionText => Entry.CanClean
-        ? _localizer.Get("storage.suggestion.caution")
-        : _localizer.Get("storage.protection." + (Entry.ProtectionReason ?? "userData"));
+    /// <summary>每个存档行使用自己的“打开存档文件夹”动作；普通文件行仍使用复选框。</summary>
+    public bool IsSaveFolderAction =>
+        Entry.IsDirectory && string.Equals(Entry.CategoryId, "instance.saves", StringComparison.Ordinal);
+
+    [RelayCommand]
+    private void OpenSavesFolder()
+    {
+        if (IsSaveFolderAction)
+        {
+            _openSavesFolder?.Invoke(Entry);
+        }
+    }
+
+    /// <summary>供 XAML 触发器选择语义色：recommended / caution / blocked / neutral。</summary>
+    public string SuggestionTone
+    {
+        get
+        {
+            if (!Entry.CanClean)
+            {
+                return string.Equals(Entry.CategoryId, "instance.saves", StringComparison.Ordinal)
+                    ? "blocked"
+                    : "neutral";
+            }
+
+            return Entry.Risk == StorageRiskLevel.Caution ? "caution" : "recommended";
+        }
+    }
+
+    public string SuggestionText => SuggestionTone switch
+    {
+        "recommended" => _localizer.Get("storage.suggestion.recommended"),
+        "caution" => _localizer.Get("storage.suggestion.caution"),
+        "blocked" => _localizer.Get("storage.suggestion.blocked"),
+        _ => _localizer.Get("storage.protection." + (Entry.ProtectionReason ?? "userData")),
+    };
 
     public bool HasSuggestion => true;
 

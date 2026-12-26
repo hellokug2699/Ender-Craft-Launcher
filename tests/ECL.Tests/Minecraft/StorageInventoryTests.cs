@@ -12,8 +12,8 @@ namespace Ecl.Tests.Minecraft;
 
 /// <summary>
 /// 存储清理清单（ADR 0022）：列表只包含可安全重建的垃圾，模组/配置/资源包等用户内容
-/// 与基础运行文件只计入磁盘占用；崩溃报告、截图、历史日志、服务器资源包缓存与
-/// 世界存档文件夹可清理；存档以文件夹为单位，不拆成 .mca 文件。
+/// 与基础运行文件只计入磁盘占用；日志/崩溃报告推荐清理，截图/运行缓存谨慎清理；
+/// 存档以文件夹为单位展示并受保护，不出现在清理结果中。
 /// </summary>
 public sealed class StorageInventoryTests : IDisposable
 {
@@ -69,6 +69,10 @@ public sealed class StorageInventoryTests : IDisposable
         var instanceLogs = Category(inventory, "instance.logs");
         Assert.True(instanceLogs.Entries.Single(entry => entry.FileName == "old.log").CanClean);
         Assert.True(instanceLogs.Entries.Single(entry => entry.FileName == "latest.log").CanClean);
+        Assert.All(instanceLogs.Entries, entry => Assert.Equal(StorageRiskLevel.Recommended, entry.Risk));
+        Assert.Equal(
+            StorageRiskLevel.Caution,
+            Category(inventory, "instance.runtimeCache").Entries.Single().Risk);
 
         // 用户内容与基础运行文件被排除在清理列表之外，但仍计入磁盘占用。
         var listedNames = inventory.Categories
@@ -83,22 +87,32 @@ public sealed class StorageInventoryTests : IDisposable
         Assert.DoesNotContain("1.20.1.json", listedNames);
         Assert.DoesNotContain("java.exe", listedNames);
 
-        // 崩溃报告与截图是可清理垃圾。
-        Assert.True(Category(inventory, "instance.crashReports").Entries.Single().CanClean);
-        Assert.True(Category(inventory, "instance.screenshots").Entries.Single().CanClean);
-        Assert.True(Category(inventory, "instance.serverResourcePacks").Entries.Single().CanClean);
+        // 崩溃报告推荐清理；截图谨慎清理；服务器资源缓存推荐清理。
+        var crashReport = Category(inventory, "instance.crashReports").Entries.Single();
+        Assert.True(crashReport.CanClean);
+        Assert.Equal(StorageRiskLevel.Recommended, crashReport.Risk);
+        var screenshot = Category(inventory, "instance.screenshots").Entries.Single();
+        Assert.True(screenshot.CanClean);
+        Assert.Equal(StorageRiskLevel.Caution, screenshot.Risk);
+        var serverCache = Category(inventory, "instance.serverResourcePacks").Entries.Single();
+        Assert.True(serverCache.CanClean);
+        Assert.Equal(StorageRiskLevel.Recommended, serverCache.Risk);
 
         // 存档以世界文件夹为单位列出，不拆成 .mca 文件。
         var saves = Category(inventory, "instance.saves");
         var world = Assert.Single(saves.Entries);
         Assert.Equal("world", world.FileName);
         Assert.True(world.IsDirectory);
-        Assert.True(world.CanClean);
+        Assert.False(world.CanClean);
+        Assert.Equal("savedWorld", world.ProtectionReason);
+        Assert.Equal(StorageRiskLevel.Protected, world.Risk);
+        Assert.Equal("instanceSave", world.CleanupRule);
         Assert.Equal(14L, world.Size);
         Assert.DoesNotContain(saves.Entries, entry => entry.FileName.EndsWith(".mca", StringComparison.OrdinalIgnoreCase));
 
         var downloads = Category(inventory, "ecl.downloads");
         Assert.True(downloads.Entries.Single(entry => entry.FileName == "done.zip").CanClean);
+        Assert.Equal(StorageRiskLevel.Recommended, downloads.Entries.Single(entry => entry.FileName == "done.zip").Risk);
         // F-07：陈旧 .part（无活动下载、超过保留期）可回收；新鲜 .part 仍按“下载中”保护。
         var stalePartial = downloads.Entries.Single(entry => entry.FileName == "active.part");
         Assert.True(stalePartial.CanClean);
@@ -110,6 +124,8 @@ public sealed class StorageInventoryTests : IDisposable
         Assert.True(Category(inventory, "ecl.imageCache").Entries.Single().CanClean);
         Assert.True(Category(inventory, "ecl.logs").Entries.Single(entry => entry.FileName == "ecl-20200101.log").CanClean);
         Assert.True(Category(inventory, "ecl.crashReports").Entries.Single(entry => entry.FileName == "crash-20200101.log").CanClean);
+        Assert.Equal(StorageRiskLevel.Recommended, Category(inventory, "ecl.logs").Entries.Single(entry => entry.FileName == "ecl-20200101.log").Risk);
+        Assert.Equal(StorageRiskLevel.Recommended, Category(inventory, "ecl.crashReports").Entries.Single().Risk);
         Assert.Equal(
             "sessionEvidence",
             Category(inventory, "ecl.diagnostics").Entries.Single().ProtectionReason);
@@ -193,7 +209,7 @@ public sealed class StorageInventoryTests : IDisposable
     }
 
     [Fact]
-    public async Task ExternalInstanceUserDataIsNotOfferedForCleanup()
+    public async Task ExternalInstanceOnlyOffersExplicitlyClassifiedNormalCategories()
     {
         var managed = CreateInstance();
         var externalRoot = Path.Combine(_root, "external", "game");
@@ -206,7 +222,10 @@ public sealed class StorageInventoryTests : IDisposable
             GameDirectory = externalRoot,
         };
         Touch(Path.Combine(externalRoot, "logs", "old.log"), DateTime.UtcNow.AddDays(-30));
+        Touch(Path.Combine(externalRoot, "crash-reports", "crash.txt"), DateTime.UtcNow.AddDays(-30));
         Touch(Path.Combine(externalRoot, "screenshots", "a.png"), DateTime.UtcNow.AddDays(-30));
+        Touch(Path.Combine(externalRoot, "caches", "model.bin"), DateTime.UtcNow.AddDays(-30));
+        Touch(Path.Combine(externalRoot, "mods", "a.jar"), DateTime.UtcNow.AddDays(-30));
         Touch(Path.Combine(externalRoot, "saves", "world", "level.dat"), DateTime.UtcNow.AddDays(-30));
         Touch(Path.Combine(managed.GameDirectory!, "logs", "old.log"), DateTime.UtcNow.AddDays(-30));
 
@@ -216,12 +235,31 @@ public sealed class StorageInventoryTests : IDisposable
             .SelectMany(category => category.Entries)
             .Where(entry => string.Equals(entry.InstanceId, "external-inst", StringComparison.Ordinal))
             .ToArray();
-        Assert.NotEmpty(externalEntries);
-        Assert.All(externalEntries, entry =>
-        {
-            Assert.False(entry.CanClean);
-            Assert.Equal("externalInstance", entry.ProtectionReason);
-        });
+        Assert.DoesNotContain(externalEntries, entry => entry.FileName == "a.jar");
+        var externalLog = externalEntries.Single(entry => entry.CategoryId == "instance.logs");
+        Assert.True(externalLog.CanClean);
+        Assert.Equal(StorageRiskLevel.Recommended, externalLog.Risk);
+        var externalCrash = externalEntries.Single(entry => entry.CategoryId == "instance.crashReports");
+        Assert.True(externalCrash.CanClean);
+        Assert.Equal(StorageRiskLevel.Recommended, externalCrash.Risk);
+        var externalScreenshot = externalEntries.Single(entry => entry.CategoryId == "instance.screenshots");
+        Assert.True(externalScreenshot.CanClean);
+        Assert.Equal(StorageRiskLevel.Caution, externalScreenshot.Risk);
+        var externalCache = externalEntries.Single(entry => entry.CategoryId == "instance.runtimeCache");
+        Assert.True(externalCache.CanClean);
+        Assert.Equal(StorageRiskLevel.Caution, externalCache.Risk);
+        var externalSave = externalEntries.Single(entry => entry.CategoryId == "instance.saves");
+        Assert.False(externalSave.CanClean);
+        Assert.Equal("savedWorld", externalSave.ProtectionReason);
+        Assert.Equal(StorageRiskLevel.Protected, externalSave.Risk);
+
+        var cleanup = await CreateService(managed, external).DeleteAsync([externalLog, externalSave]);
+        Assert.Equal(1, cleanup.Succeeded);
+        Assert.Equal(1, cleanup.Skipped);
+        Assert.False(File.Exists(externalLog.FullPath));
+        Assert.True(Directory.Exists(externalSave.FullPath));
+        Assert.True(File.Exists(Path.Combine(externalRoot, "mods", "a.jar")));
+        Assert.True(File.Exists(Path.Combine(externalRoot, "screenshots", "a.png")));
 
         // 托管实例的同类数据保持原有可清理行为。
         var managedLog = Category(inventory, "instance.logs").Entries
@@ -246,12 +284,18 @@ public sealed class StorageInventoryTests : IDisposable
         var inventory = await CreateService(instance).ScanAsync();
         var entries = inventory.Categories.SelectMany(category => category.Entries).ToArray();
         var worldEntry = entries.Single(entry => entry.IsDirectory && entry.FullPath == world);
+        var tamperedWorld = worldEntry with
+        {
+            CanClean = true,
+            ProtectionReason = null,
+            Risk = StorageRiskLevel.None,
+        };
         var todayEntry = entries.Single(entry => entry.FullPath == today);
 
         var result = await CreateService(instance).DeleteAsync(
         [
             entries.Single(entry => entry.FullPath == oldLog),
-            worldEntry,
+            tamperedWorld,
             todayEntry,
             new StorageFileEntry
             {
@@ -265,14 +309,15 @@ public sealed class StorageInventoryTests : IDisposable
             },
         ]);
 
-        Assert.Equal(2, result.Succeeded);
-        Assert.Equal(2, result.Skipped);
+        Assert.Equal(1, result.Succeeded);
+        Assert.Equal(3, result.Skipped);
         Assert.False(File.Exists(oldLog));
-        Assert.False(Directory.Exists(world));
+        Assert.True(Directory.Exists(world));
         Assert.True(File.Exists(today));
         Assert.True(File.Exists(outside));
         Assert.True(File.Exists(mod));
         Assert.Contains(result.Items, item => item.Reason == "currentSession");
+        Assert.Contains(result.Items, item => item.Reason == "savedWorld");
         Assert.Contains(result.Items, item => item.Reason == "outsideAllowedRoot");
     }
 

@@ -19,16 +19,19 @@ public sealed partial class StorageCategoryViewModel : ObservableObject
 {
     private readonly ILocalizer _localizer;
     private readonly Action<StorageCategoryViewModel> _requestDelete;
+    private readonly Action<StorageFileEntry>? _openSavesFolder;
     private readonly List<StorageFileRowViewModel> _allRows = [];
 
     public StorageCategoryViewModel(
         StorageCategory category,
         ILocalizer localizer,
-        Action<StorageCategoryViewModel> requestDelete)
+        Action<StorageCategoryViewModel> requestDelete,
+        Action<StorageFileEntry>? openSavesFolder = null)
     {
         Category = category;
         _localizer = localizer;
         _requestDelete = requestDelete;
+        _openSavesFolder = openSavesFolder;
         Title = localizer.Get("storage.category." + category.Id);
         Name = Title;
         Note = localizer.Get("storage.categoryNote." + category.Id);
@@ -39,7 +42,7 @@ public sealed partial class StorageCategoryViewModel : ObservableObject
 
         foreach (var entry in category.Entries)
         {
-            _allRows.Add(new StorageFileRowViewModel(entry, localizer));
+            _allRows.Add(new StorageFileRowViewModel(entry, localizer, _openSavesFolder));
         }
 
         ApplyFilter(null, null);
@@ -50,6 +53,11 @@ public sealed partial class StorageCategoryViewModel : ObservableObject
     public string Id => Category.Id;
 
     public StorageGroup Group => Category.Group;
+
+    /// <summary>存档分类在标题处不提供清理按钮；每个存档行自行提供打开目录动作。</summary>
+    public bool IsSaveCategory => string.Equals(Id, "instance.saves", StringComparison.Ordinal);
+
+    public bool IsCleanupAction => !IsSaveCategory;
 
     public string Title { get; }
 

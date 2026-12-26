@@ -17,6 +17,20 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
+        <Style x:Key="StorageSuggestionTextStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceSubtleBrush}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding SuggestionTone}" Value="recommended">
+                    <Setter Property="Foreground" Value="{DynamicResource MdSuccessBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding SuggestionTone}" Value="caution">
+                    <Setter Property="Foreground" Value="{DynamicResource MdWarningBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding SuggestionTone}" Value="blocked">
+                    <Setter Property="Foreground" Value="{DynamicResource MdErrorBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
     </UserControl.Resources>
 
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -262,6 +276,7 @@
                                                             Command="{Binding RequestDeleteCommand}"
                                                             Style="{StaticResource DangerButton}"
                                                             IsEnabled="{Binding CanDelete}"
+                                                            Visibility="{Binding IsCleanupAction, Converter={StaticResource BoolToVisibility}}"
                                                             VerticalAlignment="Center" />
                                                 </Grid>
 
@@ -310,7 +325,7 @@
                                                                                     <ColumnDefinition Width="*" />
                                                                                     <ColumnDefinition Width="Auto" />
                                                                                     <ColumnDefinition Width="90" />
-                                                                                    <ColumnDefinition Width="28" />
+                                                                                    <ColumnDefinition Width="Auto" MinWidth="28" />
                                                                                 </Grid.ColumnDefinitions>
                                                                                 <StackPanel Grid.Column="0"
                                                                                             Orientation="Horizontal"
@@ -335,11 +350,10 @@
                                                                                 </StackPanel>
                                                                                 <TextBlock Grid.Column="1"
                                                                                            Text="{Binding SuggestionText}"
+                                                                                           Style="{StaticResource StorageSuggestionTextStyle}"
                                                                                            FontSize="12"
-                                                                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                                                            VerticalAlignment="Center"
-                                                                                           Margin="10,0,10,0"
-                                                                                           Visibility="{Binding IsSelectable, Converter={StaticResource InverseBoolToVisibility}}" />
+                                                                                           Margin="10,0,10,0" />
                                                                                 <TextBlock Grid.Column="2"
                                                                                            Text="{Binding SizeText}"
                                                                                            FontSize="12"
@@ -349,9 +363,18 @@
                                                                                 <CheckBox Grid.Column="3"
                                                                                           IsChecked="{Binding IsSelected, Mode=TwoWay}"
                                                                                           IsEnabled="{Binding IsSelectable}"
+                                                                                          Visibility="{Binding IsSaveFolderAction, Converter={StaticResource InverseBoolToVisibility}}"
                                                                                           HorizontalAlignment="Right"
                                                                                           VerticalAlignment="Center"
                                                                                           AutomationProperties.Name="{Binding FileName}" />
+                                                                                <Button Grid.Column="3"
+                                                                                        Content="{loc:Loc Key=storage.action.openSavesFolder}"
+                                                                                        Command="{Binding OpenSavesFolderCommand}"
+                                                                                        Style="{StaticResource PrimaryButton}"
+                                                                                        Visibility="{Binding IsSaveFolderAction, Converter={StaticResource BoolToVisibility}}"
+                                                                                        HorizontalAlignment="Right"
+                                                                                        VerticalAlignment="Center"
+                                                                                        AutomationProperties.Name="{Binding FileName}" />
                                                                             </Grid>
                                                                         </DataTemplate>
                                                                     </ItemsControl.ItemTemplate>

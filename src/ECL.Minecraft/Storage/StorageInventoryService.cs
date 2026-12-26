@@ -38,10 +38,10 @@ public interface IStorageInventoryService
 /// 删除只处理白名单中仍满足所有权、路径、年龄与活动状态的项目。
 /// 页面不拼接路径、不自行遍历目录，也不根据删除结果推算新的存储数字。
 /// <para>
-/// 清理列表只包含可安全重建的垃圾：缓存、临时文件、历史日志、崩溃报告、截图、
-/// 服务器资源包缓存与存档文件夹。模组、配置、资源包、光影包、数据包、投影、
-/// 版本文件、Java 运行时、扩展数据库与备份只参与磁盘占用统计，不进入列表。
-/// 存档以世界文件夹为单位列出并整体删除，不把 .mca 等区域文件拆成独立条目。
+/// 清理列表只接受明确分类的日志、崩溃报告、可重建缓存、截图与服务器资源包缓存。
+/// 模组、配置、资源包、光影包、数据包、投影、版本文件、Java 运行时、扩展数据库与备份
+/// 只参与磁盘占用统计，不进入列表。存档以世界文件夹为单位列出供查看与打开目录，
+/// 不把 .mca 等区域文件拆成独立条目，也不允许普通清理删除。
 /// </para>
 /// </summary>
 public sealed class StorageInventoryService(
@@ -359,12 +359,12 @@ public sealed class StorageInventoryService(
                 InstanceId = resolved.InstanceId,
                 InstanceName = resolved.InstanceName,
                 Owner = resolved.Owner,
-                CanClean = resolved.EclOwned && rule is { CanClean: true } && size is not null,
-                ProtectionReason = !resolved.EclOwned
-                    ? "externalInstance"
-                    : size is null ? "sizeUnknown" : rule?.Reason,
-                Risk = resolved.EclOwned ? rule?.Risk ?? StorageRiskLevel.None : StorageRiskLevel.None,
-                CleanupRule = resolved.EclOwned ? rule?.RuleId : null,
+                // 已登记实例（含外部/共享目录）的明确白名单类别可由用户清理；
+                // 路径仍限制在该实例 GameDirectory/分类根内，执行前再次校验规则与活动状态。
+                CanClean = rule is { CanClean: true } && size is not null,
+                ProtectionReason = size is null ? "sizeUnknown" : rule?.Reason,
+                Risk = rule?.Risk ?? StorageRiskLevel.None,
+                CleanupRule = rule?.RuleId,
             };
 
             accumulator.Add(entry);
@@ -407,12 +407,10 @@ public sealed class StorageInventoryService(
             InstanceId = target.InstanceId,
             InstanceName = target.InstanceName,
             Owner = target.Owner,
-            CanClean = target.EclOwned && rule is { CanClean: true } && size is not null,
-            ProtectionReason = !target.EclOwned
-                ? "externalInstance"
-                : size is null ? "sizeUnknown" : rule?.Reason,
-            Risk = target.EclOwned ? rule?.Risk ?? StorageRiskLevel.None : StorageRiskLevel.None,
-            CleanupRule = target.EclOwned ? rule?.RuleId : null,
+            CanClean = rule is { CanClean: true } && size is not null,
+            ProtectionReason = size is null ? "sizeUnknown" : rule?.Reason,
+            Risk = rule?.Risk ?? StorageRiskLevel.None,
+            CleanupRule = rule?.RuleId,
         };
 
         accumulator.Add(entry);
@@ -792,7 +790,8 @@ public sealed class StorageInventoryService(
 
     /// <summary>
     /// ECL 是否拥有该实例的游戏目录：托管实例（<see cref="GameInstance.GameDirectory"/> 为空或仍指向
-    /// ECL 管理的目录）归 ECL；外部/共享目录归用户，清理列表不得删除其中的用户数据（F-03 §7.3）。
+    /// ECL 管理的目录）归 ECL；外部/共享目录归用户。此身份用于统计归属说明，清理授权仍由
+    /// 分类白名单、活动状态与删除前路径复核单独决定。
     /// </summary>
     private bool IsEclOwned(GameInstance instance)
     {
@@ -1275,7 +1274,7 @@ internal static class StorageCleanupPolicy
             // 与 StorageCleanupService/CLI 的 DownloadPart 判定共用同一条策略（F-07 口径收敛）。
             "ecl.downloads" when Path.GetExtension(path).Equals(".part", StringComparison.OrdinalIgnoreCase) =>
                 age >= ShortRetention
-                    ? new CleanupDecision(true, null, StorageRiskLevel.None, "staleDownloadPart")
+                    ? new CleanupDecision(true, null, StorageRiskLevel.Recommended, "staleDownloadPart")
                     : new CleanupDecision(false, "inProgressDownload", StorageRiskLevel.None, null),
             "ecl.downloads" => AgeDecision(age, ShortRetention, "downloadCache"),
             "ecl.installTemp" => AgeDecision(age, ShortRetention, "installTemp"),
@@ -1283,20 +1282,20 @@ internal static class StorageCleanupPolicy
             // 过去的 ECL 日志随时可删；本次进程正在写入的当日日志不是垃圾。
             "ecl.logs" when IsCurrentSessionLog(path, now) =>
                 new CleanupDecision(false, "currentSession", StorageRiskLevel.None, "eclLog"),
-            "ecl.logs" => new CleanupDecision(true, null, StorageRiskLevel.Caution, "eclLog"),
-            "ecl.crashReports" => new CleanupDecision(true, null, StorageRiskLevel.Caution, "eclCrashReport"),
+            "ecl.logs" => new CleanupDecision(true, null, StorageRiskLevel.Recommended, "eclLog"),
+            "ecl.crashReports" => new CleanupDecision(true, null, StorageRiskLevel.Recommended, "eclCrashReport"),
             "ecl.diagnostics" when path.Replace('\\', '/').Contains("/logs/sessions/", StringComparison.OrdinalIgnoreCase) =>
                 new CleanupDecision(false, "sessionEvidence", StorageRiskLevel.None, null),
             "ecl.diagnostics" => AgeDecision(age, ShortRetention, "diagnosticTemp"),
             "ecl.imageCache" => AgeDecision(age, LongRetention, "imageCache"),
             "ecl.metadataCache" => AgeDecision(age, LongRetention, "metadataCache"),
             "ecl.tempFiles" => AgeDecision(age, ShortRetention, "tempFile"),
-            "instance.logs" => new CleanupDecision(true, null, StorageRiskLevel.Caution, "instanceLog"),
-            "instance.crashReports" => new CleanupDecision(true, null, StorageRiskLevel.Caution, "instanceCrashReport"),
-            // 世界存档以文件夹为单位整体清理；删除整个世界的风险高于普通缓存。
-            "instance.saves" => new CleanupDecision(true, null, StorageRiskLevel.High, "instanceSave"),
+            "instance.logs" => new CleanupDecision(true, null, StorageRiskLevel.Recommended, "instanceLog"),
+            "instance.crashReports" => new CleanupDecision(true, null, StorageRiskLevel.Recommended, "instanceCrashReport"),
+            // 世界存档属于用户数据，只展示占用并可打开所在文件夹，不进入普通清理。
+            "instance.saves" => new CleanupDecision(false, "savedWorld", StorageRiskLevel.Protected, "instanceSave"),
             "instance.screenshots" => new CleanupDecision(true, null, StorageRiskLevel.Caution, "instanceScreenshot"),
-            "instance.serverResourcePacks" => new CleanupDecision(true, null, StorageRiskLevel.Caution, "serverResourcePack"),
+            "instance.serverResourcePacks" => new CleanupDecision(true, null, StorageRiskLevel.Recommended, "serverResourcePack"),
             "instance.runtimeCache" => new CleanupDecision(true, null, StorageRiskLevel.Caution, "runtimeCache"),
             "additions.cache" => AgeDecision(age, LongRetention, "additionCache"),
             "additions.temp" => AgeDecision(age, ShortRetention, "additionTemp"),
@@ -1329,7 +1328,7 @@ internal static class StorageCleanupPolicy
 
     private static CleanupDecision AgeDecision(TimeSpan age, TimeSpan retention, string rule) =>
         age >= retention
-            ? new CleanupDecision(true, null, StorageRiskLevel.Caution, rule)
+            ? new CleanupDecision(true, null, StorageRiskLevel.Recommended, rule)
             : new CleanupDecision(false, "tooRecent", StorageRiskLevel.None, rule);
 }
 

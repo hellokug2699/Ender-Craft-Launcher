@@ -174,6 +174,140 @@ public sealed class StoragePageTests
     }
 
     [Fact]
+    public void RowsUseGreenYellowRedAdviceAndNeverReuseOldNotCleanableWording()
+    {
+        var recommended = new StorageFileRowViewModel(
+            Entry("instance.logs", StorageGroup.MinecraftInstance, "old.log", 10, true, risk: StorageRiskLevel.Recommended),
+            Localizer);
+        var caution = new StorageFileRowViewModel(
+            Entry("instance.screenshots", StorageGroup.MinecraftInstance, "shot.png", 10, true, risk: StorageRiskLevel.Caution),
+            Localizer);
+        var save = new StorageFileRowViewModel(
+            Entry("instance.saves", StorageGroup.MinecraftInstance, "world", 10, false, risk: StorageRiskLevel.Protected) with
+            {
+                ProtectionReason = "savedWorld",
+            },
+            Localizer);
+        var active = new StorageFileRowViewModel(
+            Entry("ecl.logs", StorageGroup.EclOwn, "current.log", 10, false) with
+            {
+                ProtectionReason = "currentSession",
+            },
+            Localizer);
+
+        Assert.True(recommended.IsSelectable);
+        Assert.Equal("recommended", recommended.SuggestionTone);
+        Assert.Equal("推荐清理", recommended.SuggestionText);
+        Assert.True(caution.IsSelectable);
+        Assert.Equal("caution", caution.SuggestionTone);
+        Assert.Equal("谨慎清理", caution.SuggestionText);
+        Assert.False(save.IsSelectable);
+        Assert.Equal("blocked", save.SuggestionTone);
+        Assert.Equal("不可清理", save.SuggestionText);
+        Assert.False(active.IsSelectable);
+        Assert.Equal("neutral", active.SuggestionTone);
+        Assert.Equal("本次会话日志 · 正在使用", active.SuggestionText);
+        Assert.DoesNotContain("不可清理", active.SuggestionText, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task EachSaveFolderRowOpensItsOwnWorldDirectoryInsteadOfCleanup()
+    {
+        var root = Path.Combine("D:\\temp", "ecl-storage-page-tests", Guid.NewGuid().ToString("N"));
+        var saveA = Path.Combine(root, "a", "saves");
+        var saveB = Path.Combine(root, "b", "saves");
+        var worldA = Path.Combine(saveA, "world-a");
+        var worldB = Path.Combine(saveB, "world-b");
+        Directory.CreateDirectory(worldA);
+        Directory.CreateDirectory(worldB);
+        var opened = new List<string>();
+        var inventory = Inventory(
+        [
+            Entry("instance.saves", StorageGroup.MinecraftInstance, "world-a", 10, false, "a", "A", isDirectory: true) with
+            {
+                FullPath = worldA,
+                AllowedRoot = saveA,
+                ProtectionReason = "savedWorld",
+                Risk = StorageRiskLevel.Protected,
+            },
+            Entry("instance.saves", StorageGroup.MinecraftInstance, "world-b", 10, false, "b", "B", isDirectory: true) with
+            {
+                FullPath = worldB,
+                AllowedRoot = saveB,
+                ProtectionReason = "savedWorld",
+                Risk = StorageRiskLevel.Protected,
+            },
+        ]) with
+        {
+            Disks = [Disk(100, 50, root: "D:\\")],
+        };
+        var fake = new FakeInventoryService(inventory);
+        var vm = new StorageViewModel(
+            fake,
+            Localizer,
+            new OperationService(),
+            new UnavailableDialogEngine(),
+            new UnavailableDialogService(),
+            NullLogger<StorageViewModel>.Instance,
+            opened.Add);
+        try
+        {
+            await vm.ScanAsync(force: true);
+            var saves = vm.Categories.Single(category => category.Id == "instance.saves");
+
+            Assert.True(saves.IsSaveCategory);
+            Assert.False(saves.IsCleanupAction);
+            Assert.Equal("删除", saves.DeleteText);
+            Assert.False(saves.CanDelete);
+            var saveRows = saves.Groups.SelectMany(group => group.Rows).ToArray();
+            Assert.Equal(2, saveRows.Length);
+            Assert.All(saveRows, row =>
+            {
+                Assert.False(row.IsSelectable);
+                Assert.True(row.IsSaveFolderAction);
+                Assert.Equal("不可清理", row.SuggestionText);
+            });
+
+            saves.RequestDeleteCommand.Execute(null);
+            foreach (var row in saveRows)
+            {
+                row.OpenSavesFolderCommand.Execute(null);
+            }
+
+            Assert.Equal([worldA, worldB], opened);
+            Assert.Equal(0, fake.DeleteCalls);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
+    [Fact]
+    public void StorageViewsMapAdviceTonesToMaterialSuccessWarningAndErrorBrushes()
+    {
+        foreach (var relative in new[]
+                 {
+                     "src/ECL.App/Views/StorageView.xaml",
+                     "src/ECL.App/Dialogs/Views/StorageDeleteConfirmView.xaml",
+                 })
+        {
+            var xaml = File.ReadAllText(Path.Combine(FindRepositoryRoot(), relative.Replace('/', Path.DirectorySeparatorChar)));
+            Assert.Contains("SuggestionTone}\" Value=\"recommended\"", xaml, StringComparison.Ordinal);
+            Assert.Contains("MdSuccessBrush", xaml, StringComparison.Ordinal);
+            Assert.Contains("SuggestionTone}\" Value=\"caution\"", xaml, StringComparison.Ordinal);
+            Assert.Contains("MdWarningBrush", xaml, StringComparison.Ordinal);
+            Assert.Contains("SuggestionTone}\" Value=\"blocked\"", xaml, StringComparison.Ordinal);
+            Assert.Contains("MdErrorBrush", xaml, StringComparison.Ordinal);
+        }
+
+        var storageView = File.ReadAllText(
+            Path.Combine(FindRepositoryRoot(), "src", "ECL.App", "Views", "StorageView.xaml"));
+        Assert.Contains("Command=\"{Binding OpenSavesFolderCommand}\"", storageView, StringComparison.Ordinal);
+        Assert.DoesNotContain("IsFolderAction", storageView, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task DeleteDialogSharesSelectionAndShowsPerItemResult()
     {
         var row = new StorageFileRowViewModel(
@@ -263,10 +397,11 @@ public sealed class StoragePageTests
     private static StorageDisk Disk(
         long? total,
         long? available,
-        StorageDiskState state = StorageDiskState.Ready) =>
+        StorageDiskState state = StorageDiskState.Ready,
+        string root = "C:\\") =>
         new(
-            "C:\\",
-            "C:",
+            root,
+            root.TrimEnd('\\'),
             state,
             total,
             available,
@@ -281,7 +416,8 @@ public sealed class StoragePageTests
         bool canClean,
         string? instanceId = null,
         string? instanceName = null,
-        bool isDirectory = false) =>
+        bool isDirectory = false,
+        StorageRiskLevel? risk = null) =>
         new()
         {
             Id = (isDirectory ? "dir:" : "file:") + name,
@@ -297,8 +433,19 @@ public sealed class StoragePageTests
             Owner = instanceName,
             CanClean = canClean,
             ProtectionReason = canClean ? null : "userData",
-            Risk = canClean ? StorageRiskLevel.Caution : StorageRiskLevel.None,
+            Risk = risk ?? (canClean ? StorageRiskLevel.Caution : StorageRiskLevel.None),
         };
+
+    private static string FindRepositoryRoot()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "ECL.sln")))
+        {
+            directory = directory.Parent;
+        }
+
+        return Assert.IsType<DirectoryInfo>(directory).FullName;
+    }
 
     private static StorageCategoryViewModel Category(
         string categoryId,
@@ -319,6 +466,8 @@ public sealed class StoragePageTests
 
     private sealed class FakeInventoryService(StorageInventory inventory) : IStorageInventoryService
     {
+        public int DeleteCalls { get; private set; }
+
         public Task<StorageInventory> ScanAsync(
             StorageInventoryScanOptions? options = null,
             IProgress<StorageScanProgress>? progress = null,
@@ -327,8 +476,11 @@ public sealed class StoragePageTests
         public Task<StorageDeleteResult> DeleteAsync(
             IReadOnlyList<StorageFileEntry> entries,
             IProgress<StorageDeleteProgress>? progress = null,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(new StorageDeleteResult([]));
+            CancellationToken cancellationToken = default)
+        {
+            DeleteCalls++;
+            return Task.FromResult(new StorageDeleteResult([]));
+        }
     }
 
     private sealed class UnavailableDialogEngine : IDialogEngine

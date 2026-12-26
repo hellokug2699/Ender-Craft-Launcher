@@ -3,6 +3,20 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="clr-namespace:Ecl.App.Localization">
     <UserControl.Resources>
+        <Style x:Key="StorageConfirmSuggestionStyle" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceSubtleBrush}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding SuggestionTone}" Value="recommended">
+                    <Setter Property="Foreground" Value="{DynamicResource MdSuccessBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding SuggestionTone}" Value="caution">
+                    <Setter Property="Foreground" Value="{DynamicResource MdWarningBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding SuggestionTone}" Value="blocked">
+                    <Setter Property="Foreground" Value="{DynamicResource MdErrorBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
         <!-- 条目底边的细进度条：白色处理中、绿色成功、红色失败/跳过。 -->
         <Style x:Key="StorageItemProgressStyle" TargetType="ProgressBar">
             <Setter Property="Height" Value="3" />
@@ -106,8 +120,8 @@
                                                HorizontalAlignment="Right" />
                                     <TextBlock Grid.Column="4"
                                                Text="{Binding SuggestionText}"
+                                               Style="{StaticResource StorageConfirmSuggestionStyle}"
                                                FontSize="12"
-                                               Foreground="{DynamicResource MdWarningBrush}"
                                                TextWrapping="Wrap" />
                                 </Grid>
                                 <ProgressBar Grid.Row="1"
