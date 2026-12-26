@@ -1352,7 +1352,15 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
 
     /// <summary>打开指定实例的数据目录（实例工作区使用显式实例）。</summary>
     internal void OpenInstanceFolderFor(InstanceItemViewModel? item) =>
-        OpenSelectedDirectory(item is null ? null : _paths.GetInstanceDirectory(item.Model.Id));
+        OpenSelectedDirectory(GetInstanceFolderPath(_paths, item));
+
+    /// <summary>
+    /// “打开实例目录”指向游戏实际读写的数据目录：自建实例为托管 <c>minecraft</c>，
+    /// 导入或版本隔离实例为元数据记录的 <see cref="GameInstance.GameDirectory"/>。
+    /// 不能返回 ECL 保存 <c>instance.json</c> 的实例记录目录。
+    /// </summary>
+    internal static string? GetInstanceFolderPath(IAppPaths paths, InstanceItemViewModel? item) =>
+        item is null ? null : InstancePaths.GetGameDirectory(paths, item.Model);
 
     /// <summary>打开指定实例的模组目录。</summary>
     internal void OpenModsFolderFor(InstanceItemViewModel? item) =>
