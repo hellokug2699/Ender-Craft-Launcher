@@ -265,6 +265,15 @@ $definitions = @(
                 version = "1.0.0"
                 required = $false
                 purpose = "列出受管理实例以选择分析目标。"
+            },
+            [ordered]@{
+                id = "ecl.instance.profiler.session"
+                version = "1.0.0"
+                required = $false
+                purpose = "控制宿主受控的实时性能分析会话（启动、停止、读取归一化证据）。"
+                targets = @(
+                    "jfr"
+                )
             }
         )
         Files = {

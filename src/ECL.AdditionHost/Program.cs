@@ -649,6 +649,38 @@ internal sealed class HostTransport : IDisposable
                 .ConfigureAwait(false)).Result;
         }
 
+        public async Task<AdditionHostOperationResult> ExecuteProfilerOperationAsync(
+            string operation,
+            string? payloadJson = null,
+            CancellationToken cancellationToken = default)
+        {
+            var argument = JsonSerializer.Serialize(
+                new AdditionProfilerArgument(operation, payloadJson),
+                AdditionRuntimeProtocol.JsonOptions);
+            var call = await transport
+                .CallHostRawAsync("profiler.control", null, null, argument, cancellationToken)
+                .ConfigureAwait(false);
+            return new AdditionHostOperationResult(
+                call.Result.Success,
+                call.Payload,
+                call.Result.ErrorCode,
+                call.Result.ErrorMessage);
+        }
+
+        public async Task<AdditionHostDataResult> ReadProfilerOutputAsync(
+            string sessionId,
+            long offset,
+            int length,
+            CancellationToken cancellationToken = default)
+        {
+            var argument = JsonSerializer.Serialize(
+                new AdditionProfilerReadArgument(sessionId, offset, length),
+                AdditionRuntimeProtocol.JsonOptions);
+            return (await transport
+                .CallHostRawAsync("profiler.read", null, null, argument, cancellationToken)
+                .ConfigureAwait(false)).Result;
+        }
+
         public async Task<AdditionHostOperationResult> ExecuteCredentialOperationAsync(
             string operation,
             string? payloadJson = null,

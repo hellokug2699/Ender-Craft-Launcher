@@ -197,6 +197,10 @@ public partial class App : Application
                     provider.GetRequiredService<Ecl.Minecraft.Engine.Transactions.IInstanceTransactionService>()));
             services.AddSingleton<IAdditionCredentialGateway>(provider =>
                 new HostManagedCredentialGateway(provider.GetRequiredService<IAccountService>()));
+            services.AddSingleton<IAdditionProfilerGateway>(provider =>
+                new HostManagedProfilerGateway(
+                    provider.GetRequiredService<Ecl.Minecraft.Performance.ProfilerSessionCoordinator>(),
+                    provider.GetRequiredService<Ecl.Minecraft.Performance.IPerformanceMonitorService>()));
             // 扩展功能页只通过受控入口读取安装/授权状态、调用隔离运行时或读取已校验数据文件。
             services.AddSingleton<IAdditionFeatureService, AdditionFeatureService>();
             services.AddSingleton<VanillaToolkitPageViewModel>();

@@ -20,6 +20,7 @@ public sealed class AdditionResourceBroker(
     public const long MaxSelfDataFileBytes = AdditionRuntimeProtocol.MaxDataBytes;
     public const int MaxReadBytes = AdditionRuntimeProtocol.MaxDataBytes;
     public const int MaxCredentialPayloadBytes = 16 * 1024;
+    public const int MaxProfilerPayloadBytes = 16 * 1024;
     public const int MaxHeaderTotalBytes = 4096;
 
     public string AdditionsRoot { get; } = Path.TrimEndingDirectorySeparator(Path.GetFullPath(additionsRoot));
@@ -245,6 +246,119 @@ public sealed class AdditionResourceBroker(
         return read.Value!.Length > MaxReadBytes
             ? new AdditionHostDataResult(false, "additions.data_too_large", "数据扩展文件超出读取上限。")
             : new AdditionHostDataResult(true, Content: read.Value);
+    }
+
+    /// <summary>
+    /// 实时 Profiler 会话控制：每次调用检查能力授权、目标 backend 白名单与参数边界；
+    /// 实际会话生命周期、输出隔离由宿主 Profiler 网关负责。
+    /// </summary>
+    public async Task<AdditionHostOperationResult> ExecuteProfilerOperationAsync(
+        AdditionId id,
+        string? operation,
+        string? payloadJson,
+        CancellationToken cancellationToken = default)
+    {
+        var op = operation?.Trim().ToLowerInvariant() ?? string.Empty;
+        if (op is not ("backends" or "start" or "stop" or "get"))
+        {
+            return OperationFail("profiler.unknown_operation", $"不支持的 Profiler 会话操作：{operation}");
+        }
+
+        if (payloadJson is not null && Encoding.UTF8.GetByteCount(payloadJson) > MaxProfilerPayloadBytes)
+        {
+            return OperationFail("additions.profiler_payload_too_large", "Profiler 会话参数超出上限。");
+        }
+
+        var required = op == "backends" ? AdditionCapabilityOperations.Read : AdditionCapabilityOperations.Execute;
+        var authorized = Authorize(id, AdditionCapabilityCatalog.ProfilerSession, required, out var declaration);
+        if (!authorized.IsSuccess)
+        {
+            return OperationFail(authorized.Error!);
+        }
+
+        if (op == "start")
+        {
+            string? backendId = null;
+            if (!string.IsNullOrWhiteSpace(payloadJson))
+            {
+                try
+                {
+                    using var document = System.Text.Json.JsonDocument.Parse(payloadJson);
+                    if (document.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object &&
+                        document.RootElement.TryGetProperty("backendId", out var backendElement) &&
+                        backendElement.ValueKind == System.Text.Json.JsonValueKind.String)
+                    {
+                        backendId = backendElement.GetString();
+                    }
+                }
+                catch (System.Text.Json.JsonException)
+                {
+                    return OperationFail("profiler.payload_invalid", "实时分析请求不是有效的 JSON。");
+                }
+            }
+
+            if (!AdditionCapabilityCatalog.IsProfilerBackendAllowed(declaration!, backendId))
+            {
+                return OperationFail(
+                    "additions.capability_target_denied",
+                    $"Profiler backend 未在授权目标清单中：{backendId ?? "(missing)"}");
+            }
+        }
+
+        if (_gateways.Profiler is not { } gateway)
+        {
+            return OperationFail("additions.gateway_unavailable", "宿主未提供实时 Profiler 网关。");
+        }
+
+        var result = await gateway
+            .ExecuteAsync(id, op, payloadJson, declaration!, cancellationToken)
+            .ConfigureAwait(false);
+        return result.IsSuccess
+            ? new AdditionHostOperationResult(true, result.Value)
+            : OperationFail(result.Error!);
+    }
+
+    public async Task<AdditionHostDataResult> ReadProfilerOutputAsync(
+        AdditionId id,
+        string? sessionId,
+        long offset,
+        int length,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId) ||
+            sessionId.Length > 80 ||
+            !sessionId.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_'))
+        {
+            return new AdditionHostDataResult(false, "profiler.session_invalid", "会话 ID 无效。");
+        }
+
+        if (offset < 0 || length < 1 || length > 256 * 1024)
+        {
+            return new AdditionHostDataResult(false, "profiler.read_invalid", "Profiler 输出分块参数无效。");
+        }
+
+        var authorized = Authorize(id, AdditionCapabilityCatalog.ProfilerSession, AdditionCapabilityOperations.Read, out _);
+        if (!authorized.IsSuccess)
+        {
+            return Fail(authorized.Error!);
+        }
+
+        if (_gateways.Profiler is not { } gateway)
+        {
+            return new AdditionHostDataResult(false, "additions.gateway_unavailable", "宿主未提供实时 Profiler 网关。");
+        }
+
+        var result = await gateway
+            .ReadOutputAsync(id, sessionId, offset, length, cancellationToken)
+            .ConfigureAwait(false);
+        if (!result.IsSuccess)
+        {
+            return Fail(result.Error!);
+        }
+
+        return result.Value!.Length > 256 * 1024
+            ? new AdditionHostDataResult(false, "additions.data_too_large", "Profiler 输出分块超出上限。")
+            : new AdditionHostDataResult(true, Content: result.Value);
     }
 
     public async Task<AdditionHostOperationResult> ExecuteCredentialOperationAsync(

@@ -845,6 +845,34 @@
                 <StackPanel Visibility="{Binding IsReady, Converter={StaticResource BoolToVisibility}}">
                     <Border Style="{StaticResource Card}" Margin="0,10,0,0">
                         <StackPanel>
+                            <TextBlock Text="{loc:Loc Key=additions.profiler.live.title}" Style="{StaticResource SectionText}" />
+                            <TextBlock Text="{Binding LiveNote}" FontSize="11" Margin="0,6,0,0"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap" />
+                            <StackPanel IsEnabled="{Binding CanUseLiveSession}" Margin="0,8,0,0">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="{loc:Loc Key=additions.profiler.live.backend.label}" FontSize="12"
+                                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}" VerticalAlignment="Center" />
+                                    <ComboBox ItemsSource="{Binding LiveBackends}" SelectedItem="{Binding SelectedLiveBackend}"
+                                              DisplayMemberPath="Label" Width="230" Margin="8,0,12,0" />
+                                    <TextBlock Text="{loc:Loc Key=additions.profiler.live.duration.label}" FontSize="12"
+                                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}" VerticalAlignment="Center" />
+                                    <TextBox Text="{Binding LiveDurationSeconds, UpdateSourceTrigger=PropertyChanged}" Width="70"
+                                             Margin="8,0,0,0" VerticalContentAlignment="Center" />
+                                    <Button Content="{loc:Loc Key=additions.profiler.live.start}" Command="{Binding StartLiveCommand}"
+                                            Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" />
+                                    <Button Content="{loc:Loc Key=additions.profiler.live.stop}" Command="{Binding StopLiveCommand}"
+                                            Style="{StaticResource GhostButton}" Margin="8,0,0,0" />
+                                    <Button Content="{loc:Loc Key=additions.profiler.live.refresh}" Command="{Binding RefreshLiveCommand}"
+                                            Style="{StaticResource GhostButton}" Margin="8,0,0,0" />
+                                </StackPanel>
+                            </StackPanel>
+                            <TextBlock Text="{Binding LiveStatusText}" FontSize="11" Margin="0,8,0,0"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap"
+                                       Visibility="{Binding LiveStatusText, Converter={StaticResource StringToVisibility}}" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+                        <StackPanel>
                             <TextBlock Text="{Binding BackendNote}" FontSize="11"
                                        Foreground="{DynamicResource MdWarningBrush}" TextWrapping="Wrap" />
                             <StackPanel Orientation="Horizontal" Margin="0,10,0,0">

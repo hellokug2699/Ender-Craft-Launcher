@@ -249,3 +249,4 @@ TPS、MSPT、FPS、Frame Time、CPU、RAM、GC 等指标的具体展示方式、
 
 - 2026-11-02：首次提出本 ADR，定义 ECL Performance Monitor、Performance Profiler 与可替换 profiler backend 的分层架构；当前保持 `Proposed + Not Started`，待进一步验证游戏侧 telemetry、Hang Detection 与第三方 profiler 集成边界。
 - 2026-11-03：维护者指示按 ADR 0041–0049 实施，决策进入 `Accepted`。已实现进程/系统采样、Hang Detection 状态机、可替换 profiler backend 契约与本地样本日志；游戏侧 telemetry 采用可选 JSONL 协议，真实 profiler backend 与端到端实机验证仍未完成，故实施状态为 `In Progress`。证据见 [ADR 0041–0049 实施记录](../adr-0041-0049-implementation.md)。
+- 2026-12-27（阶段 1 后续实施记录）：新增宿主受控实时 Profiler 会话能力（`ecl.instance.profiler.session`，按 backend ID 白名单授权）与真实 JVM 实时采样 JFR backend（`jcmd`/`jfr`，无需安装 Spark），并接入隔离 Performance Profiler 模块的实时会话命令、归一化证据分块读取与原生页面。Spark 实时桥接仍未集成（保持不可用并如实标注），基础监控不受影响；证据见 [阶段 1 Profiler 实时后端记录](../result/phase1-profiler-live-backend-20261227.md)。

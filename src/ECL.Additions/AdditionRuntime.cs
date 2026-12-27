@@ -1072,6 +1072,47 @@ public sealed class AdditionRuntime : IAsyncDisposable
                             return DataResponse(request.RequestId, result);
                         }
 
+                    case "profiler.control":
+                        {
+                            var argument = DeserializeArgument<AdditionProfilerArgument>(request.ArgumentJson);
+                            if (argument is null)
+                            {
+                                return ErrorResponse(
+                                    request.RequestId,
+                                    "additions.profiler_argument_invalid",
+                                    "Profiler 会话请求参数无效。");
+                            }
+
+                            var result = await _broker
+                                .ExecuteProfilerOperationAsync(Id, argument.Operation, argument.PayloadJson, _lifetime.Token)
+                                .ConfigureAwait(false);
+                            return new AdditionRuntimeHostResponseMessage
+                            {
+                                RequestId = request.RequestId,
+                                Success = result.Success,
+                                ErrorCode = result.ErrorCode,
+                                ErrorMessage = result.ErrorMessage,
+                                Payload = result.PayloadJson,
+                            };
+                        }
+
+                    case "profiler.read":
+                        {
+                            var argument = DeserializeArgument<AdditionProfilerReadArgument>(request.ArgumentJson);
+                            if (argument is null)
+                            {
+                                return ErrorResponse(
+                                    request.RequestId,
+                                    "additions.profiler_argument_invalid",
+                                    "Profiler 输出读取参数无效。");
+                            }
+
+                            var result = await _broker
+                                .ReadProfilerOutputAsync(Id, argument.SessionId, argument.Offset, argument.Length, _lifetime.Token)
+                                .ConfigureAwait(false);
+                            return DataResponse(request.RequestId, result);
+                        }
+
                     case "auth.proxy":
                         {
                             var argument = DeserializeArgument<AdditionCredentialArgument>(request.ArgumentJson);

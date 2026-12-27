@@ -192,7 +192,7 @@
                   "type": "string",
                   "pattern": "^(?:https://[^/?#@]+(?::[0-9]{1,5})?/?|[a-z0-9]+(?:[.-][a-z0-9]+)*)$"
                 },
-                "description": "Required for capabilities that declare target kinds (https origins for ecl.network.http.request; Data Addition IDs for ecl.additions.data.read); forbidden for other capabilities. Shape and membership are validated against the host capability catalog."
+                "description": "Required for capabilities that declare target kinds (https origins for ecl.network.http.request; Data Addition IDs for ecl.additions.data.read; Profiler backend IDs for ecl.instance.profiler.session); forbidden for other capabilities. Shape and membership are validated against the host capability catalog."
               }
             }
           }

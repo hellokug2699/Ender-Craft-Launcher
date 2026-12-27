@@ -105,6 +105,10 @@ public sealed record AdditionDataArgument(string AdditionId);
 
 public sealed record AdditionCredentialArgument(string Operation, string? PayloadJson = null);
 
+public sealed record AdditionProfilerArgument(string Operation, string? PayloadJson = null);
+
+public sealed record AdditionProfilerReadArgument(string SessionId, long Offset, int Length);
+
 public sealed record AdditionHttpResponseMetadata(
     int StatusCode,
     string? ContentType = null,

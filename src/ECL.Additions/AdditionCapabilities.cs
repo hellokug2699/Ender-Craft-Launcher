@@ -25,6 +25,7 @@ public enum AdditionCapabilityTargetKind
 {
     HttpsOrigin,
     AdditionId,
+    ProfilerBackend,
 }
 
 /// <summary>
@@ -58,6 +59,7 @@ public static class AdditionCapabilityCatalog
     public const string InstanceFilesRead = "ecl.instance.files.read";
     public const string InstanceFilesWrite = "ecl.instance.files.write";
     public const string AdditionsDataRead = "ecl.additions.data.read";
+    public const string ProfilerSession = "ecl.instance.profiler.session";
     public const string CredentialProxyRequest = "ecl.auth.proxy.request";
     public const string CurrentVersion = "1.0.0";
     public const int MaxTargets = 16;
@@ -144,6 +146,19 @@ public static class AdditionCapabilityCatalog
             Revocable: true,
             RequiresTargets: true,
             TargetKind: AdditionCapabilityTargetKind.AdditionId),
+        new AdditionCapabilityDefinition(
+            ProfilerSession,
+            "1.0.0",
+            "控制实时性能分析会话",
+            "启动、停止由宿主管理的 JVM 实时性能分析会话并读取会话状态与归一化证据；仅允许清单声明的 backend ID，不接受任意 JVM 参数或任意进程操作。",
+            "清单 targets 声明的 Profiler backend ID",
+            AdditionCapabilityOperations.Execute | AdditionCapabilityOperations.Read,
+            "instance.profiler.session",
+            "1.0.0",
+            "用户主动发起或停止一次实时性能分析会话并查看分析结果时使用。",
+            Revocable: true,
+            RequiresTargets: true,
+            TargetKind: AdditionCapabilityTargetKind.ProfilerBackend),
         new AdditionCapabilityDefinition(
             CredentialProxyRequest,
             "1.0.0",
@@ -262,6 +277,25 @@ public static class AdditionCapabilityCatalog
                     continue;
                 }
 
+                if (definition.TargetKind == AdditionCapabilityTargetKind.ProfilerBackend)
+                {
+                    if (!TryNormalizeProfilerBackendId(target, out var backendId))
+                    {
+                        return Result<AdditionCapabilityDefinition>.Fail(
+                            "additions.capability_target_invalid",
+                            $"能力 {declaration.Id} 的目标必须是有效的 Profiler backend ID：{target}");
+                    }
+
+                    if (!seenTargets.Add(backendId))
+                    {
+                        return Result<AdditionCapabilityDefinition>.Fail(
+                            "additions.capability_target_duplicate",
+                            $"能力 {declaration.Id} 声明了重复目标：{backendId}");
+                    }
+
+                    continue;
+                }
+
                 if (!TryNormalizeHttpsOrigin(target, out var origin))
                 {
                     return Result<AdditionCapabilityDefinition>.Fail(
@@ -326,10 +360,57 @@ public static class AdditionCapabilityCatalog
             AdditionId.TryParse(item?.Trim(), out var candidate) && candidate == target);
     }
 
-    private static string NormalizeTarget(AdditionCapabilityTargetKind kind, string target) =>
-        kind == AdditionCapabilityTargetKind.AdditionId
-            ? target?.Trim() ?? string.Empty
-            : TryNormalizeHttpsOrigin(target, out var origin) ? origin : target;
+    /// <summary>检查能力声明的 targets 是否明确包含指定 Profiler backend ID。</summary>
+    public static bool IsProfilerBackendAllowed(AdditionCapabilityDeclaration declaration, string? backendId)
+    {
+        ArgumentNullException.ThrowIfNull(declaration);
+        if (!TryNormalizeProfilerBackendId(backendId, out var normalized))
+        {
+            return false;
+        }
+
+        return (declaration.Targets ?? []).Any(item =>
+            TryNormalizeProfilerBackendId(item, out var candidate) &&
+            string.Equals(candidate, normalized, StringComparison.Ordinal));
+    }
+
+    private static bool TryNormalizeProfilerBackendId(string? value, out string backendId)
+    {
+        backendId = value?.Trim().ToLowerInvariant() ?? string.Empty;
+        if (backendId.Length is < 1 or > 64)
+        {
+            return false;
+        }
+
+        var previousSeparator = true;
+        foreach (var character in backendId)
+        {
+            var isAlphanumeric = character is >= 'a' and <= 'z' or >= '0' and <= '9';
+            if (isAlphanumeric)
+            {
+                previousSeparator = false;
+                continue;
+            }
+
+            if (character is '.' or '-' && !previousSeparator)
+            {
+                previousSeparator = true;
+                continue;
+            }
+
+            return false;
+        }
+
+        return !previousSeparator;
+    }
+
+    private static string NormalizeTarget(AdditionCapabilityTargetKind kind, string target) => kind switch
+    {
+        AdditionCapabilityTargetKind.AdditionId => target?.Trim() ?? string.Empty,
+        AdditionCapabilityTargetKind.ProfilerBackend =>
+            TryNormalizeProfilerBackendId(target, out var backendId) ? backendId : target,
+        _ => TryNormalizeHttpsOrigin(target, out var origin) ? origin : target,
+    };
 
     public static string NormalizeHttpsOrigin(Uri uri)
     {

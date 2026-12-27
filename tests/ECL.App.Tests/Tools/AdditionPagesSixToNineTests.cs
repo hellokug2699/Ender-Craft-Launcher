@@ -52,6 +52,10 @@ public sealed class AdditionPagesSixToNineTests
         Assert.True(page.IsReady);
         Assert.Equal("demo", page.SelectedInstance!.Id);
         Assert.Contains("Spark", page.BackendNote, StringComparison.Ordinal);
+        Assert.False(page.CanUseLiveSession);
+        Assert.Contains("未授予", page.LiveNote, StringComparison.Ordinal);
+        await page.StartLiveCommand.ExecuteAsync(null);
+        Assert.Contains("未授予", page.LiveStatusText, StringComparison.Ordinal);
 
         await page.AnalyzeCommand.ExecuteAsync(null);
 
@@ -66,6 +70,79 @@ public sealed class AdditionPagesSixToNineTests
         Assert.Equal(2, page.CallTreeLines.Count);
         Assert.Contains("MSPT", page.Summary, StringComparison.Ordinal);
         Assert.Contains("46.67", page.Summary, StringComparison.Ordinal);
+        Assert.Contains("分析完成", page.Status, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PerformanceProfilerPageRunsHostManagedLiveSessionAndRendersAnalysis()
+    {
+        var localizer = new JsonLocalizer(CultureInfo.GetCultureInfo("zh-CN"));
+        var service = new FakeAdditionFeatureService();
+        service.States["ecl.performance-profiler"] = new AdditionFeatureState(true, true, true, "0.1.0", null, [])
+        {
+            GrantedCapabilities = [PerformanceProfilerPageViewModel.ProfilerSessionCapabilityId],
+        };
+        service.CommandResults[("ecl.performance-profiler", "live-backends")] = Result<string?>.Ok(
+            """
+            {"backends":[{"id":"jfr","displayName":"JVM Flight Recorder (JFR)","available":true,"liveCapture":true,"note":"需要目标 JDK 包含 jcmd/jfr"}]}
+            """);
+        service.CommandResults[("ecl.performance-profiler", "live-start")] = Result<string?>.Ok(
+            """
+            {"sessionId":"s-live-1","backendId":"jfr","instanceId":"demo","state":"running","startedAt":"2026-12-27T15:00:00Z"}
+            """);
+        service.CommandResults[("ecl.performance-profiler", "live-stop")] = Result<string?>.Ok(
+            """
+            {"sessionId":"s-live-1","backendId":"jfr","instanceId":"demo","state":"completed","startedAt":"2026-12-27T15:00:00Z","completedAt":"2026-12-27T15:00:30Z","outputBytes":2048,"outputSha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"}
+            """);
+        service.CommandResults[("ecl.performance-profiler", "live-analyze")] = Result<string?>.Ok(
+            """
+            {
+              "sampleCount": 2,
+              "hotspots": [
+                { "frame": "net.minecraft.server.MinecraftServer.tick", "totalSamples": 2, "selfSamples": 2, "totalPercent": 100, "selfPercent": 100 }
+              ],
+              "threads": [
+                { "name": "Server thread", "samples": 2, "percent": 100, "topFrame": "net.minecraft.server.MinecraftServer.tick" }
+              ],
+              "callTree": [
+                { "frame": "net.minecraft.server.MinecraftServer.tick", "samples": 2, "children": [] }
+              ],
+              "sampling": { "source": "jfr", "totalEvents": 2, "retainedSamples": 2, "truncated": false },
+              "note": "JFR 实时采样证据只代表本次会话窗口内的线程 CPU 样本。"
+            }
+            """);
+        var instances = new FakeInstanceService();
+        instances.Instances.Add(DemoInstance());
+        var page = new PerformanceProfilerPageViewModel(instances, service, localizer);
+
+        await page.ActivateAsync();
+        Assert.True(page.CanUseLiveSession);
+        var backend = Assert.Single(page.LiveBackends);
+        Assert.Equal("jfr", backend.Id);
+        Assert.Equal("jfr", page.SelectedLiveBackend!.Id);
+        Assert.Contains("JFR", page.LiveNote, StringComparison.Ordinal);
+
+        page.LiveDurationSeconds = "30";
+        await page.StartLiveCommand.ExecuteAsync(null);
+        var start = Assert.Single(service.Commands, item => item.Command == "live-start");
+        Assert.Contains("\"instanceId\":\"demo\"", start.Payload, StringComparison.Ordinal);
+        Assert.Contains("\"backendId\":\"jfr\"", start.Payload, StringComparison.Ordinal);
+        Assert.Contains("\"durationSeconds\":30", start.Payload, StringComparison.Ordinal);
+        Assert.True(page.IsLiveRunning);
+        Assert.Contains("实时采样已开始", page.LiveStatusText, StringComparison.Ordinal);
+
+        await page.StopLiveCommand.ExecuteAsync(null);
+        var stop = Assert.Single(service.Commands, item => item.Command == "live-stop");
+        Assert.Contains("\"sessionId\":\"s-live-1\"", stop.Payload, StringComparison.Ordinal);
+        var analyze = Assert.Single(service.Commands, item => item.Command == "live-analyze");
+        Assert.Contains("\"sessionId\":\"s-live-1\"", analyze.Payload, StringComparison.Ordinal);
+        Assert.False(page.IsLiveRunning);
+        Assert.Single(page.Hotspots);
+        Assert.Equal("net.minecraft.server.MinecraftServer.tick", page.Hotspots[0].Frame);
+        Assert.Single(page.Threads);
+        Assert.Single(page.CallTreeLines);
+        Assert.Contains("2", page.Summary, StringComparison.Ordinal);
+        Assert.Contains("实时分析完成", page.LiveStatusText, StringComparison.Ordinal);
         Assert.Contains("分析完成", page.Status, StringComparison.Ordinal);
     }
 
@@ -318,6 +395,8 @@ public sealed class AdditionPagesSixToNineTests
         Assert.Contains("DataType=\"{x:Type vm:NbtExplorerPageViewModel}\"", xaml, StringComparison.Ordinal);
         Assert.Contains("DataType=\"{x:Type vm:GitHubProjectCenterPageViewModel}\"", xaml, StringComparison.Ordinal);
         Assert.Contains("{Binding AnalyzeCommand}", xaml, StringComparison.Ordinal);
+        Assert.Contains("{Binding StartLiveCommand}", xaml, StringComparison.Ordinal);
+        Assert.Contains("{Binding StopLiveCommand}", xaml, StringComparison.Ordinal);
         Assert.Contains("{Binding ProbeCommand}", xaml, StringComparison.Ordinal);
         Assert.Contains("{Binding InspectCommand}", xaml, StringComparison.Ordinal);
         Assert.Contains("{Binding SetValueCommand}", xaml, StringComparison.Ordinal);

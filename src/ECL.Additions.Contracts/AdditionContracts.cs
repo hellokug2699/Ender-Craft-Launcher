@@ -179,6 +179,19 @@ public interface IAdditionHostOperations
         string operation,
         string? payloadJson = null,
         CancellationToken cancellationToken = default);
+
+    /// <summary>执行宿主受控的实时 Profiler 会话操作（backends/start/stop/get）。</summary>
+    Task<AdditionHostOperationResult> ExecuteProfilerOperationAsync(
+        string operation,
+        string? payloadJson = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>分块读取实时 Profiler 会话产出的归一化证据（仅限该会话输出）。</summary>
+    Task<AdditionHostDataResult> ReadProfilerOutputAsync(
+        string sessionId,
+        long offset,
+        int length,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed class AdditionHostContext
@@ -251,6 +264,19 @@ public sealed class AdditionHostContext
         string? payloadJson = null,
         CancellationToken cancellationToken = default) =>
         _operations.ExecuteCredentialOperationAsync(operation, payloadJson, cancellationToken);
+
+    public Task<AdditionHostOperationResult> ExecuteProfilerOperationAsync(
+        string operation,
+        string? payloadJson = null,
+        CancellationToken cancellationToken = default) =>
+        _operations.ExecuteProfilerOperationAsync(operation, payloadJson, cancellationToken);
+
+    public Task<AdditionHostDataResult> ReadProfilerOutputAsync(
+        string sessionId,
+        long offset,
+        int length,
+        CancellationToken cancellationToken = default) =>
+        _operations.ReadProfilerOutputAsync(sessionId, offset, length, cancellationToken);
 }
 
 /// <summary>

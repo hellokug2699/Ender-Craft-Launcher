@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+using System.Collections.Concurrent;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
+using Ecl.Core.Json;
+using Ecl.Minecraft.Performance;
 using Ecl.Auth;
 using Ecl.Core;
 using Ecl.Download;
@@ -85,6 +88,24 @@ public interface IAdditionInstanceGateway
         CancellationToken cancellationToken = default);
 }
 
+/// <summary>宿主受控的实时 Profiler 网关：只允许清单声明的 backend、宿主管理会话与只读输出。</summary>
+public interface IAdditionProfilerGateway
+{
+    Task<Result<string>> ExecuteAsync(
+        AdditionId caller,
+        string operation,
+        string? payloadJson,
+        AdditionCapabilityDeclaration declaration,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<byte[]>> ReadOutputAsync(
+        AdditionId caller,
+        string sessionId,
+        long offset,
+        int length,
+        CancellationToken cancellationToken = default);
+}
+
 /// <summary>Data Addition 数据读取网关：只返回经安装清单逐文件哈希校验的只读数据。</summary>
 public interface IAdditionDataGateway
 {
@@ -114,7 +135,8 @@ public sealed record AdditionRuntimeGateways(
     IAdditionNetworkGateway? Network = null,
     IAdditionInstanceGateway? Instances = null,
     IAdditionCredentialGateway? Credentials = null,
-    IAdditionDataGateway? Data = null);
+    IAdditionDataGateway? Data = null,
+    IAdditionProfilerGateway? Profiler = null);
 
 /// <summary>
 /// 使用既有下载代理配置的 HTTPS 网关。不跟随跳转（避免静默跳到未声明来源），
@@ -376,4 +398,282 @@ public sealed class HostManagedCredentialGateway(IAccountService accounts) : IAd
             return Result<string>.Fail("additions.credential_proxy_failed", "凭据代理操作失败。", exception.Message);
         }
     }
+}
+
+
+/// <summary>
+/// 实时 Profiler 网关的宿主实现：把受控的会话操作委托给 <see cref="ProfilerSessionCoordinator"/>。
+/// 只暴露会话元数据与分块证据，不暴露宿主路径；按调用扩展记录会话归属，防止跨扩展读取/停止。
+/// </summary>
+public sealed class HostManagedProfilerGateway(
+    ProfilerSessionCoordinator coordinator,
+    IPerformanceMonitorService performanceMonitor) : IAdditionProfilerGateway
+{
+    private static readonly HashSet<string> AllowedOperations =
+        new(StringComparer.Ordinal) { "backends", "start", "stop", "get" };
+
+    private readonly ConcurrentDictionary<string, AdditionId> _owners = new(StringComparer.Ordinal);
+
+    public async Task<Result<string>> ExecuteAsync(
+        AdditionId caller,
+        string operation,
+        string? payloadJson,
+        AdditionCapabilityDeclaration declaration,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(declaration);
+        var op = operation?.Trim().ToLowerInvariant() ?? string.Empty;
+        if (!AllowedOperations.Contains(op))
+        {
+            return Result<string>.Fail("profiler.unknown_operation", $"不支持的 Profiler 会话操作：{operation}");
+        }
+
+        try
+        {
+            switch (op)
+            {
+                case "backends":
+                    return Result<string>.Ok(SerializeBackends(declaration));
+
+                case "start":
+                    return await StartAsync(caller, payloadJson, declaration, cancellationToken).ConfigureAwait(false);
+
+                case "stop":
+                {
+                    if (TryReadSessionId(payloadJson, out var sessionId) is { } sessionError)
+                    {
+                        return sessionError;
+                    }
+
+                    var owner = CheckOwner(caller, sessionId!);
+                    if (!owner.IsSuccess)
+                    {
+                        return Result<string>.Fail(owner.Error!);
+                    }
+
+                    var stopped = await coordinator.StopAsync(sessionId!, cancellationToken).ConfigureAwait(false);
+                    return stopped.IsSuccess
+                        ? Result<string>.Ok(SerializeSnapshot(stopped.Value!))
+                        : Result<string>.Fail(stopped.Error!);
+                }
+
+                case "get":
+                {
+                    if (TryReadSessionId(payloadJson, out var sessionId) is { } sessionError)
+                    {
+                        return sessionError;
+                    }
+
+                    var owner = CheckOwner(caller, sessionId!);
+                    if (!owner.IsSuccess)
+                    {
+                        return Result<string>.Fail(owner.Error!);
+                    }
+
+                    var snapshot = await coordinator.GetAsync(sessionId!, cancellationToken).ConfigureAwait(false);
+                    return snapshot.IsSuccess
+                        ? Result<string>.Ok(SerializeSnapshot(snapshot.Value!))
+                        : Result<string>.Fail(snapshot.Error!);
+                }
+
+                default:
+                    return Result<string>.Fail("profiler.unknown_operation", $"不支持的 Profiler 会话操作：{operation}");
+            }
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or JsonException or UnauthorizedAccessException)
+        {
+            return Result<string>.Fail("profiler.gateway_failed", $"Profiler 会话操作失败：{exception.Message}");
+        }
+    }
+
+    public async Task<Result<byte[]>> ReadOutputAsync(
+        AdditionId caller,
+        string sessionId,
+        long offset,
+        int length,
+        CancellationToken cancellationToken = default)
+    {
+        var owner = CheckOwner(caller, sessionId);
+        if (!owner.IsSuccess)
+        {
+            return Result<byte[]>.Fail(owner.Error!);
+        }
+
+        return await coordinator.ReadOutputAsync(sessionId, offset, length, cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<Result<string>> StartAsync(
+        AdditionId caller,
+        string? payloadJson,
+        AdditionCapabilityDeclaration declaration,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(payloadJson))
+        {
+            return Result<string>.Fail("profiler.payload_missing", "开始实时分析需要提供 backendId 与 instanceId。");
+        }
+
+        string? backendId;
+        string? instanceId;
+        int? durationSeconds = null;
+        try
+        {
+            using var document = JsonDocument.Parse(payloadJson);
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Object)
+            {
+                return Result<string>.Fail("profiler.payload_invalid", "实时分析请求必须是 JSON 对象。");
+            }
+
+            backendId = ReadOptionalString(root, "backendId");
+            instanceId = ReadOptionalString(root, "instanceId");
+            if (root.TryGetProperty("durationSeconds", out var durationElement) &&
+                durationElement.ValueKind is JsonValueKind.Number &&
+                durationElement.TryGetInt32(out var durationValue))
+            {
+                durationSeconds = durationValue;
+            }
+        }
+        catch (JsonException exception)
+        {
+            return Result<string>.Fail("profiler.payload_invalid", $"实时分析请求无法解析：{exception.Message}");
+        }
+
+        if (string.IsNullOrWhiteSpace(backendId) || string.IsNullOrWhiteSpace(instanceId))
+        {
+            return Result<string>.Fail("profiler.input_invalid", "需要提供 backendId 与 instanceId。");
+        }
+
+        if (!AdditionCapabilityCatalog.IsProfilerBackendAllowed(declaration, backendId))
+        {
+            return Result<string>.Fail(
+                "additions.capability_target_denied",
+                $"Profiler backend 未在授权目标清单中：{backendId}");
+        }
+
+        if (!AppPaths.IsValidInstanceId(instanceId))
+        {
+            return Result<string>.Fail("profiler.instance_invalid", "实例 ID 无效。");
+        }
+
+        var backend = coordinator.DescribeBackends()
+            .FirstOrDefault(item => string.Equals(item.Id, backendId, StringComparison.OrdinalIgnoreCase));
+        if (backend is null)
+        {
+            return Result<string>.Fail("profiler.unknown_backend", $"未知的 profiler backend：{backendId}");
+        }
+
+        if (!backend.Available)
+        {
+            return Result<string>.Fail("profiler.unavailable", $"Profiler backend {backend.DisplayName} 当前不可用。");
+        }
+
+        var monitor = performanceMonitor.GetSnapshot(instanceId);
+        if (monitor is null || monitor.ProcessId <= 0)
+        {
+            return Result<string>.Fail(
+                "profiler.instance_not_running",
+                "目标实例当前没有受监控的运行中进程；请先启动游戏实例，再开始实时性能分析。");
+        }
+
+        var options = new ProfilerStartOptions(string.Empty, monitor.ProcessId)
+        {
+            DurationSeconds = durationSeconds ?? JfrProfilerBackend.DefaultDurationSeconds,
+        };
+        var started = await coordinator
+            .StartAsync(backend.Id, instanceId, options, cancellationToken)
+            .ConfigureAwait(false);
+        if (!started.IsSuccess)
+        {
+            return Result<string>.Fail(started.Error!);
+        }
+
+        _owners[started.Value!.SessionId] = caller;
+        return Result<string>.Ok(SerializeSnapshot(started.Value));
+    }
+
+    private string SerializeBackends(AdditionCapabilityDeclaration declaration)
+    {
+        var backends = coordinator.DescribeBackends()
+            .Where(item => AdditionCapabilityCatalog.IsProfilerBackendAllowed(declaration, item.Id))
+            .Select(item => new
+            {
+                id = item.Id,
+                displayName = item.DisplayName,
+                available = item.Available,
+                liveCapture = item.LiveCapture,
+                note = item.Note,
+            })
+            .ToArray();
+        return JsonSerializer.Serialize(new { backends }, EclJson.Default);
+    }
+
+    private Result CheckOwner(AdditionId caller, string? sessionId)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId) ||
+            sessionId.Length > 80 ||
+            !sessionId.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_'))
+        {
+            return Result.Fail("profiler.session_invalid", "会话 ID 无效。");
+        }
+
+        if (_owners.TryGetValue(sessionId, out var owner) && owner != caller)
+        {
+            return Result.Fail("profiler.session_forbidden", "该性能分析会话不属于当前扩展。");
+        }
+
+        return Result.Ok();
+    }
+
+    private static Result<string>? TryReadSessionId(string? payloadJson, out string? sessionId)
+    {
+        sessionId = null;
+        if (string.IsNullOrWhiteSpace(payloadJson))
+        {
+            return Result<string>.Fail("profiler.payload_missing", "需要提供 sessionId。");
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(payloadJson);
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return Result<string>.Fail("profiler.payload_invalid", "会话请求必须是 JSON 对象。");
+            }
+
+            sessionId = ReadOptionalString(document.RootElement, "sessionId");
+        }
+        catch (JsonException exception)
+        {
+            return Result<string>.Fail("profiler.payload_invalid", $"会话请求无法解析：{exception.Message}");
+        }
+
+        return string.IsNullOrWhiteSpace(sessionId)
+            ? Result<string>.Fail("profiler.input_invalid", "需要提供 sessionId。")
+            : null;
+    }
+
+    private static string? ReadOptionalString(JsonElement root, string property) =>
+        root.TryGetProperty(property, out var element) && element.ValueKind == JsonValueKind.String
+            ? element.GetString()
+            : null;
+
+    private static string SerializeSnapshot(ProfilerSessionSnapshot snapshot) =>
+        JsonSerializer.Serialize(
+            new
+            {
+                sessionId = snapshot.SessionId,
+                backendId = snapshot.BackendId,
+                instanceId = snapshot.InstanceId,
+                state = snapshot.State,
+                startedAt = snapshot.StartedAt,
+                completedAt = snapshot.CompletedAt,
+                outputBytes = snapshot.OutputBytes,
+                outputSha256 = snapshot.OutputSha256,
+                errorCode = snapshot.ErrorCode,
+                errorMessage = snapshot.ErrorMessage,
+                note = snapshot.Note,
+                durationSeconds = snapshot.DurationSeconds,
+            },
+            EclJson.Default);
 }

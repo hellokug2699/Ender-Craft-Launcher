@@ -133,7 +133,12 @@ public static class MinecraftServiceCollectionExtensions
         services.AddSingleton<IProcessMetricsProbe, ProcessMetricsProbe>();
         services.AddSingleton<IGameTelemetryProbe, JsonLinesGameTelemetryProbe>();
         services.AddSingleton<IPerformanceMonitorService, PerformanceMonitorService>();
+        services.AddSingleton<IJfrProcessInspector, JfrProcessInspector>();
+        services.AddSingleton<IJfrToolLocator, JfrToolLocator>();
+        services.AddSingleton<IJfrCommandRunner, SystemJfrCommandRunner>();
+        services.AddSingleton<IProfilerBackend, JfrProfilerBackend>();
         services.AddSingleton<ProfilerSessionManager>();
+        services.AddSingleton<ProfilerSessionCoordinator>();
         services.AddSingleton<INetworkProbe, HttpNetworkProbe>();
         services.AddSingleton<INetworkDiagnosticsService, NetworkDiagnosticsService>();
         services.AddSingleton<IGitHubApiTransport, HttpGitHubApiTransport>();
