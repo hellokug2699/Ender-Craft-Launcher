@@ -179,6 +179,8 @@ Instance 文件访问继续遵循 ADR 0045 和 Instance Engine 的所有权、�
 
 ## 修订记录
 
+- 2026-12-27（阶段 1 后续记录）：能力目录新增 `ecl.additions.data.read`（targets 为 Data Addition ID 白名单，由宿主按安装清单校验后只读返回数据文件）；NBT Explorer 声明可选 `ecl.instance.files.write` 用于经实例事务的受控编辑；Manifest Schema targets 规则、打包脚本与自动化测试同步更新。
+
 - 2026-12-26（阶段 0 实施记录）：落地最小授权闭环——宿主能力目录覆盖扩展自身数据读写、声明来源的 HTTPS 网络请求、受管理实例元数据/文件读取/事务写入及脱敏凭据代理、Catalog/包 Manifest 能力声明（含网络目标来源）与一致性校验、逐项安装前授权弹窗与 5 秒阅读缓冲、绑定发布者/版本/权限摘要/目标来源的授权记录（`additions/grants.json`）、撤销/重新授权 UI，以及隔离运行时父进程 Broker 的每次调用授权检查。凭据代理当前仅实现脱敏账户摘要，原始令牌/凭据读取能力不存在；任意网络/实例越权路径、细粒度重新同意流程与 OS 级隔离仍未实现，Implementation 更新为 In Progress。
 
 - 2026-11-07：维护者确认批准本决策；Implementation 保持 Not Started，批准不代表实现完成。

@@ -101,6 +101,8 @@ public sealed record AdditionHttpRequestArgument(
 
 public sealed record AdditionInstanceArgument(string InstanceId);
 
+public sealed record AdditionDataArgument(string AdditionId);
+
 public sealed record AdditionCredentialArgument(string Operation, string? PayloadJson = null);
 
 public sealed record AdditionHttpResponseMetadata(

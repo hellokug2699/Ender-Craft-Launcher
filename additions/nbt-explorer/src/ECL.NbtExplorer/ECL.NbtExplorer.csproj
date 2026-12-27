@@ -4,7 +4,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>Ecl.NbtExplorer</RootNamespace>
     <AssemblyName>ECL.NbtExplorer</AssemblyName>
-    <Description>Isolated read-only Minecraft NBT Explorer addition module.</Description>
+    <Description>Isolated Minecraft NBT Explorer addition module with read-only browsing and transaction-bound controlled editing.</Description>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 

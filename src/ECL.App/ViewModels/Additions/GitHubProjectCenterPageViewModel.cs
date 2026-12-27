@@ -240,6 +240,70 @@ public sealed partial class GitHubProjectCenterPageViewModel : ObservableObject
     }
 
     [RelayCommand]
+    private async Task LoadPullsAsync()
+    {
+        if (!EnsureReady())
+        {
+            return;
+        }
+
+        IsBusy = true;
+        Items.Clear();
+        RaiseFlags();
+        Status = _localizer.Get("additions.github.status.running");
+        try
+        {
+            var payload = JsonSerializer.Serialize(
+                new { state = SelectedState?.Value ?? "open", perPage = 20 },
+                EclJson.Default);
+            var result = await _additions
+                .ExecuteCommandAsync(GitHubAdditionId, "pulls", payload)
+                .ConfigureAwait(true);
+            if (!result.IsSuccess)
+            {
+                Status = _localizer.Get("additions.github.status.failed", result.Error?.Message ?? "error");
+                return;
+            }
+
+            using var document = JsonDocument.Parse(result.Value ?? string.Empty);
+            foreach (var pull in document.RootElement.GetProperty("pulls").EnumerateArray())
+            {
+                var number = pull.GetProperty("number").GetInt32();
+                var title = pull.GetProperty("title").GetString() ?? string.Empty;
+                var isDraft = pull.GetProperty("draft").GetBoolean();
+                var merged = pull.GetProperty("merged").GetBoolean();
+                var state = merged
+                    ? _localizer.Get("additions.github.merged")
+                    : pull.GetProperty("state").GetString() ?? "unknown";
+                var author = pull.GetProperty("author").GetString() ?? string.Empty;
+                var headRef = pull.GetProperty("headRef").GetString() ?? string.Empty;
+                var baseRef = pull.GetProperty("baseRef").GetString() ?? string.Empty;
+                var flags = isDraft ? $" · {_localizer.Get("additions.github.draft")}" : string.Empty;
+                Items.Add(new GitHubItemRow(
+                    $"#{number} {title}",
+                    $"{_localizer.Get("additions.github.pullRequest")} · {state} · {author} · {headRef} → {baseRef}{flags}",
+                    pull.GetProperty("bodyPreview").GetString() ?? string.Empty));
+            }
+
+            ListTitle = _localizer.Get("additions.github.pulls.title");
+            Status = _localizer.Get("additions.github.status.pulls", Items.Count);
+            RaiseFlags();
+        }
+        catch (Exception exception) when (exception is IOException
+            or InvalidOperationException
+            or JsonException
+            or UnauthorizedAccessException
+            or KeyNotFoundException)
+        {
+            Status = _localizer.Get("additions.github.status.failed", exception.Message);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
     private async Task ResolveAsync()
     {
         if (!EnsureReady())

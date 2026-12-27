@@ -16,6 +16,7 @@
 - 支持调用方传入文本，或经宿主 `instance.files.read` 能力读取受管理实例中的 `logs/latest.log`、`crash-reports/*` 等文件。
 - 复用 `ECL.Diagnostics` 的 `LatestLogParser`、`CrashReportParser`、`DiagnosticEngine` 与 `KnowledgeBaseLoader` 领域实现；输出带证据链、规则版本、知识库版本、置信度与建议的结构化诊断报告。
 - `inspect-knowledge` 命令可校验调用方传入的知识库 JSON（例如从 `ecl.diagnostic-knowledge-base` 数据扩展读取的内容）。
+- 调用方未传入 `knowledgeBaseJson` 时，若已授予可选能力 `ecl.additions.data.read`（targets 声明 `ecl.diagnostic-knowledge-base`），模块可经宿主受控 API 读取该已安装且启用的 Data Addition 的 `data/knowledge.json`（由宿主按安装清单逐文件校验大小与 SHA-256）；未授权、未安装或被禁用时不绕过宿主，分析仍完成并给出明确警告。
 
 ## 边界与限制
 
@@ -28,6 +29,7 @@
 
 - 必需能力：`ecl.instance.files.read`（读取用户选定实例的日志与崩溃报告以执行本地诊断）。
 - 可选能力：`ecl.instance.metadata.read`（列出受管理实例以选择诊断目标）。
+- 可选能力：`ecl.additions.data.read`，targets 仅声明 `ecl.diagnostic-knowledge-base`（经宿主受控读取已安装知识库数据文件；未授予时可由调用方显式传入知识库 JSON，或仅执行无规则分析）。
 - 可选依赖：`ecl.diagnostic-knowledge-base`；未安装知识库时基础解析仍可用，但不输出规则结论。
 
 ## 兼容性与发布
@@ -47,3 +49,4 @@
 
 - 2026-11-07：依据现有 ADR 与维护者确认的产品方向建立登记条目；尚无正式发布资产。
 - 2026-12-26：完成隔离运行时模块、能力声明、命令契约与自动化测试；状态保持 `In Development`，待发布资产上传。
+- 2026-12-27：新增可选 `ecl.additions.data.read` 能力与宿主受控数据读取，可在未传入知识库 JSON 时自行加载已授权的 `ecl.diagnostic-knowledge-base` 数据；补充未授权、禁用与缺失知识库的警告测试。

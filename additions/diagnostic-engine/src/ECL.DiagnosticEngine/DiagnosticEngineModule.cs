@@ -11,13 +11,16 @@ namespace Ecl.DiagnosticEngine;
 /// <summary>
 /// Minecraft Diagnostic Engine 的隔离运行时入口（ADR 0033）。分析在独立宿主进程中完成：
 /// 日志/崩溃报告只通过受控实例文件读取接口取得或由调用方直接传入；“分析”不会主动联网，
-/// 也不保存原始日志副本。知识库 JSON 由调用方从已安装的 Data Addition 读取后传入，
-/// 引擎不会自行扫描文件系统或绕过宿主能力。
+/// 也不保存原始日志副本。知识库 JSON 可由调用方传入；未传入时，仅在已授予
+/// <c>ecl.additions.data.read</c> 能力且目标声明包含 <c>ecl.diagnostic-knowledge-base</c> 时，
+/// 经宿主受控 API 读取该 Data Addition 的 <c>data/knowledge.json</c>，不自行扫描文件系统。
 /// </summary>
 public sealed class DiagnosticEngineModule : IAdditionModule, IAdditionModuleCommandHandler
 {
     public const int MaxTextChars = 512 * 1024;
     public const int MaxFacts = 256;
+    public const string KnowledgeBaseAdditionId = "ecl.diagnostic-knowledge-base";
+    public const string KnowledgeBaseRelativePath = "data/knowledge.json";
 
     private static readonly JsonSerializerOptions InputJson = new(EclJson.Default)
     {
@@ -216,7 +219,29 @@ public sealed class DiagnosticEngineModule : IAdditionModule, IAdditionModuleCom
         }
         else
         {
-            warnings.Add("未提供诊断知识库，仅完成日志解析与环境/事实整理。");
+            var knowledgeRead = await context
+                .ReadAdditionDataAsync(KnowledgeBaseAdditionId, KnowledgeBaseRelativePath, cancellationToken)
+                .ConfigureAwait(false);
+            if (knowledgeRead.Success && knowledgeRead.Content is { Length: > 0 })
+            {
+                var loaded = KnowledgeBaseLoader.Load(Encoding.UTF8.GetString(knowledgeRead.Content), KnowledgeBaseRelativePath);
+                if (loaded.IsSuccess)
+                {
+                    knowledge = loaded.Value;
+                }
+                else
+                {
+                    warnings.Add($"已安装的诊断知识库未通过校验：{loaded.Error?.Message}");
+                }
+            }
+            else if (knowledgeRead.ErrorCode is "additions.capability_denied" or "additions.capability_target_denied")
+            {
+                warnings.Add("未获读取已安装诊断知识库的授权，仅完成日志解析与环境/事实整理。");
+            }
+            else
+            {
+                warnings.Add("未提供诊断知识库，且没有可用的已安装知识库；仅完成日志解析与环境/事实整理。");
+            }
         }
 
         var events = Array.Empty<ParsedLogEvent>();

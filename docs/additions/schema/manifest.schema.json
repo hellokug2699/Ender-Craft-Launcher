@@ -190,9 +190,9 @@
                 "maxItems": 16,
                 "items": {
                   "type": "string",
-                  "pattern": "^https://[^/?#@]+(:[0-9]{1,5})?/?$"
+                  "pattern": "^(?:https://[^/?#@]+(?::[0-9]{1,5})?/?|[a-z0-9]+(?:[.-][a-z0-9]+)*)$"
                 },
-                "description": "Required for capabilities that access declared network origins (ecl.network.http.request); forbidden for other capabilities."
+                "description": "Required for capabilities that declare target kinds (https origins for ecl.network.http.request; Data Addition IDs for ecl.additions.data.read); forbidden for other capabilities. Shape and membership are validated against the host capability catalog."
               }
             }
           }

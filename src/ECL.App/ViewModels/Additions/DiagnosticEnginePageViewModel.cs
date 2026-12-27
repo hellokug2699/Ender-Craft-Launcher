@@ -25,10 +25,12 @@ public sealed partial class DiagnosticEnginePageViewModel : ObservableObject
 {
     public static readonly AdditionId EngineAdditionId = AdditionId.Parse("ecl.diagnostic-engine");
     public static readonly AdditionId KnowledgeBaseAdditionId = AdditionId.Parse("ecl.diagnostic-knowledge-base");
+    public const string DataReadCapabilityId = "ecl.additions.data.read";
 
     private readonly IInstanceService _instances;
     private readonly IAdditionFeatureService _additions;
     private readonly ILocalizer _localizer;
+    private bool _canSelfReadKnowledgeBase;
 
     public DiagnosticEnginePageViewModel(
         IInstanceService instances,
@@ -124,6 +126,7 @@ public sealed partial class DiagnosticEnginePageViewModel : ObservableObject
         }
 
         IsReady = true;
+        _canSelfReadKnowledgeBase = value.IsCapabilityGranted(DataReadCapabilityId);
         await LoadKnowledgeBaseStatusAsync().ConfigureAwait(true);
         try
         {
@@ -172,13 +175,18 @@ public sealed partial class DiagnosticEnginePageViewModel : ObservableObject
         Status = _localizer.Get("additions.diagnostic.status.running");
         try
         {
-            var knowledgeBase = await _additions
-                .ReadDataFileAsync(KnowledgeBaseAdditionId, "data/knowledge.json")
-                .ConfigureAwait(true);
             string? knowledgeJson = null;
-            if (knowledgeBase.IsSuccess)
+            if (!_canSelfReadKnowledgeBase)
             {
-                knowledgeJson = Encoding.UTF8.GetString(knowledgeBase.Value!);
+                // 扩展未获 additions.data.read 授权时，由宿主页面读取已校验数据文件并作为命令输入传入；
+                // 已获授权时交由隔离模块自行按 targets 读取，避免页面代替扩展绕过能力边界。
+                var knowledgeBase = await _additions
+                    .ReadDataFileAsync(KnowledgeBaseAdditionId, "data/knowledge.json")
+                    .ConfigureAwait(true);
+                if (knowledgeBase.IsSuccess)
+                {
+                    knowledgeJson = Encoding.UTF8.GetString(knowledgeBase.Value!);
+                }
             }
 
             var payload = JsonSerializer.Serialize(

@@ -50,7 +50,7 @@ internal sealed class ModuleAdditionFixture : IDisposable
             throw new InvalidOperationException(installed.Error?.ToString());
         }
 
-        var record = StateStore.Load().Document.Additions.Single();
+        var record = StateStore.Load().Document.Additions.Single(item => item.Id.Value == id);
         AdditionsTestData.GrantAll(Manager, package.Entry, record, "ecl-additions");
         var runtime = new AdditionRuntime(
             StateStore,

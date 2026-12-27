@@ -170,6 +170,38 @@ public sealed class AdditionPagesTests
     }
 
     [Fact]
+    public async Task DiagnosticEnginePageLetsIsolatedModuleReadKnowledgeBaseWhenDataReadCapabilityGranted()
+    {
+        var localizer = new JsonLocalizer(CultureInfo.GetCultureInfo("zh-CN"));
+        var service = new FakeAdditionFeatureService();
+        service.States["ecl.diagnostic-engine"] = new AdditionFeatureState(true, true, true, "0.1.0", null, [])
+        {
+            GrantedCapabilities = [DiagnosticEnginePageViewModel.DataReadCapabilityId],
+        };
+        service.CommandResults[("ecl.diagnostic-engine", "analyze")] = Result<string?>.Ok(
+            """
+            {"schemaVersion":2,"reportId":"r1","generatedAtUtc":"2026-12-26T12:00:00Z","findings":[],"overallConfidence":"undetermined","warnings":[]}
+            """);
+        var instances = new FakeInstanceService();
+        instances.Instances.Add(new Ecl.Minecraft.Instances.GameInstance
+        {
+            Id = "demo",
+            Name = "Demo",
+            GameVersion = "1.20.1",
+            VersionId = "1.20.1",
+        });
+        var page = new DiagnosticEnginePageViewModel(instances, service, localizer);
+
+        await page.ActivateAsync();
+        await page.AnalyzeCommand.ExecuteAsync(null);
+
+        var command = Assert.Single(service.Commands);
+        Assert.Equal("analyze", command.Command);
+        Assert.Contains("\"instanceId\":\"demo\"", command.Payload, StringComparison.Ordinal);
+        Assert.DoesNotContain("knowledgeBaseJson", command.Payload, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task DiagnosticEnginePageShowsInstallHintWhenNotReadyAndReportsCommandFailure()
     {
         var localizer = new JsonLocalizer(CultureInfo.GetCultureInfo("zh-CN"));

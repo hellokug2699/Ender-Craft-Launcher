@@ -636,6 +636,19 @@ internal sealed class HostTransport : IDisposable
                 call.Result.ErrorMessage);
         }
 
+        public async Task<AdditionHostDataResult> ReadAdditionDataAsync(
+            string additionId,
+            string relativePath,
+            CancellationToken cancellationToken = default)
+        {
+            var argument = JsonSerializer.Serialize(
+                new AdditionDataArgument(additionId),
+                AdditionRuntimeProtocol.JsonOptions);
+            return (await transport
+                .CallHostRawAsync("additions.data.read", relativePath, null, argument, cancellationToken)
+                .ConfigureAwait(false)).Result;
+        }
+
         public async Task<AdditionHostOperationResult> ExecuteCredentialOperationAsync(
             string operation,
             string? payloadJson = null,

@@ -51,7 +51,7 @@ public sealed class GitHubProjectCenterModule : IAdditionModule, IAdditionModule
                             repository = GitHubRepositoryPolicy.Target.Slug,
                             apiOrigin = ApiOrigin,
                             mode = "anonymous-public-read",
-                            resources = new[] { "releases", "issues", "comments", "resolve" },
+                            resources = new[] { "releases", "issues", "pulls", "comments", "resolve" },
                             writeOperationsEnabled = false,
                             note = "读取公开数据无需令牌；当前 Addition 不持有用户授权，也不开放写入。",
                         },
@@ -62,6 +62,9 @@ public sealed class GitHubProjectCenterModule : IAdditionModule, IAdditionModule
 
             case "issues":
                 return await GetIssuesAsync(payload, context, cancellationToken).ConfigureAwait(false);
+
+            case "pulls":
+                return await GetPullsAsync(payload, context, cancellationToken).ConfigureAwait(false);
 
             case "comments":
                 return await GetCommentsAsync(payload, context, cancellationToken).ConfigureAwait(false);
@@ -180,6 +183,64 @@ public sealed class GitHubProjectCenterModule : IAdditionModule, IAdditionModule
                 false,
                 ErrorCode: "github.invalid_response",
                 ErrorMessage: $"GitHub Issues 响应无法解析：{exception.Message}");
+        }
+    }
+
+    private static async Task<AdditionModuleCommandResult> GetPullsAsync(
+        string? payload,
+        AdditionHostContext context,
+        CancellationToken cancellationToken)
+    {
+        var request = ParsePayload<PullsPayload>(payload, out var error);
+        if (error is not null)
+        {
+            return error;
+        }
+
+        var state = request?.State is "open" or "closed" or "all" ? request.State : "open";
+        var perPage = Math.Clamp(request?.PerPage ?? 20, 1, 20);
+        var url = $"{ApiOrigin}/repos/{GitHubRepositoryPolicy.Target.Slug}/pulls?state={state}&per_page={perPage}";
+        var response = await SendAsync(url, context, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccess)
+        {
+            return response.Error!;
+        }
+
+        try
+        {
+            var pulls = JsonSerializer.Deserialize<List<PullDto>>(response.Content!, EclJson.Default) ?? [];
+            return new AdditionModuleCommandResult(
+                true,
+                JsonSerializer.Serialize(
+                    new
+                    {
+                        repository = GitHubRepositoryPolicy.Target.Slug,
+                        state,
+                        pulls = pulls.Select(pull => new
+                        {
+                            id = pull.Id,
+                            number = pull.Number,
+                            title = pull.Title ?? string.Empty,
+                            state = pull.State ?? "unknown",
+                            draft = pull.Draft,
+                            merged = pull.MergedAt is not null,
+                            author = pull.User?.Login ?? string.Empty,
+                            headRef = pull.Head?.Ref ?? string.Empty,
+                            baseRef = pull.Base?.Ref ?? string.Empty,
+                            createdAt = pull.CreatedAt,
+                            updatedAt = pull.UpdatedAt,
+                            htmlUrl = pull.HtmlUrl ?? string.Empty,
+                            bodyPreview = Preview(pull.Body),
+                        }),
+                    },
+                    EclJson.Default));
+        }
+        catch (JsonException exception)
+        {
+            return new AdditionModuleCommandResult(
+                false,
+                ErrorCode: "github.invalid_response",
+                ErrorMessage: $"GitHub Pull Requests 响应无法解析：{exception.Message}");
         }
     }
 
@@ -395,6 +456,13 @@ public sealed class GitHubProjectCenterModule : IAdditionModule, IAdditionModule
         public int? PerPage { get; init; }
     }
 
+    private sealed class PullsPayload
+    {
+        public string? State { get; init; }
+
+        public int? PerPage { get; init; }
+    }
+
     private sealed class CommentsPayload
     {
         public int? IssueNumber { get; init; }
@@ -466,6 +534,54 @@ public sealed class GitHubProjectCenterModule : IAdditionModule, IAdditionModule
 
         [JsonPropertyName("pull_request")]
         public JsonElement? PullRequest { get; init; }
+    }
+
+    private sealed class PullRefDto
+    {
+        [JsonPropertyName("ref")]
+        public string? Ref { get; init; }
+    }
+
+    private sealed class PullDto
+    {
+        [JsonPropertyName("id")]
+        public long Id { get; init; }
+
+        [JsonPropertyName("number")]
+        public int Number { get; init; }
+
+        [JsonPropertyName("title")]
+        public string? Title { get; init; }
+
+        [JsonPropertyName("body")]
+        public string? Body { get; init; }
+
+        [JsonPropertyName("state")]
+        public string? State { get; init; }
+
+        [JsonPropertyName("draft")]
+        public bool Draft { get; init; }
+
+        [JsonPropertyName("user")]
+        public IssueUserDto? User { get; init; }
+
+        [JsonPropertyName("head")]
+        public PullRefDto? Head { get; init; }
+
+        [JsonPropertyName("base")]
+        public PullRefDto? Base { get; init; }
+
+        [JsonPropertyName("created_at")]
+        public DateTimeOffset CreatedAt { get; init; }
+
+        [JsonPropertyName("updated_at")]
+        public DateTimeOffset UpdatedAt { get; init; }
+
+        [JsonPropertyName("merged_at")]
+        public DateTimeOffset? MergedAt { get; init; }
+
+        [JsonPropertyName("html_url")]
+        public string? HtmlUrl { get; init; }
     }
 
     private sealed class CommentDto

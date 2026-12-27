@@ -193,6 +193,60 @@ public sealed class AdditionResourceBroker(
             : OperationFail(written.Error!);
     }
 
+    /// <summary>
+    /// 读取能力声明 targets 中列明的 Data Addition 文件：调用方能力授权、目标白名单与数据包
+    /// 安装/启用/schema/逐文件哈希校验全部通过后才返回内容。
+    /// </summary>
+    public async Task<AdditionHostDataResult> ReadAdditionDataAsync(
+        AdditionId id,
+        string? additionId,
+        string? relativePath,
+        CancellationToken cancellationToken = default)
+    {
+        if (!AdditionId.TryParse(additionId?.Trim(), out var target))
+        {
+            return new AdditionHostDataResult(false, "additions.data_target_invalid", "数据扩展 ID 无效。");
+        }
+
+        if (!UpdatePathSafety.TryNormalizeRelativePath(relativePath, out var normalized))
+        {
+            return new AdditionHostDataResult(false, "additions.data_path_invalid", "数据文件相对路径无效或越界。");
+        }
+
+        var authorized = Authorize(
+            id,
+            AdditionCapabilityCatalog.AdditionsDataRead,
+            AdditionCapabilityOperations.Read,
+            out var declaration);
+        if (!authorized.IsSuccess)
+        {
+            return Fail(authorized.Error!);
+        }
+
+        if (declaration is null || !AdditionCapabilityCatalog.IsAdditionTargetAllowed(declaration, target))
+        {
+            return new AdditionHostDataResult(
+                false,
+                "additions.capability_target_denied",
+                $"数据扩展未在授权目标清单中：{target.Value}");
+        }
+
+        if (_gateways.Data is not { } gateway)
+        {
+            return new AdditionHostDataResult(false, "additions.gateway_unavailable", "宿主未提供数据扩展读取网关。");
+        }
+
+        var read = await gateway.ReadFileAsync(target, normalized, cancellationToken).ConfigureAwait(false);
+        if (!read.IsSuccess)
+        {
+            return Fail(read.Error!);
+        }
+
+        return read.Value!.Length > MaxReadBytes
+            ? new AdditionHostDataResult(false, "additions.data_too_large", "数据扩展文件超出读取上限。")
+            : new AdditionHostDataResult(true, Content: read.Value);
+    }
+
     public async Task<AdditionHostOperationResult> ExecuteCredentialOperationAsync(
         AdditionId id,
         string? operation,

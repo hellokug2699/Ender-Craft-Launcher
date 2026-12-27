@@ -10,6 +10,7 @@ using Ecl.App.ViewModels;
 using Ecl.Core;
 using Ecl.Core.Localization;
 using Ecl.Minecraft.Instances;
+using Ecl.Minecraft.Network;
 using Xunit;
 
 namespace Ecl.App.Tests.Tools;
@@ -109,11 +110,14 @@ public sealed class AdditionPagesSixToNineTests
             }
             """);
         service.CommandResults[("ecl.network-diagnostics", "clear-history")] = Result<string?>.Ok("{\"cleared\":true}");
-        var page = new NetworkDiagnosticsPageViewModel(service, localizer);
+        var native = new FakeNativeNetworkDiagnostics();
+        var page = new NetworkDiagnosticsPageViewModel(service, localizer, native);
 
         await page.ActivateAsync();
 
         Assert.True(page.IsReady);
+        Assert.True(page.ShowNativeStages);
+        Assert.Contains("DNS", page.NativeNote, StringComparison.Ordinal);
         Assert.Equal(2, page.Targets.Count);
         Assert.All(page.Targets, target => Assert.True(target.IsSelected));
         Assert.Single(page.History);
@@ -131,6 +135,12 @@ public sealed class AdditionPagesSixToNineTests
         Assert.Contains("ECL 宿主 HTTPS 网关", page.PathNote, StringComparison.Ordinal);
         Assert.Contains("不上传", page.PrivacyNote, StringComparison.Ordinal);
 
+        var nativeRow = Assert.Single(page.NativeResults);
+        Assert.Contains("直连", nativeRow.PathText, StringComparison.Ordinal);
+        Assert.Contains("dns: success (4.2 ms)", nativeRow.StagesText, StringComparison.Ordinal);
+        Assert.Contains("原生分阶段探测完成", page.NativeStatus, StringComparison.Ordinal);
+        Assert.Equal(["mojang", "github"], native.RequestedTargetIds);
+
         await page.ClearHistoryCommand.ExecuteAsync(null);
         Assert.Empty(page.History);
         Assert.Contains("已清除", page.Status, StringComparison.Ordinal);
@@ -141,16 +151,30 @@ public sealed class AdditionPagesSixToNineTests
     {
         var localizer = new JsonLocalizer(CultureInfo.GetCultureInfo("zh-CN"));
         var service = new FakeAdditionFeatureService();
-        service.States["ecl.nbt-explorer"] = new AdditionFeatureState(true, true, true, "0.1.0", null, []);
+        const string fileHash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+        service.States["ecl.nbt-explorer"] = new AdditionFeatureState(true, true, true, "0.1.0", null, [])
+        {
+            GrantedCapabilities = [NbtExplorerPageViewModel.WriteCapabilityId],
+        };
         service.CommandResults[("ecl.nbt-explorer", "inspect")] = Result<string?>.Ok(
             """
             {
+              "input":{"instanceId":"demo","relativePath":"saves/New World/level.dat","bytes":120,"sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},
               "summary":{"rootType":"Compound","rootName":"","totalNodes":3,"matchedNodes":3,"returnedNodes":3,"truncated":false,"search":null},
               "nodes":[
                 {"path":"","name":"","type":"Compound","value":"<复合，2 项>","depth":0},
                 {"path":"LevelName","name":"LevelName","type":"String","value":"Demo World","depth":1},
                 {"path":"Items[0]/id","name":"id","type":"String","value":"minecraft:stone","depth":3}
               ]
+            }
+            """);
+        service.CommandResults[("ecl.nbt-explorer", "edit")] = Result<string?>.Ok(
+            """
+            {
+              "input":{"instanceId":"demo","relativePath":"saves/New World/level.dat","bytesBefore":120,"bytesAfter":126,"sha256Before":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","sha256":"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},
+              "applied":[{"op":"set","path":"LevelName","type":"String"}],
+              "written":true,
+              "unchanged":false
             }
             """);
         var instances = new FakeInstanceService();
@@ -160,6 +184,9 @@ public sealed class AdditionPagesSixToNineTests
         await page.ActivateAsync();
         Assert.True(page.IsReady);
         Assert.Contains("只读", page.ReadOnlyNote, StringComparison.Ordinal);
+        Assert.True(page.CanEdit);
+        Assert.Contains("已获写入授权", page.EditPermissionNote, StringComparison.Ordinal);
+        Assert.Equal("String", page.SelectedEditType!.Type);
 
         await page.InspectCommand.ExecuteAsync(null);
         var inspect = Assert.Single(service.Commands, item => item.Command == "inspect");
@@ -167,6 +194,24 @@ public sealed class AdditionPagesSixToNineTests
         Assert.Equal(3, page.Nodes.Count);
         Assert.Contains("3", page.Summary, StringComparison.Ordinal);
         Assert.Contains("已解析", page.Status, StringComparison.Ordinal);
+
+        page.EditPath = "LevelName";
+        page.EditValue = "Changed World";
+        page.ConfirmEdit = false;
+        await page.SetValueCommand.ExecuteAsync(null);
+        Assert.Contains("勾选确认", page.Status, StringComparison.Ordinal);
+        Assert.DoesNotContain(service.Commands, item => item.Command == "edit");
+
+        page.ConfirmEdit = true;
+        await page.SetValueCommand.ExecuteAsync(null);
+        var edit = Assert.Single(service.Commands, item => item.Command == "edit");
+        Assert.Contains($"\"expectedSha256\":\"{fileHash}\"", edit.Payload, StringComparison.Ordinal);
+        Assert.Contains("\"op\":\"set\"", edit.Payload, StringComparison.Ordinal);
+        Assert.Contains("\"path\":\"LevelName\"", edit.Payload, StringComparison.Ordinal);
+        Assert.Contains("\"type\":\"String\"", edit.Payload, StringComparison.Ordinal);
+        Assert.Contains("\"value\":\"Changed World\"", edit.Payload, StringComparison.Ordinal);
+        Assert.Contains("已应用 1 项修改", page.Status, StringComparison.Ordinal);
+        Assert.False(page.ConfirmEdit);
 
         page.SearchText = "stone";
         page.SearchCommand.Execute(null);
@@ -176,6 +221,15 @@ public sealed class AdditionPagesSixToNineTests
 
         page.ClearSearchCommand.Execute(null);
         Assert.Equal(3, page.Nodes.Count);
+
+        service.States["ecl.nbt-explorer"] = new AdditionFeatureState(true, true, true, "0.1.0", null, []);
+        await page.ActivateAsync();
+        Assert.False(page.CanEdit);
+        Assert.Contains("未获授权", page.EditPermissionNote, StringComparison.Ordinal);
+        page.ConfirmEdit = true;
+        await page.SetValueCommand.ExecuteAsync(null);
+        Assert.Contains("编辑已禁用", page.Status, StringComparison.Ordinal);
+        Assert.Equal(1, service.Commands.Count(item => item.Command == "edit"));
 
         service.CommandResults[("ecl.nbt-explorer", "inspect")] =
             Result<string?>.Fail("nbt_explorer.invalid_nbt", "无法解析 NBT：bad data");
@@ -200,6 +254,12 @@ public sealed class AdditionPagesSixToNineTests
             """
             {"repository":"hellokug2699/Ender-Craft-Launcher","state":"open","issues":[
               {"id":20,"number":7,"title":"Bug report","state":"open","author":"alice","isPullRequest":false,"createdAt":"2026-12-26T00:00:00Z","updatedAt":"2026-12-26T01:00:00Z","htmlUrl":"https://github.com/hellokug2699/Ender-Craft-Launcher/issues/7","bodyPreview":"Steps"}
+            ]}
+            """);
+        service.CommandResults[("ecl.github-project-center", "pulls")] = Result<string?>.Ok(
+            """
+            {"repository":"hellokug2699/Ender-Craft-Launcher","state":"open","pulls":[
+              {"id":40,"number":12,"title":"Improve diagnostics","state":"open","draft":true,"merged":false,"author":"carol","headRef":"feature/diag","baseRef":"main","createdAt":"2026-12-26T03:00:00Z","updatedAt":"2026-12-26T04:00:00Z","htmlUrl":"https://github.com/hellokug2699/Ender-Craft-Launcher/pull/12","bodyPreview":"PR body"}
             ]}
             """);
         service.CommandResults[("ecl.github-project-center", "resolve")] = Result<string?>.Ok(
@@ -227,6 +287,16 @@ public sealed class AdditionPagesSixToNineTests
         Assert.Contains("alice", page.Items[0].MetaText, StringComparison.Ordinal);
         Assert.Equal("Issues", page.ListTitle);
 
+        await page.LoadPullsCommand.ExecuteAsync(null);
+        var pullsCommand = service.Commands.Last(item => item.Command == "pulls");
+        Assert.Contains("\"state\":\"open\"", pullsCommand.Payload, StringComparison.Ordinal);
+        Assert.Single(page.Items);
+        Assert.Contains("#12 Improve diagnostics", page.Items[0].PrimaryText, StringComparison.Ordinal);
+        Assert.Contains("Pull Request", page.Items[0].MetaText, StringComparison.Ordinal);
+        Assert.Contains("feature/diag → main", page.Items[0].MetaText, StringComparison.Ordinal);
+        Assert.Contains("草稿", page.Items[0].MetaText, StringComparison.Ordinal);
+        Assert.Equal("Pull Requests", page.ListTitle);
+
         page.ResolveInput = "https://github.com/hellokug2699/Ender-Craft-Launcher/issues/42";
         await page.ResolveCommand.ExecuteAsync(null);
         Assert.Contains("Issue", page.ResolveResult, StringComparison.Ordinal);
@@ -250,7 +320,10 @@ public sealed class AdditionPagesSixToNineTests
         Assert.Contains("{Binding AnalyzeCommand}", xaml, StringComparison.Ordinal);
         Assert.Contains("{Binding ProbeCommand}", xaml, StringComparison.Ordinal);
         Assert.Contains("{Binding InspectCommand}", xaml, StringComparison.Ordinal);
+        Assert.Contains("{Binding SetValueCommand}", xaml, StringComparison.Ordinal);
+        Assert.Contains("{Binding RemoveNodeCommand}", xaml, StringComparison.Ordinal);
         Assert.Contains("{Binding LoadReleasesCommand}", xaml, StringComparison.Ordinal);
+        Assert.Contains("{Binding LoadPullsCommand}", xaml, StringComparison.Ordinal);
         Assert.Contains("{Binding ResolveCommand}", xaml, StringComparison.Ordinal);
         Assert.Contains("additions.page.installHint", xaml, StringComparison.Ordinal);
 
@@ -281,6 +354,47 @@ public sealed class AdditionPagesSixToNineTests
         var path = Path.Combine(root!.FullName, relativePath.Replace('/', Path.DirectorySeparatorChar));
         Assert.True(File.Exists(path), $"找不到源文件：{path}");
         return File.ReadAllText(path);
+    }
+
+    private sealed class FakeNativeNetworkDiagnostics : INetworkDiagnosticsService
+    {
+        public IReadOnlyList<NetworkTarget> Targets { get; } = [];
+
+        public List<string> RequestedTargetIds { get; } = [];
+
+        public Task<Result<NetworkDiagnosticsRun>> RunAsync(
+            IReadOnlyList<string>? targetIds = null,
+            NetworkPath? path = null,
+            NetworkProbeOptions? options = null,
+            CancellationToken cancellationToken = default)
+        {
+            RequestedTargetIds.AddRange(targetIds ?? []);
+            var now = DateTimeOffset.UtcNow;
+            var result = new NetworkTargetResult(
+                "github",
+                "GitHub API",
+                "api.github.com",
+                path ?? NetworkPath.Direct,
+                now,
+                [
+                    new NetworkStageResult("dns", NetworkStageStatus.Success, 4.2, "ok"),
+                    new NetworkStageResult("tcp", NetworkStageStatus.Success, 8.0, "ok"),
+                    new NetworkStageResult("tls", NetworkStageStatus.Success, 20.1, "ok"),
+                    new NetworkStageResult("http", NetworkStageStatus.Success, 50.0, "HTTP 200"),
+                ],
+                true,
+                200,
+                "已到达应用层（HTTP 200）。");
+            return Task.FromResult(Result<NetworkDiagnosticsRun>.Ok(
+                new NetworkDiagnosticsRun("native-run", now, now, path ?? NetworkPath.Direct, [result])));
+        }
+
+        public Task<Result<IReadOnlyList<NetworkDiagnosticsRun>>> ListHistoryAsync(
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result<IReadOnlyList<NetworkDiagnosticsRun>>.Ok([]));
+
+        public Task<Result> ClearHistoryAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Ok());
     }
 
     private sealed class FakeAdditionFeatureService : IAdditionFeatureService

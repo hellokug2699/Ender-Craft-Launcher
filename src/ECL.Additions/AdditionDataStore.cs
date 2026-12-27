@@ -18,9 +18,15 @@ public sealed record InstalledDataAddition(
 /// 只通过安装记录中逐文件登记的路径、大小与 SHA-256 校验后读取；禁用、卸载或包文件被修改后
 /// 读取立即失败，不回退到旧内容。
 /// </summary>
-public sealed class AdditionDataStore(AdditionStateStore stateStore)
+public sealed class AdditionDataStore(AdditionStateStore stateStore) : IAdditionDataGateway
 {
     public const long DefaultMaxBytes = 16 * 1024 * 1024;
+
+    Task<Result<byte[]>> IAdditionDataGateway.ReadFileAsync(
+        AdditionId additionId,
+        string relativePath,
+        CancellationToken cancellationToken) =>
+        ReadFileAsync(additionId, relativePath, cancellationToken: cancellationToken);
 
     public Result<IReadOnlyList<InstalledDataAddition>> ListInstalled()
     {

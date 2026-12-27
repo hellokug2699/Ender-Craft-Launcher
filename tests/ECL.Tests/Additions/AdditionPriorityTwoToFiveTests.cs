@@ -260,6 +260,106 @@ public sealed class AdditionPriorityTwoToFiveTests
     }
 
     [Fact]
+    public async Task DataReadCapabilityAllowsDiagnosticEngineToLoadInstalledKnowledgeBase()
+    {
+        using var fixture = new ModuleAdditionFixture();
+        var knowledgeBytes = await File.ReadAllBytesAsync(Path.Combine(
+            FindRepositoryRoot()!,
+            "additions",
+            "diagnostic-knowledge-base",
+            "data",
+            "knowledge.json"));
+        var package = AdditionsTestData.CreateDataPackage(
+            fixture.PackageDirectory,
+            "ecl.diagnostic-knowledge-base",
+            "1.0.0",
+            dataSchemaVersion: 1,
+            new Dictionary<string, byte[]> { ["data/knowledge.json"] = knowledgeBytes });
+        var installedData = await fixture.Installer.InstallAsync(package.Entry, publisherKeyId: "ecl-additions");
+        Assert.True(installedData.IsSuccess, installedData.Error?.ToString());
+
+        var dataRead = new AdditionCapabilityDeclaration(
+            AdditionCapabilityCatalog.AdditionsDataRead,
+            "1.0.0",
+            Required: false)
+        {
+            Targets = ["ecl.diagnostic-knowledge-base"],
+        };
+        var resolved = AdditionCapabilityCatalog.ResolveDeclaration(dataRead);
+        Assert.True(resolved.IsSuccess, resolved.Error?.ToString());
+        Assert.Equal(AdditionCapabilityTargetKind.AdditionId, resolved.Value!.TargetKind);
+        Assert.Equal(
+            "additions.capability_target_invalid",
+            AdditionCapabilityCatalog.ResolveDeclaration(dataRead with { Targets = ["not a valid id!"] }).Error?.Code);
+        Assert.Equal(
+            "additions.capability_scope_missing",
+            AdditionCapabilityCatalog.ResolveDeclaration(new AdditionCapabilityDeclaration(
+                AdditionCapabilityCatalog.AdditionsDataRead,
+                "1.0.0",
+                Required: false)).Error?.Code);
+
+        var caps = new[]
+        {
+            new AdditionCapabilityDeclaration(AdditionCapabilityCatalog.InstanceFilesRead, "1.0.0", Required: true),
+            new AdditionCapabilityDeclaration(AdditionCapabilityCatalog.InstanceMetadataRead, "1.0.0", Required: false),
+            dataRead,
+        };
+        var (runtime, record) = await fixture.InstallGrantAndActivateAsync(
+            "ecl.diagnostic-engine",
+            "0.1.0",
+            ModuleAssemblyPath("ECL.DiagnosticEngine.dll"),
+            caps,
+            new AdditionRuntimeGateways(Data: new AdditionDataStore(fixture.StateStore)));
+        await using var _ = runtime;
+
+        var id = AdditionId.Parse("ecl.diagnostic-engine");
+        var request = JsonSerializer.Serialize(new
+        {
+            text = string.Join('\n',
+            [
+                "[12:00:00] [Server thread/ERROR]: Encountered an unexpected exception",
+                "java.lang.OutOfMemoryError: Java heap space",
+            ]),
+            sourceName = "latest.log",
+        });
+
+        // 未传入 knowledgeBaseJson：由模块经受控数据读取能力自行加载已安装知识库。
+        var analyzed = await runtime.ExecuteAsync(id, "analyze", request);
+        Assert.True(analyzed.IsSuccess, analyzed.Error?.ToString());
+        Assert.Contains("\"ruleId\":\"jvm.out-of-memory\"", analyzed.Value);
+        Assert.Contains("\"knowledgeVersion\":\"1.0.0\"", analyzed.Value);
+
+        // 撤销数据读取能力：模块不绕过宿主，分析仍完成但明确说明未加载知识库。
+        Assert.True(fixture.Manager.RevokeCapability(record, AdditionCapabilityCatalog.AdditionsDataRead).IsSuccess);
+        var degraded = await runtime.ExecuteAsync(id, "analyze", request);
+        Assert.True(degraded.IsSuccess, degraded.Error?.ToString());
+        using (var document = JsonDocument.Parse(degraded.Value!))
+        {
+            Assert.DoesNotContain(
+                document.RootElement.GetProperty("findings").EnumerateArray(),
+                item => item.GetProperty("ruleId").GetString() == "jvm.out-of-memory");
+            Assert.Contains(
+                document.RootElement.GetProperty("warnings").EnumerateArray().Select(item => item.GetString() ?? string.Empty),
+                warning => warning.Contains("未获读取已安装诊断知识库的授权", StringComparison.Ordinal));
+        }
+
+        // 禁用已安装的数据扩展后，即使重新授权也无法读取其数据。
+        Assert.True(fixture.Manager.RegrantCapability(record, AdditionCapabilityCatalog.AdditionsDataRead).IsSuccess);
+        Assert.True((await fixture.Installer.SetEnabledAsync(AdditionId.Parse("ecl.diagnostic-knowledge-base"), false)).IsSuccess);
+        var disabled = await runtime.ExecuteAsync(id, "analyze", request);
+        Assert.True(disabled.IsSuccess, disabled.Error?.ToString());
+        using (var document = JsonDocument.Parse(disabled.Value!))
+        {
+            Assert.DoesNotContain(
+                document.RootElement.GetProperty("findings").EnumerateArray(),
+                item => item.GetProperty("ruleId").GetString() == "jvm.out-of-memory");
+            Assert.Contains(
+                document.RootElement.GetProperty("warnings").EnumerateArray().Select(item => item.GetString() ?? string.Empty),
+                warning => warning.Contains("没有可用的已安装知识库", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
     public async Task PerformanceMonitorModuleDistinguishesDegradedStallHangAndTelemetryUnavailable()
     {
         using var fixture = new ModuleAdditionFixture();

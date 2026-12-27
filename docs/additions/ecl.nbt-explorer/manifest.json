@@ -24,7 +24,13 @@
         "id": "ecl.instance.files.read",
         "version": "1.0.0",
         "required": true,
-        "purpose": "读取用户选定实例中的 NBT 文件用于只读浏览与检索。"
+        "purpose": "读取用户选定实例中的 NBT 文件用于浏览、检索与受控编辑。"
+      },
+      {
+        "id": "ecl.instance.files.write",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "在用户确认后经实例事务写回 NBT 修改，并校验读取时的文件哈希。"
       },
       {
         "id": "ecl.instance.metadata.read",

@@ -1026,6 +1026,51 @@
                             </ItemsControl>
                         </StackPanel>
                     </Border>
+                    <Border Style="{StaticResource Card}" Margin="0,10,0,0"
+                            Visibility="{Binding ShowNativeStages, Converter={StaticResource BoolToVisibility}}">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Key=additions.network.native.title}" Style="{StaticResource SectionText}" />
+                            <TextBlock Text="{Binding NativeNote}" FontSize="11" Margin="0,6,0,0"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding NativeStatus}" FontSize="11" Margin="0,6,0,0"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" TextWrapping="Wrap"
+                                       Visibility="{Binding NativeStatus, Converter={StaticResource StringToVisibility}}" />
+                            <TextBlock Text="{loc:Loc Key=additions.network.native.empty}" FontSize="11" Margin="0,6,0,0"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                       Visibility="{Binding ShowNoNativeResults, Converter={StaticResource BoolToVisibility}}" />
+                            <ItemsControl ItemsSource="{Binding NativeResults}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                                                BorderBrush="{DynamicResource MdOutlineVariantBrush}" BorderThickness="1"
+                                                CornerRadius="{StaticResource MdShapeSmall}" Padding="10,8" Margin="0,6,0,0">
+                                            <StackPanel>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock FontSize="12" Style="{StaticResource EmphasisText}">
+                                                        <Run Text="{Binding DisplayName, Mode=OneWay}" />
+                                                        <Run Text=" · " />
+                                                        <Run Text="{Binding Host, Mode=OneWay}" />
+                                                    </TextBlock>
+                                                    <TextBlock Grid.Column="1" Text="{Binding PathText}" FontSize="11"
+                                                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}" Margin="10,0,0,0" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding OutcomeText}" FontSize="11"
+                                                               Foreground="{DynamicResource MdPrimaryBrush}" Margin="10,0,0,0" />
+                                                </Grid>
+                                                <TextBlock Text="{Binding Summary}" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding StagesText}" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap"
+                                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
                     <Border Style="{StaticResource Card}" Margin="0,10,0,0">
                         <StackPanel>
                             <Grid>
@@ -1118,6 +1163,40 @@
                     </Border>
                     <Border Style="{StaticResource Card}" Margin="0,10,0,0">
                         <StackPanel>
+                            <TextBlock Text="{loc:Loc Key=additions.nbt.edit.title}" Style="{StaticResource SectionText}" />
+                            <TextBlock Text="{Binding EditPermissionNote}" FontSize="11" Margin="0,6,0,0"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap" />
+                            <StackPanel IsEnabled="{Binding CanEdit}">
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                    <TextBlock Text="{loc:Loc Key=additions.nbt.edit.path.label}" FontSize="12"
+                                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}" VerticalAlignment="Center" />
+                                    <TextBox Text="{Binding EditPath, UpdateSourceTrigger=PropertyChanged}" Width="220"
+                                             Margin="8,0,12,0" VerticalContentAlignment="Center" />
+                                    <TextBlock Text="{loc:Loc Key=additions.nbt.edit.type.label}" FontSize="12"
+                                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}" VerticalAlignment="Center" />
+                                    <ComboBox ItemsSource="{Binding EditTypes}" SelectedItem="{Binding SelectedEditType}"
+                                              DisplayMemberPath="Label" Width="100" Margin="8,0,12,0" />
+                                    <TextBlock Text="{loc:Loc Key=additions.nbt.edit.value.label}" FontSize="12"
+                                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}" VerticalAlignment="Center" />
+                                    <TextBox Text="{Binding EditValue, UpdateSourceTrigger=PropertyChanged}" Width="220"
+                                             Margin="8,0,0,0" VerticalContentAlignment="Center" />
+                                </StackPanel>
+                                <CheckBox Content="{loc:Loc Key=additions.nbt.edit.confirm}"
+                                          IsChecked="{Binding ConfirmEdit, Mode=TwoWay}" Margin="0,10,0,0"
+                                          Foreground="{DynamicResource MdOnSurfaceBrush}" />
+                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                    <Button Content="{loc:Loc Key=additions.nbt.edit.set}" Command="{Binding SetValueCommand}"
+                                            Style="{StaticResource PrimaryButton}" />
+                                    <Button Content="{loc:Loc Key=additions.nbt.edit.remove}" Command="{Binding RemoveNodeCommand}"
+                                            Style="{StaticResource GhostButton}" Margin="8,0,0,0" />
+                                </StackPanel>
+                                <TextBlock Text="{loc:Loc Key=additions.nbt.edit.note}" FontSize="11" Margin="0,8,0,0"
+                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" TextWrapping="Wrap" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+                        <StackPanel>
                             <TextBlock Text="{loc:Loc Key=additions.nbt.results.title}" Style="{StaticResource SectionText}" />
                             <TextBlock Text="{loc:Loc Key=additions.nbt.results.empty}" FontSize="11" Margin="0,6,0,0"
                                        Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
@@ -1190,6 +1269,8 @@
                                 <ComboBox ItemsSource="{Binding StateOptions}" SelectedItem="{Binding SelectedState}"
                                           DisplayMemberPath="Label" Width="100" />
                                 <Button Content="{loc:Loc Key=additions.github.loadIssues}" Command="{Binding LoadIssuesCommand}"
+                                        Style="{StaticResource GhostButton}" Margin="8,0,0,0" />
+                                <Button Content="{loc:Loc Key=additions.github.loadPulls}" Command="{Binding LoadPullsCommand}"
                                         Style="{StaticResource GhostButton}" Margin="8,0,0,0" />
                                 <ProgressBar Width="110" Height="4" Margin="12,0,0,0" IsIndeterminate="True"
                                              Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />

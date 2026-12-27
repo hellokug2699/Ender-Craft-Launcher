@@ -20,6 +20,13 @@ public enum AdditionCapabilityOperations
     Execute = 32,
 }
 
+/// <summary>能力目标（targets）的语义类型：HTTPS 来源白名单或 Data Addition ID 白名单。</summary>
+public enum AdditionCapabilityTargetKind
+{
+    HttpsOrigin,
+    AdditionId,
+}
+
 /// <summary>
 /// 由宿主定义的稳定能力。名称、访问范围、允许操作、执行端点与 API 版本都由宿主给出，
 /// 扩展只能在清单中声明引用，不能自定义权限语义（ADR 0053 §2）。
@@ -35,7 +42,8 @@ public sealed record AdditionCapabilityDefinition(
     string ApiVersion,
     string Trigger,
     bool Revocable,
-    bool RequiresTargets = false);
+    bool RequiresTargets = false,
+    AdditionCapabilityTargetKind TargetKind = AdditionCapabilityTargetKind.HttpsOrigin);
 
 /// <summary>
 /// v1 宿主能力目录。当前只开放隔离运行时真实强制执行的两项能力：扩展读取与写入自己的数据目录。
@@ -49,6 +57,7 @@ public static class AdditionCapabilityCatalog
     public const string InstanceMetadataRead = "ecl.instance.metadata.read";
     public const string InstanceFilesRead = "ecl.instance.files.read";
     public const string InstanceFilesWrite = "ecl.instance.files.write";
+    public const string AdditionsDataRead = "ecl.additions.data.read";
     public const string CredentialProxyRequest = "ecl.auth.proxy.request";
     public const string CurrentVersion = "1.0.0";
     public const int MaxTargets = 16;
@@ -122,6 +131,19 @@ public static class AdditionCapabilityCatalog
             "1.0.0",
             "扩展执行用户确认的配置修正或受控文件更新。",
             Revocable: true),
+        new AdditionCapabilityDefinition(
+            AdditionsDataRead,
+            "1.0.0",
+            "读取已授权 Data Addition 的数据",
+            "读取清单 targets 声明且已安装启用的 Data Addition 只读数据文件；由宿主按安装清单逐文件校验路径、大小与哈希，不能读取 Feature 扩展私有数据或任意文件。",
+            "清单 targets 声明的 Data Addition ID",
+            AdditionCapabilityOperations.Read,
+            "additions.data.read",
+            "1.0.0",
+            "扩展需要消费独立版本化的数据扩展内容（例如诊断知识库）时读取其数据文件。",
+            Revocable: true,
+            RequiresTargets: true,
+            TargetKind: AdditionCapabilityTargetKind.AdditionId),
         new AdditionCapabilityDefinition(
             CredentialProxyRequest,
             "1.0.0",
@@ -221,6 +243,25 @@ public static class AdditionCapabilityCatalog
             var seenTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var target in targets)
             {
+                if (definition.TargetKind == AdditionCapabilityTargetKind.AdditionId)
+                {
+                    if (!AdditionId.TryParse(target?.Trim(), out var targetId))
+                    {
+                        return Result<AdditionCapabilityDefinition>.Fail(
+                            "additions.capability_target_invalid",
+                            $"能力 {declaration.Id} 的目标必须是有效的扩展 ID：{target}");
+                    }
+
+                    if (!seenTargets.Add(targetId.Value))
+                    {
+                        return Result<AdditionCapabilityDefinition>.Fail(
+                            "additions.capability_target_duplicate",
+                            $"能力 {declaration.Id} 声明了重复目标：{targetId.Value}");
+                    }
+
+                    continue;
+                }
+
                 if (!TryNormalizeHttpsOrigin(target, out var origin))
                 {
                     return Result<AdditionCapabilityDefinition>.Fail(
@@ -259,8 +300,8 @@ public static class AdditionCapabilityCatalog
         return string.Join(
             ',',
             (declaration.Targets ?? [])
-                .Select(target => TryNormalizeHttpsOrigin(target, out var origin) ? origin : target)
-                .OrderBy(origin => origin, StringComparer.OrdinalIgnoreCase));
+                .Select(target => NormalizeTarget(definition.TargetKind, target))
+                .OrderBy(target => target, StringComparer.OrdinalIgnoreCase));
     }
 
     public static bool IsOriginAllowed(AdditionCapabilityDeclaration declaration, Uri uri)
@@ -276,6 +317,19 @@ public static class AdditionCapabilityCatalog
             TryNormalizeHttpsOrigin(target, out var candidate) &&
             string.Equals(candidate, origin, StringComparison.OrdinalIgnoreCase));
     }
+
+    /// <summary>检查能力声明的 targets 是否明确包含指定 Data Addition ID。</summary>
+    public static bool IsAdditionTargetAllowed(AdditionCapabilityDeclaration declaration, AdditionId target)
+    {
+        ArgumentNullException.ThrowIfNull(declaration);
+        return (declaration.Targets ?? []).Any(item =>
+            AdditionId.TryParse(item?.Trim(), out var candidate) && candidate == target);
+    }
+
+    private static string NormalizeTarget(AdditionCapabilityTargetKind kind, string target) =>
+        kind == AdditionCapabilityTargetKind.AdditionId
+            ? target?.Trim() ?? string.Empty
+            : TryNormalizeHttpsOrigin(target, out var origin) ? origin : target;
 
     public static string NormalizeHttpsOrigin(Uri uri)
     {
@@ -314,10 +368,13 @@ public static class AdditionCapabilityCatalog
             .ThenBy(item => item.Version, StringComparer.Ordinal)
             .Select(item =>
             {
+                var targetKind = TryGet(item.Id, item.Version, out var definition)
+                    ? definition.TargetKind
+                    : AdditionCapabilityTargetKind.HttpsOrigin;
                 var targets = string.Join(
                     ",",
                     (item.Targets ?? [])
-                        .Select(target => TryNormalizeHttpsOrigin(target, out var origin) ? origin : target)
+                        .Select(target => NormalizeTarget(targetKind, target))
                         .OrderBy(target => target, StringComparer.OrdinalIgnoreCase));
                 return $"{item.Id}@{item.Version}:{(item.Required ? "required" : "optional")}:{targets}";
             });

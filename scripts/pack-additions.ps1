@@ -178,6 +178,15 @@ $definitions = @(
                 version = "1.0.0"
                 required = $false
                 purpose = "列出受管理实例以选择诊断目标。"
+            },
+            [ordered]@{
+                id = "ecl.additions.data.read"
+                version = "1.0.0"
+                required = $false
+                purpose = "在调用方未传入知识库时，经宿主受控 API 读取已安装的诊断知识库数据扩展。"
+                targets = @(
+                    "ecl.diagnostic-knowledge-base"
+                )
             }
         )
         Files = {
@@ -318,6 +327,12 @@ $definitions = @(
                 version = "1.0.0"
                 required = $true
                 purpose = "读取用户选定实例中的 NBT 文件用于只读浏览与检索。"
+            },
+            [ordered]@{
+                id = "ecl.instance.files.write"
+                version = "1.0.0"
+                required = $false
+                purpose = "在用户确认后经实例事务写回 NBT 修改，并校验读取时的文件哈希。"
             },
             [ordered]@{
                 id = "ecl.instance.metadata.read"

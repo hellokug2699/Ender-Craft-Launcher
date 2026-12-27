@@ -15,7 +15,13 @@ public sealed record AdditionFeatureState(
     int? DataSchemaVersion,
     IReadOnlyList<string> MissingCapabilities)
 {
+    /// <summary>当前已获用户授权的能力 ID 集合；可选能力未授权时页面应禁用对应操作而非误报可用。</summary>
+    public IReadOnlyList<string> GrantedCapabilities { get; init; } = [];
+
     public bool IsReady => Installed && Enabled && RequiredCapabilitiesGranted;
+
+    public bool IsCapabilityGranted(string capabilityId) =>
+        GrantedCapabilities.Contains(capabilityId, StringComparer.Ordinal);
 }
 
 /// <summary>
@@ -69,7 +75,7 @@ public sealed class AdditionFeatureService : IAdditionFeatureService, IAsyncDisp
             root,
             AdditionCoreApi.Version,
             capabilityManager: _capabilities,
-            gateways: new AdditionRuntimeGateways(network, instances, credentials));
+            gateways: new AdditionRuntimeGateways(network, instances, credentials, _data));
     }
 
     public Task<Result<AdditionFeatureState>> GetStateAsync(
@@ -108,13 +114,20 @@ public sealed class AdditionFeatureService : IAdditionFeatureService, IAsyncDisp
             .Where(item => item.Declaration.Required && !item.Granted)
             .Select(item => item.Definition.Id)
             .ToArray();
+        var granted = states.Value!
+            .Where(item => item.Granted)
+            .Select(item => item.Definition.Id)
+            .ToArray();
         return Task.FromResult(Result<AdditionFeatureState>.Ok(new AdditionFeatureState(
             true,
             record.Enabled,
             missing.Length == 0,
             record.Version.ToString(),
             record.DataSchemaVersion,
-            missing)));
+            missing)
+        {
+            GrantedCapabilities = granted,
+        }));
     }
 
     public async Task<Result<string?>> ExecuteCommandAsync(

@@ -169,6 +169,12 @@ public interface IAdditionHostOperations
         byte[] content,
         CancellationToken cancellationToken = default);
 
+    /// <summary>读取清单声明且已授权的 Data Addition 中的只读数据文件（经宿主逐文件哈希校验）。</summary>
+    Task<AdditionHostDataResult> ReadAdditionDataAsync(
+        string additionId,
+        string relativePath,
+        CancellationToken cancellationToken = default);
+
     Task<AdditionHostOperationResult> ExecuteCredentialOperationAsync(
         string operation,
         string? payloadJson = null,
@@ -233,6 +239,12 @@ public sealed class AdditionHostContext
         byte[] content,
         CancellationToken cancellationToken = default) =>
         _operations.WriteInstanceFileAsync(instanceId, relativePath, content, cancellationToken);
+
+    public Task<AdditionHostDataResult> ReadAdditionDataAsync(
+        string additionId,
+        string relativePath,
+        CancellationToken cancellationToken = default) =>
+        _operations.ReadAdditionDataAsync(additionId, relativePath, cancellationToken);
 
     public Task<AdditionHostOperationResult> ExecuteCredentialOperationAsync(
         string operation,

@@ -15,17 +15,21 @@ using Ecl.Minecraft.Instances;
 namespace Ecl.App.ViewModels;
 
 /// <summary>
-/// 工具中心「NBT 浏览器」原生页（P1 优先级 8）：调用隔离的 <c>ecl.nbt-explorer</c> 只读解析实例内
-/// NBT 文件并展示路径/类型/值，支持本地检索；当前版本不开放写入，受控编辑仍需事务/快照边界。
+/// 工具中心「NBT 浏览器」原生页（P1 优先级 8）：调用隔离的 <c>ecl.nbt-explorer</c> 浏览/检索实例内
+/// NBT 文件；当用户授予可选写入能力并在界面明确确认后，可通过隔离模块 <c>edit</c> 命令提交修改，
+/// 写入由宿主实例事务服务执行并校验读取时的文件哈希，页面本身不直接访问实例目录。
 /// </summary>
 public sealed partial class NbtExplorerPageViewModel : ObservableObject
 {
     public static readonly AdditionId NbtAdditionId = AdditionId.Parse("ecl.nbt-explorer");
+    public const string WriteCapabilityId = "ecl.instance.files.write";
 
     private readonly IInstanceService _instances;
     private readonly IAdditionFeatureService _additions;
     private readonly ILocalizer _localizer;
     private readonly List<NbtNodeRow> _allNodes = [];
+    private string? _lastSha256;
+    private bool _lastInspectSucceeded;
 
     public NbtExplorerPageViewModel(
         IInstanceService instances,
@@ -40,11 +44,23 @@ public sealed partial class NbtExplorerPageViewModel : ObservableObject
         _localizer = localizer;
         _availabilityText = localizer.Get("tools.additions.status.loading");
         _status = string.Empty;
+        _selectedEditType = EditTypes[0];
     }
 
     public ObservableCollection<InstanceChoice> Instances { get; } = [];
 
     public ObservableCollection<NbtNodeRow> Nodes { get; } = [];
+
+    public IReadOnlyList<NbtEditTypeOption> EditTypes { get; } =
+    [
+        new("String"),
+        new("Int"),
+        new("Long"),
+        new("Short"),
+        new("Byte"),
+        new("Float"),
+        new("Double"),
+    ];
 
     [ObservableProperty]
     private InstanceChoice? _selectedInstance;
@@ -65,6 +81,9 @@ public sealed partial class NbtExplorerPageViewModel : ObservableObject
     private bool _isBusy;
 
     [ObservableProperty]
+    private bool _canEdit;
+
+    [ObservableProperty]
     private string _availabilityText;
 
     [ObservableProperty]
@@ -74,10 +93,25 @@ public sealed partial class NbtExplorerPageViewModel : ObservableObject
     private string _readOnlyNote = string.Empty;
 
     [ObservableProperty]
+    private string _editPermissionNote = string.Empty;
+
+    [ObservableProperty]
     private string _status;
 
     [ObservableProperty]
     private string _summary = string.Empty;
+
+    [ObservableProperty]
+    private string _editPath = string.Empty;
+
+    [ObservableProperty]
+    private string _editValue = string.Empty;
+
+    [ObservableProperty]
+    private NbtEditTypeOption? _selectedEditType;
+
+    [ObservableProperty]
+    private bool _confirmEdit;
 
     public bool HasNodes => Nodes.Count > 0;
 
@@ -86,8 +120,14 @@ public sealed partial class NbtExplorerPageViewModel : ObservableObject
     public async Task ActivateAsync()
     {
         Clear();
+        Instances.Clear();
         IsReady = false;
+        CanEdit = false;
+        ConfirmEdit = false;
+        _lastSha256 = null;
+        _lastInspectSucceeded = false;
         ShowInstallHint = false;
+        EditPermissionNote = string.Empty;
         ReadOnlyNote = _localizer.Get("additions.nbt.readOnlyNote");
 
         var state = await AdditionPageAccess.GetStateAsync(_additions, NbtAdditionId).ConfigureAwait(true);
@@ -109,6 +149,9 @@ public sealed partial class NbtExplorerPageViewModel : ObservableObject
         }
 
         IsReady = true;
+        CanEdit = value.IsCapabilityGranted(WriteCapabilityId);
+        EditPermissionNote = _localizer.Get(
+            CanEdit ? "additions.nbt.edit.enabledNote" : "additions.nbt.edit.permissionRequired");
         var instances = await AdditionPageAccess.LoadInstancesAsync(_instances).ConfigureAwait(true);
         if (!instances.IsSuccess)
         {
@@ -144,11 +187,13 @@ public sealed partial class NbtExplorerPageViewModel : ObservableObject
 
         if (string.IsNullOrWhiteSpace(RelativePath))
         {
-            Status = _localizer.Get("additions.nbt.path.empty");
+            Status = _localizer.Get("additions.nbt.status.failed", _localizer.Get("additions.nbt.path.empty"));
             return;
         }
 
         IsBusy = true;
+        _lastInspectSucceeded = false;
+        _lastSha256 = null;
         Clear();
         Status = _localizer.Get("additions.nbt.status.running");
         try
@@ -173,6 +218,13 @@ public sealed partial class NbtExplorerPageViewModel : ObservableObject
             using var document = JsonDocument.Parse(result.Value ?? string.Empty);
             var root = document.RootElement;
             var summary = root.GetProperty("summary");
+            if (root.TryGetProperty("input", out var input) &&
+                input.TryGetProperty("sha256", out var shaElement) &&
+                shaElement.ValueKind == JsonValueKind.String)
+            {
+                _lastSha256 = shaElement.GetString();
+            }
+
             _allNodes.Clear();
             foreach (var node in root.GetProperty("nodes").EnumerateArray())
             {
@@ -191,6 +243,7 @@ public sealed partial class NbtExplorerPageViewModel : ObservableObject
                 ? _localizer.Get("additions.nbt.summary.truncated", total, returned)
                 : _localizer.Get("additions.nbt.summary", total);
             ApplyFilter();
+            _lastInspectSucceeded = true;
             Status = _localizer.Get("additions.nbt.status.completed", _allNodes.Count);
         }
         catch (Exception exception) when (exception is IOException
@@ -200,6 +253,139 @@ public sealed partial class NbtExplorerPageViewModel : ObservableObject
             or KeyNotFoundException)
         {
             Status = _localizer.Get("additions.nbt.status.failed", exception.Message);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private Task SetValueAsync() => EditAsync(remove: false);
+
+    [RelayCommand]
+    private Task RemoveNodeAsync() => EditAsync(remove: true);
+
+    private async Task EditAsync(bool remove)
+    {
+        if (!IsReady)
+        {
+            Status = _localizer.Get("additions.page.notReadyAction");
+            return;
+        }
+
+        if (!CanEdit)
+        {
+            Status = _localizer.Get("additions.nbt.edit.permissionRequired");
+            return;
+        }
+
+        if (SelectedInstance is null)
+        {
+            Status = _localizer.Get("instances.selectFirst");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(RelativePath))
+        {
+            Status = _localizer.Get("additions.nbt.edit.failed", _localizer.Get("additions.nbt.path.empty"));
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(EditPath))
+        {
+            Status = _localizer.Get("additions.nbt.edit.pathEmpty");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(_lastSha256))
+        {
+            Status = _localizer.Get("additions.nbt.edit.inspectFirst");
+            return;
+        }
+
+        if (!ConfirmEdit)
+        {
+            Status = _localizer.Get("additions.nbt.edit.confirmRequired");
+            return;
+        }
+
+        if (!remove && SelectedEditType is null)
+        {
+            Status = _localizer.Get("additions.nbt.edit.typeRequired");
+            return;
+        }
+
+        IsBusy = true;
+        Status = _localizer.Get("additions.nbt.edit.running");
+        try
+        {
+            var operation = new Dictionary<string, object?>
+            {
+                ["op"] = remove ? "remove" : "set",
+                ["path"] = EditPath.Trim(),
+            };
+            if (!remove)
+            {
+                operation["type"] = SelectedEditType!.Type;
+                operation["value"] = EditValue ?? string.Empty;
+            }
+
+            var payload = JsonSerializer.Serialize(
+                new
+                {
+                    instanceId = SelectedInstance.Id,
+                    relativePath = RelativePath.Trim().Replace('\\', '/'),
+                    expectedSha256 = _lastSha256,
+                    operations = new[] { operation },
+                },
+                EclJson.Default);
+            var result = await _additions
+                .ExecuteCommandAsync(NbtAdditionId, "edit", payload)
+                .ConfigureAwait(true);
+            if (!result.IsSuccess)
+            {
+                Status = _localizer.Get("additions.nbt.edit.failed", result.Error?.Message ?? "error");
+                return;
+            }
+
+            var appliedCount = 1;
+            long bytesAfter = 0;
+            try
+            {
+                using var document = JsonDocument.Parse(result.Value ?? string.Empty);
+                var root = document.RootElement;
+                if (root.TryGetProperty("applied", out var applied) && applied.ValueKind == JsonValueKind.Array)
+                {
+                    appliedCount = applied.GetArrayLength();
+                }
+
+                if (root.TryGetProperty("input", out var input) &&
+                    input.TryGetProperty("bytesAfter", out var after) &&
+                    after.ValueKind == JsonValueKind.Number)
+                {
+                    bytesAfter = after.GetInt64();
+                }
+            }
+            catch (JsonException)
+            {
+                // 写入已成功；摘要解析失败不改变成功结果，随后的重新读取会给出真实状态。
+            }
+
+            ConfirmEdit = false;
+            await InspectAsync().ConfigureAwait(true);
+            if (_lastInspectSucceeded)
+            {
+                Status = _localizer.Get("additions.nbt.edit.applied", appliedCount, bytesAfter);
+            }
+        }
+        catch (Exception exception) when (exception is IOException
+            or InvalidOperationException
+            or JsonException
+            or UnauthorizedAccessException
+            or KeyNotFoundException)
+        {
+            Status = _localizer.Get("additions.nbt.edit.failed", exception.Message);
         }
         finally
         {
@@ -258,4 +444,9 @@ public sealed partial class NbtExplorerPageViewModel : ObservableObject
 public sealed record NbtNodeRow(string Path, string Name, string Type, string Value, int Depth)
 {
     public string IndentedPath => $"{new string(' ', Math.Min(Depth, 12) * 2)}{Name}";
+}
+
+public sealed record NbtEditTypeOption(string Type)
+{
+    public string Label => Type;
 }

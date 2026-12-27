@@ -85,6 +85,15 @@ public interface IAdditionInstanceGateway
         CancellationToken cancellationToken = default);
 }
 
+/// <summary>Data Addition 数据读取网关：只返回经安装清单逐文件哈希校验的只读数据。</summary>
+public interface IAdditionDataGateway
+{
+    Task<Result<byte[]>> ReadFileAsync(
+        AdditionId additionId,
+        string relativePath,
+        CancellationToken cancellationToken = default);
+}
+
 /// <summary>受控凭据代理：只接受白名单操作并返回脱敏结果，绝不返回原始凭据。</summary>
 public interface IAdditionCredentialGateway
 {
@@ -104,7 +113,8 @@ public static class AdditionCredentialOperations
 public sealed record AdditionRuntimeGateways(
     IAdditionNetworkGateway? Network = null,
     IAdditionInstanceGateway? Instances = null,
-    IAdditionCredentialGateway? Credentials = null);
+    IAdditionCredentialGateway? Credentials = null,
+    IAdditionDataGateway? Data = null);
 
 /// <summary>
 /// 使用既有下载代理配置的 HTTPS 网关。不跟随跳转（避免静默跳到未声明来源），

@@ -295,6 +295,159 @@ public sealed class AdditionPrioritySixToNineTests
     }
 
     [Fact]
+    public async Task NbtExplorerControlledEditWritesThroughHostTransactionAndDetectsConflicts()
+    {
+        using var fixture = new ModuleAdditionFixture();
+        var root = NbtTag.Compound();
+        root.Add("LevelName", NbtTagType.String, "Demo World");
+        root.Add("DataVersion", NbtTagType.Int, 3465);
+        var stats = NbtTag.Compound("Stats");
+        stats.Add("Deaths", NbtTagType.Int, 2);
+        root.Add(stats);
+        var items = NbtTag.List("Items", NbtTagType.Compound);
+        var item = NbtTag.Compound();
+        item.Add("id", NbtTagType.String, "minecraft:stone");
+        item.Add("Count", NbtTagType.Byte, (byte)5);
+        items.AddTo(item);
+        root.Add(items);
+        var ids = NbtTag.List("Ids", NbtTagType.Int);
+        ids.AddTo(NbtTag.Of(NbtTagType.Int, "", 1));
+        ids.AddTo(NbtTag.Of(NbtTagType.Int, "", 2));
+        root.Add(ids);
+        byte[] nbtBytes;
+        using (var buffer = new MemoryStream())
+        {
+            NbtFile.Write(buffer, root, NbtCompression.Gzip);
+            nbtBytes = buffer.ToArray();
+        }
+
+        var gateway = new FakeInstanceGateway();
+        gateway.Files["inst-a|saves/Demo/level.dat"] = nbtBytes;
+        var caps = new[]
+        {
+            new AdditionCapabilityDeclaration(AdditionCapabilityCatalog.InstanceFilesRead, "1.0.0", Required: true),
+            new AdditionCapabilityDeclaration(AdditionCapabilityCatalog.InstanceFilesWrite, "1.0.0", Required: false),
+            new AdditionCapabilityDeclaration(AdditionCapabilityCatalog.InstanceMetadataRead, "1.0.0", Required: false),
+        };
+        var (runtime, record) = await fixture.InstallGrantAndActivateAsync(
+            "ecl.nbt-explorer",
+            "0.1.0",
+            ModuleAssemblyPath("ECL.NbtExplorer.dll"),
+            caps,
+            new AdditionRuntimeGateways(Instances: gateway));
+        await using var _ = runtime;
+        var id = AdditionId.Parse("ecl.nbt-explorer");
+
+        var inspected = await runtime.ExecuteAsync(id, "inspect", JsonSerializer.Serialize(new
+        {
+            instanceId = "inst-a",
+            relativePath = "saves/Demo/level.dat",
+        }));
+        Assert.True(inspected.IsSuccess, inspected.Error?.ToString());
+        string sha256;
+        using (var document = JsonDocument.Parse(inspected.Value!))
+        {
+            sha256 = document.RootElement.GetProperty("input").GetProperty("sha256").GetString()!;
+        }
+
+        Assert.Equal(64, sha256.Length);
+
+        var edited = await runtime.ExecuteAsync(id, "edit", JsonSerializer.Serialize(new
+        {
+            instanceId = "inst-a",
+            relativePath = "saves/Demo/level.dat",
+            expectedSha256 = sha256,
+            operations = new object[]
+            {
+                new { op = "set", path = "LevelName", type = "String", value = "Edited World" },
+                new { op = "set", path = "Items[0]/Count", type = "Byte", value = "7" },
+                new { op = "set", path = "Stats/Mode", type = "String", value = "hard" },
+                new { op = "remove", path = "DataVersion" },
+            },
+        }));
+        Assert.True(edited.IsSuccess, edited.Error?.ToString());
+        string newSha256;
+        using (var document = JsonDocument.Parse(edited.Value!))
+        {
+            var result = document.RootElement;
+            Assert.True(result.GetProperty("written").GetBoolean());
+            Assert.False(result.GetProperty("unchanged").GetBoolean());
+            Assert.Equal("gzip", result.GetProperty("compression").GetString());
+            Assert.Equal(4, result.GetProperty("applied").GetArrayLength());
+            newSha256 = result.GetProperty("input").GetProperty("sha256").GetString()!;
+            Assert.NotEqual(sha256, newSha256);
+            Assert.Equal(gateway.Files["inst-a|saves/Demo/level.dat"].Length, result.GetProperty("input").GetProperty("bytesAfter").GetInt32());
+        }
+
+        Assert.Single(gateway.Writes);
+        Assert.Equal(new byte[] { 0x1F, 0x8B }, gateway.Files["inst-a|saves/Demo/level.dat"][..2]);
+        var updated = NbtFile.Read(new MemoryStream(gateway.Files["inst-a|saves/Demo/level.dat"], writable: false));
+        Assert.Equal("Edited World", updated.Child("LevelName")!.GetString());
+        Assert.Null(updated.Child("DataVersion"));
+        Assert.Equal("hard", updated.Child("Stats")!.Child("Mode")!.GetString());
+        Assert.Equal((byte)7, updated.Child("Items")!.Children[0].Child("Count")!.GetByte());
+
+        var conflict = await runtime.ExecuteAsync(id, "edit", JsonSerializer.Serialize(new
+        {
+            instanceId = "inst-a",
+            relativePath = "saves/Demo/level.dat",
+            expectedSha256 = sha256,
+            operations = new object[] { new { op = "set", path = "LevelName", type = "String", value = "Stale" } },
+        }));
+        Assert.Equal("nbt_explorer.conflict", conflict.Error?.Code);
+        Assert.Single(gateway.Writes);
+
+        var missingPath = await runtime.ExecuteAsync(id, "edit", JsonSerializer.Serialize(new
+        {
+            instanceId = "inst-a",
+            relativePath = "saves/Demo/level.dat",
+            expectedSha256 = newSha256,
+            operations = new object[] { new { op = "set", path = "Missing/Child", type = "Int", value = "1" } },
+        }));
+        Assert.Equal("nbt_explorer.path_not_found", missingPath.Error?.Code);
+
+        var typeMismatch = await runtime.ExecuteAsync(id, "edit", JsonSerializer.Serialize(new
+        {
+            instanceId = "inst-a",
+            relativePath = "saves/Demo/level.dat",
+            expectedSha256 = newSha256,
+            operations = new object[] { new { op = "set", path = "Ids[0]", type = "String", value = "many" } },
+        }));
+        Assert.Equal("nbt_explorer.type_mismatch", typeMismatch.Error?.Code);
+
+        var invalidValue = await runtime.ExecuteAsync(id, "edit", JsonSerializer.Serialize(new
+        {
+            instanceId = "inst-a",
+            relativePath = "saves/Demo/level.dat",
+            expectedSha256 = newSha256,
+            operations = new object[] { new { op = "set", path = "Stats/Deaths", type = "Int", value = "abc" } },
+        }));
+        Assert.Equal("nbt_explorer.value_invalid", invalidValue.Error?.Code);
+
+        var missingSha = await runtime.ExecuteAsync(id, "edit", JsonSerializer.Serialize(new
+        {
+            instanceId = "inst-a",
+            relativePath = "saves/Demo/level.dat",
+            operations = new object[] { new { op = "remove", path = "Stats/Deaths" } },
+        }));
+        Assert.Equal("nbt_explorer.input_invalid", missingSha.Error?.Code);
+        Assert.Single(gateway.Writes);
+
+        Assert.True(fixture.Manager.RevokeCapability(record, AdditionCapabilityCatalog.InstanceFilesWrite).IsSuccess);
+        var beforeDenied = gateway.Files["inst-a|saves/Demo/level.dat"].ToArray();
+        var denied = await runtime.ExecuteAsync(id, "edit", JsonSerializer.Serialize(new
+        {
+            instanceId = "inst-a",
+            relativePath = "saves/Demo/level.dat",
+            expectedSha256 = newSha256,
+            operations = new object[] { new { op = "set", path = "LevelName", type = "String", value = "Denied" } },
+        }));
+        Assert.Equal("additions.capability_denied", denied.Error?.Code);
+        Assert.Single(gateway.Writes);
+        Assert.Equal(beforeDenied, gateway.Files["inst-a|saves/Demo/level.dat"]);
+    }
+
+    [Fact]
     public async Task GitHubProjectCenterReadsFixedRepositoryAndRejectsOutsideReferences()
     {
         using var fixture = new ModuleAdditionFixture();
@@ -320,6 +473,19 @@ public sealed class AdditionPrioritySixToNineTests
                 Encoding.UTF8.GetBytes("""
                     [
                       { "id": 20, "number": 7, "title": "Bug report", "body": "Steps", "state": "open", "user": { "login": "alice" }, "created_at": "2026-12-26T00:00:00Z", "updated_at": "2026-12-26T01:00:00Z", "html_url": "https://github.com/hellokug2699/Ender-Craft-Launcher/issues/7", "pull_request": null }
+                    ]
+                    """),
+                null,
+                null,
+                null);
+        network.Responses["https://api.github.com/repos/hellokug2699/Ender-Craft-Launcher/pulls?state=open&per_page=2"] =
+            new AdditionHttpResponse(
+                true,
+                200,
+                "application/json",
+                Encoding.UTF8.GetBytes("""
+                    [
+                      { "id": 40, "number": 12, "title": "Improve diagnostics", "body": "PR body", "state": "open", "draft": true, "user": { "login": "carol" }, "head": { "ref": "feature/diag" }, "base": { "ref": "main" }, "created_at": "2026-12-26T03:00:00Z", "updated_at": "2026-12-26T04:00:00Z", "merged_at": null, "html_url": "https://github.com/hellokug2699/Ender-Craft-Launcher/pull/12" }
                     ]
                     """),
                 null,
@@ -370,6 +536,19 @@ public sealed class AdditionPrioritySixToNineTests
             Assert.Equal(7, issue.GetProperty("number").GetInt32());
             Assert.Equal("alice", issue.GetProperty("author").GetString());
             Assert.False(issue.GetProperty("isPullRequest").GetBoolean());
+        }
+
+        var pulls = await runtime.ExecuteAsync(id, "pulls", "{\"state\":\"open\",\"perPage\":2}");
+        Assert.True(pulls.IsSuccess, pulls.Error?.ToString());
+        using (var document = JsonDocument.Parse(pulls.Value!))
+        {
+            var pull = document.RootElement.GetProperty("pulls")[0];
+            Assert.Equal(12, pull.GetProperty("number").GetInt32());
+            Assert.Equal("carol", pull.GetProperty("author").GetString());
+            Assert.True(pull.GetProperty("draft").GetBoolean());
+            Assert.False(pull.GetProperty("merged").GetBoolean());
+            Assert.Equal("feature/diag", pull.GetProperty("headRef").GetString());
+            Assert.Equal("main", pull.GetProperty("baseRef").GetString());
         }
 
         var comments = await runtime.ExecuteAsync(id, "comments", "{\"issueNumber\":7,\"perPage\":10}");
@@ -460,6 +639,8 @@ public sealed class AdditionPrioritySixToNineTests
     {
         public Dictionary<string, byte[]> Files { get; } = new(StringComparer.Ordinal);
 
+        public List<(string Key, byte[] Content)> Writes { get; } = [];
+
         public Task<Result<IReadOnlyList<AdditionInstanceSummary>>> ListAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(Result<IReadOnlyList<AdditionInstanceSummary>>.Ok(
                 [new AdditionInstanceSummary("inst-a", "Demo", "1.20.1", "vanilla", null)]));
@@ -477,7 +658,12 @@ public sealed class AdditionPrioritySixToNineTests
             string instanceId,
             string relativePath,
             byte[] content,
-            CancellationToken cancellationToken = default) =>
-            Task.FromResult(Result.Fail("additions.instance_read_only", "read-only test gateway"));
+            CancellationToken cancellationToken = default)
+        {
+            var key = $"{instanceId}|{relativePath.Replace('\\', '/')}";
+            Writes.Add((key, content));
+            Files[key] = content;
+            return Task.FromResult(Result.Ok());
+        }
     }
 }

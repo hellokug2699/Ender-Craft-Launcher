@@ -33,6 +33,15 @@
         "version": "1.0.0",
         "required": false,
         "purpose": "列出受管理实例以选择诊断目标。"
+      },
+      {
+        "id": "ecl.additions.data.read",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "在调用方未传入知识库时，经宿主受控 API 读取已安装的诊断知识库数据扩展。",
+        "targets": [
+          "ecl.diagnostic-knowledge-base"
+        ]
       }
     ]
   },
@@ -58,7 +67,7 @@
   ],
   "lifecycleMetadata": {
     "firstRegistered": "2026-11-07",
-    "lastUpdated": "2026-12-26",
+    "lastUpdated": "2026-12-27",
     "deprecation": null,
     "replacement": null
   }

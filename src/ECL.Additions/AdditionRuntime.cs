@@ -1055,6 +1055,23 @@ public sealed class AdditionRuntime : IAsyncDisposable
                             };
                         }
 
+                    case "additions.data.read":
+                        {
+                            var argument = DeserializeArgument<AdditionDataArgument>(request.ArgumentJson);
+                            if (argument is null)
+                            {
+                                return ErrorResponse(
+                                    request.RequestId,
+                                    "additions.data_argument_invalid",
+                                    "数据扩展读取请求参数无效。");
+                            }
+
+                            var result = await _broker
+                                .ReadAdditionDataAsync(Id, argument.AdditionId, request.Path, _lifetime.Token)
+                                .ConfigureAwait(false);
+                            return DataResponse(request.RequestId, result);
+                        }
+
                     case "auth.proxy":
                         {
                             var argument = DeserializeArgument<AdditionCredentialArgument>(request.ArgumentJson);
