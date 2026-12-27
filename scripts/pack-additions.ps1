@@ -236,6 +236,125 @@ $definitions = @(
             $bin = Join-Path (Split-Path $entry.Project -Parent) "bin\$Configuration\net10.0\ECL.PerformanceMonitor.dll"
             @(Read-PackageFile -SourcePath $bin -PackagePath "ECL.PerformanceMonitor.dll")
         }
+    },
+    @{
+        Id = "ecl.performance-profiler"
+        Version = "0.1.0"
+        Kind = "feature"
+        DataSchemaVersion = 0
+        Project = Join-Path $RepositoryRoot "additions\performance-profiler\src\ECL.PerformanceProfiler\ECL.PerformanceProfiler.csproj"
+        EntryAssembly = "ECL.PerformanceProfiler.dll"
+        Capabilities = @(
+            [ordered]@{
+                id = "ecl.instance.files.read"
+                version = "1.0.0"
+                required = $true
+                purpose = "读取用户选定实例内导入的 Profile 证据文件。"
+            },
+            [ordered]@{
+                id = "ecl.instance.metadata.read"
+                version = "1.0.0"
+                required = $false
+                purpose = "列出受管理实例以选择分析目标。"
+            }
+        )
+        Files = {
+            param($entry)
+            $bin = Join-Path (Split-Path $entry.Project -Parent) "bin\$Configuration\net10.0\ECL.PerformanceProfiler.dll"
+            @(Read-PackageFile -SourcePath $bin -PackagePath "ECL.PerformanceProfiler.dll")
+        }
+    },
+    @{
+        Id = "ecl.network-diagnostics"
+        Version = "0.1.0"
+        Kind = "feature"
+        DataSchemaVersion = 0
+        Project = Join-Path $RepositoryRoot "additions\network-diagnostics\src\ECL.NetworkDiagnostics\ECL.NetworkDiagnostics.csproj"
+        EntryAssembly = "ECL.NetworkDiagnostics.dll"
+        Capabilities = @(
+            [ordered]@{
+                id = "ecl.network.http.request"
+                version = "1.0.0"
+                required = $true
+                purpose = "经宿主 HTTPS 网关探测清单声明的 Minecraft 生态来源。"
+                targets = @(
+                    "https://launchermeta.mojang.com",
+                    "https://api.modrinth.com",
+                    "https://api.curseforge.com",
+                    "https://zh.minecraft.wiki",
+                    "https://www.mcmod.cn",
+                    "https://api.github.com"
+                )
+            },
+            [ordered]@{
+                id = "ecl.additions.self-data.read"
+                version = "1.0.0"
+                required = $false
+                purpose = "读取扩展自有的本地网络诊断历史。"
+            },
+            [ordered]@{
+                id = "ecl.additions.self-data.write"
+                version = "1.0.0"
+                required = $false
+                purpose = "保存和清除扩展自有的本地网络诊断历史。"
+            }
+        )
+        Files = {
+            param($entry)
+            $bin = Join-Path (Split-Path $entry.Project -Parent) "bin\$Configuration\net10.0\ECL.NetworkDiagnostics.dll"
+            @(Read-PackageFile -SourcePath $bin -PackagePath "ECL.NetworkDiagnostics.dll")
+        }
+    },
+    @{
+        Id = "ecl.nbt-explorer"
+        Version = "0.1.0"
+        Kind = "feature"
+        DataSchemaVersion = 0
+        Project = Join-Path $RepositoryRoot "additions\nbt-explorer\src\ECL.NbtExplorer\ECL.NbtExplorer.csproj"
+        EntryAssembly = "ECL.NbtExplorer.dll"
+        Capabilities = @(
+            [ordered]@{
+                id = "ecl.instance.files.read"
+                version = "1.0.0"
+                required = $true
+                purpose = "读取用户选定实例中的 NBT 文件用于只读浏览与检索。"
+            },
+            [ordered]@{
+                id = "ecl.instance.metadata.read"
+                version = "1.0.0"
+                required = $false
+                purpose = "列出受管理实例以选择浏览目标。"
+            }
+        )
+        Files = {
+            param($entry)
+            $bin = Join-Path (Split-Path $entry.Project -Parent) "bin\$Configuration\net10.0\ECL.NbtExplorer.dll"
+            @(Read-PackageFile -SourcePath $bin -PackagePath "ECL.NbtExplorer.dll")
+        }
+    },
+    @{
+        Id = "ecl.github-project-center"
+        Version = "0.1.0"
+        Kind = "feature"
+        DataSchemaVersion = 0
+        Project = Join-Path $RepositoryRoot "additions\github-project-center\src\ECL.GitHubProjectCenter\ECL.GitHubProjectCenter.csproj"
+        EntryAssembly = "ECL.GitHubProjectCenter.dll"
+        Capabilities = @(
+            [ordered]@{
+                id = "ecl.network.http.request"
+                version = "1.0.0"
+                required = $true
+                purpose = "经宿主 HTTPS 网关只读访问固定 ECL 仓库的公开 GitHub API。"
+                targets = @(
+                    "https://api.github.com"
+                )
+            }
+        )
+        Files = {
+            param($entry)
+            $bin = Join-Path (Split-Path $entry.Project -Parent) "bin\$Configuration\net10.0\ECL.GitHubProjectCenter.dll"
+            @(Read-PackageFile -SourcePath $bin -PackagePath "ECL.GitHubProjectCenter.dll")
+        }
     }
 )
 

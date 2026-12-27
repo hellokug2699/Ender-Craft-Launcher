@@ -8,9 +8,9 @@
   "registryStatus": "In Development",
   "currentVersion": null,
   "coreApiCompatibility": {
-    "status": "pending-definition",
-    "minimum": null,
-    "maximum": null
+    "status": "defined",
+    "minimum": "1.0.0",
+    "maximum": "1.0.0"
   },
   "dependencies": {
     "requiredAdditions": [],
@@ -18,20 +18,32 @@
     "conflicts": []
   },
   "capabilitiesPermissions": {
-    "status": "pending-definition",
-    "declaredCapabilities": []
+    "status": "defined",
+    "declaredCapabilities": [
+      {
+        "id": "ecl.network.http.request",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "经宿主 HTTPS 网关只读访问固定 ECL 仓库的公开 GitHub API。",
+        "targets": [
+          "https://api.github.com"
+        ]
+      }
+    ]
   },
   "environmentCompatibility": {
-    "status": "pending-validation",
+    "status": "validated",
     "minecraft": [],
     "loaders": [],
-    "platforms": []
+    "platforms": [
+      "windows"
+    ]
   },
   "dataSchema": null,
   "releaseAssets": [],
   "licenseDataSources": {
-    "status": "pending-review",
-    "codeLicense": null,
+    "status": "reviewed",
+    "codeLicense": "GPL-3.0-only",
     "dataSources": []
   },
   "relatedDocuments": [
@@ -40,7 +52,7 @@
   ],
   "lifecycleMetadata": {
     "firstRegistered": "2026-11-07",
-    "lastUpdated": "2026-11-07",
+    "lastUpdated": "2026-12-27",
     "deprecation": null,
     "replacement": null
   }

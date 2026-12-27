@@ -29,6 +29,10 @@
     <ProjectReference Include="..\..\additions\vanilla-toolkit\src\ECL.VanillaToolkit\ECL.VanillaToolkit.csproj" />
     <ProjectReference Include="..\..\additions\diagnostic-engine\src\ECL.DiagnosticEngine\ECL.DiagnosticEngine.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\additions\performance-monitor\src\ECL.PerformanceMonitor\ECL.PerformanceMonitor.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\additions\performance-profiler\src\ECL.PerformanceProfiler\ECL.PerformanceProfiler.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\additions\network-diagnostics\src\ECL.NetworkDiagnostics\ECL.NetworkDiagnostics.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\additions\nbt-explorer\src\ECL.NbtExplorer\ECL.NbtExplorer.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\additions\github-project-center\src\ECL.GitHubProjectCenter\ECL.GitHubProjectCenter.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\ECL.TestAddition\ECL.TestAddition.csproj" />
   </ItemGroup>
 
@@ -50,6 +54,10 @@
       <AdditionHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\..\src\ECL.AdditionHost\bin\$(Configuration)\net10.0\Ecl.Additions.Contracts.dll" Condition="Exists('$(MSBuildThisFileDirectory)..\..\src\ECL.AdditionHost\bin\$(Configuration)\net10.0\Ecl.Additions.Contracts.dll')" />
       <AdditionHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\..\additions\diagnostic-engine\src\ECL.DiagnosticEngine\bin\$(Configuration)\net10.0\ECL.DiagnosticEngine.dll" Condition="Exists('$(MSBuildThisFileDirectory)..\..\additions\diagnostic-engine\src\ECL.DiagnosticEngine\bin\$(Configuration)\net10.0\ECL.DiagnosticEngine.dll')" DestinationSubdirectory="additions" />
       <AdditionHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\..\additions\performance-monitor\src\ECL.PerformanceMonitor\bin\$(Configuration)\net10.0\ECL.PerformanceMonitor.dll" Condition="Exists('$(MSBuildThisFileDirectory)..\..\additions\performance-monitor\src\ECL.PerformanceMonitor\bin\$(Configuration)\net10.0\ECL.PerformanceMonitor.dll')" DestinationSubdirectory="additions" />
+      <AdditionHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\..\additions\performance-profiler\src\ECL.PerformanceProfiler\bin\$(Configuration)\net10.0\ECL.PerformanceProfiler.dll" Condition="Exists('$(MSBuildThisFileDirectory)..\..\additions\performance-profiler\src\ECL.PerformanceProfiler\bin\$(Configuration)\net10.0\ECL.PerformanceProfiler.dll')" DestinationSubdirectory="additions" />
+      <AdditionHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\..\additions\network-diagnostics\src\ECL.NetworkDiagnostics\bin\$(Configuration)\net10.0\ECL.NetworkDiagnostics.dll" Condition="Exists('$(MSBuildThisFileDirectory)..\..\additions\network-diagnostics\src\ECL.NetworkDiagnostics\bin\$(Configuration)\net10.0\ECL.NetworkDiagnostics.dll')" DestinationSubdirectory="additions" />
+      <AdditionHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\..\additions\nbt-explorer\src\ECL.NbtExplorer\bin\$(Configuration)\net10.0\ECL.NbtExplorer.dll" Condition="Exists('$(MSBuildThisFileDirectory)..\..\additions\nbt-explorer\src\ECL.NbtExplorer\bin\$(Configuration)\net10.0\ECL.NbtExplorer.dll')" DestinationSubdirectory="additions" />
+      <AdditionHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\..\additions\github-project-center\src\ECL.GitHubProjectCenter\bin\$(Configuration)\net10.0\ECL.GitHubProjectCenter.dll" Condition="Exists('$(MSBuildThisFileDirectory)..\..\additions\github-project-center\src\ECL.GitHubProjectCenter\bin\$(Configuration)\net10.0\ECL.GitHubProjectCenter.dll')" DestinationSubdirectory="additions" />
     </ItemGroup>
     <Copy SourceFiles="@(AdditionHostRuntimeFiles)"
           DestinationFolder="$(OutDir)"

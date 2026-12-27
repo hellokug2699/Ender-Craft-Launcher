@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Ecl.NbtExplorer</RootNamespace>
+    <AssemblyName>ECL.NbtExplorer</AssemblyName>
+    <Description>Isolated read-only Minecraft NBT Explorer addition module.</Description>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\src\ECL.Additions.Contracts\ECL.Additions.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\..\..\src\ECL.Core\Json\EclJson.cs" Link="Compat\EclJson.cs" />
+    <Compile Include="..\..\..\..\src\ECL.World\Nbt\NbtTag.cs" Link="Domain\NbtTag.cs" />
+    <Compile Include="..\..\..\..\src\ECL.World\Nbt\NbtFile.cs" Link="Domain\NbtFile.cs" />
+  </ItemGroup>
+
+</Project>

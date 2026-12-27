@@ -1,0 +1,325 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Text.Json;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Ecl.Additions;
+using Ecl.App.Services;
+using Ecl.Core;
+using Ecl.Core.Json;
+using Ecl.Core.Localization;
+
+namespace Ecl.App.ViewModels;
+
+/// <summary>
+/// 工具中心「网络诊断」原生页（P1 优先级 7）：通过隔离模块经宿主 HTTPS 网关探测清单声明的来源；
+/// 仅做轻量 HEAD 探测，不附加凭据、不主动测速、不上传结果，并支持查看/清除本地历史。
+/// </summary>
+public sealed partial class NetworkDiagnosticsPageViewModel : ObservableObject
+{
+    public static readonly AdditionId NetworkAdditionId = AdditionId.Parse("ecl.network-diagnostics");
+
+    private readonly IAdditionFeatureService _additions;
+    private readonly ILocalizer _localizer;
+
+    public NetworkDiagnosticsPageViewModel(IAdditionFeatureService additions, ILocalizer localizer)
+    {
+        ArgumentNullException.ThrowIfNull(additions);
+        ArgumentNullException.ThrowIfNull(localizer);
+        _additions = additions;
+        _localizer = localizer;
+        _availabilityText = localizer.Get("tools.additions.status.loading");
+        _status = string.Empty;
+    }
+
+    public ObservableCollection<NetworkTargetOption> Targets { get; } = [];
+
+    public ObservableCollection<NetworkProbeRow> Results { get; } = [];
+
+    public ObservableCollection<string> History { get; } = [];
+
+    [ObservableProperty]
+    private bool _isReady;
+
+    [ObservableProperty]
+    private bool _showInstallHint;
+
+    [ObservableProperty]
+    private bool _isBusy;
+
+    [ObservableProperty]
+    private string _availabilityText;
+
+    [ObservableProperty]
+    private string _versionText = string.Empty;
+
+    [ObservableProperty]
+    private string _status;
+
+    [ObservableProperty]
+    private string _pathNote = string.Empty;
+
+    [ObservableProperty]
+    private string _privacyNote = string.Empty;
+
+    public bool HasResults => Results.Count > 0;
+
+    public bool ShowNoResults => !HasResults;
+
+    public bool HasHistory => History.Count > 0;
+
+    public bool ShowNoHistory => !HasHistory;
+
+    public async Task ActivateAsync()
+    {
+        Results.Clear();
+        History.Clear();
+        Targets.Clear();
+        RaiseFlags();
+        IsReady = false;
+        ShowInstallHint = false;
+        PathNote = string.Empty;
+        PrivacyNote = string.Empty;
+
+        var state = await AdditionPageAccess.GetStateAsync(_additions, NetworkAdditionId).ConfigureAwait(true);
+        if (!state.IsSuccess)
+        {
+            AvailabilityText = _localizer.Get("additions.page.state.stateCorrupt");
+            Status = _localizer.Get("additions.page.stateFailed", state.Error?.Message ?? "error");
+            return;
+        }
+
+        var value = state.Value!;
+        AvailabilityText = AdditionAvailabilityText.Describe(value, _localizer);
+        VersionText = value.Version is null ? string.Empty : _localizer.Get("additions.page.version", value.Version);
+        if (!value.IsReady)
+        {
+            ShowInstallHint = true;
+            Status = _localizer.Get("additions.page.notReadyAction");
+            return;
+        }
+
+        IsReady = true;
+        var targets = await _additions.ExecuteCommandAsync(NetworkAdditionId, "targets").ConfigureAwait(true);
+        if (!targets.IsSuccess)
+        {
+            Status = _localizer.Get("additions.network.status.failed", targets.Error?.Message ?? "error");
+            return;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(targets.Value ?? string.Empty);
+            foreach (var item in document.RootElement.GetProperty("targets").EnumerateArray())
+            {
+                Targets.Add(new NetworkTargetOption(
+                    item.GetProperty("id").GetString() ?? string.Empty,
+                    item.GetProperty("displayName").GetString() ?? string.Empty,
+                    item.GetProperty("host").GetString() ?? string.Empty,
+                    item.GetProperty("origin").GetString() ?? string.Empty,
+                    item.GetProperty("category").GetString() ?? string.Empty));
+            }
+        }
+        catch (JsonException exception)
+        {
+            Status = _localizer.Get("additions.network.status.failed", exception.Message);
+            return;
+        }
+
+        await RefreshHistoryCoreAsync(showErrors: false).ConfigureAwait(true);
+        Status = _localizer.Get("additions.network.status.ready");
+    }
+
+    [RelayCommand]
+    private async Task ProbeAsync()
+    {
+        if (!IsReady)
+        {
+            Status = _localizer.Get("additions.page.notReadyAction");
+            return;
+        }
+
+        var selected = Targets.Where(target => target.IsSelected).Select(target => target.Id).ToArray();
+        if (selected.Length == 0)
+        {
+            Status = _localizer.Get("additions.network.targets.noneSelected");
+            return;
+        }
+
+        IsBusy = true;
+        Results.Clear();
+        RaiseFlags();
+        Status = _localizer.Get("additions.network.status.running");
+        try
+        {
+            var payload = JsonSerializer.Serialize(new { targetIds = selected, timeoutSeconds = 8 }, EclJson.Default);
+            var result = await _additions
+                .ExecuteCommandAsync(NetworkAdditionId, "probe", payload)
+                .ConfigureAwait(true);
+            if (!result.IsSuccess)
+            {
+                Status = _localizer.Get("additions.network.status.failed", result.Error?.Message ?? "error");
+                return;
+            }
+
+            using var document = JsonDocument.Parse(result.Value ?? string.Empty);
+            var root = document.RootElement;
+            PathNote = root.GetProperty("path").GetProperty("label").GetString() ?? string.Empty;
+            PrivacyNote = root.GetProperty("privacyNote").GetString() ?? string.Empty;
+            foreach (var item in root.GetProperty("results").EnumerateArray())
+            {
+                var stages = item.GetProperty("stages").EnumerateArray()
+                    .Select(stage =>
+                    {
+                        var name = stage.GetProperty("stage").GetString() ?? string.Empty;
+                        var stateText = stage.GetProperty("status").GetString() ?? string.Empty;
+                        var detail = stage.TryGetProperty("detail", out var detailElement) ? detailElement.GetString() : null;
+                        return string.IsNullOrWhiteSpace(detail) ? $"{name}: {stateText}" : $"{name}: {stateText} ({detail})";
+                    });
+                var statusCode = item.TryGetProperty("statusCode", out var codeElement) && codeElement.ValueKind == JsonValueKind.Number
+                    ? codeElement.GetInt32()
+                    : (int?)null;
+                var latency = item.TryGetProperty("latencyMs", out var latencyElement) && latencyElement.ValueKind == JsonValueKind.Number
+                    ? latencyElement.GetDouble()
+                    : (double?)null;
+                Results.Add(new NetworkProbeRow(
+                    item.GetProperty("displayName").GetString() ?? string.Empty,
+                    item.GetProperty("host").GetString() ?? string.Empty,
+                    item.GetProperty("reachedApplication").GetBoolean()
+                        ? _localizer.Get("additions.network.reached.yes", statusCode?.ToString() ?? "-")
+                        : _localizer.Get("additions.network.reached.no"),
+                    latency is null ? string.Empty : _localizer.Get("additions.network.latency", latency.Value),
+                    item.GetProperty("summary").GetString() ?? string.Empty,
+                    string.Join(" · ", stages)));
+            }
+
+            Status = _localizer.Get("additions.network.status.completed", Results.Count);
+            RaiseFlags();
+            await RefreshHistoryCoreAsync(showErrors: false).ConfigureAwait(true);
+        }
+        catch (Exception exception) when (exception is IOException
+            or InvalidOperationException
+            or JsonException
+            or UnauthorizedAccessException
+            or KeyNotFoundException)
+        {
+            Status = _localizer.Get("additions.network.status.failed", exception.Message);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task RefreshHistoryAsync()
+    {
+        await RefreshHistoryCoreAsync(showErrors: true).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task ClearHistoryAsync()
+    {
+        if (!IsReady)
+        {
+            return;
+        }
+
+        var result = await _additions.ExecuteCommandAsync(NetworkAdditionId, "clear-history").ConfigureAwait(true);
+        if (!result.IsSuccess)
+        {
+            Status = _localizer.Get("additions.network.history.unavailable", result.Error?.Message ?? "error");
+            return;
+        }
+
+        History.Clear();
+        RaiseFlags();
+        Status = _localizer.Get("additions.network.history.cleared");
+    }
+
+    private async Task RefreshHistoryCoreAsync(bool showErrors)
+    {
+        History.Clear();
+        var history = await _additions.ExecuteCommandAsync(NetworkAdditionId, "history").ConfigureAwait(true);
+        if (!history.IsSuccess)
+        {
+            RaiseFlags();
+            if (showErrors)
+            {
+                Status = _localizer.Get("additions.network.history.unavailable", history.Error?.Message ?? "error");
+            }
+
+            return;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(history.Value ?? string.Empty);
+            foreach (var entry in document.RootElement.GetProperty("entries").EnumerateArray())
+            {
+                var started = entry.TryGetProperty("startedAt", out var startedElement) &&
+                              startedElement.TryGetDateTimeOffset(out var startedValue)
+                    ? startedValue.ToLocalTime().ToString("yyyy-MM-dd HH:mm", _localizer.Culture)
+                    : "?";
+                var resultCount = entry.TryGetProperty("results", out var resultsElement) && resultsElement.ValueKind == JsonValueKind.Array
+                    ? resultsElement.GetArrayLength()
+                    : 0;
+                History.Add(_localizer.Get("additions.network.history.entry", started, resultCount));
+            }
+        }
+        catch (JsonException)
+        {
+            if (showErrors)
+            {
+                Status = _localizer.Get("additions.network.history.unavailable", "invalid history");
+            }
+        }
+
+        RaiseFlags();
+    }
+
+    private void RaiseFlags()
+    {
+        OnPropertyChanged(nameof(HasResults));
+        OnPropertyChanged(nameof(ShowNoResults));
+        OnPropertyChanged(nameof(HasHistory));
+        OnPropertyChanged(nameof(ShowNoHistory));
+    }
+}
+
+public sealed partial class NetworkTargetOption : ObservableObject
+{
+    public NetworkTargetOption(string id, string displayName, string host, string origin, string category)
+    {
+        Id = id;
+        DisplayName = displayName;
+        Host = host;
+        Origin = origin;
+        Category = category;
+    }
+
+    public string Id { get; }
+
+    public string DisplayName { get; }
+
+    public string Host { get; }
+
+    public string Origin { get; }
+
+    public string Category { get; }
+
+    public string Label => $"{DisplayName} · {Host}";
+
+    [ObservableProperty]
+    private bool _isSelected = true;
+}
+
+public sealed record NetworkProbeRow(
+    string DisplayName,
+    string Host,
+    string OutcomeText,
+    string LatencyText,
+    string Summary,
+    string StagesText);

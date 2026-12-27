@@ -203,6 +203,10 @@ public partial class App : Application
             services.AddSingleton<DiagnosticEnginePageViewModel>();
             services.AddSingleton<KnowledgeBasePageViewModel>();
             services.AddSingleton<PerformanceMonitorPageViewModel>();
+            services.AddSingleton<PerformanceProfilerPageViewModel>();
+            services.AddSingleton<NetworkDiagnosticsPageViewModel>();
+            services.AddSingleton<NbtExplorerPageViewModel>();
+            services.AddSingleton<GitHubProjectCenterPageViewModel>();
             // 工具中心的原生条目只在 NativeToolsCenterCatalog 登记一次；工具内容仍是既有页面对象。
             services.AddSingleton<IToolsCenterCatalog, NativeToolsCenterCatalog>();
             services.AddSingleton<DiagnosticsViewModel>();

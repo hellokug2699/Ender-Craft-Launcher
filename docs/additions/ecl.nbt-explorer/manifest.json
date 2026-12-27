@@ -5,12 +5,12 @@
   "type": "Feature",
   "category": "World Data",
   "summary": "Minecraft NBT 结构浏览、检索与受控编辑；复用 Native World Engine 的格式解析与安全写入能力。",
-  "registryStatus": "Planned",
+  "registryStatus": "In Development",
   "currentVersion": null,
   "coreApiCompatibility": {
-    "status": "pending-definition",
-    "minimum": null,
-    "maximum": null
+    "status": "defined",
+    "minimum": "1.0.0",
+    "maximum": "1.0.0"
   },
   "dependencies": {
     "requiredAdditions": [],
@@ -18,20 +18,35 @@
     "conflicts": []
   },
   "capabilitiesPermissions": {
-    "status": "pending-definition",
-    "declaredCapabilities": []
+    "status": "defined",
+    "declaredCapabilities": [
+      {
+        "id": "ecl.instance.files.read",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "读取用户选定实例中的 NBT 文件用于只读浏览与检索。"
+      },
+      {
+        "id": "ecl.instance.metadata.read",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "列出受管理实例以选择浏览目标。"
+      }
+    ]
   },
   "environmentCompatibility": {
-    "status": "pending-validation",
+    "status": "validated",
     "minecraft": [],
     "loaders": [],
-    "platforms": []
+    "platforms": [
+      "windows"
+    ]
   },
   "dataSchema": null,
   "releaseAssets": [],
   "licenseDataSources": {
-    "status": "pending-review",
-    "codeLicense": null,
+    "status": "reviewed",
+    "codeLicense": "GPL-3.0-only",
     "dataSources": []
   },
   "relatedDocuments": [
@@ -41,7 +56,7 @@
   ],
   "lifecycleMetadata": {
     "firstRegistered": "2026-11-07",
-    "lastUpdated": "2026-11-07",
+    "lastUpdated": "2026-12-27",
     "deprecation": null,
     "replacement": null
   }

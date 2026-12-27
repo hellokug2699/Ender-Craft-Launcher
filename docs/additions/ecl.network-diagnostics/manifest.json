@@ -8,9 +8,9 @@
   "registryStatus": "In Development",
   "currentVersion": null,
   "coreApiCompatibility": {
-    "status": "pending-definition",
-    "minimum": null,
-    "maximum": null
+    "status": "defined",
+    "minimum": "1.0.0",
+    "maximum": "1.0.0"
   },
   "dependencies": {
     "requiredAdditions": [],
@@ -18,20 +18,49 @@
     "conflicts": []
   },
   "capabilitiesPermissions": {
-    "status": "pending-definition",
-    "declaredCapabilities": []
+    "status": "defined",
+    "declaredCapabilities": [
+      {
+        "id": "ecl.network.http.request",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "经宿主 HTTPS 网关探测清单声明的 Minecraft 生态来源。",
+        "targets": [
+          "https://launchermeta.mojang.com",
+          "https://api.modrinth.com",
+          "https://api.curseforge.com",
+          "https://zh.minecraft.wiki",
+          "https://www.mcmod.cn",
+          "https://api.github.com"
+        ]
+      },
+      {
+        "id": "ecl.additions.self-data.read",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "读取扩展自有的本地网络诊断历史。"
+      },
+      {
+        "id": "ecl.additions.self-data.write",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "保存和清除扩展自有的本地网络诊断历史。"
+      }
+    ]
   },
   "environmentCompatibility": {
-    "status": "pending-validation",
+    "status": "validated",
     "minecraft": [],
     "loaders": [],
-    "platforms": []
+    "platforms": [
+      "windows"
+    ]
   },
   "dataSchema": null,
   "releaseAssets": [],
   "licenseDataSources": {
-    "status": "pending-review",
-    "codeLicense": null,
+    "status": "reviewed",
+    "codeLicense": "GPL-3.0-only",
     "dataSources": []
   },
   "relatedDocuments": [
@@ -40,7 +69,7 @@
   ],
   "lifecycleMetadata": {
     "firstRegistered": "2026-11-07",
-    "lastUpdated": "2026-11-07",
+    "lastUpdated": "2026-12-27",
     "deprecation": null,
     "replacement": null
   }

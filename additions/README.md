@@ -14,7 +14,11 @@ additions/
 ├─ vanilla-toolkit-data/data/       # 1.20.1 原版注册表数据包（Data Addition，无代码）
 ├─ diagnostic-engine/src/           # 诊断引擎隔离模块（Feature Addition）
 ├─ diagnostic-knowledge-base/data/  # 诊断知识库数据包（Data Addition，无代码）
-└─ performance-monitor/src/         # 性能监控隔离模块（Feature Addition）
+├─ performance-monitor/src/         # 性能监控隔离模块（Feature Addition）
+├─ performance-profiler/src/        # 性能分析隔离模块（Feature Addition）
+├─ network-diagnostics/src/         # 网络诊断隔离模块（Feature Addition）
+├─ nbt-explorer/src/                # NBT 只读浏览隔离模块（Feature Addition）
+└─ github-project-center/src/       # GitHub 项目中心隔离模块（Feature Addition）
 ```
 
 ## 发布流程

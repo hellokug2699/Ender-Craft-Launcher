@@ -79,6 +79,10 @@ public sealed class NativeToolsCenterCatalog(
     DiagnosticEnginePageViewModel diagnosticEngine,
     KnowledgeBasePageViewModel knowledgeBase,
     PerformanceMonitorPageViewModel performanceMonitor,
+    PerformanceProfilerPageViewModel performanceProfiler,
+    NetworkDiagnosticsPageViewModel networkDiagnostics,
+    NbtExplorerPageViewModel nbtExplorer,
+    GitHubProjectCenterPageViewModel githubProjectCenter,
     ILocalizer localizer) : IToolsCenterCatalog
 {
     public IReadOnlyList<ToolsCenterTool> GetTools() =>
@@ -131,5 +135,37 @@ public sealed class NativeToolsCenterCatalog(
             localizer.Get("tools.entry.performance-monitor.note"),
             performanceMonitor,
             performanceMonitor.ActivateAsync),
+        new ToolsCenterTool(
+            "performance-profiler-addition",
+            localizer.Get("tools.entry.performance-profiler.title"),
+            localizer.Get("tools.entry.performance-profiler.description"),
+            localizer.Get("tools.entry.status.addition"),
+            localizer.Get("tools.entry.performance-profiler.note"),
+            performanceProfiler,
+            performanceProfiler.ActivateAsync),
+        new ToolsCenterTool(
+            "network-diagnostics-addition",
+            localizer.Get("tools.entry.network-diagnostics.title"),
+            localizer.Get("tools.entry.network-diagnostics.description"),
+            localizer.Get("tools.entry.status.addition"),
+            localizer.Get("tools.entry.network-diagnostics.note"),
+            networkDiagnostics,
+            networkDiagnostics.ActivateAsync),
+        new ToolsCenterTool(
+            "nbt-explorer-addition",
+            localizer.Get("tools.entry.nbt-explorer.title"),
+            localizer.Get("tools.entry.nbt-explorer.description"),
+            localizer.Get("tools.entry.status.addition"),
+            localizer.Get("tools.entry.nbt-explorer.note"),
+            nbtExplorer,
+            nbtExplorer.ActivateAsync),
+        new ToolsCenterTool(
+            "github-project-center",
+            localizer.Get("tools.entry.github-project-center.title"),
+            localizer.Get("tools.entry.github-project-center.description"),
+            localizer.Get("tools.entry.status.addition"),
+            localizer.Get("tools.entry.github-project-center.note"),
+            githubProjectCenter,
+            githubProjectCenter.ActivateAsync),
     ];
 }

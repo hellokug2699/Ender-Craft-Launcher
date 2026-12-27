@@ -31,7 +31,7 @@ ECL 采用“原生功能入口、可选功能能力”的产品模型：页面�
 
 | Addition | ID | 状态 | 说明 | 依据 |
 |---|---|---|---|---|
-| NBT Explorer | [`ecl.nbt-explorer`](ecl.nbt-explorer/README.md) | Planned | NBT 结构浏览、检索与受控编辑 | [ADR 0027](../adr/0027-native-world-engine.md) |
+| NBT Explorer | [`ecl.nbt-explorer`](ecl.nbt-explorer/README.md) | In Development | NBT 结构浏览、检索与受控编辑 | [ADR 0027](../adr/0027-native-world-engine.md) |
 | World Region Selector | [`ecl.world-region-selector`](ecl.world-region-selector/README.md) | Planned | ECL 自研的地图化 Region/Chunk 选择与管理；不依赖 MCA Selector | [ADR 0027](../adr/0027-native-world-engine.md) |
 | World Generation Analysis | [`ecl.world-generation-analysis`](ecl.world-generation-analysis/README.md) | Planned | ECL 自研 Seed、Biome 与 Structure 预测；不依赖 Chunkbase | [ADR 0028](../adr/0028-world-generation-analysis.md) |
 | Schematic Preview | [`ecl.schematic-preview`](ecl.schematic-preview/README.md) | Planned | 投影/建筑方案预览与空间查看 | Feature Spec 待完善 |
