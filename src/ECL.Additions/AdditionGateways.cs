@@ -4,14 +4,14 @@ using System.Collections.Concurrent;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
-using Ecl.Core.Json;
-using Ecl.Minecraft.Performance;
 using Ecl.Auth;
 using Ecl.Core;
+using Ecl.Core.Json;
 using Ecl.Download;
 using Ecl.Minecraft.Engine.Files;
 using Ecl.Minecraft.Engine.Transactions;
 using Ecl.Minecraft.Instances;
+using Ecl.Minecraft.Performance;
 
 namespace Ecl.Additions;
 
@@ -439,42 +439,42 @@ public sealed class HostManagedProfilerGateway(
                     return await StartAsync(caller, payloadJson, declaration, cancellationToken).ConfigureAwait(false);
 
                 case "stop":
-                {
-                    if (TryReadSessionId(payloadJson, out var sessionId) is { } sessionError)
                     {
-                        return sessionError;
-                    }
+                        if (TryReadSessionId(payloadJson, out var sessionId) is { } sessionError)
+                        {
+                            return sessionError;
+                        }
 
-                    var owner = CheckOwner(caller, sessionId!);
-                    if (!owner.IsSuccess)
-                    {
-                        return Result<string>.Fail(owner.Error!);
-                    }
+                        var owner = CheckOwner(caller, sessionId!);
+                        if (!owner.IsSuccess)
+                        {
+                            return Result<string>.Fail(owner.Error!);
+                        }
 
-                    var stopped = await coordinator.StopAsync(sessionId!, cancellationToken).ConfigureAwait(false);
-                    return stopped.IsSuccess
-                        ? Result<string>.Ok(SerializeSnapshot(stopped.Value!))
-                        : Result<string>.Fail(stopped.Error!);
-                }
+                        var stopped = await coordinator.StopAsync(sessionId!, cancellationToken).ConfigureAwait(false);
+                        return stopped.IsSuccess
+                            ? Result<string>.Ok(SerializeSnapshot(stopped.Value!))
+                            : Result<string>.Fail(stopped.Error!);
+                    }
 
                 case "get":
-                {
-                    if (TryReadSessionId(payloadJson, out var sessionId) is { } sessionError)
                     {
-                        return sessionError;
-                    }
+                        if (TryReadSessionId(payloadJson, out var sessionId) is { } sessionError)
+                        {
+                            return sessionError;
+                        }
 
-                    var owner = CheckOwner(caller, sessionId!);
-                    if (!owner.IsSuccess)
-                    {
-                        return Result<string>.Fail(owner.Error!);
-                    }
+                        var owner = CheckOwner(caller, sessionId!);
+                        if (!owner.IsSuccess)
+                        {
+                            return Result<string>.Fail(owner.Error!);
+                        }
 
-                    var snapshot = await coordinator.GetAsync(sessionId!, cancellationToken).ConfigureAwait(false);
-                    return snapshot.IsSuccess
-                        ? Result<string>.Ok(SerializeSnapshot(snapshot.Value!))
-                        : Result<string>.Fail(snapshot.Error!);
-                }
+                        var snapshot = await coordinator.GetAsync(sessionId!, cancellationToken).ConfigureAwait(false);
+                        return snapshot.IsSuccess
+                            ? Result<string>.Ok(SerializeSnapshot(snapshot.Value!))
+                            : Result<string>.Fail(snapshot.Error!);
+                    }
 
                 default:
                     return Result<string>.Fail("profiler.unknown_operation", $"不支持的 Profiler 会话操作：{operation}");
