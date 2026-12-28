@@ -11,6 +11,7 @@ using Ecl.Core;
 using Ecl.Core.Json;
 using Ecl.Core.Localization;
 using Ecl.Minecraft.Instances;
+using Ecl.Minecraft.Performance;
 
 namespace Ecl.App.ViewModels;
 
@@ -26,11 +27,13 @@ public sealed partial class PerformanceMonitorPageViewModel : ObservableObject
     private readonly IInstanceService _instances;
     private readonly IAdditionFeatureService _additions;
     private readonly ILocalizer _localizer;
+    private readonly IGameTickTelemetryCollector? _tickCollector;
 
     public PerformanceMonitorPageViewModel(
         IInstanceService instances,
         IAdditionFeatureService additions,
-        ILocalizer localizer)
+        ILocalizer localizer,
+        IGameTickTelemetryCollector? tickCollector = null)
     {
         ArgumentNullException.ThrowIfNull(instances);
         ArgumentNullException.ThrowIfNull(additions);
@@ -38,8 +41,10 @@ public sealed partial class PerformanceMonitorPageViewModel : ObservableObject
         _instances = instances;
         _additions = additions;
         _localizer = localizer;
+        _tickCollector = tickCollector;
         _availabilityText = localizer.Get("tools.additions.status.loading");
         _status = string.Empty;
+        _tickStatus = string.Empty;
     }
 
     public ObservableCollection<InstanceChoice> Instances { get; } = [];
@@ -79,6 +84,11 @@ public sealed partial class PerformanceMonitorPageViewModel : ObservableObject
     [ObservableProperty]
     private string _emptyText = string.Empty;
 
+    [ObservableProperty]
+    private string _tickStatus = string.Empty;
+
+    public bool CanCollectTicks => _tickCollector is not null;
+
     public bool HasAssessments => Assessments.Count > 0;
 
     public bool ShowNoAssessments => !HasAssessments;
@@ -90,6 +100,7 @@ public sealed partial class PerformanceMonitorPageViewModel : ObservableObject
         Summary = string.Empty;
         Warning = string.Empty;
         EmptyText = string.Empty;
+        TickStatus = string.Empty;
         IsReady = false;
         ShowInstallHint = false;
 
@@ -231,6 +242,62 @@ public sealed partial class PerformanceMonitorPageViewModel : ObservableObject
             Status = _localizer.Get("additions.performance.status.failed", exception.Message);
             Assessments.Clear();
             RaiseAssessmentFlags();
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task CollectTicksAsync()
+    {
+        if (!IsReady)
+        {
+            Status = _localizer.Get("additions.page.notReadyAction");
+            return;
+        }
+
+        if (_tickCollector is null)
+        {
+            TickStatus = _localizer.Get("additions.performance.ticks.unavailable");
+            return;
+        }
+
+        if (SelectedInstance is null)
+        {
+            Status = _localizer.Get("instances.selectFirst");
+            return;
+        }
+
+        IsBusy = true;
+        TickStatus = _localizer.Get("additions.performance.ticks.running");
+        try
+        {
+            var result = await _tickCollector.CollectAsync(SelectedInstance.Id, 5).ConfigureAwait(true);
+            if (!result.IsSuccess)
+            {
+                TickStatus = _localizer.Get("additions.performance.ticks.failed", result.Error?.Message ?? "error");
+                return;
+            }
+
+            var value = result.Value!;
+            var culture = _localizer.Culture;
+            TickStatus = _localizer.Get(
+                "additions.performance.ticks.completed",
+                value.Samples,
+                (value.AverageMspt ?? 0).ToString("0.00", culture),
+                (value.AverageTps ?? 0).ToString("0.00", culture),
+                value.RelativePath,
+                value.Source);
+        }
+        catch (OperationCanceledException)
+        {
+            TickStatus = _localizer.Get("additions.performance.ticks.failed", "cancelled");
+        }
+        catch (Exception exception) when (exception is IOException or InvalidOperationException or UnauthorizedAccessException)
+        {
+            TickStatus = _localizer.Get("additions.performance.ticks.failed", exception.Message);
         }
         finally
         {

@@ -10,9 +10,11 @@ using Ecl.Minecraft.GitHub;
 namespace Ecl.GitHubProjectCenter;
 
 /// <summary>
-/// GitHub Project Center 的隔离运行时入口（ADR 0049）。只通过宿主受控 HTTPS 网关匿名读取
-/// 固定仓库 hellokug2699/Ender-Craft-Launcher 的公开数据；不请求任意仓库/端点，不持有或转发
-/// 用户令牌，不执行写入，不加载 HTML 或远程图片。GitHub 返回内容一律作为不可信输入做有界解析。
+/// GitHub Project Center 的隔离运行时入口（ADR 0049）。公开 Releases/Issues/Pull Requests/评论
+/// 通过宿主受控 HTTPS 网关匿名读取；Discussions、账户摘要与 Issue 写入通过宿主 GitHub 网关
+/// （ecl.github.authorized.read / write 能力）执行，用户令牌始终留在宿主受保护存储中，不进入
+/// 本模块。所有请求固定 hellokug2699/Ender-Craft-Launcher 仓库，不加载 HTML 或远程图片；
+/// GitHub 返回内容一律作为不可信输入做有界解析。
 /// </summary>
 public sealed class GitHubProjectCenterModule : IAdditionModule, IAdditionModuleCommandHandler
 {
@@ -50,12 +52,25 @@ public sealed class GitHubProjectCenterModule : IAdditionModule, IAdditionModule
                             coreApi = context.CoreApiVersion,
                             repository = GitHubRepositoryPolicy.Target.Slug,
                             apiOrigin = ApiOrigin,
-                            mode = "anonymous-public-read",
-                            resources = new[] { "releases", "issues", "pulls", "comments", "resolve" },
-                            writeOperationsEnabled = false,
-                            note = "读取公开数据无需令牌；当前 Addition 不持有用户授权，也不开放写入。",
+                            mode = "anonymous-public-read-with-optional-authorized-operations",
+                            resources = new[]
+                            {
+                                "releases", "issues", "pulls", "comments", "resolve",
+                                "account", "discussions", "create-issue", "create-comment", "update-issue", "close-issue",
+                            },
+                            writeOperationsEnabled = true,
+                            writeAccessMode = "host-github-gateway",
+                            note = "公开数据无需令牌匿名读取；账户摘要、Discussions 与 Issue 创建/评论/编辑/关闭需宿主 GitHub App 用户授权及对应能力，令牌不暴露给扩展。",
                         },
                         EclJson.Default));
+
+            case "account":
+            case "discussions":
+            case "create-issue":
+            case "create-comment":
+            case "update-issue":
+            case "close-issue":
+                return await ExecuteHostOperationAsync(command, payload, context, cancellationToken).ConfigureAwait(false);
 
             case "releases":
                 return await GetReleasesAsync(payload, context, cancellationToken).ConfigureAwait(false);
@@ -344,6 +359,23 @@ public sealed class GitHubProjectCenterModule : IAdditionModule, IAdditionModule
                     },
                 },
                 EclJson.Default));
+    }
+
+    private static async Task<AdditionModuleCommandResult> ExecuteHostOperationAsync(
+        string operation,
+        string? payload,
+        AdditionHostContext context,
+        CancellationToken cancellationToken)
+    {
+        var result = await context
+            .ExecuteGitHubOperationAsync(operation, string.IsNullOrWhiteSpace(payload) ? null : payload, cancellationToken)
+            .ConfigureAwait(false);
+        return result.Success
+            ? new AdditionModuleCommandResult(true, result.PayloadJson)
+            : new AdditionModuleCommandResult(
+                false,
+                ErrorCode: result.ErrorCode ?? "github.request_failed",
+                ErrorMessage: result.ErrorMessage ?? "GitHub 项目操作失败。");
     }
 
     private static T? ParsePayload<T>(string? payload, out AdditionModuleCommandResult? error)

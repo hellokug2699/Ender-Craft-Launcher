@@ -31,16 +31,16 @@ ECL 采用“原生功能入口、可选功能能力”的产品模型：页面�
 
 | Addition | ID | 状态 | 说明 | 依据 |
 |---|---|---|---|---|
-| NBT Explorer | [`ecl.nbt-explorer`](ecl.nbt-explorer/README.md) | In Development | NBT 结构浏览、检索与受控编辑 | [ADR 0027](../adr/0027-native-world-engine.md) |
+| NBT Explorer | [`ecl.nbt-explorer`](ecl.nbt-explorer/README.md) | Available | NBT 结构浏览、检索与受控编辑 | [ADR 0027](../adr/0027-native-world-engine.md) |
 | World Region Selector | [`ecl.world-region-selector`](ecl.world-region-selector/README.md) | Planned | ECL 自研的地图化 Region/Chunk 选择与管理；不依赖 MCA Selector | [ADR 0027](../adr/0027-native-world-engine.md) |
 | World Generation Analysis | [`ecl.world-generation-analysis`](ecl.world-generation-analysis/README.md) | Planned | ECL 自研 Seed、Biome 与 Structure 预测；不依赖 Chunkbase | [ADR 0028](../adr/0028-world-generation-analysis.md) |
 | Schematic Preview | [`ecl.schematic-preview`](ecl.schematic-preview/README.md) | Planned | 投影/建筑方案预览与空间查看 | Feature Spec 待完善 |
-| Minecraft Diagnostic Engine | [`ecl.diagnostic-engine`](ecl.diagnostic-engine/README.md) | In Development | 本地日志、崩溃与环境诊断，包含 Crash Analysis | [ADR 0033](../adr/0033-local-minecraft-diagnostic-and-knowledge-engine.md) |
+| Minecraft Diagnostic Engine | [`ecl.diagnostic-engine`](ecl.diagnostic-engine/README.md) | Available | 本地日志、崩溃与环境诊断，包含 Crash Analysis | [ADR 0033](../adr/0033-local-minecraft-diagnostic-and-knowledge-engine.md) |
 | Vanilla Toolkit | [`ecl.vanilla-toolkit`](ecl.vanilla-toolkit/README.md) | Available | 原版规则查询、计算、模拟与辅助工具（0.1.0 基础版本） | [ADR 0040](../adr/0040-vanilla-toolkit-addition.md) |
-| Performance Monitor | [`ecl.performance-monitor`](ecl.performance-monitor/README.md) | In Development | 低开销性能健康监控 | [ADR 0041](../adr/0041-minecraft-performance-monitoring-and-profiling-architecture.md) |
-| Performance Profiler | [`ecl.performance-profiler`](ecl.performance-profiler/README.md) | In Development | 按需高级性能分析 | [ADR 0041](../adr/0041-minecraft-performance-monitoring-and-profiling-architecture.md) |
-| Network Diagnostics | [`ecl.network-diagnostics`](ecl.network-diagnostics/README.md) | In Development | 本地优先网络诊断 | [ADR 0044](../adr/0044-local-first-network-diagnostics-and-data-sovereignty.md) |
-| GitHub Project Center | [`ecl.github-project-center`](ecl.github-project-center/README.md) | In Development | ECL 原生 GitHub 项目协作中心 | [ADR 0049](../adr/0049-native-github-integration-and-repository-bounded-navigation.md) |
+| Performance Monitor | [`ecl.performance-monitor`](ecl.performance-monitor/README.md) | Available | 低开销性能健康监控 | [ADR 0041](../adr/0041-minecraft-performance-monitoring-and-profiling-architecture.md) |
+| Performance Profiler | [`ecl.performance-profiler`](ecl.performance-profiler/README.md) | Available | 按需高级性能分析 | [ADR 0041](../adr/0041-minecraft-performance-monitoring-and-profiling-architecture.md) |
+| Network Diagnostics | [`ecl.network-diagnostics`](ecl.network-diagnostics/README.md) | Available | 本地优先网络诊断 | [ADR 0044](../adr/0044-local-first-network-diagnostics-and-data-sovereignty.md) |
+| GitHub Project Center | [`ecl.github-project-center`](ecl.github-project-center/README.md) | Available | ECL 原生 GitHub 项目协作中心 | [ADR 0049](../adr/0049-native-github-integration-and-repository-bounded-navigation.md) |
 | ECL Multiplayer | [`ecl.multiplayer`](ecl.multiplayer/README.md) | Planned | ECL 自研私人联机体验与会话管理；不提供公共大厅 | [ADR 0057](../adr/0057-ecl-multiplayer-session-architecture.md)（Accepted）
 | Appearance Enhance | [`ecl.appearance-enhance`](ecl.appearance-enhance/README.md) | Planned | 完整本地衣柜、3D 玩家模型查看与受账户类型约束的外观管理；Core 基础读取与 2D 展示不依赖此 Addition | [ADR 0070](../adr/0070-account-appearance-and-appearance-enhance-addition-architecture.md) |
 | ECL Music Player | [`ecl.music-player`](ecl.music-player/README.md) | Proposed | Core 托管本地音乐播放；用户授权后通过随附 Java Agent 控制 Minecraft `MUSIC` 分类 | [ADR 0067](../adr/0067-ecl-music-player-and-minecraft-audio-bridge-architecture.md)（Accepted） |
@@ -57,8 +57,8 @@ ECL 采用“原生功能入口、可选功能能力”的产品模型：页面�
 
 | Addition | ID | 状态 | 说明 | 依据 |
 |---|---|---|---|---|
-| Diagnostic Knowledge Base | [`ecl.diagnostic-knowledge-base`](ecl.diagnostic-knowledge-base/README.md) | In Development | 可独立更新的故障模式、诊断规则与兼容知识 | [ADR 0033](../adr/0033-local-minecraft-diagnostic-and-knowledge-engine.md) |
-| Vanilla Toolkit Data | [`ecl.vanilla-toolkit-data`](ecl.vanilla-toolkit-data/README.md) | In Development | Vanilla Toolkit 消费的版本化原版结构化数据 | [ADR 0040](../adr/0040-vanilla-toolkit-addition.md) |
+| Diagnostic Knowledge Base | [`ecl.diagnostic-knowledge-base`](ecl.diagnostic-knowledge-base/README.md) | Available | 可独立更新的故障模式、诊断规则与兼容知识 | [ADR 0033](../adr/0033-local-minecraft-diagnostic-and-knowledge-engine.md) |
+| Vanilla Toolkit Data | [`ecl.vanilla-toolkit-data`](ecl.vanilla-toolkit-data/README.md) | Available | Vanilla Toolkit 消费的版本化原版结构化数据 | [ADR 0040](../adr/0040-vanilla-toolkit-addition.md) |
 | Publisher Trust Database | [`ecl.publisher-trust-database`](ecl.publisher-trust-database/README.md) | Planned | 发布者、项目与分发来源验证数据，为安全中心提供本地参考 | [ADR 0043](../adr/0043-minecraft-threat-protection-and-security-analysis.md) |
 
 ## 待形成正式登记的候选

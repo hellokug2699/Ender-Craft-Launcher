@@ -12,6 +12,7 @@ using Ecl.Core;
 using Ecl.Core.Json;
 using Ecl.Core.Localization;
 using Ecl.Diagnostics;
+using Ecl.Minecraft.Performance;
 using Xunit;
 
 namespace Ecl.App.Tests.Tools;
@@ -310,6 +311,72 @@ public sealed class AdditionPagesTests
         Assert.Empty(page.Assessments);
         Assert.Contains("评估失败", page.Status, StringComparison.Ordinal);
         Assert.Contains("不可用", page.Status, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task PerformanceMonitorPageCollectsGameTicksThroughHostCollector()
+    {
+        var localizer = new JsonLocalizer(CultureInfo.GetCultureInfo("zh-CN"));
+        var service = new FakeAdditionFeatureService();
+        service.States["ecl.performance-monitor"] = new AdditionFeatureState(true, true, true, "0.1.0", null, []);
+        var instances = new FakeInstanceService();
+        instances.Instances.Add(new Ecl.Minecraft.Instances.GameInstance
+        {
+            Id = "demo",
+            Name = "Demo",
+            GameVersion = "1.20.1",
+            VersionId = "1.20.1",
+        });
+        var collector = new FakeTickCollector();
+        var page = new PerformanceMonitorPageViewModel(instances, service, localizer, collector);
+
+        await page.ActivateAsync();
+        Assert.True(page.IsReady);
+        Assert.True(page.CanCollectTicks);
+
+        await page.CollectTicksCommand.ExecuteAsync(null);
+
+        Assert.Equal("demo", collector.RequestedInstanceId);
+        Assert.Equal(5, collector.RequestedDurationSeconds);
+        Assert.Empty(service.Commands);
+        Assert.Contains("2 个游戏侧 Tick 样本", page.TickStatus, StringComparison.Ordinal);
+        Assert.Contains("12.50", page.TickStatus, StringComparison.Ordinal);
+        Assert.Contains("20.00", page.TickStatus, StringComparison.Ordinal);
+        Assert.Contains("minecraft.ServerTickTime", page.TickStatus, StringComparison.Ordinal);
+
+        collector.Failure = Result<GameTickTelemetryCollectionResult>.Fail(
+            "telemetry.no_tick_samples",
+            "未采集到 minecraft.ServerTickTime 事件");
+        await page.CollectTicksCommand.ExecuteAsync(null);
+        Assert.Contains("采集失败", page.TickStatus, StringComparison.Ordinal);
+        Assert.Contains("ServerTickTime", page.TickStatus, StringComparison.Ordinal);
+    }
+
+    private sealed class FakeTickCollector : IGameTickTelemetryCollector
+    {
+        public string? RequestedInstanceId { get; private set; }
+
+        public int RequestedDurationSeconds { get; private set; }
+
+        public Result<GameTickTelemetryCollectionResult>? Failure { get; set; }
+
+        public Task<Result<GameTickTelemetryCollectionResult>> CollectAsync(
+            string instanceId,
+            int durationSeconds = 5,
+            CancellationToken cancellationToken = default)
+        {
+            RequestedInstanceId = instanceId;
+            RequestedDurationSeconds = durationSeconds;
+            return Task.FromResult(Failure ?? Result<GameTickTelemetryCollectionResult>.Ok(
+                new GameTickTelemetryCollectionResult(
+                    instanceId,
+                    ".ecl/telemetry/tick.jsonl",
+                    2,
+                    12.5,
+                    20.0,
+                    MinecraftJfrTickTelemetryCollector.SourceName,
+                    DateTimeOffset.UtcNow)));
+        }
     }
 
     [Fact]

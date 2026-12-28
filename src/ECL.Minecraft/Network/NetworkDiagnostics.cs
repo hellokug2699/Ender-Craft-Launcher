@@ -7,6 +7,8 @@ using System.Net.Security;
 using System.Net.Sockets;
 using System.Security.Authentication;
 using System.Text.Json;
+using Ecl.Configuration.Network;
+using Ecl.Configuration.Settings;
 using Ecl.Core;
 using Ecl.Core.Json;
 using Microsoft.Extensions.Logging;
@@ -29,12 +31,53 @@ public sealed record NetworkStageResult(
     double? Milliseconds = null,
     string? Detail = null);
 
-/// <summary>网络路径必须被明确标注；代理结果不得冒充直连结果（ADR 0044 §6）。</summary>
-public sealed record NetworkPath(string Kind, Uri? ProxyUri = null)
+/// <summary>
+/// 网络路径必须被明确标注；代理结果不得冒充直连结果（ADR 0044 §6）。
+/// Kind 取值：direct（直连）、proxy（手动代理）、system（操作系统代理）、invalid（手动代理配置无效）。
+/// </summary>
+public sealed record NetworkPath(string Kind, Uri? ProxyUri = null, string? Detail = null)
 {
     public static NetworkPath Direct { get; } = new("direct");
 
-    public string DisplayName => ProxyUri is null ? "直连" : $"代理 {ProxyUri.Host}";
+    public static NetworkPath System { get; } = new("system");
+
+    public bool IsDirect => string.Equals(Kind, "direct", StringComparison.OrdinalIgnoreCase);
+
+    public string DisplayName => Kind.ToLowerInvariant() switch
+    {
+        "direct" => "直连",
+        "system" => "系统代理",
+        "invalid" => "代理配置无效",
+        _ => ProxyUri is null ? "代理" : $"代理 {ProxyUri.Host}",
+    };
+}
+
+/// <summary>解析 ECL 当前业务请求实际使用的网络路径（设置 → 网络）。</summary>
+public interface INetworkPathProvider
+{
+    NetworkPath ResolveCurrentPath();
+}
+
+/// <summary>
+/// 依据持久化的代理设置解析当前业务路径。代理模式与 TV/http 下载客户端保持一致：
+/// none → 直连；system → 系统代理；manual → 手动代理端点，配置无效时显式给出 invalid 路径，
+/// 不回退系统代理或直连（ADR 0044 §6）。
+/// </summary>
+public sealed class SettingsNetworkPathProvider(ISettingsService settings) : INetworkPathProvider
+{
+    public NetworkPath ResolveCurrentPath()
+    {
+        ArgumentNullException.ThrowIfNull(settings);
+        var snapshot = ProxySettings.Resolve(settings);
+        return snapshot.Mode switch
+        {
+            ProxyMode.None => NetworkPath.Direct,
+            ProxyMode.System => NetworkPath.System,
+            ProxyMode.Manual when snapshot.IsValid && snapshot.Endpoint is not null =>
+                new NetworkPath("proxy", snapshot.Endpoint.ToUri()),
+            _ => new NetworkPath("invalid", Detail: snapshot.ErrorDetail ?? "手动代理配置无效。"),
+        };
+    }
 }
 
 public sealed record NetworkTarget(string Id, string DisplayName, Uri Uri, string Category)
@@ -70,6 +113,28 @@ public sealed record NetworkProbeOptions(
     int Repetitions = 1,
     string UserAgent = "ECL-NetworkDiagnostics/1.0");
 
+/// <summary>同一批目标在“当前业务路径”与“直连”下的并列结果；两条路径各自保留独立结果对象。</summary>
+public sealed record NetworkTargetComparison(
+    string TargetId,
+    string DisplayName,
+    string Host,
+    NetworkTargetResult Current,
+    NetworkTargetResult Direct)
+{
+    public double? CurrentTotalMilliseconds => Current.TotalMilliseconds;
+
+    public double? DirectTotalMilliseconds => Direct.TotalMilliseconds;
+}
+
+/// <summary>由用户明确发起的代理/直连对比结果（ADR 0044 §6.3）。</summary>
+public sealed record NetworkComparison(
+    DateTimeOffset StartedAt,
+    DateTimeOffset CompletedAt,
+    NetworkPath CurrentPath,
+    NetworkDiagnosticsRun Current,
+    NetworkDiagnosticsRun Direct,
+    IReadOnlyList<NetworkTargetComparison> Targets);
+
 public interface INetworkProbe
 {
     Task<NetworkTargetResult> ProbeAsync(
@@ -86,6 +151,18 @@ public interface INetworkDiagnosticsService
     Task<Result<NetworkDiagnosticsRun>> RunAsync(
         IReadOnlyList<string>? targetIds = null,
         NetworkPath? path = null,
+        NetworkProbeOptions? options = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>当前 ECL 业务请求使用的网络路径（直连/系统代理/手动代理）。</summary>
+    NetworkPath ResolveCurrentPath();
+
+    /// <summary>
+    /// 由用户明确发起的路径对比：分别沿当前业务路径与直连探测同一批目标并分别返回结果。
+    /// 当前为直连时不执行对比；不修改任何网络设置。
+    /// </summary>
+    Task<Result<NetworkComparison>> CompareAsync(
+        IReadOnlyList<string>? targetIds = null,
         NetworkProbeOptions? options = null,
         CancellationToken cancellationToken = default);
 
@@ -113,20 +190,23 @@ public sealed class HttpNetworkProbe : INetworkProbe
         var reached = false;
         int? statusCode = null;
 
-        if (path.ProxyUri is not null)
+        if (string.Equals(path.Kind, "invalid", StringComparison.OrdinalIgnoreCase))
         {
             stages.Add(new NetworkStageResult(
-                "dns",
-                NetworkStageStatus.NotApplicable,
-                Detail: "代理路径下 DNS 由代理执行，未单独探测。"));
-            stages.Add(new NetworkStageResult(
-                "tcp",
-                NetworkStageStatus.NotApplicable,
-                Detail: "代理路径下 TCP 连接由代理执行，未单独探测。"));
-            stages.Add(new NetworkStageResult(
-                "tls",
-                NetworkStageStatus.NotApplicable,
-                Detail: "代理路径下 TLS 由代理执行，未单独探测。"));
+                "proxy",
+                NetworkStageStatus.Failed,
+                Detail: path.Detail ?? "手动代理配置无效，未发起请求，也不回退直连。"));
+            return Finish(target, path, stages, false, null, "手动代理配置无效，未发起请求。");
+        }
+
+        if (!path.IsDirect)
+        {
+            var pathNote = path.ProxyUri is null
+                ? "系统代理路径下 DNS/TCP/TLS 由操作系统代理/网络栈处理，未单独探测。"
+                : "代理路径下 DNS/TCP/TLS 由代理执行，未单独探测。";
+            stages.Add(new NetworkStageResult("dns", NetworkStageStatus.NotApplicable, Detail: pathNote));
+            stages.Add(new NetworkStageResult("tcp", NetworkStageStatus.NotApplicable, Detail: pathNote));
+            stages.Add(new NetworkStageResult("tls", NetworkStageStatus.NotApplicable, Detail: pathNote));
         }
         else
         {
@@ -227,7 +307,7 @@ public sealed class HttpNetworkProbe : INetworkProbe
                 AllowAutoRedirect = false,
                 UseCookies = false,
                 AutomaticDecompression = DecompressionMethods.None,
-                UseProxy = path.ProxyUri is not null,
+                UseProxy = !path.IsDirect,
                 Proxy = path.ProxyUri is null ? null : new WebProxy(path.ProxyUri),
                 ConnectTimeout = options.Timeout,
             };
@@ -305,18 +385,23 @@ public sealed class NetworkDiagnosticsService : INetworkDiagnosticsService
     private readonly INetworkProbe _probe;
     private readonly IAppPaths _paths;
     private readonly ILogger<NetworkDiagnosticsService> _logger;
+    private readonly INetworkPathProvider? _pathProvider;
 
     public NetworkDiagnosticsService(
         INetworkProbe probe,
         IAppPaths paths,
-        ILogger<NetworkDiagnosticsService>? logger = null)
+        ILogger<NetworkDiagnosticsService>? logger = null,
+        INetworkPathProvider? pathProvider = null)
     {
         _probe = probe;
         _paths = paths;
         _logger = logger ?? NullLogger<NetworkDiagnosticsService>.Instance;
+        _pathProvider = pathProvider;
     }
 
     public IReadOnlyList<NetworkTarget> Targets => DefaultTargets;
+
+    public NetworkPath ResolveCurrentPath() => _pathProvider?.ResolveCurrentPath() ?? NetworkPath.Direct;
 
     public async Task<Result<NetworkDiagnosticsRun>> RunAsync(
         IReadOnlyList<string>? targetIds = null,
@@ -325,7 +410,7 @@ public sealed class NetworkDiagnosticsService : INetworkDiagnosticsService
         CancellationToken cancellationToken = default)
     {
         options ??= new NetworkProbeOptions(TimeSpan.FromSeconds(6));
-        path ??= NetworkPath.Direct;
+        path ??= ResolveCurrentPath();
         var selected = targetIds is null || targetIds.Count == 0
             ? DefaultTargets
             : DefaultTargets
@@ -385,6 +470,60 @@ public sealed class NetworkDiagnosticsService : INetworkDiagnosticsService
         }
 
         return Result<NetworkDiagnosticsRun>.Ok(run);
+    }
+
+    public async Task<Result<NetworkComparison>> CompareAsync(
+        IReadOnlyList<string>? targetIds = null,
+        NetworkProbeOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        options ??= new NetworkProbeOptions(TimeSpan.FromSeconds(6));
+        var currentPath = ResolveCurrentPath();
+        if (currentPath.IsDirect)
+        {
+            return Result<NetworkComparison>.Fail(
+                "network.compare_same_path",
+                "当前 ECL 网络路径为直连，无需与直连对比；请在设置 → 网络配置代理后再试。");
+        }
+
+        var startedAt = DateTimeOffset.UtcNow;
+        var current = await RunAsync(targetIds, currentPath, options, cancellationToken).ConfigureAwait(false);
+        if (!current.IsSuccess)
+        {
+            return Result<NetworkComparison>.Fail(current.Error!);
+        }
+
+        var direct = await RunAsync(targetIds, NetworkPath.Direct, options, cancellationToken).ConfigureAwait(false);
+        if (!direct.IsSuccess)
+        {
+            return Result<NetworkComparison>.Fail(direct.Error!);
+        }
+
+        var directByTarget = direct.Value!.Results
+            .GroupBy(result => result.TargetId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(group => group.Key, group => group.First(), StringComparer.OrdinalIgnoreCase);
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var comparisons = new List<NetworkTargetComparison>();
+        foreach (var currentResult in current.Value!.Results)
+        {
+            if (seen.Add(currentResult.TargetId) && directByTarget.TryGetValue(currentResult.TargetId, out var directResult))
+            {
+                comparisons.Add(new NetworkTargetComparison(
+                    currentResult.TargetId,
+                    currentResult.DisplayName,
+                    currentResult.Host,
+                    currentResult,
+                    directResult));
+            }
+        }
+
+        return Result<NetworkComparison>.Ok(new NetworkComparison(
+            startedAt,
+            DateTimeOffset.UtcNow,
+            currentPath,
+            current.Value!,
+            direct.Value!,
+            comparisons));
     }
 
     public async Task<Result<IReadOnlyList<NetworkDiagnosticsRun>>> ListHistoryAsync(

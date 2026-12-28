@@ -192,6 +192,15 @@ public interface IAdditionHostOperations
         long offset,
         int length,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 执行宿主受控的 GitHub 项目操作（account/discussions/create-issue/create-comment/update-issue/close-issue）。
+    /// 固定仓库、用户令牌与写入权限校验全部由宿主完成，令牌不会返回给扩展。
+    /// </summary>
+    Task<AdditionHostOperationResult> ExecuteGitHubOperationAsync(
+        string operation,
+        string? payloadJson = null,
+        CancellationToken cancellationToken = default);
 }
 
 public sealed class AdditionHostContext
@@ -277,6 +286,12 @@ public sealed class AdditionHostContext
         int length,
         CancellationToken cancellationToken = default) =>
         _operations.ReadProfilerOutputAsync(sessionId, offset, length, cancellationToken);
+
+    public Task<AdditionHostOperationResult> ExecuteGitHubOperationAsync(
+        string operation,
+        string? payloadJson = null,
+        CancellationToken cancellationToken = default) =>
+        _operations.ExecuteGitHubOperationAsync(operation, payloadJson, cancellationToken);
 }
 
 /// <summary>

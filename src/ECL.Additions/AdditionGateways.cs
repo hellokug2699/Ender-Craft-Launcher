@@ -10,6 +10,7 @@ using Ecl.Core.Json;
 using Ecl.Download;
 using Ecl.Minecraft.Engine.Files;
 using Ecl.Minecraft.Engine.Transactions;
+using Ecl.Minecraft.GitHub;
 using Ecl.Minecraft.Instances;
 using Ecl.Minecraft.Performance;
 
@@ -130,13 +131,24 @@ public static class AdditionCredentialOperations
     public const string AccountSummary = "account.summary";
 }
 
+/// <summary>宿主受控的 GitHub 项目网关：固定仓库、令牌与对象级权限校验由宿主完成。</summary>
+public interface IAdditionGitHubGateway
+{
+    Task<Result<string>> ExecuteAsync(
+        AdditionId caller,
+        string operation,
+        string? payloadJson,
+        CancellationToken cancellationToken = default);
+}
+
 /// <summary>隔离运行时父进程可注入的受控领域网关集合；缺失网关的能力请求一律 fail-closed。</summary>
 public sealed record AdditionRuntimeGateways(
     IAdditionNetworkGateway? Network = null,
     IAdditionInstanceGateway? Instances = null,
     IAdditionCredentialGateway? Credentials = null,
     IAdditionDataGateway? Data = null,
-    IAdditionProfilerGateway? Profiler = null);
+    IAdditionProfilerGateway? Profiler = null,
+    IAdditionGitHubGateway? GitHub = null);
 
 /// <summary>
 /// 使用既有下载代理配置的 HTTPS 网关。不跟随跳转（避免静默跳到未声明来源），
@@ -676,4 +688,248 @@ public sealed class HostManagedProfilerGateway(
                 durationSeconds = snapshot.DurationSeconds,
             },
             EclJson.Default);
+}
+
+/// <summary>
+/// GitHub 项目网关的宿主实现：所有请求都经由固定仓库的 <see cref="GitHubApiClient"/> 执行，
+/// 只返回结构化摘要；用户令牌只存在于宿主与请求头中，不进入返回载荷或错误消息。
+/// 写入操作只开放固定仓库的创建 Issue/评论与作者/维护者可执行的编辑、关闭；不修改其他仓库。
+/// </summary>
+public sealed class HostManagedGitHubGateway(GitHubApiClient client) : IAdditionGitHubGateway
+{
+    public const int MaxPayloadBytes = 32 * 1024;
+    private const int MaxPreviewChars = 240;
+
+    private static readonly HashSet<string> AllowedOperations =
+        new(StringComparer.Ordinal) { "account", "discussions", "create-issue", "create-comment", "update-issue", "close-issue" };
+
+    private static readonly JsonSerializerOptions InputJson = new(EclJson.Default)
+    {
+        PropertyNameCaseInsensitive = true,
+    };
+
+    public async Task<Result<string>> ExecuteAsync(
+        AdditionId caller,
+        string operation,
+        string? payloadJson,
+        CancellationToken cancellationToken = default)
+    {
+        var op = operation?.Trim().ToLowerInvariant() ?? string.Empty;
+        if (!AllowedOperations.Contains(op))
+        {
+            return Result<string>.Fail("github.unknown_operation", $"不支持的 GitHub 项目操作：{operation}");
+        }
+
+        if (payloadJson is not null && Encoding.UTF8.GetByteCount(payloadJson) > MaxPayloadBytes)
+        {
+            return Result<string>.Fail("github.payload_too_large", "GitHub 项目操作请求超出大小上限。");
+        }
+
+        try
+        {
+            switch (op)
+            {
+                case "account":
+                    {
+                        var viewer = await client.GetViewerAsync(cancellationToken).ConfigureAwait(false);
+                        if (!viewer.IsSuccess)
+                        {
+                            return Result<string>.Fail(viewer.Error!);
+                        }
+
+                        return Result<string>.Ok(JsonSerializer.Serialize(
+                            new { connected = true, login = viewer.Value!.Login },
+                            EclJson.Default));
+                    }
+
+                case "discussions":
+                    {
+                        var discussions = await client.GetDiscussionsAsync(cancellationToken).ConfigureAwait(false);
+                        if (!discussions.IsSuccess)
+                        {
+                            return Result<string>.Fail(discussions.Error!);
+                        }
+
+                        return Result<string>.Ok(JsonSerializer.Serialize(
+                            new
+                            {
+                                repository = GitHubRepositoryPolicy.Target.Slug,
+                                discussions = discussions.Value!.Value!.Select(item => new
+                                {
+                                    id = item.Id,
+                                    number = item.Number,
+                                    title = item.Title,
+                                    bodyPreview = Preview(item.Body),
+                                    category = item.Category,
+                                    author = item.AuthorLogin,
+                                    url = item.HtmlUrl,
+                                }),
+                            },
+                            EclJson.Default));
+                    }
+
+                case "create-issue":
+                    {
+                        var request = ParsePayload<CreateIssuePayload>(payloadJson);
+                        if (request is null)
+                        {
+                            return Result<string>.Fail("github.payload_invalid", "创建 Issue 请求无效。");
+                        }
+
+                        var created = await client
+                            .CreateIssueAsync(request.Title ?? string.Empty, request.Body ?? string.Empty, cancellationToken)
+                            .ConfigureAwait(false);
+                        if (!created.IsSuccess)
+                        {
+                            return Result<string>.Fail(created.Error!);
+                        }
+
+                        return Result<string>.Ok(JsonSerializer.Serialize(
+                            new { repository = GitHubRepositoryPolicy.Target.Slug, issue = IssueSummary(created.Value!) },
+                            EclJson.Default));
+                    }
+
+                case "create-comment":
+                    {
+                        var request = ParsePayload<CreateCommentPayload>(payloadJson);
+                        if (request is null)
+                        {
+                            return Result<string>.Fail("github.payload_invalid", "发表评论请求无效。");
+                        }
+
+                        var created = await client
+                            .CreateIssueCommentAsync(request.IssueNumber, request.Body ?? string.Empty, cancellationToken)
+                            .ConfigureAwait(false);
+                        if (!created.IsSuccess)
+                        {
+                            return Result<string>.Fail(created.Error!);
+                        }
+
+                        return Result<string>.Ok(JsonSerializer.Serialize(
+                            new
+                            {
+                                repository = GitHubRepositoryPolicy.Target.Slug,
+                                issueNumber = request.IssueNumber,
+                                comment = new
+                                {
+                                    id = created.Value!.Id,
+                                    author = created.Value.AuthorLogin,
+                                    createdAt = created.Value.CreatedAt,
+                                    htmlUrl = created.Value.HtmlUrl,
+                                },
+                            },
+                            EclJson.Default));
+                    }
+
+                case "update-issue":
+                    {
+                        var request = ParsePayload<UpdateIssuePayload>(payloadJson);
+                        if (request is null)
+                        {
+                            return Result<string>.Fail("github.payload_invalid", "编辑 Issue 请求无效。");
+                        }
+
+                        var updated = await client
+                            .UpdateIssueAsync(request.IssueNumber, request.Title, request.Body, cancellationToken)
+                            .ConfigureAwait(false);
+                        if (!updated.IsSuccess)
+                        {
+                            return Result<string>.Fail(updated.Error!);
+                        }
+
+                        return Result<string>.Ok(JsonSerializer.Serialize(
+                            new { repository = GitHubRepositoryPolicy.Target.Slug, issue = IssueSummary(updated.Value!) },
+                            EclJson.Default));
+                    }
+
+                case "close-issue":
+                    {
+                        var request = ParsePayload<CloseIssuePayload>(payloadJson);
+                        if (request is null)
+                        {
+                            return Result<string>.Fail("github.payload_invalid", "关闭 Issue 请求无效。");
+                        }
+
+                        var closed = await client.CloseIssueAsync(request.IssueNumber, cancellationToken).ConfigureAwait(false);
+                        if (!closed.IsSuccess)
+                        {
+                            return Result<string>.Fail(closed.Error!);
+                        }
+
+                        return Result<string>.Ok(JsonSerializer.Serialize(
+                            new { repository = GitHubRepositoryPolicy.Target.Slug, issue = IssueSummary(closed.Value!) },
+                            EclJson.Default));
+                    }
+
+                default:
+                    return Result<string>.Fail("github.unknown_operation", $"不支持的 GitHub 项目操作：{operation}");
+            }
+        }
+        catch (JsonException exception)
+        {
+            return Result<string>.Fail("github.payload_invalid", "GitHub 项目操作请求不是有效的 JSON。", exception.Message);
+        }
+    }
+
+    private static object IssueSummary(GitHubIssue issue) => new
+    {
+        number = issue.Number,
+        title = issue.Title,
+        state = issue.State,
+        author = issue.AuthorLogin,
+        htmlUrl = issue.HtmlUrl,
+        updatedAt = issue.UpdatedAt,
+    };
+
+    private static T? ParsePayload<T>(string? payloadJson)
+        where T : class
+    {
+        if (string.IsNullOrWhiteSpace(payloadJson))
+        {
+            return null;
+        }
+
+        return JsonSerializer.Deserialize<T>(payloadJson, InputJson);
+    }
+
+    private static string Preview(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return string.Empty;
+        }
+
+        var normalized = value.Trim();
+        return normalized.Length <= MaxPreviewChars
+            ? normalized
+            : normalized[..MaxPreviewChars] + "…";
+    }
+
+    private sealed class CreateIssuePayload
+    {
+        public string? Title { get; init; }
+
+        public string? Body { get; init; }
+    }
+
+    private sealed class CreateCommentPayload
+    {
+        public int IssueNumber { get; init; }
+
+        public string? Body { get; init; }
+    }
+
+    private sealed class UpdateIssuePayload
+    {
+        public int IssueNumber { get; init; }
+
+        public string? Title { get; init; }
+
+        public string? Body { get; init; }
+    }
+
+    private sealed class CloseIssuePayload
+    {
+        public int IssueNumber { get; init; }
+    }
 }

@@ -25,6 +25,7 @@ public sealed partial class NetworkDiagnosticsPageViewModel : ObservableObject
     private readonly IAdditionFeatureService _additions;
     private readonly ILocalizer _localizer;
     private readonly INetworkDiagnosticsService? _nativeDiagnostics;
+    private NetworkPath? _currentPath;
 
     public NetworkDiagnosticsPageViewModel(
         IAdditionFeatureService additions,
@@ -47,6 +48,10 @@ public sealed partial class NetworkDiagnosticsPageViewModel : ObservableObject
     public ObservableCollection<NetworkProbeRow> Results { get; } = [];
 
     public ObservableCollection<NetworkNativeStageRow> NativeResults { get; } = [];
+
+    public ObservableCollection<NetworkNativeStageRow> DirectResults { get; } = [];
+
+    public ObservableCollection<NetworkPathComparisonRow> ComparisonRows { get; } = [];
 
     public ObservableCollection<string> History { get; } = [];
 
@@ -83,6 +88,15 @@ public sealed partial class NetworkDiagnosticsPageViewModel : ObservableObject
     [ObservableProperty]
     private string _nativeNote = string.Empty;
 
+    [ObservableProperty]
+    private bool _compareDirect;
+
+    [ObservableProperty]
+    private string _currentPathNote = string.Empty;
+
+    [ObservableProperty]
+    private bool _canComparePaths;
+
     public bool HasResults => Results.Count > 0;
 
     public bool ShowNoResults => !HasResults;
@@ -90,6 +104,12 @@ public sealed partial class NetworkDiagnosticsPageViewModel : ObservableObject
     public bool HasNativeResults => NativeResults.Count > 0;
 
     public bool ShowNoNativeResults => !HasNativeResults;
+
+    public bool HasDirectResults => DirectResults.Count > 0;
+
+    public bool ShowNoDirectResults => !HasDirectResults;
+
+    public bool HasComparisonRows => ComparisonRows.Count > 0;
 
     public bool HasHistory => History.Count > 0;
 
@@ -99,6 +119,8 @@ public sealed partial class NetworkDiagnosticsPageViewModel : ObservableObject
     {
         Results.Clear();
         NativeResults.Clear();
+        DirectResults.Clear();
+        ComparisonRows.Clear();
         History.Clear();
         Targets.Clear();
         RaiseFlags();
@@ -108,6 +130,10 @@ public sealed partial class NetworkDiagnosticsPageViewModel : ObservableObject
         PrivacyNote = string.Empty;
         NativeStatus = string.Empty;
         NativeNote = _nativeDiagnostics is null ? string.Empty : _localizer.Get("additions.network.native.note");
+        CompareDirect = false;
+        CanComparePaths = false;
+        CurrentPathNote = string.Empty;
+        _currentPath = null;
 
         var state = await AdditionPageAccess.GetStateAsync(_additions, NetworkAdditionId).ConfigureAwait(true);
         if (!state.IsSuccess)
@@ -154,6 +180,16 @@ public sealed partial class NetworkDiagnosticsPageViewModel : ObservableObject
             return;
         }
 
+        if (_nativeDiagnostics is not null)
+        {
+            _currentPath = _nativeDiagnostics.ResolveCurrentPath();
+            CanComparePaths = !_currentPath.IsDirect;
+            CurrentPathNote = _localizer.Get("additions.network.currentPath", _currentPath.DisplayName);
+            NativeNote = _currentPath.IsDirect
+                ? _localizer.Get("additions.network.native.directOnly")
+                : _localizer.Get("additions.network.native.note", _currentPath.DisplayName);
+        }
+
         await RefreshHistoryCoreAsync(showErrors: false).ConfigureAwait(true);
         Status = _localizer.Get("additions.network.status.ready");
     }
@@ -177,9 +213,10 @@ public sealed partial class NetworkDiagnosticsPageViewModel : ObservableObject
         IsBusy = true;
         Results.Clear();
         NativeResults.Clear();
+        DirectResults.Clear();
+        ComparisonRows.Clear();
         RaiseFlags();
         NativeStatus = string.Empty;
-        NativeNote = _nativeDiagnostics is null ? string.Empty : _localizer.Get("additions.network.native.running");
         Status = _localizer.Get("additions.network.status.running");
         try
         {
@@ -229,7 +266,17 @@ public sealed partial class NetworkDiagnosticsPageViewModel : ObservableObject
             await RefreshHistoryCoreAsync(showErrors: false).ConfigureAwait(true);
             if (_nativeDiagnostics is not null)
             {
-                await PopulateNativeStagesAsync(selected).ConfigureAwait(true);
+                if (CompareDirect && CanComparePaths && _currentPath is not null)
+                {
+                    await PopulateNativeComparisonAsync(selected).ConfigureAwait(true);
+                }
+                else
+                {
+                    NativeStatus = _currentPath?.IsDirect == true
+                        ? _localizer.Get("additions.network.native.directOnly")
+                        : _localizer.Get("additions.network.native.notRequested");
+                    NativeNote = _localizer.Get("additions.network.native.notRunNote");
+                }
             }
         }
         catch (Exception exception) when (exception is IOException
@@ -246,52 +293,51 @@ public sealed partial class NetworkDiagnosticsPageViewModel : ObservableObject
         }
     }
 
-    private async Task PopulateNativeStagesAsync(IReadOnlyList<string> targetIds)
+    private async Task PopulateNativeComparisonAsync(IReadOnlyList<string> targetIds)
     {
         NativeResults.Clear();
+        DirectResults.Clear();
+        ComparisonRows.Clear();
         RaiseFlags();
+        NativeStatus = _localizer.Get("additions.network.native.running");
+        NativeNote = _currentPath is null
+            ? _localizer.Get("additions.network.native.note", string.Empty)
+            : _localizer.Get("additions.network.native.note", _currentPath.DisplayName);
         try
         {
-            var native = await _nativeDiagnostics!
-                .RunAsync(
-                    targetIds,
-                    NetworkPath.Direct,
-                    new NetworkProbeOptions(TimeSpan.FromSeconds(4)))
+            var comparison = await _nativeDiagnostics!
+                .CompareAsync(targetIds, new NetworkProbeOptions(TimeSpan.FromSeconds(4)))
                 .ConfigureAwait(true);
-            if (!native.IsSuccess)
+            if (!comparison.IsSuccess)
             {
-                NativeStatus = _localizer.Get("additions.network.native.failed", native.Error?.Message ?? "error");
+                NativeStatus = _localizer.Get("additions.network.native.failed", comparison.Error?.Message ?? "error");
                 NativeNote = _localizer.Get("additions.network.native.failedNote");
                 return;
             }
 
-            foreach (var item in native.Value!.Results)
+            var value = comparison.Value!;
+            foreach (var item in value.Current.Results)
             {
-                var stages = string.Join(
-                    " · ",
-                    item.Stages.Select(stage =>
-                    {
-                        var status = stage.Status.ToString().ToLowerInvariant();
-                        var milliseconds = stage.Milliseconds is { } value
-                            ? $" ({value.ToString("0.0", _localizer.Culture)} ms)"
-                            : string.Empty;
-                        var detail = string.IsNullOrWhiteSpace(stage.Detail) ? string.Empty : $" [{stage.Detail}]";
-                        return $"{stage.Stage}: {status}{milliseconds}{detail}";
-                    }));
-                var outcome = item.ReachedApplication
-                    ? _localizer.Get("additions.network.native.reached", item.HttpStatusCode?.ToString() ?? "-")
-                    : _localizer.Get("additions.network.native.notReached");
-                NativeResults.Add(new NetworkNativeStageRow(
-                    item.DisplayName,
-                    item.Host,
-                    _localizer.Get("additions.network.native.path", item.Path.DisplayName),
-                    outcome,
-                    item.Summary ?? string.Empty,
-                    stages));
+                NativeResults.Add(BuildNativeRow(item));
             }
 
-            NativeStatus = _localizer.Get("additions.network.native.completed", NativeResults.Count);
-            NativeNote = _localizer.Get("additions.network.native.note");
+            foreach (var item in value.Direct.Results)
+            {
+                DirectResults.Add(BuildNativeRow(item));
+            }
+
+            foreach (var pair in value.Targets)
+            {
+                ComparisonRows.Add(new NetworkPathComparisonRow(
+                    pair.DisplayName,
+                    pair.Host,
+                    FormatOutcome(pair.Current),
+                    FormatOutcome(pair.Direct),
+                    FormatDelta(pair.Current, pair.Direct)));
+            }
+
+            NativeStatus = _localizer.Get("additions.network.native.completed", value.Targets.Count);
+            NativeNote = _localizer.Get("additions.network.native.compareDoneNote", value.CurrentPath.DisplayName);
         }
         catch (OperationCanceledException)
         {
@@ -305,6 +351,52 @@ public sealed partial class NetworkDiagnosticsPageViewModel : ObservableObject
         {
             RaiseFlags();
         }
+    }
+
+    private NetworkNativeStageRow BuildNativeRow(NetworkTargetResult item)
+    {
+        var stages = string.Join(
+            " · ",
+            item.Stages.Select(stage =>
+            {
+                var status = stage.Status.ToString().ToLowerInvariant();
+                var milliseconds = stage.Milliseconds is { } value
+                    ? $" ({value.ToString("0.0", _localizer.Culture)} ms)"
+                    : string.Empty;
+                var detail = string.IsNullOrWhiteSpace(stage.Detail) ? string.Empty : $" [{stage.Detail}]";
+                return $"{stage.Stage}: {status}{milliseconds}{detail}";
+            }));
+        var outcome = item.ReachedApplication
+            ? _localizer.Get("additions.network.native.reached", item.HttpStatusCode?.ToString() ?? "-")
+            : _localizer.Get("additions.network.native.notReached");
+        return new NetworkNativeStageRow(
+            item.DisplayName,
+            item.Host,
+            _localizer.Get("additions.network.native.path", item.Path.DisplayName),
+            outcome,
+            item.Summary ?? string.Empty,
+            stages);
+    }
+
+    private string FormatOutcome(NetworkTargetResult item)
+    {
+        var outcome = item.ReachedApplication
+            ? _localizer.Get("additions.network.native.reached", item.HttpStatusCode?.ToString() ?? "-")
+            : _localizer.Get("additions.network.native.notReached");
+        return item.TotalMilliseconds is { } total
+            ? $"{outcome} · {total.ToString("0.0", _localizer.Culture)} ms"
+            : outcome;
+    }
+
+    private string FormatDelta(NetworkTargetResult current, NetworkTargetResult direct)
+    {
+        if (current.TotalMilliseconds is not { } currentTotal || direct.TotalMilliseconds is not { } directTotal)
+        {
+            return _localizer.Get("additions.network.compare.noDelta");
+        }
+
+        var delta = (currentTotal - directTotal).ToString("+0.0;-0.0;0.0", _localizer.Culture);
+        return _localizer.Get("additions.network.compare.delta", delta);
     }
 
     [RelayCommand]
@@ -380,6 +472,9 @@ public sealed partial class NetworkDiagnosticsPageViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowNoResults));
         OnPropertyChanged(nameof(HasNativeResults));
         OnPropertyChanged(nameof(ShowNoNativeResults));
+        OnPropertyChanged(nameof(HasDirectResults));
+        OnPropertyChanged(nameof(ShowNoDirectResults));
+        OnPropertyChanged(nameof(HasComparisonRows));
         OnPropertyChanged(nameof(HasHistory));
         OnPropertyChanged(nameof(ShowNoHistory));
     }
@@ -427,3 +522,10 @@ public sealed record NetworkNativeStageRow(
     string OutcomeText,
     string Summary,
     string StagesText);
+
+public sealed record NetworkPathComparisonRow(
+    string DisplayName,
+    string Host,
+    string CurrentText,
+    string DirectText,
+    string DeltaText);

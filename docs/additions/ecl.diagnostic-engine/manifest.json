@@ -5,8 +5,8 @@
   "type": "Feature",
   "category": "Diagnostics",
   "summary": "本地 Minecraft 诊断引擎，负责日志与崩溃报告解析、环境关联、证据组织、规则执行和诊断报告，包括 Crash Analysis 工作流.",
-  "registryStatus": "In Development",
-  "currentVersion": null,
+  "registryStatus": "Available",
+  "currentVersion": "0.1.0",
   "coreApiCompatibility": {
     "status": "defined",
     "minimum": "1.0.0",
@@ -54,7 +54,20 @@
     ]
   },
   "dataSchema": null,
-  "releaseAssets": [],
+  "releaseAssets": [
+    {
+      "version": "0.1.0",
+      "url": "https://github.com/hellokug2699/Ender-Craft-Launcher/releases/download/additions-ecl.diagnostic-engine-0.1.0/ecl.diagnostic-engine-0.1.0.zip",
+      "size": 55584,
+      "sha256": "341bc1a871dae25623b1605b3697bfbca8cc46cc6932c4421d20a4c376c49abc",
+      "publishedAtUtc": "2026-12-27T23:58:04Z",
+      "signature": {
+        "scheme": "catalog-detached-signature",
+        "algorithm": "RSA-PSS-SHA256",
+        "keyId": "ecl-additions"
+      }
+    }
+  ],
   "licenseDataSources": {
     "status": "reviewed",
     "codeLicense": "GPL-3.0-only",
@@ -67,7 +80,7 @@
   ],
   "lifecycleMetadata": {
     "firstRegistered": "2026-11-07",
-    "lastUpdated": "2026-12-27",
+    "lastUpdated": "2026-12-28",
     "deprecation": null,
     "replacement": null
   }

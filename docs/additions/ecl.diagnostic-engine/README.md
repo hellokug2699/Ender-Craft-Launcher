@@ -3,12 +3,12 @@
 - Addition ID: `ecl.diagnostic-engine`
 - Type: `Feature`
 - Category: Diagnostics
-- Registry Status: `In Development`
-- Current Version: 尚未发布
+- Registry Status: `Available`
+- Current Version: 0.1.0
 
 ## 概述
 
-本地 Minecraft 诊断引擎，负责日志与崩溃报告解析、环境关联、证据组织、规则执行和诊断报告，包括 Crash Analysis 工作流。隔离运行时模块已实现，尚未上传 Release Asset。
+本地 Minecraft 诊断引擎，负责日志与崩溃报告解析、环境关联、证据组织、规则执行和诊断报告，包括 Crash Analysis 工作流。隔离运行时模块已实现并通过 GitHub Release 与签名目录发布。
 
 ## 功能范围
 
@@ -36,7 +36,7 @@
 
 - Core API Compatibility：`1.0.0`–`1.0.0`
 - Minecraft / Loader / Platform Compatibility：不限定 Minecraft/Loader 版本；平台 `windows`（已在本机自动化测试中验证）
-- Release Assets：暂无；本地打包产物与待发布说明见 `docs/result/phase1-priority-2-5-additions-20261226.md`
+- Release Assets：`additions-ecl.diagnostic-engine-0.1.0`（`ecl.diagnostic-engine-0.1.0.zip`），已写入签名 `additions/catalog.json`
 - License / Data Sources：`GPL-3.0-only`
 
 ## 相关文档
@@ -50,3 +50,4 @@
 - 2026-11-07：依据现有 ADR 与维护者确认的产品方向建立登记条目；尚无正式发布资产。
 - 2026-12-26：完成隔离运行时模块、能力声明、命令契约与自动化测试；状态保持 `In Development`，待发布资产上传。
 - 2026-12-27：新增可选 `ecl.additions.data.read` 能力与宿主受控数据读取，可在未传入知识库 JSON 时自行加载已授权的 `ecl.diagnostic-knowledge-base` 数据；补充未授权、禁用与缺失知识库的警告测试。
+- 2026-12-28：发布 `ecl.diagnostic-engine 0.1.0` 至 GitHub Release `additions-ecl.diagnostic-engine-0.1.0` 并写入已签名 `additions/catalog.json`；状态更新为 `Available`。

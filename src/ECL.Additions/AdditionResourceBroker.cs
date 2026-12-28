@@ -21,6 +21,7 @@ public sealed class AdditionResourceBroker(
     public const int MaxReadBytes = AdditionRuntimeProtocol.MaxDataBytes;
     public const int MaxCredentialPayloadBytes = 16 * 1024;
     public const int MaxProfilerPayloadBytes = 16 * 1024;
+    public const int MaxGitHubPayloadBytes = 32 * 1024;
     public const int MaxHeaderTotalBytes = 4096;
 
     public string AdditionsRoot { get; } = Path.TrimEndingDirectorySeparator(Path.GetFullPath(additionsRoot));
@@ -395,6 +396,65 @@ public sealed class AdditionResourceBroker(
         }
 
         var result = await gateway.ExecuteAsync(id, operation, payloadJson, cancellationToken).ConfigureAwait(false);
+        return result.IsSuccess
+            ? new AdditionHostOperationResult(true, result.Value)
+            : OperationFail(result.Error!);
+    }
+
+    /// <summary>
+    /// GitHub 项目操作：只开放固定仓库的账户摘要、Discussions 读取、Issue 创建/评论与作者/维护者可执行的编辑、关闭。
+    /// 读写使用不同能力与操作位；令牌由宿主 GitHub 网关持有，绝不返回给扩展。
+    /// </summary>
+    public async Task<AdditionHostOperationResult> ExecuteGitHubOperationAsync(
+        AdditionId id,
+        string? operation,
+        string? payloadJson,
+        CancellationToken cancellationToken = default)
+    {
+        var op = operation?.Trim().ToLowerInvariant() ?? string.Empty;
+        string capabilityId;
+        AdditionCapabilityOperations required;
+        switch (op)
+        {
+            case "account":
+            case "discussions":
+                capabilityId = AdditionCapabilityCatalog.GitHubAuthorizedRead;
+                required = AdditionCapabilityOperations.Read;
+                break;
+
+            case "create-issue":
+            case "create-comment":
+                capabilityId = AdditionCapabilityCatalog.GitHubAuthorizedWrite;
+                required = AdditionCapabilityOperations.Create;
+                break;
+
+            case "update-issue":
+            case "close-issue":
+                capabilityId = AdditionCapabilityCatalog.GitHubAuthorizedWrite;
+                required = AdditionCapabilityOperations.Write;
+                break;
+
+            default:
+                return OperationFail("github.unknown_operation", $"不支持的 GitHub 项目操作：{operation}");
+        }
+
+        if (payloadJson is not null && Encoding.UTF8.GetByteCount(payloadJson) > MaxGitHubPayloadBytes)
+        {
+            return OperationFail("additions.github_payload_too_large", "GitHub 项目操作请求超出大小上限。");
+        }
+
+        var authorized = Authorize(id, capabilityId, required, out _);
+        if (!authorized.IsSuccess)
+        {
+            return OperationFail(authorized.Error!);
+        }
+
+        if (_gateways.GitHub is not { } gateway)
+        {
+            return OperationFail("additions.gateway_unavailable", "宿主未提供 GitHub 项目网关。");
+        }
+
+        var result = await gateway.ExecuteAsync(id, op, payloadJson, cancellationToken).ConfigureAwait(false);
         return result.IsSuccess
             ? new AdditionHostOperationResult(true, result.Value)
             : OperationFail(result.Error!);

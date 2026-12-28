@@ -5,8 +5,8 @@
   "type": "Feature",
   "category": "Performance",
   "summary": "按需启动的高级 Minecraft 性能分析能力，通过可替换 Profiler backend 捕获采样、Tick、线程与调用树证据.",
-  "registryStatus": "In Development",
-  "currentVersion": null,
+  "registryStatus": "Available",
+  "currentVersion": "0.1.0",
   "coreApiCompatibility": {
     "status": "defined",
     "minimum": "1.0.0",
@@ -54,7 +54,20 @@
     ]
   },
   "dataSchema": null,
-  "releaseAssets": [],
+  "releaseAssets": [
+    {
+      "version": "0.1.0",
+      "url": "https://github.com/hellokug2699/Ender-Craft-Launcher/releases/download/additions-ecl.performance-profiler-0.1.0/ecl.performance-profiler-0.1.0.zip",
+      "size": 40652,
+      "sha256": "c436d81efe87342dd42d14f8b4cc8559ea7a654e72edcfdfffad8aa508fe1a60",
+      "publishedAtUtc": "2026-12-27T23:58:23Z",
+      "signature": {
+        "scheme": "catalog-detached-signature",
+        "algorithm": "RSA-PSS-SHA256",
+        "keyId": "ecl-additions"
+      }
+    }
+  ],
   "licenseDataSources": {
     "status": "reviewed",
     "codeLicense": "GPL-3.0-only",
@@ -66,7 +79,7 @@
   ],
   "lifecycleMetadata": {
     "firstRegistered": "2026-11-07",
-    "lastUpdated": "2026-12-27",
+    "lastUpdated": "2026-12-28",
     "deprecation": null,
     "replacement": null
   }

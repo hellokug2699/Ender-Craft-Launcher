@@ -60,6 +60,8 @@ public static class AdditionCapabilityCatalog
     public const string InstanceFilesWrite = "ecl.instance.files.write";
     public const string AdditionsDataRead = "ecl.additions.data.read";
     public const string ProfilerSession = "ecl.instance.profiler.session";
+    public const string GitHubAuthorizedRead = "ecl.github.authorized.read";
+    public const string GitHubAuthorizedWrite = "ecl.github.authorized.write";
     public const string CredentialProxyRequest = "ecl.auth.proxy.request";
     public const string CurrentVersion = "1.0.0";
     public const int MaxTargets = 16;
@@ -159,6 +161,28 @@ public static class AdditionCapabilityCatalog
             Revocable: true,
             RequiresTargets: true,
             TargetKind: AdditionCapabilityTargetKind.ProfilerBackend),
+        new AdditionCapabilityDefinition(
+            GitHubAuthorizedRead,
+            "1.0.0",
+            "读取需 GitHub 授权的仓库数据",
+            "由宿主使用受保护存储中的 GitHub App 用户访问令牌读取固定仓库的 Discussions 与当前授权账户摘要；令牌不返回给扩展。",
+            "github-repository/hellokug2699/Ender-Craft-Launcher",
+            AdditionCapabilityOperations.Read,
+            "github.project.read",
+            "1.0.0",
+            "扩展读取需要 GitHub 用户授权的固定仓库资源时使用。",
+            Revocable: true),
+        new AdditionCapabilityDefinition(
+            GitHubAuthorizedWrite,
+            "1.0.0",
+            "以 GitHub 用户身份写入固定仓库",
+            "由宿主使用受保护存储中的 GitHub App 用户访问令牌在固定仓库创建 Issue、发表评论，并编辑或关闭当前用户有权操作的 Issue；令牌不返回给扩展。",
+            "github-repository/hellokug2699/Ender-Craft-Launcher",
+            AdditionCapabilityOperations.Create | AdditionCapabilityOperations.Write,
+            "github.project.write",
+            "1.0.0",
+            "用户在 UI 中明确确认后提交 Issue、评论或管理自己的 Issue 时使用。",
+            Revocable: true),
         new AdditionCapabilityDefinition(
             CredentialProxyRequest,
             "1.0.0",

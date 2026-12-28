@@ -3,12 +3,12 @@
 - Addition ID: `ecl.vanilla-toolkit-data`
 - Type: `Data`
 - Category: Gameplay Data
-- Registry Status: `In Development`
-- Current Version: 尚未发布
+- Registry Status: `Available`
+- Current Version: 1.0.0
 
 ## 概述
 
-供 Vanilla Toolkit 使用的 Minecraft 原版版本化结构化数据包，与工具实现分离并可独立更新。当前数据骨架与 1.20.1 注册表数据已实现，尚未上传 Release Asset，因此不声明为 `Available`。
+供 Vanilla Toolkit 使用的 Minecraft 原版版本化结构化数据包，与工具实现分离并可独立更新。当前数据骨架与 1.20.1 注册表数据已实现，并通过 GitHub Release 与签名目录发布。
 
 ## 功能范围
 
@@ -35,7 +35,7 @@
 - Data Schema：版本 1（`additions/vanilla-toolkit/data-template/schemas/data-pack.schema.json` 约定）
 - Minecraft 版本：`1.20.1`
 - 平台：`windows`
-- Release Assets：暂无；本地打包产物与待发布说明见 `docs/result/phase1-priority-2-5-additions-20261226.md`
+- Release Assets：`additions-ecl.vanilla-toolkit-data-1.0.0`（`ecl.vanilla-toolkit-data-1.0.0.zip`），已写入签名 `additions/catalog.json`
 - License / Data Sources：`GPL-3.0-only`；数据来源与许可记录在数据包 `manifest.json` 与本 Manifest 中
 
 ## 相关文档
@@ -47,3 +47,4 @@
 
 - 2026-11-07：依据现有 ADR 与维护者确认的产品方向建立登记条目；尚无正式发布资产。
 - 2026-12-26：完成 1.20.1 注册表数据包与数据扩展受控读取链路；状态更新为 `In Development`，仍待发布资产上传与签名目录登记。
+- 2026-12-28：发布 `ecl.vanilla-toolkit-data 1.0.0` 至 GitHub Release `additions-ecl.vanilla-toolkit-data-1.0.0` 并写入已签名 `additions/catalog.json`；状态更新为 `Available`。

@@ -109,6 +109,8 @@ public sealed record AdditionProfilerArgument(string Operation, string? PayloadJ
 
 public sealed record AdditionProfilerReadArgument(string SessionId, long Offset, int Length);
 
+public sealed record AdditionGitHubArgument(string Operation, string? PayloadJson = null);
+
 public sealed record AdditionHttpResponseMetadata(
     int StatusCode,
     string? ContentType = null,

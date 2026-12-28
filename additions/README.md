@@ -17,8 +17,8 @@ additions/
 ├─ performance-monitor/src/         # 性能监控隔离模块（Feature Addition）
 ├─ performance-profiler/src/        # 性能分析隔离模块（Feature Addition）
 ├─ network-diagnostics/src/         # 网络诊断隔离模块（Feature Addition）
-├─ nbt-explorer/src/                # NBT 只读浏览隔离模块（Feature Addition）
-└─ github-project-center/src/       # GitHub 项目中心隔离模块（Feature Addition）
+├─ nbt-explorer/src/                # NBT 浏览、检索与受控编辑隔离模块（Feature Addition）
+└─ github-project-center/src/       # GitHub 项目中心隔离模块（Feature Addition，含授权读写宿主网关）
 ```
 
 ## 发布流程

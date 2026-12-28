@@ -3,12 +3,12 @@
 - Addition ID: `ecl.network-diagnostics`
 - Type: `Feature`
 - Category: Connectivity
-- Registry Status: `In Development`
-- Current Version: 尚未发布
+- Registry Status: `Available`
+- Current Version: 0.1.0
 
 ## 概述
 
-本地优先的网络连通性、DNS、TCP、TLS、HTTP 与延迟诊断工具。隔离模块、宿主 HTTPS 网关探测、本地历史与原生页面已实现，尚未上传 Release Asset。
+本地优先的网络连通性、DNS、TCP、TLS、HTTP 与延迟诊断工具。隔离模块、宿主 HTTPS 网关探测、本地历史与原生页面已实现，并已发布。
 
 ## 功能范围
 
@@ -16,11 +16,11 @@
 - `probe` 经宿主受控 HTTPS 网关并发发送轻量 `HEAD` 请求，测量延迟与 HTTP 状态码，明确区分“到达应用层（含 403 等拒绝响应）”与网络失败/超时。
 - 结果标注网络路径为宿主 HTTPS 网关（沿用 ECL 当前代理配置）；不附加 Authorization 等凭据头，不下载测试文件、不主动测速、不持续轮询。
 - `history` / `clear-history` 将最近 20 次运行保存在扩展自有数据目录（`self-data`），用户可查看与清除。
-- 原生页在获得用户点击的一次探测后，还会调用 Core 原生 `INetworkDiagnosticsService` 执行一次直连分阶段探测，单独展示 DNS/TCP/TLS（及 HTTP）阶段耗时与路径标注（直连/代理），与上方经宿主 HTTPS 网关的结果分开呈现，不混淆来源，也不把原生结果伪装成 Addition 自身经网关测得的数据。
+- 原生页显示 ECL 当前业务路径（由设置 → 网络解析：直连 / 系统代理 / 手动代理，手动配置无效时显式标为“代理配置无效”）；只有用户明确勾选“同时对比「当前路径」与「直连」”并执行探测后，才调用 Core 原生 `INetworkDiagnosticsService.ResolveCurrentPath/CompareAsync` 分别沿当前路径与直连对相同目标执行 DNS/TCP/TLS/HTTP 分阶段探测，分开展示两条路径的结果与总耗时差；对比不修改任何代理或网络设置。
 
 ## 边界与限制
 
-- 隔离模块自身不独立执行 DNS/TCP/TLS 探测；模块 `probe` 中这些阶段明确标记为 `notApplicable`（由宿主网关执行 HTTPS 请求）。原生页面另行展示的 Core 直连分阶段结果来自宿主原生网络诊断服务，并在界面单独标注来源与路径；两条路径（网关/代理 vs 直连）结果不得互相替代。
+- 隔离模块自身不独立执行 DNS/TCP/TLS 探测；模块 `probe` 中这些阶段明确标记为 `notApplicable`（由宿主网关执行 HTTPS 请求）。原生页面的路径对比必须由用户明确勾选发起；当前路径为直连时不可对比。两条路径结果来自不同的探测实现（宿主 HTTPS 网关探测 vs Core 原生分阶段探测），分别标注来源与路径，不得互相替代；手动代理凭据不会用于原生探测。
 - 结果只描述当前设备经当前路径到特定目标的一次访问情况，不代表整体互联网质量评分。
 - 诊断结果默认本地保存，不上传到 ECL 或第三方分析服务；目标服务仍会收到正常连接元数据。
 
@@ -33,7 +33,7 @@
 
 - Core API Compatibility：`1.0.0`–`1.0.0`
 - 平台：`windows`（已在本机自动化测试中验证）
-- Release Assets：暂无；本地打包产物与待发布说明见 `docs/result/phase1-priority-6-9-additions-20261227.md`
+- Release Assets：`additions-ecl.network-diagnostics-0.1.0`（`ecl.network-diagnostics-0.1.0.zip`），已写入签名 `additions/catalog.json`
 - License / Data Sources：`GPL-3.0-only`
 
 ## 相关文档
@@ -46,3 +46,4 @@
 - 2026-11-07：依据现有 ADR 与维护者确认的产品方向建立登记条目；尚无正式发布资产。
 - 2026-12-27：完成隔离模块、宿主网关探测、本地历史与原生页面；状态保持 `In Development`，待发布资产上传。
 - 2026-12-27（后续）：原生页新增 Core 原生分阶段探测（DNS/TCP/TLS 直连）展示并与网关探测结果分开标注；补充自动化页面测试。
+- 2026-12-28：发布 `ecl.network-diagnostics 0.1.0` 至 GitHub Release `additions-ecl.network-diagnostics-0.1.0` 并写入已签名 `additions/catalog.json`；状态更新为 `Available`。

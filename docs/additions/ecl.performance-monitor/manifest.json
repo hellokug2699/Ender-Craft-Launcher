@@ -5,8 +5,8 @@
   "type": "Feature",
   "category": "Performance",
   "summary": "低开销、持续运行的 Minecraft 性能健康监控，记录进程、系统资源及可可靠获取的游戏侧指标.",
-  "registryStatus": "In Development",
-  "currentVersion": null,
+  "registryStatus": "Available",
+  "currentVersion": "0.1.0",
   "coreApiCompatibility": {
     "status": "defined",
     "minimum": "1.0.0",
@@ -55,7 +55,20 @@
     ]
   },
   "dataSchema": null,
-  "releaseAssets": [],
+  "releaseAssets": [
+    {
+      "version": "0.1.0",
+      "url": "https://github.com/hellokug2699/Ender-Craft-Launcher/releases/download/additions-ecl.performance-monitor-0.1.0/ecl.performance-monitor-0.1.0.zip",
+      "size": 33880,
+      "sha256": "58df363b58a81c18071f97288ee80be1eca31bc5bd13b9650c2b57826dae4356",
+      "publishedAtUtc": "2026-12-27T23:58:17Z",
+      "signature": {
+        "scheme": "catalog-detached-signature",
+        "algorithm": "RSA-PSS-SHA256",
+        "keyId": "ecl-additions"
+      }
+    }
+  ],
   "licenseDataSources": {
     "status": "reviewed",
     "codeLicense": "GPL-3.0-only",
@@ -67,7 +80,7 @@
   ],
   "lifecycleMetadata": {
     "firstRegistered": "2026-11-07",
-    "lastUpdated": "2026-12-26",
+    "lastUpdated": "2026-12-28",
     "deprecation": null,
     "replacement": null
   }

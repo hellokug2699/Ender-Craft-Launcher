@@ -1113,6 +1113,30 @@ public sealed class AdditionRuntime : IAsyncDisposable
                             return DataResponse(request.RequestId, result);
                         }
 
+                    case "github.project":
+                        {
+                            var argument = DeserializeArgument<AdditionGitHubArgument>(request.ArgumentJson);
+                            if (argument is null)
+                            {
+                                return ErrorResponse(
+                                    request.RequestId,
+                                    "additions.github_argument_invalid",
+                                    "GitHub 项目操作请求参数无效。");
+                            }
+
+                            var result = await _broker
+                                .ExecuteGitHubOperationAsync(Id, argument.Operation, argument.PayloadJson, _lifetime.Token)
+                                .ConfigureAwait(false);
+                            return new AdditionRuntimeHostResponseMessage
+                            {
+                                RequestId = request.RequestId,
+                                Success = result.Success,
+                                ErrorCode = result.ErrorCode,
+                                ErrorMessage = result.ErrorMessage,
+                                Payload = result.PayloadJson,
+                            };
+                        }
+
                     case "auth.proxy":
                         {
                             var argument = DeserializeArgument<AdditionCredentialArgument>(request.ArgumentJson);

@@ -5,8 +5,8 @@
   "type": "Data",
   "category": "Diagnostics Data",
   "summary": "可独立版本化和更新的 Minecraft 诊断知识、故障模式、兼容信息与经过审核的解决方案数据.",
-  "registryStatus": "In Development",
-  "currentVersion": null,
+  "registryStatus": "Available",
+  "currentVersion": "1.0.0",
   "coreApiCompatibility": {
     "status": "defined",
     "minimum": "1.0.0",
@@ -33,7 +33,20 @@
     "status": "defined",
     "schemaVersion": 1
   },
-  "releaseAssets": [],
+  "releaseAssets": [
+    {
+      "version": "1.0.0",
+      "url": "https://github.com/hellokug2699/Ender-Craft-Launcher/releases/download/additions-ecl.diagnostic-knowledge-base-1.0.0/ecl.diagnostic-knowledge-base-1.0.0.zip",
+      "size": 2890,
+      "sha256": "e06741b7918c5691a4d5806fea5aed88625f6dbf81c8ecbadca1cbc8c3682d74",
+      "publishedAtUtc": "2026-12-27T23:58:10Z",
+      "signature": {
+        "scheme": "catalog-detached-signature",
+        "algorithm": "RSA-PSS-SHA256",
+        "keyId": "ecl-additions"
+      }
+    }
+  ],
   "licenseDataSources": {
     "status": "reviewed",
     "codeLicense": "GPL-3.0-only",
@@ -51,7 +64,7 @@
   ],
   "lifecycleMetadata": {
     "firstRegistered": "2026-11-07",
-    "lastUpdated": "2026-12-26",
+    "lastUpdated": "2026-12-28",
     "deprecation": null,
     "replacement": null
   }

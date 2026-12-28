@@ -139,10 +139,15 @@ public static class MinecraftServiceCollectionExtensions
         services.AddSingleton<IProfilerBackend, JfrProfilerBackend>();
         services.AddSingleton<ProfilerSessionManager>();
         services.AddSingleton<ProfilerSessionCoordinator>();
+        services.AddSingleton<IGameTickTelemetryCollector, MinecraftJfrTickTelemetryCollector>();
+        services.AddSingleton<INetworkPathProvider, SettingsNetworkPathProvider>();
         services.AddSingleton<INetworkProbe, HttpNetworkProbe>();
         services.AddSingleton<INetworkDiagnosticsService, NetworkDiagnosticsService>();
         services.AddSingleton<IGitHubApiTransport, HttpGitHubApiTransport>();
-        services.AddSingleton<IGitHubTokenStore, NullGitHubTokenStore>();
+        services.AddSingleton<IGitHubCredentialStore, WindowsDpapiGitHubCredentialStore>();
+        services.AddSingleton<GitHubAppAuthService>();
+        services.AddSingleton<IGitHubAuthService>(provider => provider.GetRequiredService<GitHubAppAuthService>());
+        services.AddSingleton<IGitHubTokenStore>(provider => new GitHubAuthTokenStore(provider.GetRequiredService<IGitHubAuthService>()));
         services.AddSingleton<GitHubApiClient>();
         services.AddSingleton<StorageAnalysisService>();
         services.AddSingleton<StorageCleanupService>();

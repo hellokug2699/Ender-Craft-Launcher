@@ -372,6 +372,18 @@ $definitions = @(
                 targets = @(
                     "https://api.github.com"
                 )
+            },
+            [ordered]@{
+                id = "ecl.github.authorized.read"
+                version = "1.0.0"
+                required = $false
+                purpose = "使用宿主受保护存储中的 GitHub App 用户令牌读取固定仓库的 Discussions 与当前授权账户摘要；令牌不返回给扩展。"
+            },
+            [ordered]@{
+                id = "ecl.github.authorized.write"
+                version = "1.0.0"
+                required = $false
+                purpose = "在用户明确确认后，由宿主使用 GitHub App 用户令牌在固定仓库创建 Issue、发表评论，并编辑或关闭用户有权操作的 Issue；令牌不返回给扩展。"
             }
         )
         Files = {

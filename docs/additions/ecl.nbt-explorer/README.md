@@ -3,12 +3,12 @@
 - Addition ID: `ecl.nbt-explorer`
 - Type: `Feature`
 - Category: World Data
-- Registry Status: `In Development`
-- Current Version: 尚未发布
+- Registry Status: `Available`
+- Current Version: 0.1.0
 
 ## 概述
 
-Minecraft NBT 结构浏览、检索与受控编辑；复用 Native World Engine 的格式解析与安全写入能力。只读浏览/检索、受控编辑隔离模块与原生页面均已实现；发布资产尚未上传。
+Minecraft NBT 结构浏览、检索与受控编辑；复用 Native World Engine 的格式解析与安全写入能力。只读浏览/检索、受控编辑隔离模块与原生页面均已实现并发布。
 
 ## 功能范围
 
@@ -40,7 +40,7 @@ Minecraft NBT 结构浏览、检索与受控编辑；复用 Native World Engine 
 - Core API Compatibility：`1.0.0`–`1.0.0`
 - Minecraft / Loader：不限定；格式解析复用 Native World Engine 的 NBT 实现
 - 平台：`windows`（已在本机自动化测试中验证）
-- Release Assets：暂无；本地打包产物与待发布说明见 `docs/result/phase1-priority-6-9-additions-20261227.md`
+- Release Assets：`additions-ecl.nbt-explorer-0.1.0`（`ecl.nbt-explorer-0.1.0.zip`），已写入签名 `additions/catalog.json`
 - License / Data Sources：`GPL-3.0-only`
 
 ## 相关文档
@@ -54,3 +54,4 @@ Minecraft NBT 结构浏览、检索与受控编辑；复用 Native World Engine 
 - 2026-11-07：依据现有 ADR 与维护者确认的产品方向建立登记条目；尚无正式发布资产。
 - 2026-12-27：完成只读 NBT 浏览/检索隔离模块与原生页面；状态更新为 `In Development`。
 - 2026-12-27（后续）：新增经宿主实例事务与哈希防冲突校验的受控编辑 `edit` 命令、可选 `ecl.instance.files.write` 能力声明、原生编辑面板与自动化测试；发布资产仍待上传。
+- 2026-12-28：发布 `ecl.nbt-explorer 0.1.0` 至 GitHub Release `additions-ecl.nbt-explorer-0.1.0` 并写入已签名 `additions/catalog.json`；状态更新为 `Available`。

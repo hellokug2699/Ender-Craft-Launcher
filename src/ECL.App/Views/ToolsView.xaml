@@ -759,10 +759,17 @@
                                 <Button Content="{loc:Loc Key=additions.performance.assess}"
                                         Command="{Binding AssessCommand}"
                                         Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" />
+                                <Button Content="{loc:Loc Key=additions.performance.collectTicks}"
+                                        Command="{Binding CollectTicksCommand}"
+                                        IsEnabled="{Binding CanCollectTicks}"
+                                        Style="{StaticResource GhostButton}" Margin="8,0,0,0" />
                                 <ProgressBar Width="110" Height="4" Margin="12,0,0,0" IsIndeterminate="True"
                                              Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
                             </StackPanel>
                             <TextBlock Text="{Binding Summary}" FontSize="12" Margin="0,10,0,0" TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding TickStatus}" FontSize="11" Margin="0,6,0,0" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                       Visibility="{Binding TickStatus, Converter={StaticResource StringToVisibility}}" />
                             <TextBlock Text="{Binding Warning}" FontSize="11" Margin="0,6,0,0"
                                        Foreground="{DynamicResource MdWarningBrush}" TextWrapping="Wrap"
                                        Visibility="{Binding Warning, Converter={StaticResource StringToVisibility}}" />
@@ -1007,6 +1014,13 @@
                                 <ProgressBar Width="110" Height="4" Margin="12,0,0,0" IsIndeterminate="True"
                                              Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
                             </StackPanel>
+                            <CheckBox Content="{loc:Loc Key=additions.network.compare.checkbox}"
+                                      IsChecked="{Binding CompareDirect, Mode=TwoWay}"
+                                      IsEnabled="{Binding CanComparePaths}"
+                                      Margin="0,10,0,0" Foreground="{DynamicResource MdOnSurfaceBrush}" />
+                            <TextBlock Text="{Binding CurrentPathNote}" FontSize="11" Margin="0,4,0,0"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap"
+                                       Visibility="{Binding CurrentPathNote, Converter={StaticResource StringToVisibility}}" />
                             <TextBlock Text="{Binding PathNote}" FontSize="11" Margin="0,8,0,0"
                                        Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap"
                                        Visibility="{Binding PathNote, Converter={StaticResource StringToVisibility}}" />
@@ -1063,6 +1077,8 @@
                             <TextBlock Text="{Binding NativeStatus}" FontSize="11" Margin="0,6,0,0"
                                        Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" TextWrapping="Wrap"
                                        Visibility="{Binding NativeStatus, Converter={StaticResource StringToVisibility}}" />
+                            <TextBlock Text="{loc:Loc Key=additions.network.compare.currentTitle}" FontSize="12"
+                                       Style="{StaticResource EmphasisText}" Margin="0,10,0,0" />
                             <TextBlock Text="{loc:Loc Key=additions.network.native.empty}" FontSize="11" Margin="0,6,0,0"
                                        Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                        Visibility="{Binding ShowNoNativeResults, Converter={StaticResource BoolToVisibility}}" />
@@ -1097,6 +1113,68 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                            <TextBlock Text="{loc:Loc Key=additions.network.compare.directTitle}" FontSize="12"
+                                       Style="{StaticResource EmphasisText}" Margin="0,12,0,0"
+                                       Visibility="{Binding HasDirectResults, Converter={StaticResource BoolToVisibility}}" />
+                            <TextBlock Text="{loc:Loc Key=additions.network.compare.empty}" FontSize="11" Margin="0,6,0,0"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                       Visibility="{Binding ShowNoDirectResults, Converter={StaticResource BoolToVisibility}}" />
+                            <ItemsControl ItemsSource="{Binding DirectResults}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                                                BorderBrush="{DynamicResource MdOutlineVariantBrush}" BorderThickness="1"
+                                                CornerRadius="{StaticResource MdShapeSmall}" Padding="10,8" Margin="0,6,0,0">
+                                            <StackPanel>
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="*" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <TextBlock FontSize="12" Style="{StaticResource EmphasisText}">
+                                                        <Run Text="{Binding DisplayName, Mode=OneWay}" />
+                                                        <Run Text=" · " />
+                                                        <Run Text="{Binding Host, Mode=OneWay}" />
+                                                    </TextBlock>
+                                                    <TextBlock Grid.Column="1" Text="{Binding PathText}" FontSize="11"
+                                                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}" Margin="10,0,0,0" />
+                                                    <TextBlock Grid.Column="2" Text="{Binding OutcomeText}" FontSize="11"
+                                                               Foreground="{DynamicResource MdPrimaryBrush}" Margin="10,0,0,0" />
+                                                </Grid>
+                                                <TextBlock Text="{Binding Summary}" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding StagesText}" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap"
+                                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <StackPanel Visibility="{Binding HasComparisonRows, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Text="{loc:Loc Key=additions.network.compare.title}" FontSize="12"
+                                           Style="{StaticResource EmphasisText}" Margin="0,12,0,0" />
+                                <ItemsControl ItemsSource="{Binding ComparisonRows}">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                                                    BorderBrush="{DynamicResource MdOutlineVariantBrush}" BorderThickness="1"
+                                                    CornerRadius="{StaticResource MdShapeSmall}" Padding="10,8" Margin="0,6,0,0">
+                                                <StackPanel>
+                                                    <TextBlock FontSize="12" Style="{StaticResource EmphasisText}">
+                                                        <Run Text="{Binding DisplayName, Mode=OneWay}" />
+                                                        <Run Text=" · " />
+                                                        <Run Text="{Binding Host, Mode=OneWay}" />
+                                                    </TextBlock>
+                                                    <TextBlock Text="{Binding CurrentText}" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap" />
+                                                    <TextBlock Text="{Binding DirectText}" FontSize="11" Margin="0,2,0,0" TextWrapping="Wrap" />
+                                                    <TextBlock Text="{Binding DeltaText}" FontSize="11" Margin="0,2,0,0" TextWrapping="Wrap"
+                                                               Foreground="{DynamicResource MdPrimaryBrush}" />
+                                                </StackPanel>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource Card}" Margin="0,10,0,0">
@@ -1330,6 +1408,134 @@
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Key=additions.github.auth.title}" Style="{StaticResource SectionText}" />
+                            <TextBlock Text="{Binding AuthStatusText}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource MdOnSurfaceBrush}" />
+                            <TextBlock Text="{Binding AuthNote}" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <Button Content="{loc:Loc Key=additions.github.auth.start}" Command="{Binding StartAuthCommand}"
+                                        Style="{StaticResource GhostButton}" IsEnabled="{Binding IsAuthSupported}" />
+                                <Button Content="{loc:Loc Key=additions.github.auth.open}" Command="{Binding OpenVerificationCommand}"
+                                        Style="{StaticResource PrimaryButton}" Margin="8,0,0,0"
+                                        Visibility="{Binding IsAwaitingAuthorization, Converter={StaticResource BoolToVisibility}}" />
+                                <Button Content="{loc:Loc Key=additions.github.auth.poll}" Command="{Binding PollAuthCommand}"
+                                        Style="{StaticResource GhostButton}" Margin="8,0,0,0"
+                                        Visibility="{Binding IsAwaitingAuthorization, Converter={StaticResource BoolToVisibility}}" />
+                                <Button Content="{loc:Loc Key=additions.github.auth.signOut}" Command="{Binding SignOutCommand}"
+                                        Style="{StaticResource GhostButton}" Margin="8,0,0,0"
+                                        Visibility="{Binding IsGitHubConnected, Converter={StaticResource BoolToVisibility}}" />
+                                <ProgressBar Width="90" Height="4" Margin="12,0,0,0" IsIndeterminate="True"
+                                             Visibility="{Binding IsAuthBusy, Converter={StaticResource BoolToVisibility}}" />
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding IsAwaitingAuthorization, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Text="{loc:Loc Key=additions.github.auth.deviceCodeLabel}" FontSize="11" Margin="0,8,0,0"
+                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                                <TextBlock Text="{Binding DeviceUserCode}" FontSize="20" FontWeight="SemiBold" Margin="0,2,0,0"
+                                           Foreground="{DynamicResource MdPrimaryBrush}" />
+                                <TextBlock Text="{Binding VerificationUri}" FontSize="11" Margin="0,2,0,0" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Key=additions.github.authorized.title}" Style="{StaticResource SectionText}" />
+                            <TextBlock Text="{loc:Loc Key=additions.github.authorized.note}" FontSize="11" Margin="0,6,0,0"
+                                       TextWrapping="Wrap" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                            <TextBlock Text="{loc:Loc Key=additions.github.discussions.title}" FontSize="12"
+                                       Style="{StaticResource EmphasisText}" Margin="0,10,0,0" />
+                            <Button Content="{loc:Loc Key=additions.github.discussions.load}" Command="{Binding LoadDiscussionsCommand}"
+                                    IsEnabled="{Binding CanLoadDiscussions}" Style="{StaticResource GhostButton}"
+                                    HorizontalAlignment="Left" Margin="0,6,0,0" />
+                            <TextBlock Text="{Binding DiscussionStatus}" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                       Visibility="{Binding DiscussionStatus, Converter={StaticResource StringToVisibility}}" />
+                            <TextBlock Text="{loc:Loc Key=additions.github.discussions.empty}" FontSize="11" Margin="0,4,0,0"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                       Visibility="{Binding ShowNoDiscussions, Converter={StaticResource BoolToVisibility}}" />
+                            <ItemsControl ItemsSource="{Binding Discussions}">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                                                BorderBrush="{DynamicResource MdOutlineVariantBrush}" BorderThickness="1"
+                                                CornerRadius="{StaticResource MdShapeSmall}" Padding="10,8" Margin="0,6,0,0">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding PrimaryText}" FontSize="12" Style="{StaticResource EmphasisText}"
+                                                           TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding MetaText}" FontSize="11" Margin="0,3,0,0"
+                                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding BodyPreview}" FontSize="11" Margin="0,4,0,0"
+                                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap"
+                                                           Visibility="{Binding BodyPreview, Converter={StaticResource StringToVisibility}}" />
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <TextBlock Text="{loc:Loc Key=additions.github.compose.issueTitle}" FontSize="12"
+                                       Style="{StaticResource EmphasisText}" Margin="0,12,0,0" />
+                            <TextBox Text="{Binding IssueTitle, UpdateSourceTrigger=PropertyChanged}" Margin="0,6,0,0" />
+                            <TextBlock Text="{loc:Loc Key=additions.github.compose.bodyLabel}" FontSize="11" Margin="0,6,0,0"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                            <TextBox Text="{Binding IssueBody, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,0"
+                                     AcceptsReturn="True" TextWrapping="Wrap" MinHeight="56" />
+                            <CheckBox Content="{loc:Loc Key=additions.github.confirm.issue}" IsChecked="{Binding ConfirmIssueSubmit, Mode=TwoWay}"
+                                      Margin="0,6,0,0" Foreground="{DynamicResource MdOnSurfaceBrush}" />
+                            <Button Content="{loc:Loc Key=additions.github.compose.submitIssue}" Command="{Binding CreateIssueCommand}"
+                                    IsEnabled="{Binding CanCreateIssue}" Style="{StaticResource PrimaryButton}"
+                                    HorizontalAlignment="Left" Margin="0,6,0,0" />
+                            <TextBlock Text="{Binding IssueSubmitStatus}" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                       Visibility="{Binding IssueSubmitStatus, Converter={StaticResource StringToVisibility}}" />
+                            <TextBlock Text="{loc:Loc Key=additions.github.comment.title}" FontSize="12"
+                                       Style="{StaticResource EmphasisText}" Margin="0,12,0,0" />
+                            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                <TextBlock Text="{loc:Loc Key=additions.github.comment.issueNumber}" FontSize="11"
+                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}" VerticalAlignment="Center" />
+                                <TextBox Text="{Binding CommentIssueNumber, UpdateSourceTrigger=PropertyChanged}" Width="90" Margin="8,0,0,0" />
+                            </StackPanel>
+                            <TextBox Text="{Binding CommentBody, UpdateSourceTrigger=PropertyChanged}" Margin="0,6,0,0"
+                                     AcceptsReturn="True" TextWrapping="Wrap" MinHeight="48" />
+                            <CheckBox Content="{loc:Loc Key=additions.github.confirm.comment}" IsChecked="{Binding ConfirmCommentSubmit, Mode=TwoWay}"
+                                      Margin="0,6,0,0" Foreground="{DynamicResource MdOnSurfaceBrush}" />
+                            <Button Content="{loc:Loc Key=additions.github.comment.submit}" Command="{Binding CreateCommentCommand}"
+                                    IsEnabled="{Binding CanCommentIssue}" Style="{StaticResource PrimaryButton}"
+                                    HorizontalAlignment="Left" Margin="0,6,0,0" />
+                            <TextBlock Text="{Binding CommentStatus}" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                       Visibility="{Binding CommentStatus, Converter={StaticResource StringToVisibility}}" />
+                            <TextBlock Text="{loc:Loc Key=additions.github.manage.title}" FontSize="12"
+                                       Style="{StaticResource EmphasisText}" Margin="0,12,0,0" />
+                            <TextBlock Text="{loc:Loc Key=additions.github.manage.note}" FontSize="11" Margin="0,4,0,0"
+                                       TextWrapping="Wrap" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                <TextBlock Text="{loc:Loc Key=additions.github.comment.issueNumber}" FontSize="11"
+                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}" VerticalAlignment="Center" />
+                                <TextBox Text="{Binding ManageIssueNumber, UpdateSourceTrigger=PropertyChanged}" Width="90" Margin="8,0,0,0" />
+                            </StackPanel>
+                            <TextBlock Text="{loc:Loc Key=additions.github.compose.issueTitle}" FontSize="11" Margin="0,6,0,0"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                            <TextBox Text="{Binding ManageIssueTitle, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,0" />
+                            <TextBlock Text="{loc:Loc Key=additions.github.compose.bodyLabel}" FontSize="11" Margin="0,6,0,0"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                            <TextBox Text="{Binding ManageIssueBody, UpdateSourceTrigger=PropertyChanged}" Margin="0,4,0,0"
+                                     AcceptsReturn="True" TextWrapping="Wrap" MinHeight="56" />
+                            <CheckBox Content="{loc:Loc Key=additions.github.confirm.manage}" IsChecked="{Binding ConfirmManageSubmit, Mode=TwoWay}"
+                                      Margin="0,6,0,0" Foreground="{DynamicResource MdOnSurfaceBrush}" />
+                            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                <Button Content="{loc:Loc Key=additions.github.manage.update}" Command="{Binding UpdateIssueCommand}"
+                                        IsEnabled="{Binding CanManageIssue}" Style="{StaticResource PrimaryButton}" />
+                                <Button Content="{loc:Loc Key=additions.github.manage.close}" Command="{Binding CloseIssueCommand}"
+                                        IsEnabled="{Binding CanManageIssue}" Style="{StaticResource GhostButton}" Margin="8,0,0,0" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding ManageStatus}" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                       Visibility="{Binding ManageStatus, Converter={StaticResource StringToVisibility}}" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource Card}" Margin="0,10,0,0">

@@ -9,6 +9,7 @@ using Ecl.App.Tests.Support;
 using Ecl.App.ViewModels;
 using Ecl.Core;
 using Ecl.Core.Localization;
+using Ecl.Minecraft.GitHub;
 using Ecl.Minecraft.Instances;
 using Ecl.Minecraft.Network;
 using Xunit;
@@ -199,6 +200,11 @@ public sealed class AdditionPagesSixToNineTests
         Assert.All(page.Targets, target => Assert.True(target.IsSelected));
         Assert.Single(page.History);
 
+        Assert.Contains("代理", page.CurrentPathNote, StringComparison.Ordinal);
+        Assert.True(page.CanComparePaths);
+        Assert.False(page.CompareDirect);
+
+        // 未勾选对比时，只执行经宿主 HTTPS 网关的探测，不额外发起直连探测。
         await page.ProbeCommand.ExecuteAsync(null);
 
         var probe = Assert.Single(service.Commands, item => item.Command == "probe");
@@ -211,12 +217,26 @@ public sealed class AdditionPagesSixToNineTests
         Assert.Contains("http: success", page.Results[0].StagesText, StringComparison.Ordinal);
         Assert.Contains("ECL 宿主 HTTPS 网关", page.PathNote, StringComparison.Ordinal);
         Assert.Contains("不上传", page.PrivacyNote, StringComparison.Ordinal);
+        Assert.Empty(page.NativeResults);
+        Assert.Empty(native.RequestedTargetIds);
+        Assert.Contains("未发起直连对比", page.NativeStatus, StringComparison.Ordinal);
 
-        var nativeRow = Assert.Single(page.NativeResults);
-        Assert.Contains("直连", nativeRow.PathText, StringComparison.Ordinal);
+        // 由用户明确勾选对比后，分别探测当前业务路径与直连，两条路径的结果分开展示。
+        page.CompareDirect = true;
+        await page.ProbeCommand.ExecuteAsync(null);
+
+        Assert.Equal(2, page.NativeResults.Count);
+        Assert.Equal(2, page.DirectResults.Count);
+        Assert.Equal(2, page.ComparisonRows.Count);
+        var nativeRow = page.NativeResults[0];
+        Assert.Contains("代理", nativeRow.PathText, StringComparison.Ordinal);
         Assert.Contains("dns: success (4.2 ms)", nativeRow.StagesText, StringComparison.Ordinal);
-        Assert.Contains("原生分阶段探测完成", page.NativeStatus, StringComparison.Ordinal);
-        Assert.Equal(["mojang", "github"], native.RequestedTargetIds);
+        Assert.Contains("直连", page.DirectResults[0].PathText, StringComparison.Ordinal);
+        Assert.Contains("总耗时差", page.ComparisonRows[0].DeltaText, StringComparison.Ordinal);
+        Assert.Contains("路径对比完成", page.NativeStatus, StringComparison.Ordinal);
+        Assert.Contains("代理", page.NativeNote, StringComparison.Ordinal);
+        Assert.Contains("mojang", native.RequestedTargetIds);
+        Assert.Contains("github", native.RequestedTargetIds);
 
         await page.ClearHistoryCommand.ExecuteAsync(null);
         Assert.Empty(page.History);
@@ -381,6 +401,110 @@ public sealed class AdditionPagesSixToNineTests
     }
 
     [Fact]
+    public async Task GitHubProjectCenterPageConnectsAuthorizesAndSubmitsConfirmedActions()
+    {
+        var localizer = new JsonLocalizer(CultureInfo.GetCultureInfo("zh-CN"));
+        var service = new FakeAdditionFeatureService();
+        service.States["ecl.github-project-center"] = new AdditionFeatureState(true, true, true, "0.1.0", null, [])
+        {
+            GrantedCapabilities =
+            [
+                GitHubProjectCenterPageViewModel.AuthorizedReadCapability,
+                GitHubProjectCenterPageViewModel.AuthorizedWriteCapability,
+            ],
+        };
+        service.CommandResults[("ecl.github-project-center", "account")] =
+            Result<string?>.Ok("""{"connected":true,"login":"alice"}""");
+        service.CommandResults[("ecl.github-project-center", "discussions")] = Result<string?>.Ok(
+            """
+            {"repository":"hellokug2699/Ender-Craft-Launcher","discussions":[
+              {"id":"D1","number":5,"title":"Roadmap ideas","bodyPreview":"Discussion preview","category":"Ideas","author":"alice","url":"https://github.com/hellokug2699/Ender-Craft-Launcher/discussions/5"}
+            ]}
+            """);
+        service.CommandResults[("ecl.github-project-center", "create-issue")] = Result<string?>.Ok(
+            """{"repository":"hellokug2699/Ender-Craft-Launcher","issue":{"number":15,"title":"Bug","state":"open","htmlUrl":"https://github.com/hellokug2699/Ender-Craft-Launcher/issues/15"}}""");
+        service.CommandResults[("ecl.github-project-center", "create-comment")] = Result<string?>.Ok(
+            """{"repository":"hellokug2699/Ender-Craft-Launcher","issueNumber":7,"comment":{"id":99,"htmlUrl":"https://github.com/hellokug2699/Ender-Craft-Launcher/issues/7#issuecomment-99"}}""");
+        service.CommandResults[("ecl.github-project-center", "update-issue")] = Result<string?>.Ok(
+            """{"repository":"hellokug2699/Ender-Craft-Launcher","issue":{"number":7,"title":"New title","state":"open"}}""");
+        service.CommandResults[("ecl.github-project-center", "close-issue")] = Result<string?>.Ok(
+            """{"repository":"hellokug2699/Ender-Craft-Launcher","issue":{"number":7,"title":"New title","state":"closed"}}""");
+        var auth = new FakeGitHubAuthService();
+        var page = new GitHubProjectCenterPageViewModel(service, localizer, auth);
+
+        await page.ActivateAsync();
+        Assert.True(page.IsReady);
+        Assert.True(page.IsAuthSupported);
+        Assert.False(page.IsGitHubConnected);
+        Assert.False(page.CanCreateIssue);
+        Assert.False(page.CanLoadDiscussions);
+        Assert.Contains("未连接", page.AuthStatusText, StringComparison.Ordinal);
+
+        await page.LoadDiscussionsCommand.ExecuteAsync(null);
+        Assert.Contains("需要先连接 GitHub", page.DiscussionStatus, StringComparison.Ordinal);
+        Assert.DoesNotContain(service.Commands, item => item.Command == "discussions");
+
+        await page.StartAuthCommand.ExecuteAsync(null);
+        Assert.Equal("ABCD-EFGH", page.DeviceUserCode);
+        Assert.True(page.IsAwaitingAuthorization);
+        Assert.Contains("ABCD-EFGH", page.AuthStatusText, StringComparison.Ordinal);
+
+        auth.NextPoll = new GitHubAuthorizationPollResult(GitHubAuthorizationPollStatus.Connected);
+        await page.PollAuthCommand.ExecuteAsync(null);
+        Assert.True(page.IsGitHubConnected);
+        Assert.False(page.IsAwaitingAuthorization);
+        Assert.Contains("@alice", page.AuthStatusText, StringComparison.Ordinal);
+        Assert.True(page.CanLoadDiscussions);
+        Assert.True(page.CanCreateIssue);
+
+        await page.LoadDiscussionsCommand.ExecuteAsync(null);
+        var discussion = Assert.Single(page.Discussions);
+        Assert.Contains("#5 Roadmap ideas", discussion.PrimaryText, StringComparison.Ordinal);
+        Assert.Contains("Ideas", discussion.MetaText, StringComparison.Ordinal);
+        Assert.Contains("已加载 1 个 Discussion", page.DiscussionStatus, StringComparison.Ordinal);
+
+        // 未勾选确认前不得提交写入。
+        page.IssueTitle = "Bug";
+        page.IssueBody = "Details";
+        await page.CreateIssueCommand.ExecuteAsync(null);
+        Assert.Contains("请先勾选确认项", page.IssueSubmitStatus, StringComparison.Ordinal);
+        Assert.DoesNotContain(service.Commands, item => item.Command == "create-issue");
+
+        page.ConfirmIssueSubmit = true;
+        await page.CreateIssueCommand.ExecuteAsync(null);
+        var issueCommand = Assert.Single(service.Commands, item => item.Command == "create-issue");
+        Assert.Contains("\"title\":\"Bug\"", issueCommand.Payload, StringComparison.Ordinal);
+        Assert.Contains("已创建 Issue #15", page.IssueSubmitStatus, StringComparison.Ordinal);
+        Assert.False(page.ConfirmIssueSubmit);
+        Assert.Equal(string.Empty, page.IssueTitle);
+
+        page.CommentIssueNumber = "7";
+        page.CommentBody = "Thanks";
+        page.ConfirmCommentSubmit = true;
+        await page.CreateCommentCommand.ExecuteAsync(null);
+        Assert.Contains("Issue #7", page.CommentStatus, StringComparison.Ordinal);
+        var commentCommand = Assert.Single(service.Commands, item => item.Command == "create-comment");
+        Assert.Contains("\"issueNumber\":7", commentCommand.Payload, StringComparison.Ordinal);
+
+        page.ManageIssueNumber = "7";
+        page.ManageIssueTitle = "New title";
+        page.ManageIssueBody = "New body";
+        page.ConfirmManageSubmit = true;
+        await page.UpdateIssueCommand.ExecuteAsync(null);
+        Assert.Contains("已更新 Issue #7", page.ManageStatus, StringComparison.Ordinal);
+        Assert.False(page.ConfirmManageSubmit);
+
+        page.ConfirmManageSubmit = true;
+        await page.CloseIssueCommand.ExecuteAsync(null);
+        Assert.Contains("已关闭 Issue #7", page.ManageStatus, StringComparison.Ordinal);
+
+        await page.SignOutCommand.ExecuteAsync(null);
+        Assert.False(page.IsGitHubConnected);
+        Assert.Contains("已断开", page.AuthStatusText, StringComparison.Ordinal);
+        Assert.Empty(page.Discussions);
+    }
+
+    [Fact]
     public void ToolsCenterRegistersSixToNinePagesAndTemplates()
     {
         var catalog = ReadSource("src/ECL.App/ViewModels/ToolsCenterCatalog.cs");
@@ -404,6 +528,13 @@ public sealed class AdditionPagesSixToNineTests
         Assert.Contains("{Binding LoadReleasesCommand}", xaml, StringComparison.Ordinal);
         Assert.Contains("{Binding LoadPullsCommand}", xaml, StringComparison.Ordinal);
         Assert.Contains("{Binding ResolveCommand}", xaml, StringComparison.Ordinal);
+        Assert.Contains("{Binding StartAuthCommand}", xaml, StringComparison.Ordinal);
+        Assert.Contains("{Binding PollAuthCommand}", xaml, StringComparison.Ordinal);
+        Assert.Contains("{Binding LoadDiscussionsCommand}", xaml, StringComparison.Ordinal);
+        Assert.Contains("{Binding CreateIssueCommand}", xaml, StringComparison.Ordinal);
+        Assert.Contains("{Binding CreateCommentCommand}", xaml, StringComparison.Ordinal);
+        Assert.Contains("{Binding UpdateIssueCommand}", xaml, StringComparison.Ordinal);
+        Assert.Contains("{Binding CloseIssueCommand}", xaml, StringComparison.Ordinal);
         Assert.Contains("additions.page.installHint", xaml, StringComparison.Ordinal);
 
         var app = ReadSource("src/ECL.App/App.xaml.cs");
@@ -435,11 +566,77 @@ public sealed class AdditionPagesSixToNineTests
         return File.ReadAllText(path);
     }
 
+    private sealed class FakeGitHubAuthService : IGitHubAuthService
+    {
+        private bool _connected;
+
+        public bool IsSupported => true;
+
+        public string ClientId => GitHubAppDefaults.ClientId;
+
+        public GitHubAuthorizationPollResult NextPoll { get; set; } =
+            new(GitHubAuthorizationPollStatus.Pending, 5, "等待授权");
+
+        public Task<Result<GitHubDeviceAuthorization>> StartDeviceAuthorizationAsync(
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result<GitHubDeviceAuthorization>.Ok(new GitHubDeviceAuthorization(
+                "ABCD-EFGH",
+                "https://github.com/login/device",
+                900,
+                5,
+                DateTimeOffset.UtcNow.AddMinutes(15))));
+
+        public Task<Result<GitHubAuthorizationPollResult>> PollAuthorizationAsync(
+            CancellationToken cancellationToken = default)
+        {
+            if (NextPoll.Status == GitHubAuthorizationPollStatus.Connected)
+            {
+                _connected = true;
+            }
+
+            return Task.FromResult(Result<GitHubAuthorizationPollResult>.Ok(NextPoll));
+        }
+
+        public Task<Result<bool>> IsConnectedAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result<bool>.Ok(_connected));
+
+        public Task<Result> SignOutAsync(CancellationToken cancellationToken = default)
+        {
+            _connected = false;
+            return Task.FromResult(Result.Ok());
+        }
+
+        public Task<string?> GetValidAccessTokenAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult<string?>(_connected ? "host-only-token" : null);
+    }
+
     private sealed class FakeNativeNetworkDiagnostics : INetworkDiagnosticsService
     {
+        public static readonly NetworkPath CurrentProxyPath = new("proxy", new Uri("http://127.0.0.1:7890"));
+
         public IReadOnlyList<NetworkTarget> Targets { get; } = [];
 
         public List<string> RequestedTargetIds { get; } = [];
+
+        public NetworkPath ResolveCurrentPath() => CurrentProxyPath;
+
+        public async Task<Result<NetworkComparison>> CompareAsync(
+            IReadOnlyList<string>? targetIds = null,
+            NetworkProbeOptions? options = null,
+            CancellationToken cancellationToken = default)
+        {
+            var current = await RunAsync(targetIds, CurrentProxyPath, options, cancellationToken).ConfigureAwait(false);
+            var direct = await RunAsync(targetIds, NetworkPath.Direct, options, cancellationToken).ConfigureAwait(false);
+            Assert.True(current.IsSuccess);
+            Assert.True(direct.IsSuccess);
+            var pairs = current.Value!.Results
+                .Zip(direct.Value!.Results, (left, right) => new NetworkTargetComparison(
+                    left.TargetId, left.DisplayName, left.Host, left, right))
+                .ToArray();
+            var now = DateTimeOffset.UtcNow;
+            return Result<NetworkComparison>.Ok(new NetworkComparison(
+                now, now, CurrentProxyPath, current.Value!, direct.Value!, pairs));
+        }
 
         public Task<Result<NetworkDiagnosticsRun>> RunAsync(
             IReadOnlyList<string>? targetIds = null,
@@ -447,25 +644,29 @@ public sealed class AdditionPagesSixToNineTests
             NetworkProbeOptions? options = null,
             CancellationToken cancellationToken = default)
         {
+            var resolvedPath = path ?? ResolveCurrentPath();
             RequestedTargetIds.AddRange(targetIds ?? []);
             var now = DateTimeOffset.UtcNow;
-            var result = new NetworkTargetResult(
-                "github",
-                "GitHub API",
-                "api.github.com",
-                path ?? NetworkPath.Direct,
-                now,
-                [
-                    new NetworkStageResult("dns", NetworkStageStatus.Success, 4.2, "ok"),
-                    new NetworkStageResult("tcp", NetworkStageStatus.Success, 8.0, "ok"),
-                    new NetworkStageResult("tls", NetworkStageStatus.Success, 20.1, "ok"),
-                    new NetworkStageResult("http", NetworkStageStatus.Success, 50.0, "HTTP 200"),
-                ],
-                true,
-                200,
-                "已到达应用层（HTTP 200）。");
+            var extraProxyLatency = resolvedPath.IsDirect ? 0.0 : 12.0;
+            var results = (targetIds is null || targetIds.Count == 0 ? new[] { "github" } : targetIds)
+                .Select(id => new NetworkTargetResult(
+                    id,
+                    id == "github" ? "GitHub API" : "Mojang 版本元数据",
+                    id == "github" ? "api.github.com" : "launchermeta.mojang.com",
+                    resolvedPath,
+                    now,
+                    [
+                        new NetworkStageResult("dns", NetworkStageStatus.Success, 4.2, "ok"),
+                        new NetworkStageResult("tcp", NetworkStageStatus.Success, 8.0, "ok"),
+                        new NetworkStageResult("tls", NetworkStageStatus.Success, 20.1, "ok"),
+                        new NetworkStageResult("http", NetworkStageStatus.Success, 50.0 + extraProxyLatency, "HTTP 200"),
+                    ],
+                    true,
+                    200,
+                    "已到达应用层（HTTP 200）。"))
+                .ToArray();
             return Task.FromResult(Result<NetworkDiagnosticsRun>.Ok(
-                new NetworkDiagnosticsRun("native-run", now, now, path ?? NetworkPath.Direct, [result])));
+                new NetworkDiagnosticsRun("native-run", now, now, resolvedPath, results)));
         }
 
         public Task<Result<IReadOnlyList<NetworkDiagnosticsRun>>> ListHistoryAsync(

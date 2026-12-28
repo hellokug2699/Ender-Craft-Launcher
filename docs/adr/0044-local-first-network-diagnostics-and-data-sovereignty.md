@@ -144,3 +144,4 @@ ECL 的数据原则是：**ECL 不收集用户信息，用户数据均保存在�
 
 - 2026-11-03：初版。确定网络诊断作为独立 Addition；仅提供按需连通性与延迟检测，不实现主动测速；确立诊断数据本地保存、禁止自动回传及第三方通信透明边界。
 - 2026-11-03：维护者指示实施后进入 `Accepted + In Progress`。已在 Core 实现可复用的 DNS/TCP/TLS/HTTP 分阶段探测、代理路径标注、并发/超时/重复次数限制与本地历史（可清理）；Addition 打包与原生诊断页面尚未交付，未标记为 `Implemented`。证据见 [ADR 0041–0049 实施记录](../adr-0041-0049-implementation.md)。
+- 2026-12-28（阶段 1 收官记录）：Network Diagnostics `0.1.0` 已发布并写入签名目录；新增 `INetworkPathProvider`/`SettingsNetworkPathProvider` 解析当前业务路径（直连/系统代理/手动代理/配置无效），并由用户明确勾选发起 `CompareAsync` 分别沿当前路径与直连执行原生分阶段探测并展示总耗时差。隔离模块仍需宿主 HTTPS 网关，未做真实网络与实机桌面走查。证据见 [阶段 1 收官记录](../result/phase1-completion-20261228.md)。

@@ -3,12 +3,12 @@
 - Addition ID: `ecl.performance-profiler`
 - Type: `Feature`
 - Category: Performance
-- Registry Status: `In Development`
-- Current Version: 尚未发布
+- Registry Status: `Available`
+- Current Version: 0.1.0
 
 ## 概述
 
-按需启动的高级 Minecraft 性能分析能力，通过可替换 Profiler backend 捕获采样、Tick、线程与调用树证据。当前已实现隔离模块、本地 Profile 证据导入分析、由宿主管理的真实 JVM 实时采样（JFR backend）与原生页面，尚未上传 Release Asset。
+按需启动的高级 Minecraft 性能分析能力，通过可替换 Profiler backend 捕获采样、Tick、线程与调用树证据。当前已实现隔离模块、本地 Profile 证据导入分析、由宿主管理的真实 JVM 实时采样（JFR backend）与原生页面，并已发布。
 
 ## 功能范围
 
@@ -46,7 +46,7 @@
 
 - Core API Compatibility：`1.0.0`–`1.0.0`
 - 平台：`windows`（已在本机自动化测试中验证；JFR 工具调用通过可替换运行器测试）
-- Release Assets：暂无；本地打包产物与待发布说明见 `docs/result/phase1-priority-6-9-additions-20261227.md` 与 `docs/result/phase1-profiler-live-backend-20261227.md`
+- Release Assets：`additions-ecl.performance-profiler-0.1.0`（`ecl.performance-profiler-0.1.0.zip`），已写入签名 `additions/catalog.json`
 - License / Data Sources：`GPL-3.0-only`（JFR 为 JDK 自带工具，未捆绑 Spark 或第三方采样器）
 
 ## 相关文档
@@ -60,3 +60,4 @@
 - 2026-11-07：依据现有 ADR 与维护者确认的产品方向建立登记条目；尚无正式发布资产。
 - 2026-12-27：完成隔离模块、Profile 证据导入分析与原生页面；状态保持 `In Development`，待发布资产上传。
 - 2026-12-27（后续）：落地宿主受控实时 Profiler 会话能力（`ecl.instance.profiler.session`）与真实 JVM 实时采样 JFR backend、归一化证据与分块读取、原生页实时会话控制与自动化测试；Spark 实时桥接仍需游戏侧组件/许可确认，发布资产仍待上传。
+- 2026-12-28：发布 `ecl.performance-profiler 0.1.0` 至 GitHub Release `additions-ecl.performance-profiler-0.1.0` 并写入已签名 `additions/catalog.json`；状态更新为 `Available`。

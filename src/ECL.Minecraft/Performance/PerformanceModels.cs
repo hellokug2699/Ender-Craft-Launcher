@@ -77,7 +77,8 @@ public sealed record PerformanceMonitorSnapshot(
     string Reason,
     PerformanceSample? LastSample,
     string? SampleLogPath,
-    string? Warning);
+    string? Warning,
+    string? GameDirectory = null);
 
 public interface IPerformanceMonitorService
 {

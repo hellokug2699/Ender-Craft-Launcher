@@ -681,6 +681,24 @@ internal sealed class HostTransport : IDisposable
                 .ConfigureAwait(false)).Result;
         }
 
+        public async Task<AdditionHostOperationResult> ExecuteGitHubOperationAsync(
+            string operation,
+            string? payloadJson = null,
+            CancellationToken cancellationToken = default)
+        {
+            var argument = JsonSerializer.Serialize(
+                new AdditionGitHubArgument(operation, payloadJson),
+                AdditionRuntimeProtocol.JsonOptions);
+            var call = await transport
+                .CallHostRawAsync("github.project", null, null, argument, cancellationToken)
+                .ConfigureAwait(false);
+            return new AdditionHostOperationResult(
+                call.Result.Success,
+                call.Payload,
+                call.Result.ErrorCode,
+                call.Result.ErrorMessage);
+        }
+
         public async Task<AdditionHostOperationResult> ExecuteCredentialOperationAsync(
             string operation,
             string? payloadJson = null,
