@@ -98,7 +98,10 @@ public sealed class AdditionPagesTests
     {
         var localizer = new JsonLocalizer(CultureInfo.GetCultureInfo("zh-CN"));
         var service = new FakeAdditionFeatureService();
-        service.States["ecl.diagnostic-engine"] = new AdditionFeatureState(true, true, true, "0.1.0", null, []);
+        service.States["ecl.diagnostic-engine"] = new AdditionFeatureState(true, true, true, "0.1.0", null, [])
+        {
+            GrantedCapabilities = [DiagnosticEnginePageViewModel.DataReadCapabilityId],
+        };
         service.Files[("ecl.diagnostic-knowledge-base", "data/knowledge.json")] =
             ReadRepositoryData("additions/diagnostic-knowledge-base/data")["knowledge.json"];
         var report = new DiagnosticReport
@@ -160,7 +163,8 @@ public sealed class AdditionPagesTests
         Assert.Equal(("ecl.diagnostic-engine", "analyze"), (command.Id.Value, command.Command));
         Assert.Contains("\"instanceId\":\"demo\"", command.Payload, StringComparison.Ordinal);
         Assert.Contains("\"relativePath\":\"logs/latest.log\"", command.Payload, StringComparison.Ordinal);
-        Assert.Contains("knowledgeBaseJson", command.Payload, StringComparison.Ordinal);
+        // 页面不得代读知识库并注入 knowledgeBaseJson；必须由隔离模块按 ecl.additions.data.read 自读。
+        Assert.DoesNotContain("knowledgeBaseJson", command.Payload, StringComparison.Ordinal);
 
         Assert.Single(page.Findings);
         Assert.Equal("JVM 内存不足", page.Findings[0].Title);
@@ -171,17 +175,17 @@ public sealed class AdditionPagesTests
     }
 
     [Fact]
-    public async Task DiagnosticEnginePageLetsIsolatedModuleReadKnowledgeBaseWhenDataReadCapabilityGranted()
+    public async Task DiagnosticEnginePageDoesNotInjectKnowledgeBaseWhenDataReadCapabilityRevoked()
     {
         var localizer = new JsonLocalizer(CultureInfo.GetCultureInfo("zh-CN"));
         var service = new FakeAdditionFeatureService();
-        service.States["ecl.diagnostic-engine"] = new AdditionFeatureState(true, true, true, "0.1.0", null, [])
-        {
-            GrantedCapabilities = [DiagnosticEnginePageViewModel.DataReadCapabilityId],
-        };
+        service.States["ecl.diagnostic-engine"] = new AdditionFeatureState(true, true, true, "0.1.0", null, []);
+        service.Files[("ecl.diagnostic-knowledge-base", "data/knowledge.json")] =
+            ReadRepositoryData("additions/diagnostic-knowledge-base/data")["knowledge.json"];
         service.CommandResults[("ecl.diagnostic-engine", "analyze")] = Result<string?>.Ok(
             """
-            {"schemaVersion":2,"reportId":"r1","generatedAtUtc":"2026-12-26T12:00:00Z","findings":[],"overallConfidence":"undetermined","warnings":[]}
+            {"schemaVersion":2,"reportId":"r1","generatedAtUtc":"2026-12-26T12:00:00Z","findings":[],"overallConfidence":"undetermined",
+             "warnings":["未获读取已安装诊断知识库的授权，仅完成日志解析与环境/事实整理。"]}
             """);
         var instances = new FakeInstanceService();
         instances.Instances.Add(new Ecl.Minecraft.Instances.GameInstance
@@ -194,12 +198,17 @@ public sealed class AdditionPagesTests
         var page = new DiagnosticEnginePageViewModel(instances, service, localizer);
 
         await page.ActivateAsync();
+        Assert.Contains("1.0.0", page.KnowledgeBaseStatus, StringComparison.Ordinal);
+        Assert.Contains("ecl.additions.data.read", page.KnowledgeBaseStatus, StringComparison.Ordinal);
+        Assert.Contains("不会使用知识库", page.KnowledgeBaseStatus, StringComparison.Ordinal);
+
         await page.AnalyzeCommand.ExecuteAsync(null);
 
         var command = Assert.Single(service.Commands);
         Assert.Equal("analyze", command.Command);
         Assert.Contains("\"instanceId\":\"demo\"", command.Payload, StringComparison.Ordinal);
         Assert.DoesNotContain("knowledgeBaseJson", command.Payload, StringComparison.Ordinal);
+        Assert.Contains("未获读取已安装诊断知识库的授权", page.Warnings, StringComparison.Ordinal);
     }
 
     [Fact]

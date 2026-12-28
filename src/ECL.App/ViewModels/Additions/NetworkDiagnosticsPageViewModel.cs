@@ -26,6 +26,7 @@ public sealed partial class NetworkDiagnosticsPageViewModel : ObservableObject
     private readonly ILocalizer _localizer;
     private readonly INetworkDiagnosticsService? _nativeDiagnostics;
     private NetworkPath? _currentPath;
+    private bool _comparisonAttempted;
 
     public NetworkDiagnosticsPageViewModel(
         IAdditionFeatureService additions,
@@ -37,7 +38,6 @@ public sealed partial class NetworkDiagnosticsPageViewModel : ObservableObject
         _additions = additions;
         _localizer = localizer;
         _nativeDiagnostics = nativeDiagnostics;
-        _showNativeStages = nativeDiagnostics is not null;
         _availabilityText = localizer.Get("tools.additions.status.loading");
         _status = string.Empty;
         _nativeStatus = string.Empty;
@@ -80,9 +80,6 @@ public sealed partial class NetworkDiagnosticsPageViewModel : ObservableObject
     private string _privacyNote = string.Empty;
 
     [ObservableProperty]
-    private bool _showNativeStages;
-
-    [ObservableProperty]
     private string _nativeStatus = string.Empty;
 
     [ObservableProperty]
@@ -111,6 +108,13 @@ public sealed partial class NetworkDiagnosticsPageViewModel : ObservableObject
 
     public bool HasComparisonRows => ComparisonRows.Count > 0;
 
+    /// <summary>
+    /// 仅当用户明确发起路径对比（含进行中与失败状态）或已有原生结果时显示原生分阶段/对比区；
+    /// 未勾选对比或直连模式下不保留空区块与诱导性说明。
+    /// </summary>
+    public bool ShowNativeStages =>
+        _comparisonAttempted || HasNativeResults || HasDirectResults || HasComparisonRows;
+
     public bool HasHistory => History.Count > 0;
 
     public bool ShowNoHistory => !HasHistory;
@@ -123,6 +127,7 @@ public sealed partial class NetworkDiagnosticsPageViewModel : ObservableObject
         ComparisonRows.Clear();
         History.Clear();
         Targets.Clear();
+        _comparisonAttempted = false;
         RaiseFlags();
         IsReady = false;
         ShowInstallHint = false;
@@ -215,6 +220,7 @@ public sealed partial class NetworkDiagnosticsPageViewModel : ObservableObject
         NativeResults.Clear();
         DirectResults.Clear();
         ComparisonRows.Clear();
+        _comparisonAttempted = false;
         RaiseFlags();
         NativeStatus = string.Empty;
         Status = _localizer.Get("additions.network.status.running");
@@ -298,6 +304,7 @@ public sealed partial class NetworkDiagnosticsPageViewModel : ObservableObject
         NativeResults.Clear();
         DirectResults.Clear();
         ComparisonRows.Clear();
+        _comparisonAttempted = true;
         RaiseFlags();
         NativeStatus = _localizer.Get("additions.network.native.running");
         NativeNote = _currentPath is null
@@ -475,6 +482,7 @@ public sealed partial class NetworkDiagnosticsPageViewModel : ObservableObject
         OnPropertyChanged(nameof(HasDirectResults));
         OnPropertyChanged(nameof(ShowNoDirectResults));
         OnPropertyChanged(nameof(HasComparisonRows));
+        OnPropertyChanged(nameof(ShowNativeStages));
         OnPropertyChanged(nameof(HasHistory));
         OnPropertyChanged(nameof(ShowNoHistory));
     }

@@ -77,6 +77,11 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>
+    <!-- ADR 0032：Additions 官方目录公钥用于验证目录签名；本地 build 输出也必须随带，避免扩展管理误报缺少公钥。 -->
+    <Content Include="..\..\build\additions-trust.json" Link="additions-trust.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
   </ItemGroup>
 
   <ItemGroup>

@@ -194,7 +194,8 @@ public sealed class AdditionPagesSixToNineTests
         await page.ActivateAsync();
 
         Assert.True(page.IsReady);
-        Assert.True(page.ShowNativeStages);
+        // 未发起对比前不显示原生分阶段/对比区（直连或未勾选时不出现空区块）。
+        Assert.False(page.ShowNativeStages);
         Assert.Contains("DNS", page.NativeNote, StringComparison.Ordinal);
         Assert.Equal(2, page.Targets.Count);
         Assert.All(page.Targets, target => Assert.True(target.IsSelected));
@@ -219,6 +220,7 @@ public sealed class AdditionPagesSixToNineTests
         Assert.Contains("不上传", page.PrivacyNote, StringComparison.Ordinal);
         Assert.Empty(page.NativeResults);
         Assert.Empty(native.RequestedTargetIds);
+        Assert.False(page.ShowNativeStages);
         Assert.Contains("未发起直连对比", page.NativeStatus, StringComparison.Ordinal);
 
         // 由用户明确勾选对比后，分别探测当前业务路径与直连，两条路径的结果分开展示。
@@ -228,6 +230,7 @@ public sealed class AdditionPagesSixToNineTests
         Assert.Equal(2, page.NativeResults.Count);
         Assert.Equal(2, page.DirectResults.Count);
         Assert.Equal(2, page.ComparisonRows.Count);
+        Assert.True(page.ShowNativeStages);
         var nativeRow = page.NativeResults[0];
         Assert.Contains("代理", nativeRow.PathText, StringComparison.Ordinal);
         Assert.Contains("dns: success (4.2 ms)", nativeRow.StagesText, StringComparison.Ordinal);
@@ -237,6 +240,14 @@ public sealed class AdditionPagesSixToNineTests
         Assert.Contains("代理", page.NativeNote, StringComparison.Ordinal);
         Assert.Contains("mojang", native.RequestedTargetIds);
         Assert.Contains("github", native.RequestedTargetIds);
+
+        // 对比失败时仍显示原生分阶段区域与失败原因，而不是把错误藏在隐藏区块里。
+        native.FailComparison = true;
+        await page.ProbeCommand.ExecuteAsync(null);
+        Assert.Empty(page.NativeResults);
+        Assert.Empty(page.ComparisonRows);
+        Assert.True(page.ShowNativeStages);
+        Assert.Contains("原生分阶段探测失败", page.NativeStatus, StringComparison.Ordinal);
 
         await page.ClearHistoryCommand.ExecuteAsync(null);
         Assert.Empty(page.History);
@@ -505,6 +516,22 @@ public sealed class AdditionPagesSixToNineTests
     }
 
     [Fact]
+    public void ShellEntersSettingsBeforeSwitchingToAdditionsManagement()
+    {
+        var shell = ReadSource("src/ECL.App/Shell/ShellViewModel.cs");
+        var start = shell.IndexOf("private void OpenAdditionsManagement()", StringComparison.Ordinal);
+        Assert.True(start >= 0);
+        var end = shell.IndexOf("\n    }", start, StringComparison.Ordinal);
+        Assert.True(end > start);
+        var method = shell[start..end];
+
+        var activateSettings = method.IndexOf("ActivateDestination(\"settings\")", StringComparison.Ordinal);
+        var activateAdditions = method.IndexOf("TryActivate(SettingsPageKeys.Additions)", StringComparison.Ordinal);
+        Assert.True(activateSettings >= 0);
+        Assert.True(activateAdditions > activateSettings);
+    }
+
+    [Fact]
     public void ToolsCenterRegistersSixToNinePagesAndTemplates()
     {
         var catalog = ReadSource("src/ECL.App/ViewModels/ToolsCenterCatalog.cs");
@@ -528,6 +555,7 @@ public sealed class AdditionPagesSixToNineTests
         Assert.Contains("{Binding LoadReleasesCommand}", xaml, StringComparison.Ordinal);
         Assert.Contains("{Binding LoadPullsCommand}", xaml, StringComparison.Ordinal);
         Assert.Contains("{Binding ResolveCommand}", xaml, StringComparison.Ordinal);
+        Assert.Contains("Visibility=\"{Binding ShowNativeStages, Converter={StaticResource BoolToVisibility}}\"", xaml, StringComparison.Ordinal);
         Assert.Contains("{Binding StartAuthCommand}", xaml, StringComparison.Ordinal);
         Assert.Contains("{Binding PollAuthCommand}", xaml, StringComparison.Ordinal);
         Assert.Contains("{Binding LoadDiscussionsCommand}", xaml, StringComparison.Ordinal);
@@ -618,6 +646,8 @@ public sealed class AdditionPagesSixToNineTests
 
         public List<string> RequestedTargetIds { get; } = [];
 
+        public bool FailComparison { get; set; }
+
         public NetworkPath ResolveCurrentPath() => CurrentProxyPath;
 
         public async Task<Result<NetworkComparison>> CompareAsync(
@@ -625,6 +655,11 @@ public sealed class AdditionPagesSixToNineTests
             NetworkProbeOptions? options = null,
             CancellationToken cancellationToken = default)
         {
+            if (FailComparison)
+            {
+                return Result<NetworkComparison>.Fail("network.probe_failed", "模拟对比失败");
+            }
+
             var current = await RunAsync(targetIds, CurrentProxyPath, options, cancellationToken).ConfigureAwait(false);
             var direct = await RunAsync(targetIds, NetworkPath.Direct, options, cancellationToken).ConfigureAwait(false);
             Assert.True(current.IsSuccess);

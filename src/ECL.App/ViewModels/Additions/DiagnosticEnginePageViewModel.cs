@@ -18,8 +18,9 @@ namespace Ecl.App.ViewModels;
 
 /// <summary>
 /// 工具中心「诊断引擎（扩展）」原生页（P1 优先级 3）：通过 <see cref="IAdditionFeatureService"/>
-/// 调用隔离宿主中的 <c>ecl.diagnostic-engine</c> 模块；若诊断知识库 Data Addition 可用，
-/// 则把其 JSON 作为命令参数传入，页面本身不解析实例目录、不联网、不伪造规则结论。
+/// 调用隔离宿主中的 <c>ecl.diagnostic-engine</c> 模块；页面不替隔离模块读取知识库数据、
+/// 不解析实例目录、不联网、不伪造规则结论。已安装知识库仅在隔离模块获得
+/// <c>ecl.additions.data.read</c> 授权后由模块经受控数据接口自行读取，页面只展示其状态摘要。
 /// </summary>
 public sealed partial class DiagnosticEnginePageViewModel : ObservableObject
 {
@@ -84,6 +85,9 @@ public sealed partial class DiagnosticEnginePageViewModel : ObservableObject
     [ObservableProperty]
     private string _uncertainty = string.Empty;
 
+    [ObservableProperty]
+    private string _warnings = string.Empty;
+
     public bool HasFindings => Findings.Count > 0;
 
     public bool ShowNoFindings => !HasFindings;
@@ -94,6 +98,7 @@ public sealed partial class DiagnosticEnginePageViewModel : ObservableObject
         RaiseFindingFlags();
         Summary = string.Empty;
         Uncertainty = string.Empty;
+        Warnings = string.Empty;
         IsReady = false;
         ShowInstallHint = false;
 
@@ -175,26 +180,13 @@ public sealed partial class DiagnosticEnginePageViewModel : ObservableObject
         Status = _localizer.Get("additions.diagnostic.status.running");
         try
         {
-            string? knowledgeJson = null;
-            if (!_canSelfReadKnowledgeBase)
-            {
-                // 扩展未获 additions.data.read 授权时，由宿主页面读取已校验数据文件并作为命令输入传入；
-                // 已获授权时交由隔离模块自行按 targets 读取，避免页面代替扩展绕过能力边界。
-                var knowledgeBase = await _additions
-                    .ReadDataFileAsync(KnowledgeBaseAdditionId, "data/knowledge.json")
-                    .ConfigureAwait(true);
-                if (knowledgeBase.IsSuccess)
-                {
-                    knowledgeJson = Encoding.UTF8.GetString(knowledgeBase.Value!);
-                }
-            }
-
+            // 知识库读取必须由隔离模块通过 ecl.additions.data.read 自行完成；页面不得代替扩展读取后
+            // 作为 knowledgeBaseJson 注入，否则撤销该可选能力后仍会得到规则结论、绕过授权边界。
             var payload = JsonSerializer.Serialize(
                 new
                 {
                     instanceId = SelectedInstance.Id,
                     relativePath = LogRelativePath.Trim().Replace('\\', '/'),
-                    knowledgeBaseJson = knowledgeJson,
                 },
                 EclJson.Default);
             var result = await _additions
@@ -207,6 +199,7 @@ public sealed partial class DiagnosticEnginePageViewModel : ObservableObject
                 RaiseFindingFlags();
                 Summary = string.Empty;
                 Uncertainty = string.Empty;
+                Warnings = string.Empty;
                 return;
             }
 
@@ -256,10 +249,15 @@ public sealed partial class DiagnosticEnginePageViewModel : ObservableObject
 
             var loaded = KnowledgeBaseLoader.Load(Encoding.UTF8.GetString(data.Value!), "data/knowledge.json");
             KnowledgeBaseStatus = loaded.IsSuccess
-                ? _localizer.Get(
-                    "additions.diagnostic.kb.loaded",
-                    loaded.Value!.KnowledgeVersion,
-                    loaded.Value.EnabledRuleCount)
+                ? _canSelfReadKnowledgeBase
+                    ? _localizer.Get(
+                        "additions.diagnostic.kb.loaded",
+                        loaded.Value!.KnowledgeVersion,
+                        loaded.Value.EnabledRuleCount)
+                    : _localizer.Get(
+                        "additions.diagnostic.kb.capabilityRequired",
+                        loaded.Value!.KnowledgeVersion,
+                        loaded.Value.EnabledRuleCount)
                 : _localizer.Get("additions.diagnostic.kb.unavailable");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -298,6 +296,9 @@ public sealed partial class DiagnosticEnginePageViewModel : ObservableObject
         RaiseFindingFlags();
         Summary = _localizer.Get("diagnostics.summary", report.Findings.Count, ConfidenceText(report.OverallConfidence));
         Uncertainty = report.UncertaintyNote ?? string.Empty;
+        Warnings = report.Warnings.Count == 0
+            ? string.Empty
+            : string.Join(Environment.NewLine, report.Warnings);
         Status = report.Findings.Count == 0
             ? _localizer.Get("additions.diagnostic.status.noFindings")
             : _localizer.Get("additions.diagnostic.status.completed", report.Findings.Count, ConfidenceText(report.OverallConfidence));

@@ -833,8 +833,13 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     /// <summary>设置 → 扩展管理（Multiplayer 卡片的可行管理入口）。</summary>
     private void OpenAdditionsManagement()
     {
-        _settings.Navigation.TryActivate(SettingsPageKeys.Additions);
+        // 先进入设置目的地（其激活会把设置重置到默认“常规”），再切到扩展管理；
+        // 反向顺序会被 ActivateDestination 的默认重置覆盖，导致落在常规页。
         ActivateDestination("settings");
+        if (!_settings.Navigation.TryActivate(SettingsPageKeys.Additions))
+        {
+            _logger.LogWarning("无法激活设置页：{PageKey}", SettingsPageKeys.Additions);
+        }
     }
 
     /// <summary>

@@ -853,6 +853,44 @@ public sealed record JfrEvidence(
 
 public sealed record JfrSample(string? Timestamp, string Thread, IReadOnlyList<string> Stack);
 
+/// <summary>
+/// <c>jfr print --json</c> 输出结构补齐（JDK 17 起顶层为 <c>{"recording":{"events":[...]}}</c>，
+/// 旧版/测试夹具也可能直接输出顶层 <c>events</c>）：两种结构都按事件数组处理。
+/// </summary>
+internal static class JfrJsonOutput
+{
+    public static bool TryGetEvents(JsonElement root, out JsonElement events)
+    {
+        events = default;
+        if (root.ValueKind != JsonValueKind.Object)
+        {
+            return false;
+        }
+
+        if (root.TryGetProperty("events", out var direct) && direct.ValueKind == JsonValueKind.Array)
+        {
+            events = direct;
+            return true;
+        }
+
+        if (root.TryGetProperty("recording", out var recording) &&
+            recording.ValueKind == JsonValueKind.Object &&
+            recording.TryGetProperty("events", out var nested) &&
+            nested.ValueKind == JsonValueKind.Array)
+        {
+            events = nested;
+            return true;
+        }
+
+        return false;
+    }
+
+    public static bool HasRecording(JsonElement root) =>
+        root.ValueKind == JsonValueKind.Object &&
+        root.TryGetProperty("recording", out var recording) &&
+        recording.ValueKind == JsonValueKind.Object;
+}
+
 /// <summary>解析 <c>jfr print --json</c> 的 CPU 采样事件并归一化为 ECL 证据样本。</summary>
 public static class JfrEvidenceBuilder
 {
@@ -870,11 +908,15 @@ public static class JfrEvidenceBuilder
         try
         {
             using var document = JsonDocument.Parse(json);
-            if (document.RootElement.ValueKind != JsonValueKind.Object ||
-                !document.RootElement.TryGetProperty("events", out var events) ||
-                events.ValueKind != JsonValueKind.Array)
+            if (!JfrJsonOutput.TryGetEvents(document.RootElement, out var events))
             {
-                return Result<JfrEvidence>.Fail("profiler.jfr_parse_failed", "JFR 解析输出不包含 events 数组。");
+                return JfrJsonOutput.HasRecording(document.RootElement)
+                    ? Result<JfrEvidence>.Fail(
+                        "profiler.jfr_no_samples",
+                        "JFR 录制未产生 CPU 采样事件；请确认实例正在运行并且 JDK 支持 JFR（Java 11+）。")
+                    : Result<JfrEvidence>.Fail(
+                        "profiler.jfr_parse_failed",
+                        "JFR 解析输出不包含 events 数组（顶层或 recording.events）。");
             }
 
             var samples = new List<JfrSample>();

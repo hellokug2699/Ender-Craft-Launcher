@@ -12,10 +12,12 @@ namespace Ecl.Tests.Additions;
 /// <summary>真实 JVM 实时采样 backend（JFR）的编排、证据归一化与隔离模块端到端会话测试。</summary>
 public sealed class PerformanceProfilerLiveSessionTests
 {
+    // JDK 17 的 jfr print --json 顶层为 recording.events；真实采样输出无根级 events。
     private const string JfrPrintFixture = """
         {
-          "recording": { "startTime": "2026-12-27T15:00:00Z" },
-          "events": [
+          "recording": {
+            "startTime": "2026-12-27T15:00:00Z",
+            "events": [
             {
               "type": "jdk.ExecutionSample",
               "values": {
@@ -42,9 +44,40 @@ public sealed class PerformanceProfilerLiveSessionTests
               }
             },
             { "type": "jdk.CPULoad", "values": { } }
-          ]
+            ]
+          }
         }
         """;
+
+    [Fact]
+    public void EvidenceParserAcceptsRecordingWrapperAndLegacyTopLevelAndReportsEmptyRecording()
+    {
+        const string nested = """
+            {"recording":{"events":[
+              {"type":"jdk.ExecutionSample","values":{"sampledThread":{"javaName":"Server thread"},"stackTrace":{"frames":[
+                {"method":{"type":{"name":"net/minecraft/server/MinecraftServer"},"name":"tick"}}]}}}
+            ]}}
+            """;
+        var wrapped = JfrEvidenceBuilder.Parse(nested, "inst-a", maxSamples: 100, maxStackFrames: 16);
+        Assert.True(wrapped.IsSuccess, wrapped.Error?.ToString());
+        var sample = Assert.Single(wrapped.Value!.Samples);
+        Assert.Equal("Server thread", sample.Thread);
+        Assert.Contains("net.minecraft.server.MinecraftServer.tick", sample.Stack);
+
+        const string legacy = """
+            {"recording":{"startTime":"2026-12-27T15:00:00Z"},"events":[
+              {"type":"jdk.ExecutionSample","values":{"sampledThread":{"javaName":"Render thread"},"stackTrace":{"frames":[
+                {"method":{"type":{"name":"net/minecraft/client/Minecraft"},"name":"run"}}]}}}
+            ]}
+            """;
+        var topLevel = JfrEvidenceBuilder.Parse(legacy, "inst-a", maxSamples: 100, maxStackFrames: 16);
+        Assert.True(topLevel.IsSuccess, topLevel.Error?.ToString());
+        Assert.Equal("Render thread", Assert.Single(topLevel.Value!.Samples).Thread);
+
+        var empty = JfrEvidenceBuilder.Parse("""{"recording":{"events":[]}}""", "inst-a", maxSamples: 100, maxStackFrames: 16);
+        Assert.False(empty.IsSuccess);
+        Assert.Equal("profiler.jfr_no_samples", empty.Error?.Code);
+    }
 
     [Fact]
     public async Task JfrBackendStartsStopsNormalizesEvidenceAndReadsChunks()

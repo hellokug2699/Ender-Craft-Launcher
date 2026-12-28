@@ -30,6 +30,52 @@ public sealed class GameTickTelemetryTests
     }
 
     [Fact]
+    public void ParserReadsJdk17RecordingWrapperAndIsoDuration()
+    {
+        const string json = """
+            {
+              "recording": {
+                "events": [
+                  {
+                    "type": "minecraft.ServerTickTime",
+                    "values": {
+                      "startTime": "2026-12-28T10:31:35.983287133+08:00",
+                      "duration": "PT0S",
+                      "averageTickDuration": "PT0.004629773S"
+                    }
+                  },
+                  {
+                    "type": "minecraft.ServerTickTime",
+                    "values": {
+                      "startTime": "2026-12-28T10:31:36.981318105+08:00",
+                      "duration": "PT0S",
+                      "averageTickDuration": "PT0.050000000S"
+                    }
+                  },
+                  {
+                    "type": "minecraft.ServerTickTime",
+                    "values": {
+                      "startTime": "2026-12-28T10:31:37.979716002+08:00",
+                      "averageTickDuration": "not-a-duration"
+                    }
+                  }
+                ]
+              }
+            }
+            """;
+
+        var parsed = JfrTickEvidenceBuilder.Parse(json, maxSamples: 100);
+
+        Assert.True(parsed.IsSuccess, parsed.Error?.ToString());
+        Assert.Equal(2, parsed.Value!.Count);
+        Assert.Equal(4.63, parsed.Value[0].Mspt);
+        Assert.Equal(20, parsed.Value[0].Tps);
+        Assert.Equal(50, parsed.Value[1].Mspt);
+        Assert.Equal(20, parsed.Value[1].Tps);
+        Assert.Equal(DateTimeOffset.Parse("2026-12-28T10:31:35.983287133+08:00"), parsed.Value[0].Timestamp);
+    }
+
+    [Fact]
     public void ParserFailsExplicitlyWhenVersionHasNoServerTickEvent()
     {
         var parsed = JfrTickEvidenceBuilder.Parse(

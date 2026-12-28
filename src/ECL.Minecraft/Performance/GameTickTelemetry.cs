@@ -3,6 +3,7 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Xml;
 using Ecl.Core;
 using Ecl.Core.Json;
 using Microsoft.Extensions.Logging;
@@ -360,13 +361,11 @@ public static class JfrTickEvidenceBuilder
         try
         {
             using var document = JsonDocument.Parse(json);
-            if (document.RootElement.ValueKind != JsonValueKind.Object ||
-                !document.RootElement.TryGetProperty("events", out var events) ||
-                events.ValueKind != JsonValueKind.Array)
+            if (!JfrJsonOutput.TryGetEvents(document.RootElement, out var events))
             {
                 return Result<IReadOnlyList<GameTickSample>>.Fail(
                     "telemetry.jfr_parse_failed",
-                    "Tick JFR 解析输出不包含 events 数组。");
+                    "Tick JFR 解析输出不包含 events 数组（顶层或 recording.events）。");
             }
 
             var samples = new List<GameTickSample>();
@@ -433,6 +432,43 @@ public static class JfrTickEvidenceBuilder
             return mspt is > 0 and <= 60_000;
         }
 
+        // JDK 17 的 jfr print 会把 Java Duration 输出为 ISO-8601 字符串（例如 "PT0.004629773S"）。
+        if (values.TryGetProperty("averageTickDuration", out var durationElement))
+        {
+            if (durationElement.ValueKind == JsonValueKind.String &&
+                TryParseIsoDuration(durationElement.GetString(), out var duration))
+            {
+                mspt = duration.TotalMilliseconds;
+                return mspt is > 0 and <= 60_000;
+            }
+
+            if (durationElement.ValueKind == JsonValueKind.Number &&
+                durationElement.TryGetDouble(out var durationNanos))
+            {
+                mspt = durationNanos / 1_000_000d;
+                return mspt is > 0 and <= 60_000;
+            }
+        }
+
         return false;
+    }
+
+    private static bool TryParseIsoDuration(string? text, out TimeSpan duration)
+    {
+        duration = default;
+        if (string.IsNullOrWhiteSpace(text) || text[0] != 'P')
+        {
+            return false;
+        }
+
+        try
+        {
+            duration = XmlConvert.ToTimeSpan(text);
+            return true;
+        }
+        catch (Exception exception) when (exception is FormatException or OverflowException)
+        {
+            return false;
+        }
     }
 }

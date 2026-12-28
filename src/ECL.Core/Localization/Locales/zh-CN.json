@@ -3348,5 +3348,6 @@
   "additions.native_ui.loadFailed": "加载原生界面失败：{0}",
   "additions.native_ui.invalid": "原生界面文档无效：{0}",
   "additions.native_ui.actionFailed": "原生界面操作失败：{0}",
-  "additions.native_ui.actionCompleted": "操作 {0} 已完成。"
+  "additions.native_ui.actionCompleted": "操作 {0} 已完成。",
+  "additions.diagnostic.kb.capabilityRequired": "已安装诊断知识库 {0}（启用 {1} 条规则），但未授予读取能力 ecl.additions.data.read；诊断引擎不会使用知识库，仅基于日志事实分析。"
 }
