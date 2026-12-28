@@ -617,6 +617,46 @@ internal sealed class HostTransport : IDisposable
                 .ConfigureAwait(false)).Result;
         }
 
+        public async Task<AdditionHostLogSessionResult> ReadLogSessionAsync(
+            string instanceId,
+            string sessionId,
+            string sourceKind,
+            string? artifactId,
+            int maxBytes,
+            CancellationToken cancellationToken = default)
+        {
+            var argument = JsonSerializer.Serialize(
+                new AdditionLogSessionArgument(instanceId, sessionId, sourceKind, artifactId, maxBytes),
+                AdditionRuntimeProtocol.JsonOptions);
+            var call = await transport
+                .CallHostRawAsync("instance.log-session.read", null, null, argument, cancellationToken)
+                .ConfigureAwait(false);
+            if (!call.Result.Success)
+            {
+                return new AdditionHostLogSessionResult(false, call.Result.ErrorCode, call.Result.ErrorMessage);
+            }
+
+            AdditionLogSessionMetadata? metadata = null;
+            if (!string.IsNullOrWhiteSpace(call.Payload))
+            {
+                try
+                {
+                    metadata = JsonSerializer.Deserialize<AdditionLogSessionMetadata>(
+                        call.Payload,
+                        AdditionRuntimeProtocol.JsonOptions);
+                }
+                catch (JsonException exception)
+                {
+                    return new AdditionHostLogSessionResult(
+                        false,
+                        "log_sessions.response_invalid",
+                        $"会话日志响应元数据无法解析：{exception.Message}");
+                }
+            }
+
+            return new AdditionHostLogSessionResult(true, Content: call.Result.Content, Metadata: metadata);
+        }
+
         public async Task<AdditionHostOperationResult> WriteInstanceFileAsync(
             string instanceId,
             string relativePath,

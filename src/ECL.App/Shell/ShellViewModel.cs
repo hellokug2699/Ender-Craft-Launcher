@@ -164,6 +164,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _home.Launch.OpenLogSession = OpenLogSession;
         // logs.md §7.2：实例工作区快捷入口打开同一个 Logs Workspace 并按实例筛选。
         _logs.InspectorSelectionChanged += OnLogsInspectorSelectionChanged;
+        // 日志工作区「用诊断引擎分析此会话」：只传实例与会话标识，不传日志正文。
+        _logs.OpenDiagnosis = (instanceId, sessionId) => _ = OpenDiagnosisForSessionAsync(instanceId, sessionId);
         // home.md §5.3：Multiplayer 卡片的管理入口进入设置 → 扩展管理。
         _home.OpenAdditionsManagement = OpenAdditionsManagement;
         // tools 目的地的扩展区域与管理入口进入设置 → 扩展管理，不自行导航或安装扩展。
@@ -828,6 +830,36 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     {
         ActivateDestination("logs");
         _logs.FocusInstance(instanceId, instanceName);
+    }
+
+    private async Task OpenDiagnosisForSessionAsync(string? instanceId, string? sessionId)
+    {
+        if (string.IsNullOrWhiteSpace(instanceId) || string.IsNullOrWhiteSpace(sessionId))
+        {
+            return;
+        }
+
+        var tool = _tools.Tools.FirstOrDefault(item =>
+            string.Equals(item.Key, "diagnostic-engine-addition", StringComparison.Ordinal));
+        if (tool is null)
+        {
+            return;
+        }
+
+        ActivateDestination("tools");
+        try
+        {
+            await _tools.OpenToolCommand.ExecuteAsync(tool).ConfigureAwait(true);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "打开诊断引擎工具失败。");
+        }
+
+        if (tool.Content is DiagnosticEnginePageViewModel page)
+        {
+            page.FocusSession(instanceId, sessionId);
+        }
     }
 
     /// <summary>设置 → 扩展管理（Multiplayer 卡片的可行管理入口）。</summary>

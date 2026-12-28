@@ -13,6 +13,8 @@ using Ecl.Core.Json;
 using Ecl.Core.Localization;
 using Ecl.Diagnostics;
 using Ecl.Minecraft.Performance;
+using Ecl.Sessions;
+using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
 namespace Ecl.App.Tests.Tools;
@@ -91,6 +93,214 @@ public sealed class AdditionPagesTests
         Assert.False(page.IsReady);
         Assert.Contains("读取数据包失败", page.Status, StringComparison.Ordinal);
         Assert.Empty(page.Results);
+    }
+
+    [Fact]
+    public async Task DiagnosticEnginePageDefaultsToLatestSessionLogAndSubmitsOnlyIdentifiers()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "ecl-diagnostic-session-page-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var localizer = new JsonLocalizer(CultureInfo.GetCultureInfo("zh-CN"));
+            var paths = new AppPaths(root);
+            paths.EnsureCreated();
+            var sessions = new GameSessionService(paths, NullLogger<GameSessionService>.Instance);
+            var reader = new SessionLogReader();
+            var gameDirectory = Path.Combine(root, "game");
+            var older = sessions.Create(new SessionCreateRequest
+            {
+                InstanceId = "demo",
+                InstanceName = "Demo",
+                GameDirectory = gameDirectory,
+                LogIsolation = SessionLogIsolationModes.Direct,
+            });
+            File.WriteAllText(Path.Combine(older.DirectoryPath, "game.log"), "[10:00:00] [main/INFO]: older\n");
+            await Task.Delay(30);
+            var newer = sessions.Create(new SessionCreateRequest
+            {
+                InstanceId = "demo",
+                InstanceName = "Demo",
+                GameDirectory = gameDirectory,
+                LogIsolation = SessionLogIsolationModes.Direct,
+            });
+            File.WriteAllText(Path.Combine(newer.DirectoryPath, "game.log"), "[11:00:00] [main/INFO]: newer-session-secret-text\n");
+            Directory.CreateDirectory(newer.ArtifactsDirectory);
+            var crashPath = Path.Combine(newer.ArtifactsDirectory, "crash-test.txt");
+            File.WriteAllText(crashPath, "---- Minecraft Crash Report ----\nDescription: Demo\n");
+            sessions.RegisterArtifact(newer.SessionId, new SessionArtifact
+            {
+                Id = "crash-1",
+                Kind = SessionArtifactKinds.ClientCrashReport,
+                CapturedPath = crashPath,
+                Ownership = ArtifactOwnership.Direct,
+            });
+
+            var service = new FakeAdditionFeatureService();
+            service.States["ecl.diagnostic-engine"] = new AdditionFeatureState(true, true, true, "0.2.0", null, [])
+            {
+                GrantedCapabilities =
+                [
+                    DiagnosticEnginePageViewModel.DataReadCapabilityId,
+                    DiagnosticEnginePageViewModel.LogSessionReadCapabilityId,
+                ],
+            };
+            service.CommandResults[("ecl.diagnostic-engine", "analyze")] = Result<string?>.Ok(
+                """
+                {"schemaVersion":2,"reportId":"r1","generatedAtUtc":"2026-12-28T00:00:00Z","findings":[],"overallConfidence":"undetermined",
+                 "warnings":["会话日志超过读取上限：仅分析最近 448 KiB"]}
+                """);
+            var instances = new FakeInstanceService();
+            instances.Instances.Add(new Ecl.Minecraft.Instances.GameInstance
+            {
+                Id = "demo",
+                Name = "Demo",
+                GameVersion = "1.20.1",
+                VersionId = "1.20.1",
+            });
+            var page = new DiagnosticEnginePageViewModel(instances, service, localizer, sessions, reader);
+
+            await page.ActivateAsync();
+
+            Assert.True(page.IsSessionLogMode);
+            Assert.Equal("demo", page.SelectedInstance!.Id);
+            Assert.Equal(2, page.Sessions.Count);
+            Assert.Equal(newer.SessionId, page.SelectedSession!.SessionId);
+            Assert.Equal(DiagnosticEnginePageViewModel.SourceGameLog, page.SelectedSessionSource!.SourceKind);
+            Assert.Contains("Direct", page.SessionSourceNote, StringComparison.Ordinal);
+            Assert.Contains("会话独立", page.SessionSourceNote, StringComparison.Ordinal);
+            Assert.Contains(page.SessionSources, source => source.SourceKind == "evidence" && source.ArtifactId == "crash-1");
+            Assert.True(page.CanAnalyze);
+
+            await page.AnalyzeCommand.ExecuteAsync(null);
+
+            var command = Assert.Single(service.Commands);
+            Assert.Equal("analyze", command.Command);
+            Assert.Contains($"\"logSessionId\":\"{newer.SessionId}\"", command.Payload, StringComparison.Ordinal);
+            Assert.Contains("\"logSourceKind\":\"game_log\"", command.Payload, StringComparison.Ordinal);
+            Assert.DoesNotContain("relativePath", command.Payload, StringComparison.Ordinal);
+            Assert.DoesNotContain("knowledgeBaseJson", command.Payload, StringComparison.Ordinal);
+            Assert.DoesNotContain("newer-session-secret-text", command.Payload, StringComparison.Ordinal);
+            Assert.Contains("读取上限", page.Warnings, StringComparison.Ordinal);
+
+            page.SelectedSessionSource = page.SessionSources.Single(source =>
+                source.SourceKind == DiagnosticEnginePageViewModel.SourceEvidence);
+            await page.AnalyzeCommand.ExecuteAsync(null);
+            var evidenceCommand = service.Commands[^1];
+            Assert.Contains("\"logSourceKind\":\"evidence\"", evidenceCommand.Payload, StringComparison.Ordinal);
+            Assert.Contains("\"logEvidenceArtifactId\":\"crash-1\"", evidenceCommand.Payload, StringComparison.Ordinal);
+
+            page.FocusSession("demo", older.SessionId);
+            Assert.True(page.IsSessionLogMode);
+            Assert.Equal(older.SessionId, page.SelectedSession!.SessionId);
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(root, recursive: true);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
+    [Fact]
+    public async Task DiagnosticEnginePageRequiresCapabilityAndDefaultsSharedSessionToCapturedStreams()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "ecl-diagnostic-shared-page-tests", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(root);
+        try
+        {
+            var localizer = new JsonLocalizer(CultureInfo.GetCultureInfo("zh-CN"));
+            var paths = new AppPaths(root);
+            paths.EnsureCreated();
+            var sessions = new GameSessionService(paths, NullLogger<GameSessionService>.Instance);
+            var reader = new SessionLogReader();
+            var gameDirectory = Path.Combine(root, "game");
+            var shared = sessions.Create(new SessionCreateRequest
+            {
+                InstanceId = "demo",
+                InstanceName = "Demo",
+                GameDirectory = gameDirectory,
+                LogIsolation = SessionLogIsolationModes.Shared,
+            });
+            File.WriteAllText(shared.StdoutPath, "[11:00:00] [main/INFO]: captured stdout\n");
+            var latest = Path.Combine(gameDirectory, "logs", "latest.log");
+            Directory.CreateDirectory(Path.GetDirectoryName(latest)!);
+            File.WriteAllText(latest, "[11:00:00] [main/INFO]: shared latest\n");
+            File.SetLastWriteTimeUtc(latest, DateTime.UtcNow.AddSeconds(10));
+
+            var service = new FakeAdditionFeatureService();
+            service.States["ecl.diagnostic-engine"] = new AdditionFeatureState(true, true, true, "0.2.0", null, []);
+            service.CommandResults[("ecl.diagnostic-engine", "analyze")] = Result<string?>.Ok(
+                """{"schemaVersion":2,"reportId":"r1","generatedAtUtc":"2026-12-28T00:00:00Z","findings":[],"overallConfidence":"undetermined","warnings":[]}""");
+            var instances = new FakeInstanceService();
+            instances.Instances.Add(new Ecl.Minecraft.Instances.GameInstance
+            {
+                Id = "demo",
+                Name = "Demo",
+                GameVersion = "1.20.1",
+                VersionId = "1.20.1",
+            });
+            var page = new DiagnosticEnginePageViewModel(instances, service, localizer, sessions, reader);
+
+            await page.ActivateAsync();
+
+            Assert.True(page.IsSessionLogMode);
+            Assert.True(page.ShowSessionCapabilityHint);
+            Assert.False(page.CanAnalyze);
+            await page.AnalyzeCommand.ExecuteAsync(null);
+            Assert.Contains("ecl.instance.log-session.read", page.Status, StringComparison.Ordinal);
+            Assert.Empty(service.Commands);
+
+            service.States["ecl.diagnostic-engine"] = new AdditionFeatureState(true, true, true, "0.2.0", null, [])
+            {
+                GrantedCapabilities = [DiagnosticEnginePageViewModel.LogSessionReadCapabilityId],
+            };
+            await page.ActivateAsync();
+
+            // shared 会话默认选会话捕获的 stdout，而不是共享 latest.log；共享最新日志仅作为显式选项出现。
+            Assert.Equal(DiagnosticEnginePageViewModel.SourceStdout, page.SelectedSessionSource!.SourceKind);
+            var sharedOption = Assert.Single(page.SessionSources, source =>
+                source.SourceKind == DiagnosticEnginePageViewModel.SourceSharedGameLog);
+            Assert.Contains("SharedOrAmbiguous", sharedOption.DisplayName, StringComparison.Ordinal);
+
+            page.SelectedSessionSource = sharedOption;
+            Assert.True(page.ShowSessionSourceWarning);
+            Assert.Contains("latest.log", page.SessionSourceWarning, StringComparison.Ordinal);
+            Assert.Contains("多个进程", page.SessionSourceWarning, StringComparison.Ordinal);
+            await page.AnalyzeCommand.ExecuteAsync(null);
+            var sharedCommand = Assert.Single(service.Commands);
+            Assert.Contains("\"logSourceKind\":\"shared_game_log\"", sharedCommand.Payload, StringComparison.Ordinal);
+            Assert.DoesNotContain("shared latest", sharedCommand.Payload, StringComparison.Ordinal);
+
+            // 控制台模式且无捕获流的会话：没有可读来源时明确阻止分析，不静默回退到共享 latest.log。
+            var console = sessions.Create(new SessionCreateRequest
+            {
+                InstanceId = "demo",
+                InstanceName = "Demo",
+                GameDirectory = gameDirectory,
+                LogIsolation = SessionLogIsolationModes.Unavailable,
+            });
+            page.FocusSession("demo", console.SessionId);
+            Assert.Equal(console.SessionId, page.SelectedSession!.SessionId);
+            Assert.Null(page.SelectedSessionSource);
+            Assert.False(page.CanAnalyze);
+            await page.AnalyzeCommand.ExecuteAsync(null);
+            Assert.Contains("没有可用于诊断的来源", page.Status, StringComparison.Ordinal);
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(root, recursive: true);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
     }
 
     [Fact]
@@ -445,6 +655,25 @@ public sealed class AdditionPagesTests
         Assert.Equal("未安装", performance.AvailabilityText);
         Assert.Empty(service.Commands);
         Assert.Equal(0, service.ReadCalls);
+    }
+
+    [Fact]
+    public void DiagnosticPageXamlAndLogsWorkspaceExposeSessionSourceAndDiagnosisEntry()
+    {
+        var tools = ReadSource("src/ECL.App/Views/ToolsView.xaml");
+        Assert.Contains("{Binding InputModes}", tools, StringComparison.Ordinal);
+        Assert.Contains("{Binding SelectedSession}", tools, StringComparison.Ordinal);
+        Assert.Contains("{Binding SelectedSessionSource}", tools, StringComparison.Ordinal);
+        Assert.Contains("{Binding SessionSourceNote}", tools, StringComparison.Ordinal);
+        Assert.Contains("{Binding SessionSourceWarning}", tools, StringComparison.Ordinal);
+        Assert.Contains("ShowSessionCapabilityHint", tools, StringComparison.Ordinal);
+
+        var logs = ReadSource("src/ECL.App/Views/LogSessionsView.xaml");
+        Assert.Contains("{Binding DiagnoseSessionCommand}", logs, StringComparison.Ordinal);
+
+        var shell = ReadSource("src/ECL.App/Shell/ShellViewModel.cs");
+        Assert.Contains("_logs.OpenDiagnosis =", shell, StringComparison.Ordinal);
+        Assert.Contains("FocusSession(instanceId, sessionId)", shell, StringComparison.Ordinal);
     }
 
     [Fact]

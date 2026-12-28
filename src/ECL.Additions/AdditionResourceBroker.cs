@@ -22,6 +22,7 @@ public sealed class AdditionResourceBroker(
     public const int MaxCredentialPayloadBytes = 16 * 1024;
     public const int MaxProfilerPayloadBytes = 16 * 1024;
     public const int MaxGitHubPayloadBytes = 32 * 1024;
+    public const int MaxLogSessionBytes = HostManagedLogSessionGateway.MaxBytes;
     public const int MaxHeaderTotalBytes = 4096;
 
     public string AdditionsRoot { get; } = Path.TrimEndingDirectorySeparator(Path.GetFullPath(additionsRoot));
@@ -154,6 +155,83 @@ public sealed class AdditionResourceBroker(
         return read.Value!.Length > MaxReadBytes
             ? new AdditionHostDataResult(false, "additions.data_too_large", "实例文件超出读取上限。")
             : new AdditionHostDataResult(true, Content: read.Value);
+    }
+
+    /// <summary>
+    /// 读取 ECL 管理的游戏日志会话来源：每次复核能力授权、实例与会话绑定、来源类型与大小上限；
+    /// 正文与归属元数据均由宿主网关读取，扩展不能获得文件路径或写入能力。
+    /// </summary>
+    public async Task<AdditionHostLogSessionResult> ReadLogSessionAsync(
+        AdditionId id,
+        string? instanceId,
+        string? sessionId,
+        string? sourceKind,
+        string? artifactId,
+        int requestedMaxBytes,
+        CancellationToken cancellationToken = default)
+    {
+        if (!AppPaths.IsValidInstanceId(instanceId))
+        {
+            return LogSessionFailure("log_sessions.session_not_found", "实例 ID 无效。");
+        }
+
+        if (string.IsNullOrWhiteSpace(sessionId) || !Ecl.Sessions.GameSessionStore.IsSafeSessionId(sessionId))
+        {
+            return LogSessionFailure("log_sessions.session_not_found", "会话 ID 无效。");
+        }
+
+        var normalizedSource = sourceKind?.Trim().ToLowerInvariant() ?? string.Empty;
+        if (normalizedSource.Length == 0 || normalizedSource.Length > 32)
+        {
+            return LogSessionFailure("log_sessions.source_invalid", "会话日志来源类型无效。");
+        }
+
+        if (artifactId is not null && (artifactId.Length == 0 || artifactId.Length > 128))
+        {
+            return LogSessionFailure("log_sessions.source_invalid", "会话证据标识无效。");
+        }
+
+        var authorized = Authorize(id, AdditionCapabilityCatalog.InstanceLogSessionRead, AdditionCapabilityOperations.Read, out _);
+        if (!authorized.IsSuccess)
+        {
+            return LogSessionFailure(authorized.Error!);
+        }
+
+        if (_gateways.LogSessions is not { } gateway)
+        {
+            return LogSessionFailure("additions.gateway_unavailable", "宿主未提供日志会话网关。");
+        }
+
+        var maxBytes = requestedMaxBytes <= 0
+            ? MaxLogSessionBytes
+            : Math.Clamp(requestedMaxBytes, 1, MaxLogSessionBytes);
+        var result = await gateway
+            .ReadAsync(id, instanceId!, sessionId!, normalizedSource, artifactId, maxBytes, cancellationToken)
+            .ConfigureAwait(false);
+        if (!result.IsSuccess)
+        {
+            return LogSessionFailure(result.Error!);
+        }
+
+        var value = result.Value!;
+        if (value.Content.Length > MaxLogSessionBytes)
+        {
+            return LogSessionFailure("log_sessions.content_too_large", "会话日志内容超出读取上限。");
+        }
+
+        return new AdditionHostLogSessionResult(
+            true,
+            Content: value.Content,
+            Metadata: new AdditionLogSessionMetadata(
+                value.SourceKind,
+                value.Ownership,
+                value.LogIsolation,
+                value.CaptureMode,
+                value.Truncated,
+                value.TotalBytes,
+                value.ArtifactKind,
+                value.SourceName,
+                value.Warnings));
     }
 
     public async Task<AdditionHostOperationResult> WriteInstanceFileAsync(
@@ -494,6 +572,12 @@ public sealed class AdditionResourceBroker(
 
     private static AdditionHttpResponse HttpFail(string code, string message) =>
         new(false, 0, null, null, null, code, message);
+
+    private static AdditionHostLogSessionResult LogSessionFailure(EclError error) =>
+        new(false, error.Code, error.Message);
+
+    private static AdditionHostLogSessionResult LogSessionFailure(string code, string message) =>
+        new(false, code, message);
 
     private static AdditionHostOperationResult OperationFail(EclError error) =>
         new(false, null, error.Code, error.Message + (string.IsNullOrWhiteSpace(error.Detail) ? string.Empty : $"：{error.Detail}"));

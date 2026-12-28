@@ -70,12 +70,12 @@
       "type": "feature",
       "name": "Minecraft Diagnostic Engine",
       "description": "本地 Minecraft 诊断引擎，负责日志与崩溃报告解析、环境关联、证据组织、规则执行和诊断报告，包括 Crash Analysis 工作流.",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "package": {
-        "url": "https://github.com/hellokug2699/Ender-Craft-Launcher/releases/download/additions-ecl.diagnostic-engine-0.1.0/ecl.diagnostic-engine-0.1.0.zip",
-        "size": 55584,
-        "sha256": "341bc1a871dae25623b1605b3697bfbca8cc46cc6932c4421d20a4c376c49abc",
-        "releaseTag": "additions-ecl.diagnostic-engine-0.1.0"
+        "url": "https://github.com/hellokug2699/Ender-Craft-Launcher/releases/download/additions-ecl.diagnostic-engine-0.2.0/ecl.diagnostic-engine-0.2.0.zip",
+        "size": 57032,
+        "sha256": "53c46fb372fd83e21e419ada7e98ec0094b33a9f65f40f39fe9f0a2d8d5cd776",
+        "releaseTag": "additions-ecl.diagnostic-engine-0.2.0"
       },
       "coreApi": {
         "min": "1.0.0",
@@ -116,6 +116,12 @@
           "targets": [
             "ecl.diagnostic-knowledge-base"
           ]
+        },
+        {
+          "id": "ecl.instance.log-session.read",
+          "version": "1.0.0",
+          "required": false,
+          "purpose": "读取用户选定的 ECL 游戏日志会话的会话专属日志、stdout/stderr、会话捕获的共享 latest.log（归属不确定）或会话证据（崩溃报告/JVM 致命错误日志）以执行本地诊断。"
         }
       ]
     },

@@ -126,3 +126,17 @@ ecl session prune --older-than-days <N> [--apply] [--json]
 - 正常运行后关闭游戏：会话 `CaptureCompleted`、`exitCode=0`，stdout 6368 字节。
 - 强制结束游戏进程后，`session recover` 将遗留会话标记为 `Interrupted`，`session export` 成功并列出缺失的崩溃证据。
 - 两次启动使用不同 SessionId，旧会话证据保留。
+
+## 11. 诊断引擎读取会话日志
+
+ECL 启动游戏时日志通常隔离到 `<data>/logs/sessions/<sessionId>/game.log`，实例目录的 `logs/latest.log` 可能不是本次会话日志。诊断引擎（`ecl.diagnostic-engine 0.2.0+`）通过以下边界读取会话来源，不改变日志隔离或实例文件：
+
+- 新增可选能力 `ecl.instance.log-session.read`（只读、可撤销、无 targets）：每次调用由 Broker 校验 `instanceId + sessionId` 归属、来源类型与会话目录边界。
+- 宿主网关 `HostManagedLogSessionGateway` 复用 `IGameSessionService` / `ISessionLogReader`：
+  - `game_log` / `stdout` / `stderr` 仅接受 `Direct` 来源且文件位于会话目录内；
+  - `shared_game_log` 仅在用户显式选择、且 `ISessionLogReader` 判定为 `SharedOrAmbiguous` 的实例 `latest.log` 时提供，并返回归属不确定警告；
+  - `evidence` 仅接受会话登记且可用的崩溃报告 / JVM 致命错误证据（从文件头读取），返回归属置信度。
+- 读取为尾部窗口（证据为头部窗口），上限 448 KiB；超限返回截断标记与总字节数，由诊断报告警告提示；不向扩展返回文件路径，不支持写入/导出。
+- 诊断引擎原生页面默认优先最新会话并展示会话 ID、状态、日志隔离方式与来源归属；`shared` 会话默认选择 `stdout`（Direct），不把共享 `latest.log` 当作会话完整日志；控制台模式无捕获时明确不可用，不静默回退。
+- 日志工作区提供“用诊断引擎分析此会话”入口，只传实例与会话标识；页面不读取日志正文并注入诊断命令。
+

@@ -61,7 +61,8 @@ public sealed class AdditionFeatureService : IAdditionFeatureService, IAsyncDisp
         IAdditionInstanceGateway instances,
         IAdditionCredentialGateway credentials,
         IAdditionProfilerGateway profiler,
-        IAdditionGitHubGateway github)
+        IAdditionGitHubGateway github,
+        IAdditionLogSessionGateway logSessions)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(network);
@@ -69,6 +70,7 @@ public sealed class AdditionFeatureService : IAdditionFeatureService, IAsyncDisp
         ArgumentNullException.ThrowIfNull(credentials);
         ArgumentNullException.ThrowIfNull(profiler);
         ArgumentNullException.ThrowIfNull(github);
+        ArgumentNullException.ThrowIfNull(logSessions);
 
         var root = Path.Combine(paths.Root, "additions");
         _state = new AdditionStateStore(Path.Combine(root, "installed.json"));
@@ -79,7 +81,7 @@ public sealed class AdditionFeatureService : IAdditionFeatureService, IAsyncDisp
             root,
             AdditionCoreApi.Version,
             capabilityManager: _capabilities,
-            gateways: new AdditionRuntimeGateways(network, instances, credentials, _data, profiler, github));
+            gateways: new AdditionRuntimeGateways(network, instances, credentials, _data, profiler, github, logSessions));
     }
 
     public Task<Result<AdditionFeatureState>> GetStateAsync(

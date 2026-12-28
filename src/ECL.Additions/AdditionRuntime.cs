@@ -1042,6 +1042,46 @@ public sealed class AdditionRuntime : IAsyncDisposable
                             return DataResponse(request.RequestId, result);
                         }
 
+                    case "instance.log-session.read":
+                        {
+                            var argument = DeserializeArgument<AdditionLogSessionArgument>(request.ArgumentJson);
+                            if (argument is null)
+                            {
+                                return ErrorResponse(
+                                    request.RequestId,
+                                    "log_sessions.argument_invalid",
+                                    "日志会话请求参数无效。");
+                            }
+
+                            var result = await _broker
+                                .ReadLogSessionAsync(
+                                    Id,
+                                    argument.InstanceId,
+                                    argument.SessionId,
+                                    argument.SourceKind,
+                                    argument.ArtifactId,
+                                    argument.MaxBytes,
+                                    _lifetime.Token)
+                                .ConfigureAwait(false);
+                            if (!result.Success)
+                            {
+                                return ErrorResponse(
+                                    request.RequestId,
+                                    result.ErrorCode ?? "log_sessions.read_failed",
+                                    result.ErrorMessage ?? "读取会话日志失败。");
+                            }
+
+                            return new AdditionRuntimeHostResponseMessage
+                            {
+                                RequestId = request.RequestId,
+                                Success = true,
+                                ContentBase64 = result.Content is null ? null : Convert.ToBase64String(result.Content),
+                                Payload = result.Metadata is null
+                                    ? null
+                                    : JsonSerializer.Serialize(result.Metadata, AdditionRuntimeProtocol.JsonOptions),
+                            };
+                        }
+
                     case "instance.files.write":
                         {
                             var argument = DeserializeArgument<AdditionInstanceArgument>(request.ArgumentJson);

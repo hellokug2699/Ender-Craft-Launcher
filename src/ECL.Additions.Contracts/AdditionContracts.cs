@@ -144,6 +144,26 @@ public sealed record AdditionHostDataResult(
     string? ErrorMessage = null,
     byte[]? Content = null);
 
+/// <summary>会话日志读取的归属与完整性元数据；绝不包含文件系统路径。</summary>
+public sealed record AdditionLogSessionMetadata(
+    string SourceKind,
+    string Ownership,
+    string LogIsolation,
+    string CaptureMode,
+    bool Truncated,
+    long TotalBytes,
+    string? ArtifactKind,
+    string? SourceName,
+    IReadOnlyList<string> Warnings);
+
+/// <summary>宿主受控的 ECL 会话日志/证据读取结果；内容窗口与元数据均经过 Broker 边界。</summary>
+public sealed record AdditionHostLogSessionResult(
+    bool Success,
+    string? ErrorCode = null,
+    string? ErrorMessage = null,
+    byte[]? Content = null,
+    AdditionLogSessionMetadata? Metadata = null);
+
 /// <summary>由运行时实现的最小宿主 API；隔离宿主进程只能通过 IPC 调用它。</summary>
 public interface IAdditionHostOperations
 {
@@ -161,6 +181,18 @@ public interface IAdditionHostOperations
     Task<AdditionHostDataResult> ReadInstanceFileAsync(
         string instanceId,
         string relativePath,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 读取 ECL 管理的游戏日志会话来源（game_log/stdout/stderr/shared_game_log/evidence）。
+    /// sourceKind 与会话归属由宿主校验；只返回有界窗口、归属元数据与警告，不返回路径。
+    /// </summary>
+    Task<AdditionHostLogSessionResult> ReadLogSessionAsync(
+        string instanceId,
+        string sessionId,
+        string sourceKind,
+        string? artifactId,
+        int maxBytes,
         CancellationToken cancellationToken = default);
 
     Task<AdditionHostOperationResult> WriteInstanceFileAsync(
@@ -254,6 +286,15 @@ public sealed class AdditionHostContext
         string relativePath,
         CancellationToken cancellationToken = default) =>
         _operations.ReadInstanceFileAsync(instanceId, relativePath, cancellationToken);
+
+    public Task<AdditionHostLogSessionResult> ReadLogSessionAsync(
+        string instanceId,
+        string sessionId,
+        string sourceKind,
+        string? artifactId,
+        int maxBytes,
+        CancellationToken cancellationToken = default) =>
+        _operations.ReadLogSessionAsync(instanceId, sessionId, sourceKind, artifactId, maxBytes, cancellationToken);
 
     public Task<AdditionHostOperationResult> WriteInstanceFileAsync(
         string instanceId,

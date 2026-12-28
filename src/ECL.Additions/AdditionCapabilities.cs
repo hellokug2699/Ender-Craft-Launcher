@@ -60,6 +60,7 @@ public static class AdditionCapabilityCatalog
     public const string InstanceFilesWrite = "ecl.instance.files.write";
     public const string AdditionsDataRead = "ecl.additions.data.read";
     public const string ProfilerSession = "ecl.instance.profiler.session";
+    public const string InstanceLogSessionRead = "ecl.instance.log-session.read";
     public const string GitHubAuthorizedRead = "ecl.github.authorized.read";
     public const string GitHubAuthorizedWrite = "ecl.github.authorized.write";
     public const string CredentialProxyRequest = "ecl.auth.proxy.request";
@@ -161,6 +162,17 @@ public static class AdditionCapabilityCatalog
             Revocable: true,
             RequiresTargets: true,
             TargetKind: AdditionCapabilityTargetKind.ProfilerBackend),
+        new AdditionCapabilityDefinition(
+            InstanceLogSessionRead,
+            "1.0.0",
+            "读取 ECL 游戏日志会话",
+            "读取 ECL 管理的游戏日志会话中由该会话进程产生的会话专属 game.log、该会话捕获的 stdout/stderr，或经用户显式选择的会话证据与共享 latest.log（标注归属置信度）；只读、按 instanceId 与 sessionId 绑定且受类型/大小限制，不返回文件路径，不读取任意文件。",
+            "ecl-managed-instances/log-sessions",
+            AdditionCapabilityOperations.Read,
+            "instance.log-session.read",
+            "1.0.0",
+            "用户选择 ECL 会话日志或会话证据执行诊断时，读取该会话的日志内容。",
+            Revocable: true),
         new AdditionCapabilityDefinition(
             GitHubAuthorizedRead,
             "1.0.0",

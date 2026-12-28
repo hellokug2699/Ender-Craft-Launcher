@@ -10,14 +10,17 @@ namespace Ecl.DiagnosticEngine;
 
 /// <summary>
 /// Minecraft Diagnostic Engine 的隔离运行时入口（ADR 0033）。分析在独立宿主进程中完成：
-/// 日志/崩溃报告只通过受控实例文件读取接口取得或由调用方直接传入；“分析”不会主动联网，
-/// 也不保存原始日志副本。知识库 JSON 可由调用方传入；未传入时，仅在已授予
-/// <c>ecl.additions.data.read</c> 能力且目标声明包含 <c>ecl.diagnostic-knowledge-base</c> 时，
-/// 经宿主受控 API 读取该 Data Addition 的 <c>data/knowledge.json</c>，不自行扫描文件系统。
+/// 日志/崩溃报告只通过受控实例文件读取接口、ECL 会话日志读取接口取得，或由调用方直接传入；
+/// “分析”不会主动联网，也不保存原始日志副本。ECL 会话日志/证据仅在已授予
+/// <c>ecl.instance.log-session.read</c> 能力时经宿主受控 API 读取；知识库 JSON 可由调用方传入；
+/// 未传入时，仅在已授予 <c>ecl.additions.data.read</c> 能力且目标声明包含
+/// <c>ecl.diagnostic-knowledge-base</c> 时，经宿主受控 API 读取该 Data Addition 的
+/// <c>data/knowledge.json</c>，不自行扫描文件系统。
 /// </summary>
 public sealed class DiagnosticEngineModule : IAdditionModule, IAdditionModuleCommandHandler
 {
     public const int MaxTextChars = 512 * 1024;
+    public const int MaxLogSessionBytes = 448 * 1024;
     public const int MaxFacts = 256;
     public const string KnowledgeBaseAdditionId = "ecl.diagnostic-knowledge-base";
     public const string KnowledgeBaseRelativePath = "data/knowledge.json";
@@ -145,7 +148,117 @@ public sealed class DiagnosticEngineModule : IAdditionModule, IAdditionModuleCom
         string? sourceName = request.SourceName;
         var kind = request.SourceKind;
 
-        if (!string.IsNullOrWhiteSpace(request.InstanceId) || !string.IsNullOrWhiteSpace(request.RelativePath))
+        if (!string.IsNullOrWhiteSpace(request.LogSessionId))
+        {
+            if (string.IsNullOrWhiteSpace(request.InstanceId))
+            {
+                return new AdditionModuleCommandResult(
+                    false,
+                    ErrorCode: "diagnostic_engine.input_invalid",
+                    ErrorMessage: "读取 ECL 会话日志需要同时提供 instanceId 与 logSessionId。");
+            }
+
+            if (!string.IsNullOrWhiteSpace(request.RelativePath) || !string.IsNullOrWhiteSpace(request.Text))
+            {
+                return new AdditionModuleCommandResult(
+                    false,
+                    ErrorCode: "diagnostic_engine.input_conflict",
+                    ErrorMessage: "logSessionId 不能与 relativePath 或 text 同时提供；请选择一种诊断输入来源。");
+            }
+
+            var logSourceKind = request.LogSourceKind?.Trim().ToLowerInvariant() ?? string.Empty;
+            if (logSourceKind is not ("game_log" or "stdout" or "stderr" or "shared_game_log" or "evidence"))
+            {
+                return new AdditionModuleCommandResult(
+                    false,
+                    ErrorCode: "diagnostic_engine.input_invalid",
+                    ErrorMessage: "logSourceKind 必须为 game_log、stdout、stderr、shared_game_log 或 evidence。");
+            }
+
+            var hasEvidenceId = !string.IsNullOrWhiteSpace(request.LogEvidenceArtifactId);
+            if (logSourceKind == "evidence" && !hasEvidenceId)
+            {
+                return new AdditionModuleCommandResult(
+                    false,
+                    ErrorCode: "diagnostic_engine.input_invalid",
+                    ErrorMessage: "读取会话证据需要同时提供 logEvidenceArtifactId。");
+            }
+
+            if (logSourceKind != "evidence" && hasEvidenceId)
+            {
+                return new AdditionModuleCommandResult(
+                    false,
+                    ErrorCode: "diagnostic_engine.input_invalid",
+                    ErrorMessage: "仅 evidence 来源可以携带 logEvidenceArtifactId。");
+            }
+
+            var sessionRead = await context
+                .ReadLogSessionAsync(
+                    request.InstanceId!,
+                    request.LogSessionId!,
+                    logSourceKind,
+                    hasEvidenceId ? request.LogEvidenceArtifactId : null,
+                    MaxLogSessionBytes,
+                    cancellationToken)
+                .ConfigureAwait(false);
+            if (!sessionRead.Success)
+            {
+                return new AdditionModuleCommandResult(
+                    false,
+                    ErrorCode: sessionRead.ErrorCode ?? "log_sessions.read_failed",
+                    ErrorMessage: sessionRead.ErrorMessage ?? "读取 ECL 会话日志失败。");
+            }
+
+            if (sessionRead.Content is null || sessionRead.Content.Length == 0)
+            {
+                return new AdditionModuleCommandResult(
+                    false,
+                    ErrorCode: "diagnostic_engine.input_empty",
+                    ErrorMessage: "会话日志或会话证据为空。");
+            }
+
+            if (sessionRead.Content.Length > AdditionRuntimeProtocol.MaxDataBytes)
+            {
+                return new AdditionModuleCommandResult(
+                    false,
+                    ErrorCode: "diagnostic_engine.input_too_large",
+                    ErrorMessage: "会话日志输入超出读取上限。");
+            }
+
+            text = Encoding.UTF8.GetString(sessionRead.Content);
+            var metadata = sessionRead.Metadata;
+            if (metadata is not null)
+            {
+                sourceName ??= metadata.SourceName ?? $"session/{request.LogSessionId}/{logSourceKind}";
+                if (string.IsNullOrWhiteSpace(kind))
+                {
+                    kind = metadata.ArtifactKind is "client_crash_report" or "server_crash_report"
+                        ? "crashReport"
+                        : "gameLog";
+                }
+
+                foreach (var warning in metadata.Warnings)
+                {
+                    if (!string.IsNullOrWhiteSpace(warning))
+                    {
+                        warnings.Add(warning);
+                    }
+                }
+
+                if (metadata.Truncated)
+                {
+                    warnings.Add(logSourceKind == "evidence"
+                        ? $"会话证据超过读取上限：总 {metadata.TotalBytes} 字节，仅分析前 {sessionRead.Content.Length} 字节。"
+                        : $"会话日志超过读取上限：总 {metadata.TotalBytes} 字节，仅分析最近 {sessionRead.Content.Length} 字节；更早内容未纳入分析。");
+                }
+            }
+            else
+            {
+                sourceName ??= $"session/{request.LogSessionId}/{logSourceKind}";
+                kind ??= "gameLog";
+            }
+        }
+        else if (!string.IsNullOrWhiteSpace(request.InstanceId) || !string.IsNullOrWhiteSpace(request.RelativePath))
         {
             if (string.IsNullOrWhiteSpace(request.InstanceId) || string.IsNullOrWhiteSpace(request.RelativePath))
             {
@@ -353,6 +466,12 @@ public sealed class DiagnosticEngineModule : IAdditionModule, IAdditionModuleCom
         public string? InstanceId { get; init; }
 
         public string? RelativePath { get; init; }
+
+        public string? LogSessionId { get; init; }
+
+        public string? LogSourceKind { get; init; }
+
+        public string? LogEvidenceArtifactId { get; init; }
 
         public string? SourceKind { get; init; }
 

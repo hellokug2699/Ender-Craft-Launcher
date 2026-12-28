@@ -13,6 +13,7 @@ using Ecl.Minecraft.Engine.Transactions;
 using Ecl.Minecraft.GitHub;
 using Ecl.Minecraft.Instances;
 using Ecl.Minecraft.Performance;
+using Ecl.Sessions;
 
 namespace Ecl.Additions;
 
@@ -154,13 +155,42 @@ public interface IAdditionGitHubGateway
 }
 
 /// <summary>隔离运行时父进程可注入的受控领域网关集合；缺失网关的能力请求一律 fail-closed。</summary>
+/// <summary>
+/// 宿主受控的 ECL 游戏日志会话网关：只按 sessionId 与来源类型提供有界只读内容，
+/// 由宿主执行会话/实例归属、来源可用性与归属置信度校验。返回值不含文件系统路径。
+/// </summary>
+public interface IAdditionLogSessionGateway
+{
+    Task<Result<AdditionLogSessionReadResult>> ReadAsync(
+        AdditionId caller,
+        string instanceId,
+        string sessionId,
+        string sourceKind,
+        string? artifactId,
+        int maxBytes,
+        CancellationToken cancellationToken = default);
+}
+
+public sealed record AdditionLogSessionReadResult(
+    byte[] Content,
+    string SourceKind,
+    string Ownership,
+    string LogIsolation,
+    string CaptureMode,
+    bool Truncated,
+    long TotalBytes,
+    string? ArtifactKind,
+    string SourceName,
+    IReadOnlyList<string> Warnings);
+
 public sealed record AdditionRuntimeGateways(
     IAdditionNetworkGateway? Network = null,
     IAdditionInstanceGateway? Instances = null,
     IAdditionCredentialGateway? Credentials = null,
     IAdditionDataGateway? Data = null,
     IAdditionProfilerGateway? Profiler = null,
-    IAdditionGitHubGateway? GitHub = null);
+    IAdditionGitHubGateway? GitHub = null,
+    IAdditionLogSessionGateway? LogSessions = null);
 
 /// <summary>
 /// 使用既有下载代理配置的 HTTPS 网关。不跟随跳转（避免静默跳到未声明来源），
@@ -975,5 +1005,311 @@ public sealed class HostManagedGitHubGateway(GitHubApiClient client) : IAddition
     private sealed class CloseIssuePayload
     {
         public int IssueNumber { get; init; }
+    }
+}
+
+/// <summary>
+/// ECL 会话日志网关的宿主实现。底层只使用 <see cref="IGameSessionService"/> 与
+/// <see cref="ISessionLogReader"/>，不扫描任意目录、不拼接用户输入路径；
+/// game_log/stdout/stderr 只接受会话目录内的 Direct 来源，shared_game_log 只在
+/// ISessionLogReader 判定为 SharedOrAmbiguous 且用户显式请求时提供，evidence 只接受
+/// 会话登记且可安全归属的崩溃报告/JVM 致命错误证据。
+/// </summary>
+public sealed class HostManagedLogSessionGateway(
+    IGameSessionService sessions,
+    ISessionLogReader reader) : IAdditionLogSessionGateway
+{
+    public const int MaxBytes = 448 * 1024;
+    public const int MaxArtifactIdLength = 128;
+
+    private static readonly HashSet<string> SupportedEvidenceKinds = new(StringComparer.OrdinalIgnoreCase)
+    {
+        SessionArtifactKinds.ClientCrashReport,
+        SessionArtifactKinds.ServerCrashReport,
+        SessionArtifactKinds.JvmFatalError,
+    };
+
+    public async Task<Result<AdditionLogSessionReadResult>> ReadAsync(
+        AdditionId caller,
+        string instanceId,
+        string sessionId,
+        string sourceKind,
+        string? artifactId,
+        int maxBytes,
+        CancellationToken cancellationToken = default)
+    {
+        if (!AppPaths.IsValidInstanceId(instanceId) || !GameSessionStore.IsSafeSessionId(sessionId))
+        {
+            return Result<AdditionLogSessionReadResult>.Fail("log_sessions.session_not_found", "找不到指定日志会话。");
+        }
+
+        var session = sessions.Get(sessionId);
+        if (session is null)
+        {
+            return Result<AdditionLogSessionReadResult>.Fail("log_sessions.session_not_found", "找不到指定日志会话。");
+        }
+
+        if (string.IsNullOrWhiteSpace(session.Manifest.InstanceId) ||
+            !string.Equals(session.Manifest.InstanceId, instanceId, StringComparison.Ordinal))
+        {
+            return Result<AdditionLogSessionReadResult>.Fail(
+                "log_sessions.session_instance_mismatch",
+                "该日志会话不属于指定实例。");
+        }
+
+        var normalized = sourceKind?.Trim().ToLowerInvariant() ?? string.Empty;
+        var limit = Math.Clamp(maxBytes <= 0 ? MaxBytes : maxBytes, 1, MaxBytes);
+        var warnings = BuildSessionWarnings(session.Manifest);
+        try
+        {
+            return normalized switch
+            {
+                "game_log" or "stdout" or "stderr" or "shared_game_log" =>
+                    await ReadLogAsync(session, normalized, limit, warnings, cancellationToken).ConfigureAwait(false),
+                "evidence" =>
+                    await ReadEvidenceAsync(session, artifactId, limit, warnings, cancellationToken).ConfigureAwait(false),
+                _ => Result<AdditionLogSessionReadResult>.Fail(
+                    "log_sessions.source_invalid",
+                    $"不支持的会话日志来源：{sourceKind}"),
+            };
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            return Result<AdditionLogSessionReadResult>.Fail(
+                "log_sessions.read_failed",
+                "读取会话日志失败。",
+                exception.Message);
+        }
+    }
+
+    private async Task<Result<AdditionLogSessionReadResult>> ReadLogAsync(
+        GameLogSession session,
+        string normalized,
+        int limit,
+        List<string> warnings,
+        CancellationToken cancellationToken)
+    {
+        var kind = normalized switch
+        {
+            "stdout" => SessionLogSourceKind.Stdout,
+            "stderr" => SessionLogSourceKind.Stderr,
+            _ => SessionLogSourceKind.GameLog,
+        };
+        var source = reader
+            .DescribeSources(session)
+            .FirstOrDefault(item => item.Kind == kind);
+        if (source is null)
+        {
+            return Result<AdditionLogSessionReadResult>.Fail(
+                "log_sessions.source_unavailable",
+                "该会话没有可读取的对应日志来源。");
+        }
+
+        if (source.Availability is not (SessionSourceAvailability.Available or SessionSourceAvailability.Partial))
+        {
+            return Result<AdditionLogSessionReadResult>.Fail(
+                "log_sessions.source_unavailable",
+                string.IsNullOrWhiteSpace(source.Warning)
+                    ? $"会话日志来源当前不可用（{source.Availability}）。"
+                    : source.Warning);
+        }
+
+        if (source.Path is null)
+        {
+            return Result<AdditionLogSessionReadResult>.Fail("log_sessions.source_unavailable", "会话日志来源路径不可用。");
+        }
+
+        if (normalized == "shared_game_log")
+        {
+            if (source.Ownership != ArtifactOwnership.SharedOrAmbiguous)
+            {
+                return Result<AdditionLogSessionReadResult>.Fail(
+                    "log_sessions.source_unavailable",
+                    "该会话没有可用的共享 latest.log 歧义来源。");
+            }
+
+            warnings.Add(string.IsNullOrWhiteSpace(source.Warning)
+                ? "来源为实例共享的 latest.log，可能由多个进程写入，不能视为本会话完整日志。"
+                : source.Warning);
+        }
+        else
+        {
+            if (source.Ownership != ArtifactOwnership.Direct)
+            {
+                return Result<AdditionLogSessionReadResult>.Fail(
+                    "log_sessions.source_unavailable",
+                    $"来源归属为 {source.Ownership}，不是会话专属来源。");
+            }
+
+            if (!IsInsideDirectory(source.Path, session.DirectoryPath))
+            {
+                return Result<AdditionLogSessionReadResult>.Fail(
+                    "log_sessions.source_invalid",
+                    "会话日志来源不在会话目录内。");
+            }
+        }
+
+        var chunk = await reader.ReadLatestAsync(session, kind, limit, cancellationToken).ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(chunk.Error) && chunk.Lines.Count == 0)
+        {
+            return Result<AdditionLogSessionReadResult>.Fail("log_sessions.read_failed", "读取会话日志失败。", chunk.Error);
+        }
+
+        if (!string.IsNullOrWhiteSpace(chunk.Error))
+        {
+            warnings.Add(chunk.Error!);
+        }
+
+        var text = string.Join('\n', chunk.Lines);
+        var bytes = Encoding.UTF8.GetBytes(text);
+        if (bytes.Length == 0)
+        {
+            return Result<AdditionLogSessionReadResult>.Fail(
+                "log_sessions.source_unavailable",
+                "会话日志来源为空或尚未产生内容。");
+        }
+
+        var total = source.Size is { } size && size >= 0 ? Math.Max(size, bytes.Length) : bytes.Length;
+        var truncated = chunk.StartOffset > 0 || chunk.HasMoreBefore;
+        if (!string.IsNullOrWhiteSpace(source.Warning) && !warnings.Contains(source.Warning))
+        {
+            warnings.Add(source.Warning);
+        }
+
+        return Result<AdditionLogSessionReadResult>.Ok(new AdditionLogSessionReadResult(
+            bytes,
+            normalized,
+            source.Ownership?.ToString() ?? "Unknown",
+            session.Manifest.LogIsolation,
+            session.Manifest.CaptureMode,
+            truncated,
+            total,
+            ArtifactKind: null,
+            SourceName: $"session/{session.SessionId}/{normalized}",
+            warnings));
+    }
+
+    private async Task<Result<AdditionLogSessionReadResult>> ReadEvidenceAsync(
+        GameLogSession session,
+        string? artifactId,
+        int limit,
+        List<string> warnings,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(artifactId) ||
+            artifactId.Length > MaxArtifactIdLength ||
+            artifactId.Any(character => !(char.IsLetterOrDigit(character) || character is '-' or '_' or '.')))
+        {
+            return Result<AdditionLogSessionReadResult>.Fail("log_sessions.source_invalid", "会话证据标识无效。");
+        }
+
+        var artifact = session.Manifest.Artifacts.FirstOrDefault(item =>
+            string.Equals(item.Id, artifactId, StringComparison.Ordinal));
+        if (artifact is null)
+        {
+            return Result<AdditionLogSessionReadResult>.Fail("log_sessions.source_unavailable", "找不到指定会话证据。");
+        }
+
+        if (!SupportedEvidenceKinds.Contains(artifact.Kind))
+        {
+            return Result<AdditionLogSessionReadResult>.Fail(
+                "log_sessions.source_invalid",
+                $"该会话证据类型不支持诊断读取：{artifact.Kind}");
+        }
+
+        var item = reader.DescribeEvidence(session).FirstOrDefault(evidence =>
+            string.Equals(evidence.Artifact.Id, artifactId, StringComparison.Ordinal));
+        if (item is null ||
+            item.Availability is not (SessionSourceAvailability.Available or SessionSourceAvailability.Partial))
+        {
+            return Result<AdditionLogSessionReadResult>.Fail(
+                "log_sessions.source_unavailable",
+                item?.Detail ?? "会话证据当前不可读取。");
+        }
+
+        if (artifact.Ownership == ArtifactOwnership.Unassociated)
+        {
+            return Result<AdditionLogSessionReadResult>.Fail(
+                "log_sessions.source_unavailable",
+                "会话证据无法安全归属，不能用于诊断。");
+        }
+
+        if (!string.IsNullOrWhiteSpace(artifact.Warning))
+        {
+            warnings.Add(artifact.Warning);
+        }
+
+        if (artifact.Ownership != ArtifactOwnership.Direct)
+        {
+            warnings.Add($"该证据的归属置信度为 {artifact.Ownership}，不保证唯一属于本次会话。");
+        }
+
+        var chunk = await reader
+            .ReadEvidenceAsync(session, artifact, limit, SessionEvidenceAnchor.Head, cancellationToken)
+            .ConfigureAwait(false);
+        if (!string.IsNullOrWhiteSpace(chunk.Error) && chunk.Lines.Count == 0)
+        {
+            return Result<AdditionLogSessionReadResult>.Fail("log_sessions.read_failed", "读取会话证据失败。", chunk.Error);
+        }
+
+        if (!string.IsNullOrWhiteSpace(chunk.Error))
+        {
+            warnings.Add(chunk.Error!);
+        }
+
+        var text = string.Join('\n', chunk.Lines);
+        var bytes = Encoding.UTF8.GetBytes(text);
+        if (bytes.Length == 0)
+        {
+            return Result<AdditionLogSessionReadResult>.Fail("log_sessions.source_unavailable", "会话证据为空。");
+        }
+
+        var total = item.Size is { } size && size >= 0 ? Math.Max(size, bytes.Length) : bytes.Length;
+        var truncated = chunk.StartOffset > 0 || chunk.HasMoreAfter;
+        var fileName = Path.GetFileName(item.Path ?? artifact.CapturedPath ?? artifact.SourcePath ?? artifact.Id);
+        return Result<AdditionLogSessionReadResult>.Ok(new AdditionLogSessionReadResult(
+            bytes,
+            "evidence",
+            artifact.Ownership.ToString(),
+            session.Manifest.LogIsolation,
+            session.Manifest.CaptureMode,
+            truncated,
+            total,
+            artifact.Kind,
+            $"session/{session.SessionId}/evidence/{fileName}",
+            warnings));
+    }
+
+    private static List<string> BuildSessionWarnings(SessionManifest manifest)
+    {
+        var warnings = new List<string>();
+        if (manifest.CaptureDroppedBytes > 0)
+        {
+            warnings.Add($"会话采集队列丢弃 {manifest.CaptureDroppedBytes} 字节，日志可能不完整。");
+        }
+
+        if (!string.IsNullOrWhiteSpace(manifest.CaptureFault))
+        {
+            warnings.Add($"会话采集故障：{manifest.CaptureFault}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(manifest.CaptureDegraded))
+        {
+            warnings.Add("本次会话采集为降级模式（ECL 退出后可能中断采集）。");
+        }
+
+        if (manifest.State == GameSessionState.Interrupted || manifest.State == GameSessionState.CaptureIncomplete)
+        {
+            warnings.Add($"会话未正常完成（{manifest.State}），日志可能不完整。");
+        }
+
+        return warnings;
+    }
+
+    private static bool IsInsideDirectory(string path, string directory)
+    {
+        var fullDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
+        var fullPath = Path.GetFullPath(path);
+        return fullPath.StartsWith(fullDirectory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     }
 }

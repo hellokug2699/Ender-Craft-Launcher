@@ -161,7 +161,7 @@ $definitions = @(
     },
     @{
         Id = "ecl.diagnostic-engine"
-        Version = "0.1.0"
+        Version = "0.2.0"
         Kind = "feature"
         DataSchemaVersion = 0
         Project = Join-Path $RepositoryRoot "additions\diagnostic-engine\src\ECL.DiagnosticEngine\ECL.DiagnosticEngine.csproj"
@@ -187,6 +187,12 @@ $definitions = @(
                 targets = @(
                     "ecl.diagnostic-knowledge-base"
                 )
+            },
+            [ordered]@{
+                id = "ecl.instance.log-session.read"
+                version = "1.0.0"
+                required = $false
+                purpose = "读取用户选定的 ECL 游戏日志会话的会话专属日志、stdout/stderr、会话捕获的共享 latest.log（归属不确定）或会话证据（崩溃报告/JVM 致命错误日志）以执行本地诊断。"
             }
         )
         Files = {

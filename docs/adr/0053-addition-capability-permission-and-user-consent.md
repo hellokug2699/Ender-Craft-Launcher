@@ -188,4 +188,4 @@ Instance 文件访问继续遵循 ADR 0045 和 Instance Engine 的所有权、�
 - 2026-11-07：维护者确认批准本决策；Implementation 保持 Not Started，批准不代表实现完成。
 
 - 2026-11-04：首次提出 Additions 能力权限模型，定义安装前知情授权、能力分层、权限撤销及宿主运行时强制执行边界；Decision 保持 Proposed，等待评审。
-- 2026-12-28（平台基础项）：凭据代理白名单升级为显式操作注册表 `AdditionCredentialOperations.Supported`，新增并登记 `account.summary` 与 `account.list`；每个操作声明说明与参数接受规则，只返回显式脱敏字段（ID/名称/类型/UUID），任何令牌字段不进入结果，未登记操作一律 `additions.credential_operation_denied`。新增凭据白名单与脱敏测试；完整白名单仍按“逐项评审登记”方式扩展，未提供任何返回原始凭据的操作。
+- 2026-12-28（平台基础项）：凭据代理白名单升级为显式操作注册表 `AdditionCredentialOperations.Supported`，新增并登记 `account.summary` 与 `account.list`；每个操作声明说明与参数接受规则，只返回显式脱敏字段（ID/名称/类型/UUID），任何令牌字段不进入结果，未登记操作一律 `additions.credential_operation_denied`。新增凭据白名单与脱敏测试；完整白名单仍按“逐项评审登记”方式扩展，未提供任何返回原始凭据的操作。\n- 2026-12-28（会话日志读取）：能力目录新增 `ecl.instance.log-session.read`（`Read`、可撤销、无 targets；按调用时的 `instanceId + sessionId` 归属、来源类型与会话目录边界校验）；宿主网关仅返回有界窗口、归属/隔离/截断元数据与警告，不返回文件路径。

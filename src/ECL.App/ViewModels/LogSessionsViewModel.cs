@@ -170,6 +170,9 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
 
     public ObservableCollection<LogFilterOption> InstanceFilterOptions { get; } = [];
 
+    /// <summary>“用诊断引擎分析此会话”入口；由 Shell 注入，页面不自行导航或读取诊断引擎。</summary>
+    public Action<string?, string>? OpenDiagnosis { get; set; }
+
     public IReadOnlyList<LogFilterOption> StateFilterOptions { get; }
 
     public IReadOnlyList<LogTimeRangeOption> TimeFilterOptions { get; }
@@ -331,6 +334,8 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         _localizer.Get(AutoOpenOnFailure ? "logs.autoOpen.on" : "logs.autoOpen.off"));
 
     public bool HasTargetUnavailable => !string.IsNullOrWhiteSpace(TargetUnavailableMessage);
+
+    public bool CanDiagnoseSession => SelectedSession is not null;
 
     public bool HasInstanceFocus => !string.IsNullOrWhiteSpace(InstanceFocusMessage);
 
@@ -747,6 +752,7 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
 
     partial void OnSelectedSessionChanged(LogSessionRowViewModel? value)
     {
+        OnPropertyChanged(nameof(CanDiagnoseSession));
         if (_disposed)
         {
             return;
@@ -1917,6 +1923,17 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         {
             StatusMessage = _localizer.Get("logs.folderFailed", exception.Message);
         }
+    }
+
+    [RelayCommand]
+    private void DiagnoseSession()
+    {
+        if (SelectedSession is not { } row)
+        {
+            return;
+        }
+
+        OpenDiagnosis?.Invoke(row.Manifest.InstanceId, row.Id);
     }
 
     [RelayCommand]

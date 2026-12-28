@@ -204,6 +204,10 @@ public partial class App : Application
             services.AddSingleton<IAdditionGitHubGateway>(provider =>
                 new HostManagedGitHubGateway(
                     provider.GetRequiredService<Ecl.Minecraft.GitHub.GitHubApiClient>()));
+            services.AddSingleton<IAdditionLogSessionGateway>(provider =>
+                new HostManagedLogSessionGateway(
+                    provider.GetRequiredService<Ecl.Sessions.IGameSessionService>(),
+                    provider.GetRequiredService<Ecl.Sessions.ISessionLogReader>()));
             // 平台基础服务：宿主事件总线、文档会话服务（含保存事务/冲突/恢复）与原生界面宿主。
             services.AddSingleton<Ecl.Additions.IAdditionEventBus, Ecl.Additions.AdditionEventBus>();
             services.AddSingleton<Ecl.Additions.IAdditionDocumentService>(provider =>

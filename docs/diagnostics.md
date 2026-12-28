@@ -57,3 +57,13 @@ ecl diagnostics export <实例ID> [--output <路径>] [--json]
 - 不是符号化崩溃解析，也不上传任何数据；
 - 崩溃分析依赖日志内容，日志被截断或 Mod 未列出时可能无法定位；
 - 资源包/光影包的启用状态由 `options.txt` 决定，诊断包只收集日志与安装信息，不修改游戏配置。
+
+## 会话日志诊断（Diagnostic Engine 0.2.0+）
+
+ECL 通过 LogHost 启动并隔离日志时，游戏日志位于 ECL 会话目录而不是实例 `logs/latest.log`。官方 `ecl.diagnostic-engine` 原生页面现在支持：
+
+- **ECL 会话日志（推荐）**：选择实例后默认选择最新日志会话，再选择 `game_log`、`stdout`/`stderr`、显式歧义的共享 `latest.log` 或已登记的崩溃报告/JVM 致命错误证据；页面显示会话状态、日志隔离方式、来源与归属置信度，并允许刷新会话。
+- **实例文件**：保留既有相对路径模式（如 `logs/latest.log`），并在页面提示该路径可能不是当前会话日志。
+- 读取需要授予可选能力 `ecl.instance.log-session.read`；未授予时会话模式禁用并引导到扩展管理，实例文件模式仍可用。撤销能力后后续读取立即被拒绝。
+- 读取经隔离宿主与 Resource Broker 完成：页面只提交 `instanceId`、`logSessionId`、`logSourceKind`（证据时附带 `logEvidenceArtifactId`），不读取正文、不注入内容；读取窗口上限 448 KiB，超限在报告警告中说明；共享日志与控制台无捕获等状态不会被伪装成完整会话日志。详见 [sessions.md](sessions.md) §11。
+
