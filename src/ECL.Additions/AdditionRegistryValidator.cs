@@ -467,6 +467,11 @@ public static partial class AdditionRegistryValidator
             violations.Add(new("registry.unpublished_has_asset", path, "未发布条目不得声明 releaseAssets。"));
         }
 
+        if (dto.RegistryStatus == "Withdrawn" && assets.Count > 0)
+        {
+            violations.Add(new("registry.withdrawn_has_asset", path, "Withdrawn 条目不得继续声明 releaseAssets；撤回后应停止分发安装资产。"));
+        }
+
         var seenVersions = new HashSet<string>(StringComparer.Ordinal);
         foreach (var asset in assets)
         {

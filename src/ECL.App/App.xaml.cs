@@ -204,6 +204,11 @@ public partial class App : Application
             services.AddSingleton<IAdditionGitHubGateway>(provider =>
                 new HostManagedGitHubGateway(
                     provider.GetRequiredService<Ecl.Minecraft.GitHub.GitHubApiClient>()));
+            // 平台基础服务：宿主事件总线、文档会话服务（含保存事务/冲突/恢复）与原生界面宿主。
+            services.AddSingleton<Ecl.Additions.IAdditionEventBus, Ecl.Additions.AdditionEventBus>();
+            services.AddSingleton<Ecl.Additions.IAdditionDocumentService>(provider =>
+                new Ecl.Additions.AdditionDocumentService(provider.GetRequiredService<Ecl.Core.IAppPaths>()));
+            services.AddTransient<Ecl.App.ViewModels.NativeUiHostViewModel>();
             // 扩展功能页只通过受控入口读取安装/授权状态、调用隔离运行时或读取已校验数据文件。
             services.AddSingleton<IAdditionFeatureService, AdditionFeatureService>();
             services.AddSingleton<VanillaToolkitPageViewModel>();

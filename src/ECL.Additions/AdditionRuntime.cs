@@ -436,6 +436,7 @@ public sealed class AdditionRuntime : IAsyncDisposable
         startInfo.Environment[AdditionRuntimeProtocol.TokenEnvironmentVariable] = token;
 
         var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
+        IDisposable? sandbox = null;
         try
         {
             if (!process.Start())
@@ -443,6 +444,9 @@ public sealed class AdditionRuntime : IAsyncDisposable
                 throw new InvalidOperationException("无法启动 Addition 宿主进程。");
             }
 
+            // 基础 OS 级收敛：Windows 下用 Job Object 禁止宿主脱离、限制子进程数量并在句柄关闭时终止；
+            // 这不是文件系统/网络隔离（见 ADR 0055 §9），能力强制检查仍由 Broker 执行。
+            sandbox = WindowsJobObjectProcessSandbox.TryAttach(process);
             using var handshakeTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             handshakeTimeout.CancelAfter(TimeSpan.FromSeconds(AdditionRuntimeProtocol.HandshakeTimeoutSeconds));
             await server.WaitForConnectionAsync(handshakeTimeout.Token).ConfigureAwait(false);
@@ -515,7 +519,9 @@ public sealed class AdditionRuntime : IAsyncDisposable
                 server,
                 new ActivatedAddition(record.Id, record.Version, runtimeId, process.Id),
                 _broker,
-                _logger);
+                _logger,
+                sandbox);
+            sandbox = null;
             instance.Start();
             return instance;
         }
@@ -532,6 +538,7 @@ public sealed class AdditionRuntime : IAsyncDisposable
             {
             }
 
+            sandbox?.Dispose();
             process.Dispose();
             server.Dispose();
             throw;
@@ -622,6 +629,7 @@ public sealed class AdditionRuntime : IAsyncDisposable
         private readonly NamedPipeServerStream _pipe;
         private readonly AdditionResourceBroker _broker;
         private readonly ILogger _logger;
+        private readonly IDisposable? _sandbox;
         private readonly SemaphoreSlim _writeGate = new(1, 1);
         private readonly SemaphoreSlim _hostRequestSlots = new(AdditionRuntimeProtocol.MaxConcurrentHostRequests, AdditionRuntimeProtocol.MaxConcurrentHostRequests);
         private readonly Dictionary<string, TaskCompletionSource<AdditionRuntimeCommandResponseMessage>> _pendingCommands = [];
@@ -645,7 +653,8 @@ public sealed class AdditionRuntime : IAsyncDisposable
             NamedPipeServerStream pipe,
             ActivatedAddition activation,
             AdditionResourceBroker broker,
-            ILogger logger)
+            ILogger logger,
+            IDisposable? sandbox = null)
         {
             Id = id;
             _version = version;
@@ -655,6 +664,7 @@ public sealed class AdditionRuntime : IAsyncDisposable
             Activation = activation;
             _broker = broker;
             _logger = logger;
+            _sandbox = sandbox;
         }
 
         public AdditionId Id { get; }
@@ -1386,6 +1396,7 @@ public sealed class AdditionRuntime : IAsyncDisposable
                 {
                 }
 
+                _sandbox?.Dispose();
                 try
                 {
                     _process.Dispose();

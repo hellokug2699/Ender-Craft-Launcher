@@ -3342,5 +3342,11 @@
   "additions.performance.ticks.running": "Starting a JFR recording to collect game-side ticks (requires a running instance in a world; about 5–20 seconds)…",
   "additions.performance.ticks.completed": "Collected {0} game-side tick sample(s): average MSPT {1} ms, estimated TPS {2}, written to {3} (source: {4}).",
   "additions.performance.ticks.failed": "Game-side tick collection failed: {0}",
-  "additions.performance.ticks.unavailable": "This build does not provide the game-side tick collection service."
+  "additions.performance.ticks.unavailable": "This build does not provide the game-side tick collection service.",
+  "additions.native_ui.running": "Calling the addition and validating the native UI document…",
+  "additions.native_ui.ready": "Loaded {0} native UI block(s).",
+  "additions.native_ui.loadFailed": "Failed to load native UI: {0}",
+  "additions.native_ui.invalid": "Invalid native UI document: {0}",
+  "additions.native_ui.actionFailed": "Native UI action failed: {0}",
+  "additions.native_ui.actionCompleted": "Action {0} completed."
 }

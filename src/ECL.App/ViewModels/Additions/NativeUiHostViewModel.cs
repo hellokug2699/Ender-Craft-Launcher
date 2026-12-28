@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+using System.Collections.ObjectModel;
+using System.IO;
+using System.Text.Json;
+using CommunityToolkit.Mvvm.ComponentModel;
+using Ecl.Additions;
+using Ecl.App.Services;
+using Ecl.Core;
+using Ecl.Core.Json;
+using Ecl.Core.Localization;
+
+namespace Ecl.App.ViewModels;
+
+/// <summary>
+/// Native UI SDK 的基础宿主：替指定 Addition 调用 <c>native-ui</c> 命令，校验声明式组件树后
+/// 映射为可由原生 WPF DataTemplate 呈现的有界行集合；按钮动作只通过受控命令路由回该扩展，
+/// 不接受任意 XAML/脚本/URL。后续可在其上扩展布局组件、数据视图虚拟化与能力协商。
+/// </summary>
+public sealed partial class NativeUiHostViewModel : ObservableObject
+{
+    public const string UiCommand = "native-ui";
+
+    private readonly IAdditionFeatureService _additions;
+    private readonly ILocalizer _localizer;
+    private AdditionId? _additionId;
+
+    public NativeUiHostViewModel(IAdditionFeatureService additions, ILocalizer localizer)
+    {
+        ArgumentNullException.ThrowIfNull(additions);
+        ArgumentNullException.ThrowIfNull(localizer);
+        _additions = additions;
+        _localizer = localizer;
+        _status = string.Empty;
+        _resultText = string.Empty;
+    }
+
+    public ObservableCollection<NativeUiHostBlock> Blocks { get; } = [];
+
+    [ObservableProperty]
+    private string _title = string.Empty;
+
+    [ObservableProperty]
+    private string _status;
+
+    [ObservableProperty]
+    private string _resultText;
+
+    [ObservableProperty]
+    private bool _isBusy;
+
+    public async Task ActivateAsync(string additionId)
+    {
+        Blocks.Clear();
+        Title = string.Empty;
+        ResultText = string.Empty;
+        _additionId = null;
+        if (!AdditionId.TryParse(additionId, out var id))
+        {
+            Status = _localizer.Get("additions.native_ui.loadFailed", "invalid addition id");
+            return;
+        }
+
+        var state = await AdditionPageAccess.GetStateAsync(_additions, id).ConfigureAwait(true);
+        if (!state.IsSuccess)
+        {
+            Status = _localizer.Get("additions.native_ui.loadFailed", state.Error?.Message ?? "state error");
+            return;
+        }
+
+        if (!state.Value!.IsReady)
+        {
+            Status = _localizer.Get("additions.page.notReadyAction");
+            return;
+        }
+
+        IsBusy = true;
+        Status = _localizer.Get("additions.native_ui.running");
+        try
+        {
+            var result = await _additions.ExecuteCommandAsync(id, UiCommand).ConfigureAwait(true);
+            if (!result.IsSuccess)
+            {
+                Status = _localizer.Get("additions.native_ui.loadFailed", result.Error?.Message ?? "command failed");
+                return;
+            }
+
+            var document = NativeUiValidator.Validate(result.Value);
+            if (!document.IsSuccess)
+            {
+                Status = _localizer.Get("additions.native_ui.invalid", document.Error?.Message ?? "invalid document");
+                return;
+            }
+
+            var value = document.Value!;
+            _additionId = id;
+            Title = value.Title;
+            foreach (var child in value.Children)
+            {
+                AddNode(child, depth: 0);
+            }
+
+            Status = _localizer.Get("additions.native_ui.ready", Blocks.Count);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    public async Task ExecuteBlockAsync(NativeUiHostBlock block)
+    {
+        ArgumentNullException.ThrowIfNull(block);
+        if (_additionId is not { } additionId ||
+            !string.Equals(block.Kind, NativeUiHostBlockKind.Button, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        if (block.Command is not { } command)
+        {
+            return;
+        }
+
+        var inputs = Blocks
+            .Where(item => string.Equals(item.Kind, NativeUiHostBlockKind.Input, StringComparison.Ordinal) &&
+                           !string.IsNullOrWhiteSpace(item.InputId))
+            .ToDictionary(item => item.InputId!, item => item.Value ?? string.Empty, StringComparer.Ordinal);
+        var payload = inputs.Count == 0 ? null : JsonSerializer.Serialize(new { inputs }, EclJson.Default);
+        IsBusy = true;
+        Status = _localizer.Get("additions.native_ui.running");
+        try
+        {
+            var result = await _additions.ExecuteCommandAsync(additionId, command, payload).ConfigureAwait(true);
+            if (!result.IsSuccess)
+            {
+                Status = _localizer.Get("additions.native_ui.actionFailed", result.Error?.Message ?? "error");
+                return;
+            }
+
+            ResultText = result.Value ?? string.Empty;
+            Status = _localizer.Get("additions.native_ui.actionCompleted", command);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private void AddNode(NativeUiNode node, int depth)
+    {
+        switch (node.Type)
+        {
+            case "section":
+                Blocks.Add(new NativeUiHostBlock(NativeUiHostBlockKind.Section, depth)
+                {
+                    Title = node.Title ?? string.Empty,
+                });
+                foreach (var child in node.Children ?? [])
+                {
+                    AddNode(child, depth + 1);
+                }
+                break;
+
+            case "text":
+                Blocks.Add(new NativeUiHostBlock(NativeUiHostBlockKind.Text, depth) { Text = node.Text ?? string.Empty });
+                break;
+
+            case "list":
+                Blocks.Add(new NativeUiHostBlock(NativeUiHostBlockKind.List, depth)
+                {
+                    Text = string.Join(Environment.NewLine, node.Items ?? []),
+                });
+                break;
+
+            case "input":
+                Blocks.Add(new NativeUiHostBlock(NativeUiHostBlockKind.Input, depth)
+                {
+                    InputId = node.Id,
+                    Label = node.Label ?? string.Empty,
+                    Placeholder = node.Placeholder ?? string.Empty,
+                    Value = node.Value ?? string.Empty,
+                });
+                break;
+
+            case "button":
+                Blocks.Add(new NativeUiHostBlock(NativeUiHostBlockKind.Button, depth)
+                {
+                    Label = node.Label ?? string.Empty,
+                    Command = node.Command,
+                });
+                break;
+        }
+    }
+}
+
+public static class NativeUiHostBlockKind
+{
+    public const string Section = "section";
+    public const string Text = "text";
+    public const string List = "list";
+    public const string Input = "input";
+    public const string Button = "button";
+}
+
+public sealed partial class NativeUiHostBlock : ObservableObject
+{
+    public NativeUiHostBlock(string kind, int depth)
+    {
+        Kind = kind;
+        Depth = depth;
+        _value = string.Empty;
+        _title = string.Empty;
+        _text = string.Empty;
+        _label = string.Empty;
+        _placeholder = string.Empty;
+    }
+
+    public string Kind { get; }
+
+    public int Depth { get; }
+
+    public string? InputId { get; init; }
+
+    public string? Command { get; init; }
+
+    [ObservableProperty]
+    private string _title;
+
+    [ObservableProperty]
+    private string _text;
+
+    [ObservableProperty]
+    private string _label;
+
+    [ObservableProperty]
+    private string _placeholder;
+
+    [ObservableProperty]
+    private string _value;
+
+    public bool IsSection => string.Equals(Kind, NativeUiHostBlockKind.Section, StringComparison.Ordinal);
+
+    public bool IsText => string.Equals(Kind, NativeUiHostBlockKind.Text, StringComparison.Ordinal);
+
+    public bool IsList => string.Equals(Kind, NativeUiHostBlockKind.List, StringComparison.Ordinal);
+
+    public bool IsInput => string.Equals(Kind, NativeUiHostBlockKind.Input, StringComparison.Ordinal);
+
+    public bool IsButton => string.Equals(Kind, NativeUiHostBlockKind.Button, StringComparison.Ordinal);
+
+    public double Indent => Depth * 14d;
+}

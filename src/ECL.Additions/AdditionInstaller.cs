@@ -160,11 +160,12 @@ public sealed class AdditionInstaller(
         CancellationToken cancellationToken,
         string? publisherKeyId)
     {
-        if (entry.Withdrawn)
+        var lifecycle = AdditionLifecyclePolicy.Evaluate(entry);
+        if (!lifecycle.CanInstall)
         {
             return Result<InstalledAddition>.Fail(
                 "additions.entry_withdrawn",
-                $"扩展 {entry.Id.Value} 已停止分发。");
+                lifecycle.Message ?? $"扩展 {entry.Id.Value} 已停止分发。");
         }
 
         var acquired = await provider.AcquireAsync(entry, cancellationToken).ConfigureAwait(false);

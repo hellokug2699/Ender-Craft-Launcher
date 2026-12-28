@@ -3342,5 +3342,11 @@
   "additions.performance.ticks.running": "正在启动 JFR 录制采集游戏侧 Tick（需要运行中的实例与真实世界，约 5–20 秒）…",
   "additions.performance.ticks.completed": "已采集 {0} 个游戏侧 Tick 样本：平均 MSPT {1} ms，估算 TPS {2}，已写入 {3}（来源：{4}）。",
   "additions.performance.ticks.failed": "游戏侧 Tick 采集失败：{0}",
-  "additions.performance.ticks.unavailable": "当前构建未提供游戏侧 Tick 采集服务。"
+  "additions.performance.ticks.unavailable": "当前构建未提供游戏侧 Tick 采集服务。",
+  "additions.native_ui.running": "正在经宿主调用扩展与校验原生界面文档…",
+  "additions.native_ui.ready": "已加载 {0} 个原生界面块。",
+  "additions.native_ui.loadFailed": "加载原生界面失败：{0}",
+  "additions.native_ui.invalid": "原生界面文档无效：{0}",
+  "additions.native_ui.actionFailed": "原生界面操作失败：{0}",
+  "additions.native_ui.actionCompleted": "操作 {0} 已完成。"
 }

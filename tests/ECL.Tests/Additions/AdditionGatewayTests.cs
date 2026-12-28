@@ -302,6 +302,26 @@ public sealed class AdditionGatewayTests
         Assert.Equal(
             "additions.credential_no_account",
             (await noAccount.ExecuteAsync(AdditionId.Parse("ecl.demo"), AdditionCredentialOperations.AccountSummary, null)).Error?.Code);
+
+        // 白名单新增 account.list：只返回脱敏摘要列表，不接受参数，也不暴露令牌字段。
+        var list = await gateway.ExecuteAsync(AdditionId.Parse("ecl.demo"), AdditionCredentialOperations.AccountList, "{}");
+        Assert.True(list.IsSuccess, list.Error?.ToString());
+        Assert.Contains("acc-1", list.Value);
+        Assert.Contains("\"count\":1", list.Value, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret-access-token", list.Value, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret-refresh-token", list.Value, StringComparison.Ordinal);
+        Assert.DoesNotContain("secret-client-token", list.Value, StringComparison.Ordinal);
+        Assert.Equal(2, AdditionCredentialOperations.Supported.Count);
+        Assert.True(AdditionCredentialOperations.Supported.ContainsKey(AdditionCredentialOperations.AccountSummary));
+        Assert.True(AdditionCredentialOperations.Supported.ContainsKey(AdditionCredentialOperations.AccountList));
+
+        var listWithPayload = await gateway.ExecuteAsync(
+            AdditionId.Parse("ecl.demo"),
+            AdditionCredentialOperations.AccountList,
+            "{\"includeTokens\":true}");
+        Assert.Equal("additions.credential_payload_invalid", listWithPayload.Error?.Code);
+        var rawToken = await gateway.ExecuteAsync(AdditionId.Parse("ecl.demo"), "account.token", null);
+        Assert.Equal("additions.credential_operation_denied", rawToken.Error?.Code);
     }
 
     [Fact]

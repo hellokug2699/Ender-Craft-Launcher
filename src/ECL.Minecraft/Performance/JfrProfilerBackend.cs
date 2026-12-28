@@ -401,7 +401,12 @@ public sealed class JfrProfilerBackend : IProfilerSessionController
         var startedAt = DateTimeOffset.UtcNow;
         var sessionId = $"{startedAt:yyyyMMddHHmmss}-{Guid.NewGuid():N}"[..32];
         var recordingName = $"ecl{Guid.NewGuid():N}"[..16];
-        var sessionDirectory = Path.Combine(_paths.Root, "profiler", "sessions", sessionId);
+        var sessionsRoot = Path.Combine(_paths.Root, "profiler", "sessions");
+        var sessionDirectory = Path.Combine(sessionsRoot, sessionId);
+        JfrSessionRetention.Prune(
+            sessionsRoot,
+            [.. _sessions.Values.Select(session => session.Directory), sessionDirectory],
+            keep: JfrSessionRetention.DefaultKeep);
         var recordingPath = Path.Combine(sessionDirectory, "recording.jfr");
         var evidencePath = Path.Combine(sessionDirectory, "evidence.json");
         try
@@ -1008,5 +1013,51 @@ public static class JfrEvidenceBuilder
         }
 
         return result;
+    }
+}
+
+/// <summary>
+/// Profiler 本地会话目录的保留策略（阶段 1 边界补齐）：只清理 ECL 数据目录
+/// <c>profiler/sessions/</c> 下的旧会话目录，保留最新会话与当前活动会话，避免原始 .jfr 无限增长。
+/// 不清理实例目录或任何用户文件。
+/// </summary>
+public static class JfrSessionRetention
+{
+    public const int DefaultKeep = 10;
+
+    public static int Prune(string sessionsRoot, IEnumerable<string> protectedDirectories, int keep = DefaultKeep)
+    {
+        if (string.IsNullOrWhiteSpace(sessionsRoot) || !Directory.Exists(sessionsRoot))
+        {
+            return 0;
+        }
+
+        keep = Math.Max(1, keep);
+        var protectedSet = new HashSet<string>(
+            protectedDirectories.Where(path => !string.IsNullOrWhiteSpace(path)).Select(Path.GetFullPath),
+            StringComparer.OrdinalIgnoreCase);
+        var all = Directory.GetDirectories(sessionsRoot)
+            .Select(directory => new DirectoryInfo(directory))
+            .ToArray();
+        var protectedInRoot = all.Count(directory => protectedSet.Contains(directory.FullName));
+        var remainingSlots = Math.Max(0, keep - protectedInRoot);
+        var candidates = all
+            .Where(directory => !protectedSet.Contains(directory.FullName))
+            .OrderByDescending(directory => directory.LastWriteTimeUtc)
+            .ToArray();
+        var removed = 0;
+        foreach (var directory in candidates.Skip(remainingSlots))
+        {
+            try
+            {
+                directory.Delete(recursive: true);
+                removed++;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+
+        return removed;
     }
 }

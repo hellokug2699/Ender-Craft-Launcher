@@ -126,9 +126,21 @@ public interface IAdditionCredentialGateway
         CancellationToken cancellationToken = default);
 }
 
+/// <summary>凭据代理操作白名单条目。新增操作必须显式登记描述并只返回脱敏结果（ADR 0053 §8/§5）。</summary>
+public sealed record AdditionCredentialOperationInfo(string Id, string Description, bool AcceptsPayload = false);
+
 public static class AdditionCredentialOperations
 {
     public const string AccountSummary = "account.summary";
+    public const string AccountList = "account.list";
+
+    /// <summary>完整白名单；未列出的操作一律由宿主拒绝，不回退、不探测。</summary>
+    public static IReadOnlyDictionary<string, AdditionCredentialOperationInfo> Supported { get; } =
+        new Dictionary<string, AdditionCredentialOperationInfo>(StringComparer.Ordinal)
+        {
+            [AccountSummary] = new(AccountSummary, "读取默认账户的脱敏摘要（ID、名称、类型、UUID）；不返回任何令牌。"),
+            [AccountList] = new(AccountList, "列出本机账户的脱敏摘要（ID、名称、类型、UUID）；不返回任何令牌。"),
+        };
 }
 
 /// <summary>宿主受控的 GitHub 项目网关：固定仓库、令牌与对象级权限校验由宿主完成。</summary>
@@ -361,8 +373,9 @@ public sealed class HostManagedInstanceGateway(
 }
 
 /// <summary>
-/// 受控凭据代理的 Phase 0 实现：只支持脱敏的当前账户摘要；不提供任何返回 Access Token、
-/// Refresh Token、Client Token 或密码的方法。后续认证操作必须各自定义白名单与最小权限。
+/// 受控凭据代理：只接受 <see cref="AdditionCredentialOperations.Supported"/> 白名单中的操作，
+/// 且只显式序列化脱敏字段；任何 Access Token、Refresh Token、Client Token 或密码都不会进入结果。
+/// 新增操作必须先在白名单登记说明并实现只返回脱敏结果的处理分支。
 /// </summary>
 public sealed class HostManagedCredentialGateway(IAccountService accounts) : IAdditionCredentialGateway
 {
@@ -372,15 +385,15 @@ public sealed class HostManagedCredentialGateway(IAccountService accounts) : IAd
         string? payloadJson,
         CancellationToken cancellationToken = default)
     {
-        if (!string.Equals(operation, AdditionCredentialOperations.AccountSummary, StringComparison.Ordinal))
+        var normalized = operation?.Trim() ?? string.Empty;
+        if (!AdditionCredentialOperations.Supported.TryGetValue(normalized, out var info))
         {
             return Result<string>.Fail(
                 "additions.credential_operation_denied",
                 $"凭据代理不支持操作：{operation}");
         }
 
-        if (!string.IsNullOrWhiteSpace(payloadJson) &&
-            !string.Equals(payloadJson.Trim(), "{}", StringComparison.Ordinal))
+        if (!info.AcceptsPayload && !IsEmptyPayload(payloadJson))
         {
             return Result<string>.Fail(
                 "additions.credential_payload_invalid",
@@ -389,27 +402,52 @@ public sealed class HostManagedCredentialGateway(IAccountService accounts) : IAd
 
         try
         {
-            var account = await accounts.GetDefaultAccountAsync(cancellationToken).ConfigureAwait(false);
-            if (account is null)
+            return normalized switch
             {
-                return Result<string>.Fail("additions.credential_no_account", "当前没有默认账户。");
-            }
-
-            // 只显式序列化脱敏字段；即使 Account 记录携带临时令牌，也绝不进入结果。
-            var sanitized = JsonSerializer.Serialize(new
-            {
-                id = account.Id,
-                name = account.Name,
-                type = account.Type.ToString(),
-                uuid = account.Uuid,
-            });
-            return Result<string>.Ok(sanitized);
+                AdditionCredentialOperations.AccountSummary => await GetAccountSummaryAsync(cancellationToken).ConfigureAwait(false),
+                AdditionCredentialOperations.AccountList => await GetAccountListAsync(cancellationToken).ConfigureAwait(false),
+                _ => Result<string>.Fail("additions.credential_operation_denied", $"凭据代理不支持操作：{operation}"),
+            };
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InvalidOperationException)
         {
             return Result<string>.Fail("additions.credential_proxy_failed", "凭据代理操作失败。", exception.Message);
         }
     }
+
+    private async Task<Result<string>> GetAccountSummaryAsync(CancellationToken cancellationToken)
+    {
+        var account = await accounts.GetDefaultAccountAsync(cancellationToken).ConfigureAwait(false);
+        if (account is null)
+        {
+            return Result<string>.Fail("additions.credential_no_account", "当前没有默认账户。");
+        }
+
+        return Result<string>.Ok(JsonSerializer.Serialize(Sanitize(account)));
+    }
+
+    private async Task<Result<string>> GetAccountListAsync(CancellationToken cancellationToken)
+    {
+        var list = await accounts.GetAccountsAsync(cancellationToken).ConfigureAwait(false);
+        return Result<string>.Ok(JsonSerializer.Serialize(new
+        {
+            accounts = list.Select(Sanitize).ToArray(),
+            count = list.Count,
+        }));
+    }
+
+    // 只显式序列化脱敏字段；即使 Account 记录携带临时令牌，也绝不进入结果。
+    private static object Sanitize(Account account) => new
+    {
+        id = account.Id,
+        name = account.Name,
+        type = account.Type.ToString(),
+        uuid = account.Uuid,
+    };
+
+    private static bool IsEmptyPayload(string? payloadJson) =>
+        string.IsNullOrWhiteSpace(payloadJson) ||
+        string.Equals(payloadJson.Trim(), "{}", StringComparison.Ordinal);
 }
 
 
@@ -689,6 +727,12 @@ public sealed class HostManagedProfilerGateway(
             },
             EclJson.Default);
 }
+
+/// <summary>
+/// GitHub 项目网关的宿主实现：所有请求都经由固定仓库的 <see cref="GitHubApiClient"/> 执行，
+/// 只返回结构化摘要；用户令牌只存在于宿主与请求头中，不进入返回载荷或错误消息。
+/// 写入操作只开放固定仓库的创建 Issue/评论与作者/维护者可执行的编辑、关闭；不修改其他仓库。
+/// </summary>
 
 /// <summary>
 /// GitHub 项目网关的宿主实现：所有请求都经由固定仓库的 <see cref="GitHubApiClient"/> 执行，

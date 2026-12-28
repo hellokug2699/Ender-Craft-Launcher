@@ -380,6 +380,47 @@ public sealed class AdditionPagesTests
     }
 
     [Fact]
+    public async Task NativeUiHostLoadsDeclarativeDocumentAndRoutesButtonInputs()
+    {
+        var localizer = new JsonLocalizer(CultureInfo.GetCultureInfo("zh-CN"));
+        var service = new FakeAdditionFeatureService();
+        service.States["ecl.demo"] = new AdditionFeatureState(true, true, true, "0.1.0", null, []);
+        service.CommandResults[("ecl.demo", "native-ui")] = Result<string?>.Ok(
+            """
+            {"type":"page","title":"Demo Native UI","children":[
+              {"type":"section","title":"Greeting","children":[
+                {"type":"text","text":"Enter a name"},
+                {"type":"input","id":"name","label":"Name","placeholder":"Your name","value":"Alice"},
+                {"type":"list","items":["a","b"]},
+                {"type":"button","label":"Submit","command":"submit-greeting"}
+              ]}
+            ]}
+            """);
+        service.CommandResults[("ecl.demo", "submit-greeting")] = Result<string?>.Ok("{\"accepted\":true}");
+        var page = new NativeUiHostViewModel(service, localizer);
+
+        await page.ActivateAsync("ecl.demo");
+
+        Assert.Equal("Demo Native UI", page.Title);
+        Assert.Contains("原生界面块", page.Status, StringComparison.Ordinal);
+        var section = Assert.Single(page.Blocks, block => block.IsSection);
+        Assert.Equal("Greeting", section.Title);
+        var input = Assert.Single(page.Blocks, block => block.IsInput);
+        Assert.Equal("name", input.InputId);
+        Assert.Equal("Alice", input.Value);
+        Assert.Contains(page.Blocks, block => block.IsList && block.Text.Contains("b", StringComparison.Ordinal));
+        var button = Assert.Single(page.Blocks, block => block.IsButton);
+        input.Value = "Bob";
+
+        await page.ExecuteBlockAsync(button);
+
+        var command = Assert.Single(service.Commands, item => item.Command == "submit-greeting");
+        Assert.Contains("\"name\":\"Bob\"", command.Payload, StringComparison.Ordinal);
+        Assert.Equal("{\"accepted\":true}", page.ResultText);
+        Assert.Contains("已完成", page.Status, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AdditionPagesShowInstallHintWithoutTouchingRuntimeWhenMissing()
     {
         var localizer = new JsonLocalizer(CultureInfo.GetCultureInfo("zh-CN"));

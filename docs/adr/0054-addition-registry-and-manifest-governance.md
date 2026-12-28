@@ -230,3 +230,4 @@ Registry 是供发现和管理扩展的入口，不得成为普通用户启动 E
 - 2026-11-07：维护者确认批准本决策；Implementation 保持 Not Started，批准不代表实现完成。完成首批 Addition Registry 登记时，按已批准规则建立单项 README 与 Manifest。
 
 - 2026-11-04：首次提出统一 Addition Registry 与 Manifest 治理规范；明确以 `docs/additions/README.md` 作为唯一官方扩展目录，并提出既有扩展 ADR 的逐项迁移原则。Decision 保持 Proposed，等待评审。
+- 2026-12-28（平台基础项）：新增 `AdditionLifecyclePolicy` 集中评估条目生命周期（Withdrawn 禁止安装、Deprecated 可安装但附弃用警告），安装器改为统一通过该策略拒绝撤回条目；校验器新增 `registry.withdrawn_has_asset`，禁止 Withdrawn 条目继续声明 `releaseAssets`。补充策略单元测试；审核流程平台化与审计任务调度仍属后续扩展点。
