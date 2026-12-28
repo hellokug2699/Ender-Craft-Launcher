@@ -1208,6 +1208,203 @@ public sealed class AdditionRuntime : IAsyncDisposable
                             };
                         }
 
+                    case "instance.files.slice":
+                        {
+                            var argument = DeserializeArgument<AdditionInstanceFileSliceArgument>(request.ArgumentJson);
+                            if (argument is null)
+                            {
+                                return ErrorResponse(request.RequestId, "additions.instance_argument_invalid", "实例请求参数无效。");
+                            }
+
+                            var result = await _broker
+                                .ReadInstanceFileSliceAsync(Id, argument.InstanceId, request.Path, argument.Offset, argument.Length, _lifetime.Token)
+                                .ConfigureAwait(false);
+                            if (!result.Success)
+                            {
+                                return ErrorResponse(
+                                    request.RequestId,
+                                    result.ErrorCode ?? "additions.instance_stream_failed",
+                                    result.ErrorMessage ?? "分块读取实例文件失败。");
+                            }
+
+                            return new AdditionRuntimeHostResponseMessage
+                            {
+                                RequestId = request.RequestId,
+                                Success = true,
+                                ContentBase64 = result.Content is null ? null : Convert.ToBase64String(result.Content),
+                                Payload = JsonSerializer.Serialize(
+                                    new AdditionHostFileSliceMetadata(result.TotalBytes, result.Offset, result.HasMore, result.ModifiedAtUtc),
+                                    AdditionRuntimeProtocol.JsonOptions),
+                            };
+                        }
+
+                    case "instance.files.list":
+                        {
+                            var argument = DeserializeArgument<AdditionInstanceDirectoryArgument>(request.ArgumentJson);
+                            if (argument is null)
+                            {
+                                return ErrorResponse(request.RequestId, "additions.instance_argument_invalid", "实例请求参数无效。");
+                            }
+
+                            var result = await _broker
+                                .ListInstanceDirectoryAsync(Id, argument.InstanceId, argument.RelativePath, argument.MaxEntries, _lifetime.Token)
+                                .ConfigureAwait(false);
+                            if (!result.Success)
+                            {
+                                return ErrorResponse(
+                                    request.RequestId,
+                                    result.ErrorCode ?? "additions.instance_list_failed",
+                                    result.ErrorMessage ?? "列举实例目录失败。");
+                            }
+
+                            return new AdditionRuntimeHostResponseMessage
+                            {
+                                RequestId = request.RequestId,
+                                Success = true,
+                                Payload = JsonSerializer.Serialize(
+                                    new AdditionDirectoryListingPayload(result.Entries, result.Truncated),
+                                    AdditionRuntimeProtocol.JsonOptions),
+                            };
+                        }
+
+                    case "workspace.files.read":
+                        {
+                            var argument = DeserializeArgument<AdditionWorkspaceArgument>(request.ArgumentJson)
+                                           ?? new AdditionWorkspaceArgument();
+                            var result = await _broker
+                                .ReadTempWorkspaceFileAsync(Id, request.Path, argument.Offset, argument.Length, _lifetime.Token)
+                                .ConfigureAwait(false);
+                            if (!result.Success)
+                            {
+                                return ErrorResponse(
+                                    request.RequestId,
+                                    result.ErrorCode ?? "additions.workspace_read_failed",
+                                    result.ErrorMessage ?? "读取工作区文件失败。");
+                            }
+
+                            return new AdditionRuntimeHostResponseMessage
+                            {
+                                RequestId = request.RequestId,
+                                Success = true,
+                                ContentBase64 = result.Content is null ? null : Convert.ToBase64String(result.Content),
+                                Payload = JsonSerializer.Serialize(
+                                    new AdditionHostFileSliceMetadata(result.TotalBytes, result.Offset, result.HasMore, result.ModifiedAtUtc),
+                                    AdditionRuntimeProtocol.JsonOptions),
+                            };
+                        }
+
+                    case "workspace.files.write":
+                        {
+                            var argument = DeserializeArgument<AdditionWorkspaceArgument>(request.ArgumentJson)
+                                           ?? new AdditionWorkspaceArgument();
+                            var content = DecodeContent(request.ContentBase64);
+                            if (content.IsFailure)
+                            {
+                                return ErrorResponse(request.RequestId, content.Error!);
+                            }
+
+                            var result = await _broker
+                                .WriteTempWorkspaceFileAsync(Id, request.Path, content.Value!, argument.Append, _lifetime.Token)
+                                .ConfigureAwait(false);
+                            return new AdditionRuntimeHostResponseMessage
+                            {
+                                RequestId = request.RequestId,
+                                Success = result.Success,
+                                ErrorCode = result.ErrorCode,
+                                ErrorMessage = result.ErrorMessage,
+                                Payload = result.PayloadJson,
+                            };
+                        }
+
+                    case "workspace.files.delete":
+                        {
+                            var result = await _broker
+                                .DeleteTempWorkspaceFileAsync(Id, request.Path, _lifetime.Token)
+                                .ConfigureAwait(false);
+                            return new AdditionRuntimeHostResponseMessage
+                            {
+                                RequestId = request.RequestId,
+                                Success = result.Success,
+                                ErrorCode = result.ErrorCode,
+                                ErrorMessage = result.ErrorMessage,
+                            };
+                        }
+
+                    case "workspace.files.list":
+                        {
+                            var argument = DeserializeArgument<AdditionWorkspaceArgument>(request.ArgumentJson)
+                                           ?? new AdditionWorkspaceArgument();
+                            var result = await _broker
+                                .ListTempWorkspaceDirectoryAsync(Id, argument.RelativePath, argument.MaxEntries, _lifetime.Token)
+                                .ConfigureAwait(false);
+                            if (!result.Success)
+                            {
+                                return ErrorResponse(
+                                    request.RequestId,
+                                    result.ErrorCode ?? "additions.workspace_list_failed",
+                                    result.ErrorMessage ?? "列举工作区目录失败。");
+                            }
+
+                            return new AdditionRuntimeHostResponseMessage
+                            {
+                                RequestId = request.RequestId,
+                                Success = true,
+                                Payload = JsonSerializer.Serialize(
+                                    new AdditionDirectoryListingPayload(result.Entries, result.Truncated),
+                                    AdditionRuntimeProtocol.JsonOptions),
+                            };
+                        }
+
+                    case "documents.session":
+                        {
+                            var argument = DeserializeArgument<AdditionDocumentArgument>(request.ArgumentJson);
+                            if (argument is null)
+                            {
+                                return ErrorResponse(request.RequestId, "documents.argument_invalid", "文档会话请求参数无效。");
+                            }
+
+                            byte[]? content = null;
+                            if (request.ContentBase64 is not null)
+                            {
+                                var decoded = DecodeContent(request.ContentBase64);
+                                if (decoded.IsFailure)
+                                {
+                                    return ErrorResponse(request.RequestId, decoded.Error!);
+                                }
+
+                                content = decoded.Value;
+                            }
+
+                            var result = await _broker
+                                .ExecuteDocumentOperationAsync(Id, argument, content, _lifetime.Token)
+                                .ConfigureAwait(false);
+                            return new AdditionRuntimeHostResponseMessage
+                            {
+                                RequestId = request.RequestId,
+                                Success = result.Success,
+                                ErrorCode = result.ErrorCode,
+                                ErrorMessage = result.ErrorMessage,
+                                Payload = result.PayloadJson,
+                                ContentBase64 = result.Content is null ? null : Convert.ToBase64String(result.Content),
+                            };
+                        }
+
+                    case "account.appearance.read":
+                        {
+                            var argument = DeserializeArgument<AdditionAppearanceArgument>(request.ArgumentJson);
+                            var result = await _broker
+                                .ReadAccountAppearanceAsync(Id, argument?.AccountId, _lifetime.Token)
+                                .ConfigureAwait(false);
+                            return new AdditionRuntimeHostResponseMessage
+                            {
+                                RequestId = request.RequestId,
+                                Success = result.Success,
+                                ErrorCode = result.ErrorCode,
+                                ErrorMessage = result.ErrorMessage,
+                                Payload = result.PayloadJson,
+                            };
+                        }
+
                     default:
                         return ErrorResponse(
                             request.RequestId,
@@ -1245,9 +1442,14 @@ public sealed class AdditionRuntime : IAsyncDisposable
 
         private static DecodedContentResult DecodeContent(string? base64)
         {
-            if (string.IsNullOrEmpty(base64))
+            if (base64 is null)
             {
                 return DecodedContentResult.Fail(new EclError("additions.content_missing", "请求缺少内容。"));
+            }
+
+            if (base64.Length == 0)
+            {
+                return DecodedContentResult.Ok([]);
             }
 
             try

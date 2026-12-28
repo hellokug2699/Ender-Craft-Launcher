@@ -194,3 +194,5 @@ ECL 不因本决策建设自有皮肤托管、外观代理或用户资源云同�
 - 2026-11-15：首次提出 Core 基础外观读取与 2D 展示、Appearance Enhance Addition、第三方 Yggdrasil 只读边界及 Offline/Microsoft 管理能力分层方案。状态更新为 Accepted；实施仍为 Not Started。ADR 0037 与 ADR 0038 已标记为 Superseded。
 
 - 2026-11-15：项目维护者批准本决策，Decision 更新为 Accepted；Implementation 保持 Not Started。
+
+- 2026-12-28（阶段 2.0 前置契约）：新增只读宿主能力 `ecl.account.appearance.read` 与 `HostManagedAppearanceGateway`：复用既有 `IAccountService` / `IAccountAppearanceService` 返回账户 ID/名称/类型、外观 state/source/model/reasonCode 与皮肤 PNG（上限 512 KiB，超出失败），不返回任何 Access/Refresh/Client Token；离线返回 `unavailable` 而非伪造皮肤；该能力仅用于只读展示，第三方账户仍不开放衣柜关联/上传/删除，Microsoft 外观管理操作仍需逐项验证后另行设计。Appearance Enhance 3D 查看器可使用 Native UI 1.1 `model3d` 描述符，但渲染宿主与衣柜 UI 尚未实施。

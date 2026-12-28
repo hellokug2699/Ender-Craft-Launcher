@@ -1,11 +1,29 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+using System.Text;
 using System.Text.Json;
 using Ecl.Core;
 
 namespace Ecl.Additions;
 
-/// <summary>Native UI SDK 基础节点：由宿主校验并映射为原生控件，Addition 不能注入任意 XAML/WebView/脚本。</summary>
+/// <summary>Native UI v1.1 富媒体画布图元（只描述矢量与文字，不接受任意脚本、像素缓冲或宿主对象）。</summary>
+public sealed record NativeUiCanvasPrimitive(
+    string Type,
+    double X,
+    double Y,
+    double? Width = null,
+    double? Height = null,
+    double? X1 = null,
+    double? Y1 = null,
+    double? X2 = null,
+    double? Y2 = null,
+    string? Stroke = null,
+    double? StrokeWidth = null,
+    string? Fill = null,
+    string? Text = null,
+    double? Size = null);
+
+/// <summary>Native UI SDK 节点：由宿主校验并映射为原生控件，Addition 不能注入任意 XAML/WebView/脚本。</summary>
 public sealed record NativeUiNode(
     string Type,
     string? Id = null,
@@ -16,15 +34,49 @@ public sealed record NativeUiNode(
     string? Command = null,
     string? Value = null,
     IReadOnlyList<string>? Items = null,
-    IReadOnlyList<NativeUiNode>? Children = null);
+    IReadOnlyList<NativeUiNode>? Children = null,
+    string? Source = null,
+    string? Alt = null,
+    string? Fit = null,
+    int? Width = null,
+    int? Height = null,
+    string? Background = null,
+    IReadOnlyList<NativeUiCanvasPrimitive>? Primitives = null,
+    string? Variant = null,
+    double? Yaw = null,
+    double? Pitch = null,
+    double? Zoom = null,
+    IReadOnlyList<double>? Peaks = null,
+    int? DurationMs = null,
+    int? PositionMs = null);
 
-/// <summary>Native UI SDK 基础文档：单个 page 根与有界原生组件树。</summary>
-public sealed record NativeUiDocument(string Title, IReadOnlyList<NativeUiNode> Children);
+/// <summary>Native UI SDK 文档：单个 page 根、协商后的 API 版本与有界原生组件树。</summary>
+public sealed record NativeUiDocument(
+    string Title,
+    IReadOnlyList<NativeUiNode> Children,
+    string ApiVersion = NativeUiSdk.BaseApiVersion);
+
+/// <summary>主机协商后向调用方返回的 Native UI 能力：API 版本、可用节点类型与硬上限。</summary>
+public sealed record NativeUiCapabilities(
+    string ApiVersion,
+    IReadOnlyList<string> NodeTypes,
+    IReadOnlyList<string> RichMediaViews,
+    int MaxDocumentBytes,
+    int MaxNodes,
+    int MaxDepth,
+    int MaxImageBytes);
 
 /// <summary>Native UI SDK 版本与宿主能力协商基线（ADR 0055 §6）。</summary>
 public static class NativeUiSdk
 {
-    public const string ApiVersion = "1.0.0";
+    /// <summary>基础组件协议版本：仅 page/section/text/list/input/button。</summary>
+    public const string BaseApiVersion = "1.0.0";
+
+    /// <summary>富媒体协议版本：在基础组件上增加 image/canvas/model3d/waveform 只读视图描述符。</summary>
+    public const string RichMediaApiVersion = "1.1.0";
+
+    public const string ApiVersion = RichMediaApiVersion;
+    public const int MaxDocumentBytes = 512 * 1024;
     public const int MaxNodes = 300;
     public const int MaxDepth = 10;
     public const int MaxTitleLength = 120;
@@ -34,27 +86,80 @@ public static class NativeUiSdk
     public const int MaxListItems = 200;
     public const int MaxListItemLength = 500;
     public const int MaxCommandLength = 48;
+    public const int MaxImageBytes = 128 * 1024;
+    public const int MaxImagesPerDocument = 8;
+    public const int MaxCanvasPrimitives = 1000;
+    public const int MaxCanvasDimension = 4096;
+    public const int MaxCanvasTextLength = 200;
+    public const int MaxWaveformPeaks = 2048;
+
+    public static IReadOnlyList<string> SupportedApiVersions { get; } = [BaseApiVersion, RichMediaApiVersion];
+
+    public static IReadOnlyList<string> BaseNodeTypes { get; } =
+        ["page", "section", "text", "list", "input", "button"];
+
+    public static IReadOnlyList<string> RichMediaNodeTypes { get; } =
+        ["image", "canvas", "model3d", "waveform"];
 
     public static IReadOnlyList<string> SupportedNodeTypes { get; } =
-        ["page", "section", "text", "list", "input", "button"];
+        [.. BaseNodeTypes, .. RichMediaNodeTypes];
+
+    public static bool IsSupportedApiVersion(string? apiVersion) =>
+        !string.IsNullOrWhiteSpace(apiVersion) &&
+        SupportedApiVersions.Contains(apiVersion.Trim(), StringComparer.Ordinal);
+
+    /// <summary>
+    /// API 版本协商：显式请求必须属于受支持版本；未请求时按当前最新版本协商。
+    /// 组件能力随版本变化，调用方不能只比较版本字符串而忽略节点类型集合（ADR 0055 §6）。
+    /// </summary>
+    public static Result<NativeUiCapabilities> Negotiate(string? requestedApiVersion = null)
+    {
+        var version = string.IsNullOrWhiteSpace(requestedApiVersion)
+            ? ApiVersion
+            : requestedApiVersion.Trim();
+        if (!IsSupportedApiVersion(version))
+        {
+            return Result<NativeUiCapabilities>.Fail(
+                "additions.native_ui_api_unsupported",
+                $"不支持的 Native UI API 版本：{requestedApiVersion}");
+        }
+
+        var baseVersion = string.Equals(version, BaseApiVersion, StringComparison.Ordinal);
+        var nodeTypes = baseVersion ? BaseNodeTypes : SupportedNodeTypes;
+        IReadOnlyList<string> richViews = baseVersion ? [] : RichMediaNodeTypes;
+        return Result<NativeUiCapabilities>.Ok(new NativeUiCapabilities(
+            version,
+            nodeTypes,
+            richViews,
+            MaxDocumentBytes,
+            MaxNodes,
+            MaxDepth,
+            MaxImageBytes));
+    }
 }
 
 /// <summary>
-/// Native UI Host 的声明式文档校验器：只接受支持的原生组件类型与属性，强制深度/节点/文本/列表上限，
-/// 拒绝重复 input ID、未知字段与任意命令名；输出结构化文档供宿主渲染与动作路由。
+/// Native UI Host 的声明式文档校验器：只接受支持的原生组件类型与属性，强制深度/节点/文本/列表/富媒体上限，
+/// 拒绝重复 input ID、未知字段、任意源地址与任意命令名；输出结构化文档供宿主渲染与动作路由。
+/// v1.1.0 富媒体节点只能描述只读媒体视图（内联图像、矢量画布、玩家模型、波形），不接受脚本、像素缓冲或宿主对象。
 /// </summary>
 public static class NativeUiValidator
 {
-    private static readonly HashSet<string> AllowedCommonProperties = new(StringComparer.Ordinal)
-    {
-        "type", "id",
-    };
+    private static readonly string[] ImageMediaTypes = ["data:image/png;base64", "data:image/jpeg;base64", "data:image/webp;base64"];
+    private static readonly string[] PngMediaTypes = ["data:image/png;base64"];
 
     public static Result<NativeUiDocument> Validate(string? json)
     {
         if (string.IsNullOrWhiteSpace(json))
         {
             return Result<NativeUiDocument>.Fail("additions.native_ui_empty", "原生界面文档为空。");
+        }
+
+        if (Encoding.UTF8.GetByteCount(json) > NativeUiSdk.MaxDocumentBytes)
+        {
+            return Result<NativeUiDocument>.Fail(
+                "additions.native_ui_too_large",
+                $"原生界面文档超过 {NativeUiSdk.MaxDocumentBytes} 字节上限。");
         }
 
         try
@@ -69,13 +174,27 @@ public static class NativeUiValidator
                 return Result<NativeUiDocument>.Fail("additions.native_ui_root_invalid", "原生界面根节点必须是 page。");
             }
 
+            var apiVersion = NativeUiSdk.BaseApiVersion;
+            if (root.TryGetProperty("apiVersion", out var versionElement))
+            {
+                if (versionElement.ValueKind != JsonValueKind.String ||
+                    !NativeUiSdk.IsSupportedApiVersion(versionElement.GetString()))
+                {
+                    return Result<NativeUiDocument>.Fail(
+                        "additions.native_ui_api_unsupported",
+                        $"不支持的 Native UI API 版本：{versionElement}");
+                }
+
+                apiVersion = versionElement.GetString()!.Trim();
+            }
+
             if (!TryValidateProperties(root, "page", out var error) ||
                 !TryReadString(root, "title", NativeUiSdk.MaxTitleLength, required: true, out var title, out error))
             {
                 return Result<NativeUiDocument>.Fail("additions.native_ui_invalid", error ?? "page 属性无效。");
             }
 
-            var context = new ValidationContext();
+            var context = new ValidationContext(apiVersion);
             var children = ParseChildren(root, depth: 1, context, out error);
             if (children is null)
             {
@@ -87,7 +206,7 @@ public static class NativeUiValidator
                 return Result<NativeUiDocument>.Fail("additions.native_ui_too_large", $"原生界面节点超过 {NativeUiSdk.MaxNodes} 个上限。");
             }
 
-            return Result<NativeUiDocument>.Ok(new NativeUiDocument(title!, children));
+            return Result<NativeUiDocument>.Ok(new NativeUiDocument(title!, children, apiVersion));
         }
         catch (JsonException exception)
         {
@@ -152,9 +271,11 @@ public static class NativeUiValidator
             }
 
             var type = typeElement.GetString() ?? string.Empty;
-            if (type is not ("section" or "text" or "list" or "input" or "button"))
+            var baseAllowed = type is "section" or "text" or "list" or "input" or "button";
+            var richAllowed = context.AllowsRichMedia && type is "image" or "canvas" or "model3d" or "waveform";
+            if (!baseAllowed && !richAllowed)
             {
-                error = $"不支持的原生组件类型：{type}";
+                error = $"不支持的原生组件类型（或当前 API 版本 {context.ApiVersion} 不支持）：{type}";
                 return null;
             }
 
@@ -246,6 +367,116 @@ public static class NativeUiValidator
 
                     children.Add(new NativeUiNode("button", Id: id, Label: buttonLabel, Command: command));
                     break;
+
+                case "image":
+                    {
+                        if (!TryReadString(child, "source", NativeUiSdk.MaxImageBytes * 2, required: true, out var source, out error) ||
+                            !TryReadOptionalString(child, "alt", NativeUiSdk.MaxLabelLength, out var alt, out error) ||
+                            !TryReadOptionalString(child, "fit", 16, out var fit, out error) ||
+                            !TryDecodeDataImage(source, ImageMediaTypes, context, out error))
+                        {
+                            return null;
+                        }
+
+                        if (fit is not null && fit is not ("contain" or "cover" or "stretch"))
+                        {
+                            error = "image.fit 只能是 contain、cover 或 stretch。";
+                            return null;
+                        }
+
+                        children.Add(new NativeUiNode("image", Id: id, Source: source, Alt: alt, Fit: fit ?? "contain"));
+                        break;
+                    }
+
+                case "canvas":
+                    {
+                        if (!TryReadInt(child, "width", 1, NativeUiSdk.MaxCanvasDimension, required: true, out var canvasWidth, out error) ||
+                            !TryReadInt(child, "height", 1, NativeUiSdk.MaxCanvasDimension, required: true, out var canvasHeight, out error) ||
+                            !TryReadOptionalString(child, "background", 9, out var background, out error))
+                        {
+                            return null;
+                        }
+
+                        if (background is not null && !IsValidColor(background))
+                        {
+                            error = "canvas.background 必须是 #RRGGBB 或 #RRGGBBAA 颜色。";
+                            return null;
+                        }
+
+                        var primitives = ParsePrimitives(child, out error);
+                        if (primitives is null)
+                        {
+                            return null;
+                        }
+
+                        children.Add(new NativeUiNode(
+                            "canvas",
+                            Id: id,
+                            Width: canvasWidth,
+                            Height: canvasHeight,
+                            Background: background,
+                            Primitives: primitives));
+                        break;
+                    }
+
+                case "model3d":
+                    {
+                        if (!TryReadString(child, "kind", 24, required: true, out var kind, out error) ||
+                            !string.Equals(kind, "player", StringComparison.Ordinal) ||
+                            !TryReadString(child, "variant", 16, required: true, out var variant, out error) ||
+                            !TryReadOptionalString(child, "texture", NativeUiSdk.MaxImageBytes * 2, out var texture, out error) ||
+                            !TryReadOptionalString(child, "caption", NativeUiSdk.MaxLabelLength, out var caption, out error) ||
+                            !TryReadOptionalNumber(child, "yaw", -360d, 360d, out var yaw, out error) ||
+                            !TryReadOptionalNumber(child, "pitch", -90d, 90d, out var pitch, out error) ||
+                            !TryReadOptionalNumber(child, "zoom", 0.25d, 4d, out var zoom, out error))
+                        {
+                            error ??= "model3d 节点必须提供 kind=player 与 variant=classic|slim。";
+                            return null;
+                        }
+
+                        if (variant is not ("classic" or "slim"))
+                        {
+                            error = "model3d.variant 只能是 classic 或 slim。";
+                            return null;
+                        }
+
+                        if (texture is not null && !TryDecodeDataImage(texture, PngMediaTypes, context, out error))
+                        {
+                            return null;
+                        }
+
+                        children.Add(new NativeUiNode(
+                            "model3d",
+                            Id: id,
+                            Source: texture,
+                            Alt: caption,
+                            Variant: variant,
+                            Yaw: yaw ?? 0d,
+                            Pitch: pitch ?? 0d,
+                            Zoom: zoom ?? 1d));
+                        break;
+                    }
+
+                case "waveform":
+                    {
+                        var peaks = ParsePeaks(child, context, out error);
+                        if (peaks is null ||
+                            !TryReadInt(child, "durationMs", 1, 86_400_000, required: true, out var durationMs, out error) ||
+                            !TryReadOptionalInt(child, "positionMs", 0, durationMs!.Value, out var positionMs, out error) ||
+                            !TryReadOptionalString(child, "label", NativeUiSdk.MaxLabelLength, out var waveformLabel, out error))
+                        {
+                            return null;
+                        }
+
+                        children.Add(new NativeUiNode(
+                            "waveform",
+                            Id: id,
+                            Label: waveformLabel,
+                            Peaks: peaks,
+                            DurationMs: durationMs,
+                            PositionMs: positionMs ?? 0));
+                        break;
+                    }
             }
         }
 
@@ -289,6 +520,166 @@ public static class NativeUiValidator
         return items;
     }
 
+    private static IReadOnlyList<NativeUiCanvasPrimitive>? ParsePrimitives(JsonElement node, out string? error)
+    {
+        error = null;
+        if (!node.TryGetProperty("primitives", out var primitivesElement) || primitivesElement.ValueKind != JsonValueKind.Array)
+        {
+            error = "canvas 节点必须包含 primitives 数组。";
+            return null;
+        }
+
+        var primitives = new List<NativeUiCanvasPrimitive>();
+        foreach (var item in primitivesElement.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Object ||
+                !item.TryGetProperty("type", out var typeElement) ||
+                typeElement.ValueKind != JsonValueKind.String)
+            {
+                error = "canvas 图元必须是带 type 的对象。";
+                return null;
+            }
+
+            if (primitives.Count >= NativeUiSdk.MaxCanvasPrimitives)
+            {
+                error = $"canvas 图元超过 {NativeUiSdk.MaxCanvasPrimitives} 个上限。";
+                return null;
+            }
+
+            var type = typeElement.GetString();
+            double x;
+            double y;
+            switch (type)
+            {
+                case "rect":
+                    {
+                        if (!TryValidatePrimitiveProperties(item, "rect", out error) ||
+                            !RequireNumber(item, "x", 0d, 8192d, out x, out error) ||
+                            !RequireNumber(item, "y", 0d, 8192d, out y, out error) ||
+                            !RequireNumber(item, "width", 0d, NativeUiSdk.MaxCanvasDimension, out var width, out error) ||
+                            !RequireNumber(item, "height", 0d, NativeUiSdk.MaxCanvasDimension, out var height, out error) ||
+                            !TryReadOptionalColor(item, "fill", out var fill, out error) ||
+                            !TryReadOptionalColor(item, "stroke", out var stroke, out error) ||
+                            !TryReadOptionalNumber(item, "strokeWidth", 0d, 64d, out var strokeWidth, out error))
+                        {
+                            return null;
+                        }
+
+                        primitives.Add(new NativeUiCanvasPrimitive(
+                            "rect",
+                            x,
+                            y,
+                            Width: width,
+                            Height: height,
+                            Fill: fill,
+                            Stroke: stroke,
+                            StrokeWidth: strokeWidth));
+                        break;
+                    }
+
+                case "line":
+                    {
+                        if (!TryValidatePrimitiveProperties(item, "line", out error) ||
+                            !RequireNumber(item, "x1", 0d, 8192d, out var x1, out error) ||
+                            !RequireNumber(item, "y1", 0d, 8192d, out var y1, out error) ||
+                            !RequireNumber(item, "x2", 0d, 8192d, out var x2, out error) ||
+                            !RequireNumber(item, "y2", 0d, 8192d, out var y2, out error) ||
+                            !TryReadRequiredColor(item, "stroke", out var lineStroke, out error) ||
+                            !TryReadOptionalNumber(item, "strokeWidth", 0d, 64d, out var lineWidth, out error))
+                        {
+                            return null;
+                        }
+
+                        primitives.Add(new NativeUiCanvasPrimitive(
+                            "line",
+                            0d,
+                            0d,
+                            X1: x1,
+                            Y1: y1,
+                            X2: x2,
+                            Y2: y2,
+                            Stroke: lineStroke,
+                            StrokeWidth: lineWidth ?? 1d));
+                        break;
+                    }
+
+                case "text":
+                    {
+                        if (!TryValidatePrimitiveProperties(item, "text", out error) ||
+                            !RequireNumber(item, "x", 0d, 8192d, out x, out error) ||
+                            !RequireNumber(item, "y", 0d, 8192d, out y, out error) ||
+                            !TryReadString(item, "text", NativeUiSdk.MaxCanvasTextLength, required: true, out var text, out error) ||
+                            !TryReadOptionalColor(item, "fill", out var textFill, out error) ||
+                            !TryReadOptionalNumber(item, "size", 6d, 256d, out var size, out error))
+                        {
+                            return null;
+                        }
+
+                        primitives.Add(new NativeUiCanvasPrimitive(
+                            "text",
+                            x,
+                            y,
+                            Fill: textFill,
+                            Text: text,
+                            Size: size ?? 12d));
+                        break;
+                    }
+
+                default:
+                    error = $"不支持的 canvas 图元类型：{type}";
+                    return null;
+            }
+        }
+
+        return primitives;
+    }
+
+    private static IReadOnlyList<double>? ParsePeaks(JsonElement node, ValidationContext context, out string? error)
+    {
+        error = null;
+        if (!node.TryGetProperty("peaks", out var peaksElement) || peaksElement.ValueKind != JsonValueKind.Array)
+        {
+            error = "waveform 节点必须包含 peaks 数值数组。";
+            return null;
+        }
+
+        var peaks = new List<double>();
+        foreach (var item in peaksElement.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.Number ||
+                !item.TryGetDouble(out var peak) ||
+                !double.IsFinite(peak) ||
+                peak is < 0d or > 1d)
+            {
+                error = "waveform.peaks 只能是 0–1 之间的有限数值。";
+                return null;
+            }
+
+            if (peaks.Count >= NativeUiSdk.MaxWaveformPeaks)
+            {
+                error = $"waveform.peaks 超过 {NativeUiSdk.MaxWaveformPeaks} 个上限。";
+                return null;
+            }
+
+            peaks.Add(peak);
+        }
+
+        if (peaks.Count < 2)
+        {
+            error = "waveform.peaks 至少需要 2 个采样值。";
+            return null;
+        }
+
+        context.PeakCount += peaks.Count;
+        if (context.PeakCount > NativeUiSdk.MaxWaveformPeaks * 4)
+        {
+            error = "原生界面文档中的 waveform 采样总数超出上限。";
+            return null;
+        }
+
+        return peaks;
+    }
+
     private static bool TryValidateProperties(JsonElement node, string type, out string? error)
     {
         error = null;
@@ -296,12 +687,16 @@ public static class NativeUiValidator
         {
             var allowed = type switch
             {
-                "page" => property.Name is "type" or "title" or "children",
+                "page" => property.Name is "type" or "title" or "children" or "apiVersion",
                 "section" => property.Name is "type" or "id" or "title" or "children",
                 "text" => property.Name is "type" or "id" or "text",
                 "list" => property.Name is "type" or "id" or "items",
                 "input" => property.Name is "type" or "id" or "label" or "placeholder" or "value",
                 "button" => property.Name is "type" or "id" or "label" or "command",
+                "image" => property.Name is "type" or "id" or "source" or "alt" or "fit",
+                "canvas" => property.Name is "type" or "id" or "width" or "height" or "background" or "primitives",
+                "model3d" => property.Name is "type" or "id" or "kind" or "variant" or "texture" or "caption" or "yaw" or "pitch" or "zoom",
+                "waveform" => property.Name is "type" or "id" or "peaks" or "durationMs" or "positionMs" or "label",
                 _ => false,
             };
             if (!allowed)
@@ -309,6 +704,83 @@ public static class NativeUiValidator
                 error = $"{type} 节点包含不支持的属性：{property.Name}";
                 return false;
             }
+        }
+
+        return true;
+    }
+
+    private static bool TryValidatePrimitiveProperties(JsonElement node, string type, out string? error)
+    {
+        error = null;
+        foreach (var property in node.EnumerateObject())
+        {
+            var allowed = type switch
+            {
+                "rect" => property.Name is "type" or "x" or "y" or "width" or "height" or "fill" or "stroke" or "strokeWidth",
+                "line" => property.Name is "type" or "x1" or "y1" or "x2" or "y2" or "stroke" or "strokeWidth",
+                "text" => property.Name is "type" or "x" or "y" or "text" or "fill" or "size",
+                _ => false,
+            };
+            if (!allowed)
+            {
+                error = $"{type} 图元包含不支持的属性：{property.Name}";
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool TryDecodeDataImage(
+        string? source,
+        IReadOnlyList<string> allowedHeaders,
+        ValidationContext context,
+        out string? error)
+    {
+        error = null;
+        if (string.IsNullOrWhiteSpace(source))
+        {
+            error = "image source 不能为空。";
+            return false;
+        }
+
+        var comma = source.IndexOf(',');
+        if (!source.StartsWith("data:", StringComparison.Ordinal) || comma < 0)
+        {
+            // 只允许内联 data 图像；拒绝任意 URL / 文件路径 / 宿主资源地址。
+            error = "image source 只允许 data:image/(png|jpeg|webp);base64 内联图像。";
+            return false;
+        }
+
+        var header = source[..comma];
+        if (!allowedHeaders.Contains(header, StringComparer.Ordinal))
+        {
+            error = $"image source 媒体类型不受支持：{header}";
+            return false;
+        }
+
+        byte[] bytes;
+        try
+        {
+            bytes = Convert.FromBase64String(source[(comma + 1)..]);
+        }
+        catch (FormatException)
+        {
+            error = "image source 不是有效的 Base64。";
+            return false;
+        }
+
+        if (bytes.Length == 0 || bytes.Length > NativeUiSdk.MaxImageBytes)
+        {
+            error = $"image 大小必须在 1–{NativeUiSdk.MaxImageBytes} 字节之间。";
+            return false;
+        }
+
+        context.ImageCount++;
+        if (context.ImageCount > NativeUiSdk.MaxImagesPerDocument)
+        {
+            error = $"原生界面文档内联图像数量超过 {NativeUiSdk.MaxImagesPerDocument} 个上限。";
+            return false;
         }
 
         return true;
@@ -368,6 +840,158 @@ public static class NativeUiValidator
         return TryReadString(node, name, maxLength, required: false, out value, out error);
     }
 
+    private static bool TryReadOptionalColor(JsonElement node, string name, out string? value, out string? error)
+    {
+        if (!TryReadOptionalString(node, name, 9, out value, out error))
+        {
+            return false;
+        }
+
+        if (value is not null && !IsValidColor(value))
+        {
+            error = $"属性 {name} 必须是 #RRGGBB 或 #RRGGBBAA 颜色。";
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool TryReadRequiredColor(JsonElement node, string name, out string? value, out string? error)
+    {
+        if (!TryReadString(node, name, 9, required: true, out value, out error))
+        {
+            return false;
+        }
+
+        if (!IsValidColor(value!))
+        {
+            error = $"属性 {name} 必须是 #RRGGBB 或 #RRGGBBAA 颜色。";
+            return false;
+        }
+
+        return true;
+    }
+
+    private static bool IsValidColor(string value)
+    {
+        if (value.Length is not (7 or 9) || value[0] != '#')
+        {
+            return false;
+        }
+
+        for (var index = 1; index < value.Length; index++)
+        {
+            if (!Uri.IsHexDigit(value[index]))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool RequireNumber(
+        JsonElement node,
+        string name,
+        double min,
+        double max,
+        out double value,
+        out string? error)
+    {
+        value = 0d;
+        if (!TryReadNumber(node, name, min, max, required: true, out var parsed, out error))
+        {
+            return false;
+        }
+
+        value = parsed!.Value;
+        return true;
+    }
+
+    private static bool TryReadOptionalNumber(
+        JsonElement node,
+        string name,
+        double min,
+        double max,
+        out double? value,
+        out string? error) =>
+        TryReadNumber(node, name, min, max, required: false, out value, out error);
+
+    private static bool TryReadNumber(
+        JsonElement node,
+        string name,
+        double min,
+        double max,
+        bool required,
+        out double? value,
+        out string? error)
+    {
+        error = null;
+        value = null;
+        if (!node.TryGetProperty(name, out var element))
+        {
+            if (required)
+            {
+                error = $"缺少必填数值属性：{name}";
+                return false;
+            }
+
+            return true;
+        }
+
+        if (element.ValueKind != JsonValueKind.Number ||
+            !element.TryGetDouble(out var parsed) ||
+            !double.IsFinite(parsed) ||
+            parsed < min ||
+            parsed > max)
+        {
+            error = $"属性 {name} 必须是 {min}–{max} 范围内的有限数值。";
+            return false;
+        }
+
+        value = parsed;
+        return true;
+    }
+
+    private static bool TryReadInt(
+        JsonElement node,
+        string name,
+        int min,
+        int max,
+        bool required,
+        out int? value,
+        out string? error)
+    {
+        error = null;
+        value = null;
+        if (!TryReadNumber(node, name, min, max, required, out var parsed, out error))
+        {
+            return false;
+        }
+
+        if (parsed is not null)
+        {
+            if (Math.Abs(parsed.Value - Math.Round(parsed.Value)) > double.Epsilon)
+            {
+                error = $"属性 {name} 必须是整数。";
+                return false;
+            }
+
+            value = (int)Math.Round(parsed.Value);
+        }
+
+        return true;
+    }
+
+    private static bool TryReadOptionalInt(
+        JsonElement node,
+        string name,
+        int min,
+        int max,
+        out int? value,
+        out string? error) =>
+        TryReadInt(node, name, min, max, required: false, out value, out error);
+
     private static bool IsValidCommand(string command)
     {
         if (command.Length is < 1 or > NativeUiSdk.MaxCommandLength || command[0] is < 'a' or > 'z')
@@ -378,9 +1002,17 @@ public static class NativeUiValidator
         return command.All(character => character is (>= 'a' and <= 'z') or (>= '0' and <= '9') or '-' or '_');
     }
 
-    private sealed class ValidationContext
+    private sealed class ValidationContext(string apiVersion)
     {
+        public string ApiVersion { get; } = apiVersion;
+
+        public bool AllowsRichMedia => string.Equals(ApiVersion, NativeUiSdk.RichMediaApiVersion, StringComparison.Ordinal);
+
         public int NodeCount { get; set; }
+
+        public int ImageCount { get; set; }
+
+        public int PeakCount { get; set; }
 
         public HashSet<string> Ids { get; } = new(StringComparer.Ordinal);
     }

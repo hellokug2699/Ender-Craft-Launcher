@@ -665,5 +665,20 @@ public sealed class AdditionPrioritySixToNineTests
             Files[key] = content;
             return Task.FromResult(Result.Ok());
         }
+
+        public Task<Result<AdditionInstanceFileRange>> ReadFileRangeAsync(
+            string instanceId,
+            string relativePath,
+            long offset,
+            int length,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result<AdditionInstanceFileRange>.Fail("additions.instance_stream_unavailable", "测试网关不支持分块读取。"));
+
+        public Task<Result<AdditionInstanceDirectoryListing>> ListDirectoryAsync(
+            string instanceId,
+            string relativePath,
+            int maxEntries,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result<AdditionInstanceDirectoryListing>.Fail("additions.instance_list_unavailable", "测试网关不支持目录列举。"));
     }
 }

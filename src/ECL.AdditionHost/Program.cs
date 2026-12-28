@@ -657,6 +657,212 @@ internal sealed class HostTransport : IDisposable
             return new AdditionHostLogSessionResult(true, Content: call.Result.Content, Metadata: metadata);
         }
 
+        public async Task<AdditionHostFileSliceResult> ReadInstanceFileSliceAsync(
+            string instanceId,
+            string relativePath,
+            long offset,
+            int length,
+            CancellationToken cancellationToken = default)
+        {
+            var argument = JsonSerializer.Serialize(
+                new AdditionInstanceFileSliceArgument(instanceId, offset, length),
+                AdditionRuntimeProtocol.JsonOptions);
+            var call = await transport
+                .CallHostRawAsync("instance.files.slice", relativePath, null, argument, cancellationToken)
+                .ConfigureAwait(false);
+            return SliceResult(call);
+        }
+
+        public async Task<AdditionHostDirectoryListResult> ListInstanceDirectoryAsync(
+            string instanceId,
+            string relativePath,
+            int maxEntries,
+            CancellationToken cancellationToken = default)
+        {
+            var argument = JsonSerializer.Serialize(
+                new AdditionInstanceDirectoryArgument(instanceId, relativePath, maxEntries),
+                AdditionRuntimeProtocol.JsonOptions);
+            var call = await transport
+                .CallHostRawAsync("instance.files.list", null, null, argument, cancellationToken)
+                .ConfigureAwait(false);
+            return DirectoryResult(call);
+        }
+
+        public async Task<AdditionHostFileSliceResult> ReadTempWorkspaceFileAsync(
+            string relativePath,
+            long offset,
+            int length,
+            CancellationToken cancellationToken = default)
+        {
+            var argument = JsonSerializer.Serialize(
+                new AdditionWorkspaceArgument(Offset: offset, Length: length),
+                AdditionRuntimeProtocol.JsonOptions);
+            var call = await transport
+                .CallHostRawAsync("workspace.files.read", relativePath, null, argument, cancellationToken)
+                .ConfigureAwait(false);
+            return SliceResult(call);
+        }
+
+        public async Task<AdditionHostOperationResult> WriteTempWorkspaceFileAsync(
+            string relativePath,
+            byte[] content,
+            bool append,
+            CancellationToken cancellationToken = default)
+        {
+            var argument = JsonSerializer.Serialize(
+                new AdditionWorkspaceArgument(Append: append),
+                AdditionRuntimeProtocol.JsonOptions);
+            var call = await transport
+                .CallHostRawAsync("workspace.files.write", relativePath, content, argument, cancellationToken)
+                .ConfigureAwait(false);
+            return new AdditionHostOperationResult(
+                call.Result.Success,
+                call.Payload,
+                call.Result.ErrorCode,
+                call.Result.ErrorMessage);
+        }
+
+        public async Task<AdditionHostOperationResult> DeleteTempWorkspaceFileAsync(
+            string relativePath,
+            CancellationToken cancellationToken = default)
+        {
+            var argument = JsonSerializer.Serialize(new AdditionWorkspaceArgument(), AdditionRuntimeProtocol.JsonOptions);
+            var call = await transport
+                .CallHostRawAsync("workspace.files.delete", relativePath, null, argument, cancellationToken)
+                .ConfigureAwait(false);
+            return new AdditionHostOperationResult(
+                call.Result.Success,
+                call.Payload,
+                call.Result.ErrorCode,
+                call.Result.ErrorMessage);
+        }
+
+        public async Task<AdditionHostDirectoryListResult> ListTempWorkspaceDirectoryAsync(
+            string relativePath,
+            int maxEntries,
+            CancellationToken cancellationToken = default)
+        {
+            var argument = JsonSerializer.Serialize(
+                new AdditionWorkspaceArgument(RelativePath: relativePath, MaxEntries: maxEntries),
+                AdditionRuntimeProtocol.JsonOptions);
+            var call = await transport
+                .CallHostRawAsync("workspace.files.list", null, null, argument, cancellationToken)
+                .ConfigureAwait(false);
+            return DirectoryResult(call);
+        }
+
+        public async Task<AdditionHostDocumentResult> ExecuteDocumentOperationAsync(
+            AdditionDocumentRequest request,
+            byte[]? content,
+            CancellationToken cancellationToken = default)
+        {
+            var argument = JsonSerializer.Serialize(
+                new AdditionDocumentArgument(
+                    request.Action,
+                    request.Scope,
+                    request.RelativePath,
+                    request.SessionId,
+                    request.ExpectedRevision,
+                    request.DiscardChanges,
+                    request.Offset,
+                    request.Length),
+                AdditionRuntimeProtocol.JsonOptions);
+            var call = await transport
+                .CallHostRawAsync("documents.session", null, content, argument, cancellationToken)
+                .ConfigureAwait(false);
+            return new AdditionHostDocumentResult(
+                call.Result.Success,
+                call.Payload,
+                call.Result.Content,
+                call.Result.ErrorCode,
+                call.Result.ErrorMessage);
+        }
+
+        public async Task<AdditionHostOperationResult> ReadAccountAppearanceAsync(
+            string? accountId,
+            CancellationToken cancellationToken = default)
+        {
+            var argument = JsonSerializer.Serialize(
+                new AdditionAppearanceArgument(accountId),
+                AdditionRuntimeProtocol.JsonOptions);
+            var call = await transport
+                .CallHostRawAsync("account.appearance.read", null, null, argument, cancellationToken)
+                .ConfigureAwait(false);
+            return new AdditionHostOperationResult(
+                call.Result.Success,
+                call.Payload,
+                call.Result.ErrorCode,
+                call.Result.ErrorMessage);
+        }
+
+        private static AdditionHostFileSliceResult SliceResult(HostCallResult call)
+        {
+            if (!call.Result.Success)
+            {
+                return new AdditionHostFileSliceResult(
+                    false,
+                    ErrorCode: call.Result.ErrorCode,
+                    ErrorMessage: call.Result.ErrorMessage);
+            }
+
+            AdditionHostFileSliceMetadata? metadata;
+            try
+            {
+                metadata = string.IsNullOrWhiteSpace(call.Payload)
+                    ? null
+                    : JsonSerializer.Deserialize<AdditionHostFileSliceMetadata>(call.Payload, AdditionRuntimeProtocol.JsonOptions);
+            }
+            catch (JsonException)
+            {
+                metadata = null;
+            }
+
+            return metadata is null
+                ? new AdditionHostFileSliceResult(
+                    false,
+                    ErrorCode: "additions.slice_response_invalid",
+                    ErrorMessage: "分块读取响应元数据无效。")
+                : new AdditionHostFileSliceResult(
+                    true,
+                    call.Result.Content,
+                    metadata.TotalBytes,
+                    metadata.Offset,
+                    metadata.HasMore,
+                    metadata.ModifiedAtUtc);
+        }
+
+        private static AdditionHostDirectoryListResult DirectoryResult(HostCallResult call)
+        {
+            if (!call.Result.Success)
+            {
+                return new AdditionHostDirectoryListResult(
+                    false,
+                    [],
+                    ErrorCode: call.Result.ErrorCode,
+                    ErrorMessage: call.Result.ErrorMessage);
+            }
+
+            AdditionDirectoryListingPayload? payload;
+            try
+            {
+                payload = string.IsNullOrWhiteSpace(call.Payload)
+                    ? null
+                    : JsonSerializer.Deserialize<AdditionDirectoryListingPayload>(call.Payload, AdditionRuntimeProtocol.JsonOptions);
+            }
+            catch (JsonException)
+            {
+                payload = null;
+            }
+
+            return payload is null
+                ? new AdditionHostDirectoryListResult(
+                    false,
+                    [],
+                    ErrorCode: "additions.list_response_invalid",
+                    ErrorMessage: "目录列表响应无效。")
+                : new AdditionHostDirectoryListResult(true, payload.Entries ?? [], payload.Truncated);
+        }
+
         public async Task<AdditionHostOperationResult> WriteInstanceFileAsync(
             string instanceId,
             string relativePath,

@@ -164,6 +164,61 @@ public sealed record AdditionHostLogSessionResult(
     byte[]? Content = null,
     AdditionLogSessionMetadata? Metadata = null);
 
+/// <summary>分块读取（实例文件或扩展临时工作区）的元数据；绝不包含文件系统路径。</summary>
+public sealed record AdditionHostFileSliceMetadata(
+    long TotalBytes,
+    long Offset,
+    bool HasMore,
+    DateTimeOffset ModifiedAtUtc);
+
+/// <summary>只读分块读取结果：内容窗口 + 总量/偏移/修改时间等元数据。</summary>
+public sealed record AdditionHostFileSliceResult(
+    bool Success,
+    byte[]? Content = null,
+    long TotalBytes = 0,
+    long Offset = 0,
+    bool HasMore = false,
+    DateTimeOffset ModifiedAtUtc = default,
+    string? ErrorCode = null,
+    string? ErrorMessage = null);
+
+/// <summary>目录列表条目（实例目录或扩展临时工作区）：路径相对根目录，不含绝对路径。</summary>
+public sealed record AdditionHostDirectoryEntry(
+    string Name,
+    string RelativePath,
+    bool IsDirectory,
+    long? Size,
+    DateTimeOffset ModifiedAtUtc,
+    string TypeId,
+    bool IsLink = false);
+
+/// <summary>有界目录列表结果；超过上限时 Truncated 为 true，不静默假装完整。</summary>
+public sealed record AdditionHostDirectoryListResult(
+    bool Success,
+    IReadOnlyList<AdditionHostDirectoryEntry> Entries,
+    bool Truncated = false,
+    string? ErrorCode = null,
+    string? ErrorMessage = null);
+
+/// <summary>文档会话操作请求（ADR 0055 §11）。作用域只限扩展自有数据目录或隔离临时工作区，不接受任意绝对路径。</summary>
+public sealed record AdditionDocumentRequest(
+    string Action,
+    string? Scope = null,
+    string? RelativePath = null,
+    string? SessionId = null,
+    int ExpectedRevision = 0,
+    bool DiscardChanges = false,
+    long Offset = 0,
+    int Length = 0);
+
+/// <summary>宿主 Document Service 受控结果：会话/内容元数据放在 PayloadJson，读取内容放在 Content。</summary>
+public sealed record AdditionHostDocumentResult(
+    bool Success,
+    string? PayloadJson = null,
+    byte[]? Content = null,
+    string? ErrorCode = null,
+    string? ErrorMessage = null);
+
 /// <summary>由运行时实现的最小宿主 API；隔离宿主进程只能通过 IPC 调用它。</summary>
 public interface IAdditionHostOperations
 {
@@ -181,6 +236,24 @@ public interface IAdditionHostOperations
     Task<AdditionHostDataResult> ReadInstanceFileAsync(
         string instanceId,
         string relativePath,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 分块读取受管理实例内的文件片段（offset + length），用于 Region/ZIP/媒体等大文件流式访问；
+    /// 路径、偏移与分块大小均由宿主校验，不返回绝对路径。
+    /// </summary>
+    Task<AdditionHostFileSliceResult> ReadInstanceFileSliceAsync(
+        string instanceId,
+        string relativePath,
+        long offset,
+        int length,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>有界列举受管理实例内某个目录的直接子项；只返回相对路径与元数据。</summary>
+    Task<AdditionHostDirectoryListResult> ListInstanceDirectoryAsync(
+        string instanceId,
+        string relativePath,
+        int maxEntries = 0,
         CancellationToken cancellationToken = default);
 
     /// <summary>
@@ -232,6 +305,49 @@ public interface IAdditionHostOperations
     Task<AdditionHostOperationResult> ExecuteGitHubOperationAsync(
         string operation,
         string? payloadJson = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 读取扩展隔离临时工作区中的文件片段；工作区位于 ECL 数据目录内，与扩展自有数据目录、其他扩展与实例隔离。
+    /// </summary>
+    Task<AdditionHostFileSliceResult> ReadTempWorkspaceFileAsync(
+        string relativePath,
+        long offset = 0,
+        int length = 0,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>写入扩展隔离临时工作区文件（覆盖或追加）；单次内容与文件/工作区总量均有上限。</summary>
+    Task<AdditionHostOperationResult> WriteTempWorkspaceFileAsync(
+        string relativePath,
+        byte[] content,
+        bool append = false,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>删除扩展隔离临时工作区中的单个文件；不能删除目录本身或越界路径。</summary>
+    Task<AdditionHostOperationResult> DeleteTempWorkspaceFileAsync(
+        string relativePath,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>有界列举扩展隔离临时工作区目录的直接子项。</summary>
+    Task<AdditionHostDirectoryListResult> ListTempWorkspaceDirectoryAsync(
+        string relativePath,
+        int maxEntries = 0,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 通过宿主 Document Service 执行可编辑文档会话操作（open/read/content/update/save/revert/close/list-recoverable/recover）。
+    /// 只允许扩展自有数据目录或隔离临时工作区中的相对路径；会话修订冲突与磁盘冲突由宿主检测。
+    /// </summary>
+    Task<AdditionHostDocumentResult> ExecuteDocumentOperationAsync(
+        AdditionDocumentRequest request,
+        byte[]? content = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 读取当前账户（或指定账户）的只读外观摘要与皮肤 PNG；复用 Core 账户外观读取，不返回任何令牌。
+    /// </summary>
+    Task<AdditionHostOperationResult> ReadAccountAppearanceAsync(
+        string? accountId = null,
         CancellationToken cancellationToken = default);
 }
 
@@ -333,6 +449,57 @@ public sealed class AdditionHostContext
         string? payloadJson = null,
         CancellationToken cancellationToken = default) =>
         _operations.ExecuteGitHubOperationAsync(operation, payloadJson, cancellationToken);
+
+    public Task<AdditionHostFileSliceResult> ReadInstanceFileSliceAsync(
+        string instanceId,
+        string relativePath,
+        long offset,
+        int length,
+        CancellationToken cancellationToken = default) =>
+        _operations.ReadInstanceFileSliceAsync(instanceId, relativePath, offset, length, cancellationToken);
+
+    public Task<AdditionHostDirectoryListResult> ListInstanceDirectoryAsync(
+        string instanceId,
+        string relativePath,
+        int maxEntries = 0,
+        CancellationToken cancellationToken = default) =>
+        _operations.ListInstanceDirectoryAsync(instanceId, relativePath, maxEntries, cancellationToken);
+
+    public Task<AdditionHostFileSliceResult> ReadTempWorkspaceFileAsync(
+        string relativePath,
+        long offset = 0,
+        int length = 0,
+        CancellationToken cancellationToken = default) =>
+        _operations.ReadTempWorkspaceFileAsync(relativePath, offset, length, cancellationToken);
+
+    public Task<AdditionHostOperationResult> WriteTempWorkspaceFileAsync(
+        string relativePath,
+        byte[] content,
+        bool append = false,
+        CancellationToken cancellationToken = default) =>
+        _operations.WriteTempWorkspaceFileAsync(relativePath, content, append, cancellationToken);
+
+    public Task<AdditionHostOperationResult> DeleteTempWorkspaceFileAsync(
+        string relativePath,
+        CancellationToken cancellationToken = default) =>
+        _operations.DeleteTempWorkspaceFileAsync(relativePath, cancellationToken);
+
+    public Task<AdditionHostDirectoryListResult> ListTempWorkspaceDirectoryAsync(
+        string relativePath,
+        int maxEntries = 0,
+        CancellationToken cancellationToken = default) =>
+        _operations.ListTempWorkspaceDirectoryAsync(relativePath, maxEntries, cancellationToken);
+
+    public Task<AdditionHostDocumentResult> ExecuteDocumentOperationAsync(
+        AdditionDocumentRequest request,
+        byte[]? content = null,
+        CancellationToken cancellationToken = default) =>
+        _operations.ExecuteDocumentOperationAsync(request, content, cancellationToken);
+
+    public Task<AdditionHostOperationResult> ReadAccountAppearanceAsync(
+        string? accountId = null,
+        CancellationToken cancellationToken = default) =>
+        _operations.ReadAccountAppearanceAsync(accountId, cancellationToken);
 }
 
 /// <summary>

@@ -640,6 +640,66 @@ public sealed class AdditionPagesTests
     }
 
     [Fact]
+    public async Task NativeUiHostMapsRichMediaV11BlocksAndRecordsNegotiatedVersion()
+    {
+        const string png =
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=";
+        var localizer = new JsonLocalizer(CultureInfo.GetCultureInfo("zh-CN"));
+        var service = new FakeAdditionFeatureService();
+        service.States["ecl.rich"] = new AdditionFeatureState(true, true, true, "0.1.0", null, []);
+        service.CommandResults[("ecl.rich", "native-ui")] = Result<string?>.Ok(
+            $$"""
+            {"type":"page","title":"Rich Native UI","apiVersion":"1.1.0","children":[
+              {"type":"image","id":"map","source":"data:image/png;base64,{{png}}","alt":"Map","fit":"contain"},
+              {"type":"canvas","id":"regions","width":320,"height":180,"background":"#102030","primitives":[
+                {"type":"rect","x":1,"y":2,"width":30,"height":40,"fill":"#ff0000"},
+                {"type":"text","x":5,"y":6,"text":"spawn"}
+              ]},
+              {"type":"model3d","id":"player","kind":"player","variant":"slim","texture":"data:image/png;base64,{{png}}","caption":"Player","yaw":15,"pitch":-5,"zoom":2},
+              {"type":"waveform","id":"wave","label":"track","peaks":[0,0.5,1],"durationMs":1500,"positionMs":200}
+            ]}
+            """);
+        var page = new NativeUiHostViewModel(service, localizer);
+
+        await page.ActivateAsync("ecl.rich");
+
+        Assert.Equal("Rich Native UI", page.Title);
+        Assert.Equal("1.1.0", page.ApiVersion);
+        Assert.Equal(4, page.Blocks.Count);
+
+        var image = Assert.Single(page.Blocks, block => block.IsImage);
+        Assert.StartsWith("data:image/png;base64,", image.Source, StringComparison.Ordinal);
+        Assert.Equal("Map", image.Alt);
+        Assert.Equal("contain", image.Fit);
+        Assert.True(image.IsRichMedia);
+        Assert.True(image.IsImage);
+
+        var canvas = Assert.Single(page.Blocks, block => block.IsCanvas);
+        Assert.Equal(320, canvas.Width);
+        Assert.Equal(180, canvas.Height);
+        Assert.Equal("#102030", canvas.Background);
+        Assert.Equal(2, canvas.Primitives.Count);
+        Assert.Equal("rect", canvas.Primitives[0].Type);
+        Assert.Equal("spawn", canvas.Primitives[1].Text);
+
+        var model = Assert.Single(page.Blocks, block => block.IsModel3D);
+        Assert.Equal("slim", model.Variant);
+        Assert.Equal(15d, model.Yaw);
+        Assert.Equal(-5d, model.Pitch);
+        Assert.Equal(2d, model.Zoom);
+        Assert.StartsWith("data:image/png;base64,", model.Source, StringComparison.Ordinal);
+
+        var waveform = Assert.Single(page.Blocks, block => block.IsWaveform);
+        Assert.Equal([0d, 0.5d, 1d], waveform.Peaks);
+        Assert.Equal(1500, waveform.DurationMs);
+        Assert.Equal(200, waveform.PositionMs);
+        Assert.Equal("track", waveform.Label);
+
+        var command = Assert.Single(service.Commands);
+        Assert.Equal("native-ui", command.Command);
+    }
+
+    [Fact]
     public async Task AdditionPagesShowInstallHintWithoutTouchingRuntimeWhenMissing()
     {
         var localizer = new JsonLocalizer(CultureInfo.GetCultureInfo("zh-CN"));

@@ -58,7 +58,13 @@ public static class AdditionCapabilityCatalog
     public const string InstanceMetadataRead = "ecl.instance.metadata.read";
     public const string InstanceFilesRead = "ecl.instance.files.read";
     public const string InstanceFilesWrite = "ecl.instance.files.write";
+    public const string InstanceFilesStreamRead = "ecl.instance.files.stream.read";
+    public const string InstanceFilesList = "ecl.instance.files.list";
     public const string AdditionsDataRead = "ecl.additions.data.read";
+    public const string TempWorkspaceRead = "ecl.additions.temp-workspace.read";
+    public const string TempWorkspaceWrite = "ecl.additions.temp-workspace.write";
+    public const string DocumentEdit = "ecl.documents.edit";
+    public const string AccountAppearanceRead = "ecl.account.appearance.read";
     public const string ProfilerSession = "ecl.instance.profiler.session";
     public const string InstanceLogSessionRead = "ecl.instance.log-session.read";
     public const string GitHubAuthorizedRead = "ecl.github.authorized.read";
@@ -137,6 +143,28 @@ public static class AdditionCapabilityCatalog
             "扩展执行用户确认的配置修正或受控文件更新。",
             Revocable: true),
         new AdditionCapabilityDefinition(
+            InstanceFilesStreamRead,
+            "1.0.0",
+            "分块读取受管理实例文件",
+            "按偏移与长度分块读取受管理实例游戏目录内的大文件（Region、归档、Schematic、媒体等）；只读、路径由实例引擎规范化、单次分块与文件大小受限，不返回文件路径。",
+            "ecl-managed-instances/game-directory/files",
+            AdditionCapabilityOperations.Read,
+            "instance.files.slice",
+            "1.0.0",
+            "扩展流式解析实例中超出单次读取上限的大文件时读取文件片段。",
+            Revocable: true),
+        new AdditionCapabilityDefinition(
+            InstanceFilesList,
+            "1.0.0",
+            "列举受管理实例目录",
+            "有界列举受管理实例游戏目录内某个目录的直接子项（名称、相对路径、类型、大小、修改时间）；只返回相对路径，不跟随指向实例之外的链接，不返回绝对路径。",
+            "ecl-managed-instances/game-directory/files",
+            AdditionCapabilityOperations.Read,
+            "instance.files.list",
+            "1.0.0",
+            "扩展浏览实例中的世界、存档、归档或资源目录结构时使用。",
+            Revocable: true),
+        new AdditionCapabilityDefinition(
             AdditionsDataRead,
             "1.0.0",
             "读取已授权 Data Addition 的数据",
@@ -149,6 +177,39 @@ public static class AdditionCapabilityCatalog
             Revocable: true,
             RequiresTargets: true,
             TargetKind: AdditionCapabilityTargetKind.AdditionId),
+        new AdditionCapabilityDefinition(
+            TempWorkspaceRead,
+            "1.0.0",
+            "读取扩展隔离临时工作区",
+            "读取或列举该扩展专属隔离临时工作区（additions/workspaces/<addition-id>/）中的文件与目录；不能访问其他扩展、扩展自有数据目录、实例或任意文件。",
+            "additions/workspaces/<addition-id>/",
+            AdditionCapabilityOperations.Read,
+            "workspace.files.read",
+            "1.0.0",
+            "扩展处理用户请求时读取自己暂存的解析中间产物、缩略图或缓存。",
+            Revocable: true),
+        new AdditionCapabilityDefinition(
+            TempWorkspaceWrite,
+            "1.0.0",
+            "写入扩展隔离临时工作区",
+            "在该扩展专属隔离临时工作区中创建、追加或删除文件；路径越界、单文件与工作区总量超限以及非自有目录会被宿主拒绝。",
+            "additions/workspaces/<addition-id>/",
+            AdditionCapabilityOperations.Write | AdditionCapabilityOperations.Create | AdditionCapabilityOperations.Delete,
+            "workspace.files.write",
+            "1.0.0",
+            "扩展暂存大文件解析结果、解压中间产物或临时工作文件并在完成后清理。",
+            Revocable: true),
+        new AdditionCapabilityDefinition(
+            DocumentEdit,
+            "1.0.0",
+            "编辑扩展文档会话",
+            "在扩展自有数据目录或隔离临时工作区中打开可编辑文档会话，跟踪修订与脏状态，执行保存事务、磁盘冲突检测、恢复与回滚；不接受任意绝对路径，读写内容仍需对应的数据读取/写入能力，且不得用于实例文件。",
+            "additions/data/<addition-id>/ + additions/workspaces/<addition-id>/",
+            AdditionCapabilityOperations.Write | AdditionCapabilityOperations.Create,
+            "documents.session",
+            "1.0.0",
+            "扩展编辑用户数据文件（例如衣柜元数据或项目文档）并要求修订冲突保护与恢复草稿时使用。",
+            Revocable: true),
         new AdditionCapabilityDefinition(
             ProfilerSession,
             "1.0.0",
@@ -205,6 +266,17 @@ public static class AdditionCapabilityCatalog
             "auth.proxy",
             "1.0.0",
             "扩展需要代表用户执行外部服务操作时，请求 Core 凭据代理完成。",
+            Revocable: true),
+        new AdditionCapabilityDefinition(
+            AccountAppearanceRead,
+            "1.0.0",
+            "读取账户只读外观",
+            "由 Core 复用现有账户认证上下文读取当前账户（或指定账户）的外观状态、来源、模型与皮肤 PNG；不返回登录令牌、Refresh Token 或任何凭据，不提供上传、写入或第三方账户外观管理入口。",
+            "current-account-appearance",
+            AdditionCapabilityOperations.Read,
+            "account.appearance.read",
+            "1.0.0",
+            "扩展在 3D 外观查看或本地衣柜展示账户当前皮肤时读取只读外观。",
             Revocable: true),
     ];
 

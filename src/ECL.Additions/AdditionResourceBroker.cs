@@ -24,6 +24,12 @@ public sealed class AdditionResourceBroker(
     public const int MaxGitHubPayloadBytes = 32 * 1024;
     public const int MaxLogSessionBytes = HostManagedLogSessionGateway.MaxBytes;
     public const int MaxHeaderTotalBytes = 4096;
+    public const int MaxInstanceStreamChunkBytes = 256 * 1024;
+    public const long MaxInstanceStreamFileBytes = 256L * 1024 * 1024;
+    public const int MaxDirectoryEntries = 2000;
+    public const int MaxWorkspaceFileBytes = 16 * 1024 * 1024;
+    public const long MaxWorkspaceTotalBytes = 64L * 1024 * 1024;
+    public const int MaxExposedDocumentBytes = AdditionRuntimeProtocol.MaxDataBytes;
 
     public string AdditionsRoot { get; } = Path.TrimEndingDirectorySeparator(Path.GetFullPath(additionsRoot));
 
@@ -538,6 +544,682 @@ public sealed class AdditionResourceBroker(
             : OperationFail(result.Error!);
     }
 
+    /// <summary>
+    /// 分块读取实例文件片段：每次复核能力授权、路径边界、偏移与单次分块上限；
+    /// 真实文件访问由实例网关经实例引擎边界执行，不向扩展返回路径。
+    /// </summary>
+    public async Task<AdditionHostFileSliceResult> ReadInstanceFileSliceAsync(
+        AdditionId id,
+        string? instanceId,
+        string? relativePath,
+        long offset,
+        int length,
+        CancellationToken cancellationToken = default)
+    {
+        if (!AppPaths.IsValidInstanceId(instanceId) ||
+            !UpdatePathSafety.TryNormalizeRelativePath(relativePath, out var normalized))
+        {
+            return FileSliceFailure("additions.instance_path_invalid", "实例 ID 或文件相对路径无效。");
+        }
+
+        if (offset < 0 || length < 1 || length > MaxInstanceStreamChunkBytes)
+        {
+            return FileSliceFailure(
+                "additions.instance_stream_invalid",
+                $"分块读取参数无效：length 必须在 1–{MaxInstanceStreamChunkBytes} 字节之间。");
+        }
+
+        var authorized = Authorize(id, AdditionCapabilityCatalog.InstanceFilesStreamRead, AdditionCapabilityOperations.Read, out _);
+        if (!authorized.IsSuccess)
+        {
+            return FileSliceFailure(authorized.Error!);
+        }
+
+        if (_gateways.Instances is not { } gateway)
+        {
+            return FileSliceFailure("additions.gateway_unavailable", "宿主未提供实例网关。");
+        }
+
+        var range = await gateway.ReadFileRangeAsync(instanceId!, normalized, offset, length, cancellationToken).ConfigureAwait(false);
+        if (!range.IsSuccess)
+        {
+            return FileSliceFailure(range.Error!);
+        }
+
+        var value = range.Value!;
+        if (value.Content.Length > MaxInstanceStreamChunkBytes)
+        {
+            return FileSliceFailure("additions.instance_stream_too_large", "分块内容超出单次读取上限。");
+        }
+
+        return new AdditionHostFileSliceResult(
+            true,
+            value.Content,
+            value.TotalBytes,
+            value.Offset,
+            value.Offset + value.Content.Length < value.TotalBytes,
+            value.ModifiedAtUtc);
+    }
+
+    /// <summary>有界列举实例目录：只返回相对路径与元数据，超过上限时显式标记录被截断。</summary>
+    public async Task<AdditionHostDirectoryListResult> ListInstanceDirectoryAsync(
+        AdditionId id,
+        string? instanceId,
+        string? relativePath,
+        int maxEntries,
+        CancellationToken cancellationToken = default)
+    {
+        if (!AppPaths.IsValidInstanceId(instanceId))
+        {
+            return DirectoryFailure("additions.instance_id_invalid", "实例 ID 无效。");
+        }
+
+        if (!TryNormalizeDirectoryPath(relativePath, out var normalized))
+        {
+            return DirectoryFailure("additions.instance_path_invalid", "实例目录相对路径无效或越界。");
+        }
+
+        var authorized = Authorize(id, AdditionCapabilityCatalog.InstanceFilesList, AdditionCapabilityOperations.Read, out _);
+        if (!authorized.IsSuccess)
+        {
+            return DirectoryFailure(authorized.Error!);
+        }
+
+        if (_gateways.Instances is not { } gateway)
+        {
+            return DirectoryFailure("additions.gateway_unavailable", "宿主未提供实例网关。");
+        }
+
+        var listing = await gateway
+            .ListDirectoryAsync(instanceId!, normalized, NormalizeEntryLimit(maxEntries), cancellationToken)
+            .ConfigureAwait(false);
+        if (!listing.IsSuccess)
+        {
+            return DirectoryFailure(listing.Error!);
+        }
+
+        var value = listing.Value!;
+        var entries = value.Entries
+            .Select(item => new AdditionHostDirectoryEntry(
+                item.Name,
+                item.RelativePath,
+                item.IsDirectory,
+                item.Size,
+                item.ModifiedAtUtc,
+                item.TypeId,
+                item.IsLink))
+            .ToArray();
+        return new AdditionHostDirectoryListResult(true, entries, value.Truncated);
+    }
+
+    /// <summary>读取扩展隔离临时工作区的文件片段；工作区根目录与其他扩展、扩展数据目录和实例彼此隔离。</summary>
+    public async Task<AdditionHostFileSliceResult> ReadTempWorkspaceFileAsync(
+        AdditionId id,
+        string? relativePath,
+        long offset,
+        int length,
+        CancellationToken cancellationToken = default)
+    {
+        var resolved = ResolveWorkspace(id, relativePath, AdditionCapabilityOperations.Read);
+        if (!resolved.IsSuccess)
+        {
+            return FileSliceFailure(resolved.Error!);
+        }
+
+        if (offset < 0 || length < 0 || length > MaxReadBytes)
+        {
+            return FileSliceFailure("additions.workspace_slice_invalid", $"工作区读取参数无效（length 范围 0–{MaxReadBytes}）。");
+        }
+
+        var (path, _, _) = resolved.Value;
+        try
+        {
+            if (!File.Exists(path))
+            {
+                return FileSliceFailure("additions.workspace_not_found", "工作区文件不存在。");
+            }
+
+            var info = new FileInfo(path);
+            if (offset > info.Length)
+            {
+                return FileSliceFailure("additions.workspace_slice_invalid", "工作区读取偏移超出文件范围。");
+            }
+
+            var wanted = length == 0 ? MaxReadBytes : length;
+            var toRead = (int)Math.Min(wanted, info.Length - offset);
+            var buffer = new byte[toRead];
+            var read = 0;
+            if (toRead > 0)
+            {
+                await using var stream = new FileStream(
+                    path,
+                    FileMode.Open,
+                    FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete,
+                    bufferSize: 4096,
+                    useAsync: true);
+                stream.Seek(offset, SeekOrigin.Begin);
+                while (read < toRead)
+                {
+                    var count = await stream.ReadAsync(buffer.AsMemory(read, toRead - read), cancellationToken).ConfigureAwait(false);
+                    if (count == 0)
+                    {
+                        break;
+                    }
+
+                    read += count;
+                }
+            }
+
+            var content = read == buffer.Length ? buffer : buffer[..read];
+            return new AdditionHostFileSliceResult(
+                true,
+                content,
+                info.Length,
+                offset,
+                offset + content.Length < info.Length,
+                new DateTimeOffset(info.LastWriteTimeUtc));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return FileSliceFailure("additions.workspace_read_failed", $"读取工作区文件失败：{exception.Message}");
+        }
+    }
+
+    /// <summary>写入扩展隔离临时工作区（覆盖或追加）；单次内容、单文件与工作区总量均受限。</summary>
+    public async Task<AdditionHostOperationResult> WriteTempWorkspaceFileAsync(
+        AdditionId id,
+        string? relativePath,
+        byte[] content,
+        bool append = false,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(content);
+        if (content.Length > MaxReadBytes)
+        {
+            return OperationFail("additions.workspace_content_too_large", $"单次写入上限为 {MaxReadBytes} 字节。");
+        }
+
+        var resolved = ResolveWorkspace(id, relativePath, AdditionCapabilityOperations.Write | AdditionCapabilityOperations.Create);
+        if (!resolved.IsSuccess)
+        {
+            return OperationFail(resolved.Error!);
+        }
+
+        var (path, directory, root) = resolved.Value;
+        if (Directory.Exists(path))
+        {
+            return OperationFail("additions.workspace_path_invalid", "目标路径是目录，不能作为文件写入。");
+        }
+
+        var existingLength = File.Exists(path) ? new FileInfo(path).Length : 0;
+        var newLength = (append ? existingLength : 0) + content.Length;
+        if (newLength > MaxWorkspaceFileBytes)
+        {
+            return OperationFail("additions.workspace_file_too_large", $"单个工作区文件上限为 {MaxWorkspaceFileBytes} 字节。");
+        }
+
+        var total = ComputeDirectoryBytes(root, path) + newLength;
+        if (total > MaxWorkspaceTotalBytes)
+        {
+            return OperationFail("additions.workspace_quota_exceeded", $"工作区总量上限为 {MaxWorkspaceTotalBytes} 字节。");
+        }
+
+        var temporary = $"{path}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            Directory.CreateDirectory(directory);
+            if (append)
+            {
+                await using var stream = new FileStream(
+                    path,
+                    FileMode.Append,
+                    FileAccess.Write,
+                    FileShare.None,
+                    bufferSize: 4096,
+                    useAsync: true);
+                await stream.WriteAsync(content, cancellationToken).ConfigureAwait(false);
+            }
+            else
+            {
+                await File.WriteAllBytesAsync(temporary, content, cancellationToken).ConfigureAwait(false);
+                File.Move(temporary, path, overwrite: true);
+            }
+
+            return new AdditionHostOperationResult(true);
+        }
+        catch (OperationCanceledException)
+        {
+            TryDelete(temporary);
+            throw;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            TryDelete(temporary);
+            return OperationFail("additions.workspace_write_failed", $"写入工作区文件失败：{exception.Message}");
+        }
+    }
+
+    /// <summary>删除扩展隔离临时工作区中的单个文件，并清理变空的子目录（不越过工作区根目录）。</summary>
+    public Task<AdditionHostOperationResult> DeleteTempWorkspaceFileAsync(
+        AdditionId id,
+        string? relativePath,
+        CancellationToken cancellationToken = default)
+    {
+        var resolved = ResolveWorkspace(id, relativePath, AdditionCapabilityOperations.Delete);
+        if (!resolved.IsSuccess)
+        {
+            return Task.FromResult(OperationFail(resolved.Error!));
+        }
+
+        var (path, directory, root) = resolved.Value;
+        try
+        {
+            if (Directory.Exists(path))
+            {
+                return Task.FromResult(OperationFail("additions.workspace_delete_denied", "只能删除工作区中的文件，不能删除目录。"));
+            }
+
+            if (!File.Exists(path))
+            {
+                return Task.FromResult(OperationFail("additions.workspace_not_found", "工作区文件不存在。"));
+            }
+
+            File.Delete(path);
+            PruneEmptyDirectories(root, directory);
+            return Task.FromResult(new AdditionHostOperationResult(true));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return Task.FromResult(OperationFail("additions.workspace_delete_failed", $"删除工作区文件失败：{exception.Message}"));
+        }
+    }
+
+    /// <summary>有界列举扩展隔离临时工作区的目录子项；根目录尚不存在时返回空列表而不是错误。</summary>
+    public Task<AdditionHostDirectoryListResult> ListTempWorkspaceDirectoryAsync(
+        AdditionId id,
+        string? relativePath,
+        int maxEntries,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryNormalizeDirectoryPath(relativePath, out var normalized))
+        {
+            return Task.FromResult(DirectoryFailure("additions.workspace_path_invalid", "工作区目录相对路径无效或越界。"));
+        }
+
+        var load = stateStore.Load();
+        if (load.IsCorrupt)
+        {
+            return Task.FromResult(DirectoryFailure("additions.state_corrupt", "扩展状态文件损坏，拒绝资源访问。"));
+        }
+
+        var installed = load.Document.Additions.FirstOrDefault(item => item.Id == id);
+        if (installed is null)
+        {
+            return Task.FromResult(DirectoryFailure("additions.not_installed", $"扩展 {id.Value} 未安装。"));
+        }
+
+        var authorized = capabilityManager.AuthorizeCapability(installed, AdditionCapabilityCatalog.TempWorkspaceRead, AdditionCapabilityOperations.Read);
+        if (!authorized.IsSuccess)
+        {
+            return Task.FromResult(DirectoryFailure(authorized.Error!));
+        }
+
+        var root = Path.GetFullPath(Path.Combine(AdditionsRoot, "workspaces", id.Value));
+        var directory = normalized.Length == 0
+            ? root
+            : Path.GetFullPath(Path.Combine(root, normalized.Replace('/', Path.DirectorySeparatorChar)));
+        if (!UpdatePathSafety.IsContainedIn(root, directory))
+        {
+            return Task.FromResult(DirectoryFailure("additions.workspace_path_invalid", "工作区目录越界。"));
+        }
+
+        if (!Directory.Exists(directory))
+        {
+            return normalized.Length == 0 || !Directory.Exists(root)
+                ? Task.FromResult(new AdditionHostDirectoryListResult(true, []))
+                : Task.FromResult(DirectoryFailure("additions.workspace_not_found", "工作区目录不存在。"));
+        }
+
+        var limit = NormalizeEntryLimit(maxEntries);
+        var entries = new List<AdditionHostDirectoryEntry>();
+        var truncated = false;
+        try
+        {
+            foreach (var path in Directory.EnumerateFileSystemEntries(directory))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (entries.Count >= limit)
+                {
+                    truncated = true;
+                    break;
+                }
+
+                try
+                {
+                    var attributes = File.GetAttributes(path);
+                    var isDirectory = (attributes & FileAttributes.Directory) != 0;
+                    var isLink = (attributes & FileAttributes.ReparsePoint) != 0;
+                    var relative = Path.GetRelativePath(root, path).Replace('\\', '/');
+                    var name = Path.GetFileName(path);
+                    long? size = isDirectory ? null : new FileInfo(path).Length;
+                    var modified = new DateTimeOffset(File.GetLastWriteTimeUtc(path));
+                    var typeId = isDirectory
+                        ? "inode/directory"
+                        : Ecl.Minecraft.Engine.Files.FileTypeRegistry.Detect(name, ReadOnlySpan<byte>.Empty).Id;
+                    entries.Add(new AdditionHostDirectoryEntry(name, relative, isDirectory, size, modified, typeId, isLink));
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    // 单个不可访问条目不应让整个目录列举失败。
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return Task.FromResult(DirectoryFailure("additions.workspace_list_failed", $"列举工作区目录失败：{exception.Message}"));
+        }
+
+        entries.Sort((left, right) =>
+        {
+            var byDirectory = right.IsDirectory.CompareTo(left.IsDirectory);
+            return byDirectory != 0
+                ? byDirectory
+                : StringComparer.OrdinalIgnoreCase.Compare(left.Name, right.Name);
+        });
+        return Task.FromResult(new AdditionHostDirectoryListResult(true, entries, truncated));
+    }
+
+    /// <summary>
+    /// 通过宿主 Document Service 执行可编辑文档会话操作（ADR 0055 §11）。只允许写扩展自有数据目录或隔离临时工作区：
+    /// 不接受绝对路径、不跨扩展操作会话、不暴露实例文件路径；实例文件写入仍必须走实例事务边界。
+    /// </summary>
+    public async Task<AdditionHostDocumentResult> ExecuteDocumentOperationAsync(
+        AdditionId id,
+        AdditionDocumentArgument? request,
+        byte[]? content,
+        CancellationToken cancellationToken = default)
+    {
+        if (request is null || string.IsNullOrWhiteSpace(request.Action))
+        {
+            return DocumentFail("documents.action_invalid", "文档会话操作无效。");
+        }
+
+        var action = request.Action.Trim().ToLowerInvariant();
+        if (action is not ("open" or "read" or "content" or "update" or "save" or "revert" or "close" or "list-recoverable" or "recover"))
+        {
+            return DocumentFail("documents.action_invalid", $"不支持的文档会话操作：{request.Action}");
+        }
+
+        var required = action == "open" ? AdditionCapabilityOperations.Create : AdditionCapabilityOperations.Write;
+        var authorized = Authorize(id, AdditionCapabilityCatalog.DocumentEdit, required, out _);
+        if (!authorized.IsSuccess)
+        {
+            return DocumentFail(authorized.Error!);
+        }
+
+        if (_gateways.Documents is not { } documents)
+        {
+            return DocumentFail("additions.gateway_unavailable", "宿主未提供文档服务。");
+        }
+
+        var owner = DocumentOwner(id);
+        switch (action)
+        {
+            case "open":
+                {
+                    var scope = NormalizeDocumentScope(request.Scope);
+                    if (scope is null)
+                    {
+                        return DocumentFail("documents.scope_invalid", "文档作用域必须是 self-data 或 workspace。");
+                    }
+
+                    if (!UpdatePathSafety.TryNormalizeRelativePath(request.RelativePath, out var relative))
+                    {
+                        return DocumentFail("documents.path_invalid", "文档相对路径无效或越界。");
+                    }
+
+                    var read = RequireScopeCapability(id, scope, AdditionCapabilityOperations.Read);
+                    if (!read.IsSuccess)
+                    {
+                        return DocumentFail(read.Error!);
+                    }
+
+                    var target = ResolveDocumentPath(id, scope, relative);
+                    if (!target.IsSuccess)
+                    {
+                        return DocumentFail(target.Error!);
+                    }
+
+                    var info = new FileInfo(target.Value!);
+                    if (!info.Exists)
+                    {
+                        return DocumentFail("documents.not_found", "文档不存在。");
+                    }
+
+                    if (info.Length > MaxExposedDocumentBytes)
+                    {
+                        return DocumentFail("documents.too_large", $"扩展文档会话上限为 {MaxExposedDocumentBytes} 字节。");
+                    }
+
+                    var opened = await documents.OpenAsync(target.Value!, owner, scope, cancellationToken).ConfigureAwait(false);
+                    return opened.IsSuccess ? DocumentSessionOk(opened.Value!) : DocumentFail(opened.Error!);
+                }
+
+            case "list-recoverable":
+                {
+                    var listed = await documents.ListRecoverableAsync(owner, cancellationToken).ConfigureAwait(false);
+                    if (!listed.IsSuccess)
+                    {
+                        return DocumentFail(listed.Error!);
+                    }
+
+                    return new AdditionHostDocumentResult(
+                        true,
+                        System.Text.Json.JsonSerializer.Serialize(listed.Value!, AdditionRuntimeProtocol.JsonOptions));
+                }
+
+            case "recover":
+                {
+                    if (!IsSafeDocumentSessionId(request.SessionId))
+                    {
+                        return DocumentFail("documents.session_invalid", "会话 ID 无效。");
+                    }
+
+                    var listed = await documents.ListRecoverableAsync(owner, cancellationToken).ConfigureAwait(false);
+                    if (!listed.IsSuccess)
+                    {
+                        return DocumentFail(listed.Error!);
+                    }
+
+                    var draft = listed.Value!.FirstOrDefault(item =>
+                        string.Equals(item.SessionId, request.SessionId, StringComparison.Ordinal));
+                    if (draft is null)
+                    {
+                        return DocumentFail("documents.recovery_missing", "找不到该文档的恢复草稿。");
+                    }
+
+                    var draftScope = NormalizeDocumentScope(draft.Scope);
+                    if (draftScope is null)
+                    {
+                        return DocumentFail("documents.recovery_corrupt", "恢复草稿缺少有效作用域。");
+                    }
+
+                    var write = RequireScopeCapability(
+                        id,
+                        draftScope,
+                        AdditionCapabilityOperations.Write | AdditionCapabilityOperations.Create);
+                    if (!write.IsSuccess)
+                    {
+                        return DocumentFail(write.Error!);
+                    }
+
+                    var recovered = await documents
+                        .RecoverAsync(request.SessionId!, owner, ScopeRoot(id, draftScope), cancellationToken)
+                        .ConfigureAwait(false);
+                    return recovered.IsSuccess ? DocumentSessionOk(recovered.Value!) : DocumentFail(recovered.Error!);
+                }
+
+            default:
+                {
+                    if (!IsSafeDocumentSessionId(request.SessionId))
+                    {
+                        return DocumentFail("documents.session_invalid", "会话 ID 无效。");
+                    }
+
+                    var current = await documents.ReadAsync(request.SessionId!, cancellationToken).ConfigureAwait(false);
+                    if (!current.IsSuccess)
+                    {
+                        return DocumentFail(current.Error!);
+                    }
+
+                    var session = current.Value!;
+                    var scope = NormalizeDocumentScope(session.Scope);
+                    if (!string.Equals(session.Owner, owner, StringComparison.Ordinal) || scope is null)
+                    {
+                        return DocumentFail("documents.session_denied", "文档会话不属于当前扩展。");
+                    }
+
+                    switch (action)
+                    {
+                        case "read":
+                            return DocumentSessionOk(session);
+
+                        case "content":
+                            {
+                                var read = RequireScopeCapability(id, scope, AdditionCapabilityOperations.Read);
+                                if (!read.IsSuccess)
+                                {
+                                    return DocumentFail(read.Error!);
+                                }
+
+                                if (request.Offset < 0 || request.Length < 1 || request.Length > MaxExposedDocumentBytes)
+                                {
+                                    return DocumentFail(
+                                        "documents.slice_invalid",
+                                        $"文档内容分块参数无效（length 范围 1–{MaxExposedDocumentBytes}）。");
+                                }
+
+                                var slice = await documents
+                                    .ReadContentAsync(session.SessionId, request.Offset, request.Length, cancellationToken)
+                                    .ConfigureAwait(false);
+                                if (!slice.IsSuccess)
+                                {
+                                    return DocumentFail(slice.Error!);
+                                }
+
+                                var value = slice.Value!;
+                                var meta = new
+                                {
+                                    revision = value.Revision,
+                                    totalBytes = value.TotalBytes,
+                                    offset = request.Offset,
+                                    hasMore = request.Offset + value.Content.Length < value.TotalBytes,
+                                    isDirty = value.IsDirty,
+                                };
+                                return new AdditionHostDocumentResult(
+                                    true,
+                                    System.Text.Json.JsonSerializer.Serialize(meta, AdditionRuntimeProtocol.JsonOptions),
+                                    value.Content);
+                            }
+
+                        case "update":
+                            {
+                                var write = RequireScopeCapability(
+                                    id,
+                                    scope,
+                                    AdditionCapabilityOperations.Write | AdditionCapabilityOperations.Create);
+                                if (!write.IsSuccess)
+                                {
+                                    return DocumentFail(write.Error!);
+                                }
+
+                                if (content is null)
+                                {
+                                    return DocumentFail("documents.content_missing", "更新文档需要内容。");
+                                }
+
+                                if (content.Length > MaxExposedDocumentBytes)
+                                {
+                                    return DocumentFail("documents.too_large", $"扩展文档会话上限为 {MaxExposedDocumentBytes} 字节。");
+                                }
+
+                                var updated = await documents.UpdateAsync(session.SessionId, content, cancellationToken).ConfigureAwait(false);
+                                return updated.IsSuccess ? DocumentSessionOk(updated.Value!) : DocumentFail(updated.Error!);
+                            }
+
+                        case "save":
+                            {
+                                var write = RequireScopeCapability(
+                                    id,
+                                    scope,
+                                    AdditionCapabilityOperations.Write | AdditionCapabilityOperations.Create);
+                                if (!write.IsSuccess)
+                                {
+                                    return DocumentFail(write.Error!);
+                                }
+
+                                var saved = await documents
+                                    .SaveAsync(session.SessionId, request.ExpectedRevision, cancellationToken)
+                                    .ConfigureAwait(false);
+                                return saved.IsSuccess ? DocumentSessionOk(saved.Value!) : DocumentFail(saved.Error!);
+                            }
+
+                        case "revert":
+                            {
+                                var read = RequireScopeCapability(id, scope, AdditionCapabilityOperations.Read);
+                                if (!read.IsSuccess)
+                                {
+                                    return DocumentFail(read.Error!);
+                                }
+
+                                var reverted = await documents.RevertAsync(session.SessionId, cancellationToken).ConfigureAwait(false);
+                                return reverted.IsSuccess ? DocumentSessionOk(reverted.Value!) : DocumentFail(reverted.Error!);
+                            }
+
+                        default:
+                            {
+                                var closed = await documents
+                                    .CloseAsync(session.SessionId, request.DiscardChanges, cancellationToken)
+                                    .ConfigureAwait(false);
+                                return closed.IsSuccess
+                                    ? new AdditionHostDocumentResult(true, "{}")
+                                    : DocumentFail(closed.Error!);
+                            }
+                    }
+                }
+        }
+    }
+
+    /// <summary>读取当前或指定账户的只读外观摘要与皮肤 PNG；不包含任何凭据字段。</summary>
+    public async Task<AdditionHostOperationResult> ReadAccountAppearanceAsync(
+        AdditionId id,
+        string? accountId,
+        CancellationToken cancellationToken = default)
+    {
+        if (accountId is not null && (accountId.Length > 128 || accountId.Contains('\0')))
+        {
+            return OperationFail("additions.appearance_argument_invalid", "账户标识无效。");
+        }
+
+        var authorized = Authorize(id, AdditionCapabilityCatalog.AccountAppearanceRead, AdditionCapabilityOperations.Read, out _);
+        if (!authorized.IsSuccess)
+        {
+            return OperationFail(authorized.Error!);
+        }
+
+        if (_gateways.Appearance is not { } gateway)
+        {
+            return OperationFail("additions.gateway_unavailable", "宿主未提供账户外观网关。");
+        }
+
+        var result = await gateway.ReadAsync(id, string.IsNullOrWhiteSpace(accountId) ? null : accountId.Trim(), cancellationToken)
+            .ConfigureAwait(false);
+        return result.IsSuccess
+            ? new AdditionHostOperationResult(true, result.Value)
+            : OperationFail(result.Error!);
+    }
+
     private Result<InstalledAddition> Authorize(
         AdditionId id,
         string capabilityId,
@@ -660,6 +1342,206 @@ public sealed class AdditionResourceBroker(
             return new AdditionHostDataResult(false, "additions.data_write_failed", $"写入扩展数据失败：{exception.Message}");
         }
     }
+
+    /// <summary>
+    /// 解析扩展隔离临时工作区的文件路径：能力授权、安装记录、路径边界与目录归属均在每次调用复核。
+    /// 工作区根为 additions/workspaces/&lt;addition-id&gt;/，与扩展数据目录和其他扩展隔离。
+    /// </summary>
+    private Result<(string Path, string Directory, string Root)> ResolveWorkspace(
+        AdditionId id,
+        string? relativePath,
+        AdditionCapabilityOperations operation)
+    {
+        if (!UpdatePathSafety.TryNormalizeRelativePath(relativePath, out var normalized))
+        {
+            return Result<(string, string, string)>.Fail(
+                "additions.workspace_path_invalid",
+                "工作区文件路径无效或越界。");
+        }
+
+        var load = stateStore.Load();
+        if (load.IsCorrupt)
+        {
+            return Result<(string, string, string)>.Fail(
+                "additions.state_corrupt",
+                "扩展状态文件损坏，拒绝资源访问。",
+                load.Error);
+        }
+
+        var installed = load.Document.Additions.FirstOrDefault(item => item.Id == id);
+        if (installed is null)
+        {
+            return Result<(string, string, string)>.Fail(
+                "additions.not_installed",
+                $"扩展 {id.Value} 未安装。");
+        }
+
+        var capabilityId = operation == AdditionCapabilityOperations.Read
+            ? AdditionCapabilityCatalog.TempWorkspaceRead
+            : AdditionCapabilityCatalog.TempWorkspaceWrite;
+        var authorized = capabilityManager.AuthorizeCapability(installed, capabilityId, operation);
+        if (!authorized.IsSuccess)
+        {
+            return Result<(string, string, string)>.Fail(authorized.Error!);
+        }
+
+        var root = Path.GetFullPath(Path.Combine(AdditionsRoot, "workspaces", id.Value));
+        var path = Path.GetFullPath(Path.Combine(root, normalized.Replace('/', Path.DirectorySeparatorChar)));
+        if (!UpdatePathSafety.IsContainedIn(root, path))
+        {
+            return Result<(string, string, string)>.Fail(
+                "additions.workspace_path_invalid",
+                "工作区文件路径越界。",
+                normalized);
+        }
+
+        var directory = Path.GetDirectoryName(path);
+        if (string.IsNullOrEmpty(directory) || !UpdatePathSafety.IsContainedIn(root, directory))
+        {
+            return Result<(string, string, string)>.Fail(
+                "additions.workspace_path_invalid",
+                "工作区文件目录越界。",
+                normalized);
+        }
+
+        return Result<(string, string, string)>.Ok((path, directory, root));
+    }
+
+    private static bool TryNormalizeDirectoryPath(string? relativePath, out string normalized)
+    {
+        normalized = string.Empty;
+        if (string.IsNullOrWhiteSpace(relativePath))
+        {
+            return true;
+        }
+
+        return UpdatePathSafety.TryNormalizeRelativePath(relativePath, out normalized);
+    }
+
+    private static int NormalizeEntryLimit(int maxEntries) =>
+        maxEntries <= 0 ? MaxDirectoryEntries : Math.Clamp(maxEntries, 1, MaxDirectoryEntries);
+
+    private static long ComputeDirectoryBytes(string root, string excludePath)
+    {
+        if (!Directory.Exists(root))
+        {
+            return 0;
+        }
+
+        long total = 0;
+        try
+        {
+            var options = new EnumerationOptions
+            {
+                RecurseSubdirectories = true,
+                AttributesToSkip = FileAttributes.ReparsePoint,
+                IgnoreInaccessible = true,
+            };
+            var fullExclude = Path.GetFullPath(excludePath);
+            foreach (var file in Directory.EnumerateFiles(root, "*", options))
+            {
+                if (string.Equals(Path.GetFullPath(file), fullExclude, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    total += new FileInfo(file).Length;
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                }
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+        }
+
+        return total;
+    }
+
+    private static void PruneEmptyDirectories(string root, string directory)
+    {
+        var current = directory;
+        while (!string.IsNullOrEmpty(current) &&
+               UpdatePathSafety.IsContainedIn(root, current) &&
+               !string.Equals(Path.TrimEndingDirectorySeparator(Path.GetFullPath(current)), Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)), StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                if (!Directory.Exists(current) || Directory.EnumerateFileSystemEntries(current).Any())
+                {
+                    return;
+                }
+
+                Directory.Delete(current);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                return;
+            }
+
+            current = Path.GetDirectoryName(current);
+        }
+    }
+
+    private static string DocumentOwner(AdditionId id) => $"addition:{id.Value}";
+
+    private static string? NormalizeDocumentScope(string? scope)
+    {
+        var normalized = scope?.Trim().ToLowerInvariant();
+        return normalized is "self-data" or "workspace" ? normalized : null;
+    }
+
+    private static bool IsSafeDocumentSessionId(string? sessionId) =>
+        !string.IsNullOrWhiteSpace(sessionId) &&
+        sessionId.Length <= 64 &&
+        sessionId.All(character => char.IsAsciiLetterOrDigit(character) || character is '-' or '_');
+
+    private string ScopeRoot(AdditionId id, string scope) => scope == "workspace"
+        ? Path.GetFullPath(Path.Combine(AdditionsRoot, "workspaces", id.Value))
+        : Path.GetFullPath(Path.Combine(AdditionsRoot, "data", id.Value));
+
+    private Result<string> ResolveDocumentPath(AdditionId id, string scope, string normalizedRelativePath)
+    {
+        var root = ScopeRoot(id, scope);
+        var full = Path.GetFullPath(Path.Combine(root, normalizedRelativePath.Replace('/', Path.DirectorySeparatorChar)));
+        return UpdatePathSafety.IsContainedIn(root, full)
+            ? Result<string>.Ok(full)
+            : Result<string>.Fail("documents.path_invalid", "文档路径越界。");
+    }
+
+    private Result RequireScopeCapability(AdditionId id, string scope, AdditionCapabilityOperations operation)
+    {
+        var write = (operation & (AdditionCapabilityOperations.Write | AdditionCapabilityOperations.Create | AdditionCapabilityOperations.Delete)) != 0;
+        var capabilityId = scope == "workspace"
+            ? (write ? AdditionCapabilityCatalog.TempWorkspaceWrite : AdditionCapabilityCatalog.TempWorkspaceRead)
+            : (write ? AdditionCapabilityCatalog.SelfDataWrite : AdditionCapabilityCatalog.SelfDataRead);
+        var authorized = Authorize(id, capabilityId, operation, out _);
+        return authorized.IsSuccess ? Result.Ok() : Result.Fail(authorized.Error!);
+    }
+
+    private static AdditionHostFileSliceResult FileSliceFailure(EclError error) =>
+        new(false, ErrorCode: error.Code, ErrorMessage: error.Message);
+
+    private static AdditionHostFileSliceResult FileSliceFailure(string code, string message) =>
+        new(false, ErrorCode: code, ErrorMessage: message);
+
+    private static AdditionHostDirectoryListResult DirectoryFailure(EclError error) =>
+        new(false, [], ErrorCode: error.Code, ErrorMessage: error.Message);
+
+    private static AdditionHostDirectoryListResult DirectoryFailure(string code, string message) =>
+        new(false, [], ErrorCode: code, ErrorMessage: message);
+
+    private static AdditionHostDocumentResult DocumentFail(EclError error) =>
+        new(false, ErrorCode: error.Code, ErrorMessage: error.Message);
+
+    private static AdditionHostDocumentResult DocumentFail(string code, string message) =>
+        new(false, ErrorCode: code, ErrorMessage: message);
+
+    private static AdditionHostDocumentResult DocumentSessionOk(AdditionDocumentSession session) =>
+        new(true, PayloadJson: System.Text.Json.JsonSerializer.Serialize(session, AdditionRuntimeProtocol.JsonOptions));
 
     private Result<(string Path, string Directory)> Resolve(
         AdditionId id,

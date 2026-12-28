@@ -49,6 +49,9 @@ public sealed partial class NativeUiHostViewModel : ObservableObject
     [ObservableProperty]
     private bool _isBusy;
 
+    [ObservableProperty]
+    private string _apiVersion = NativeUiSdk.BaseApiVersion;
+
     public async Task ActivateAsync(string additionId)
     {
         Blocks.Clear();
@@ -95,6 +98,7 @@ public sealed partial class NativeUiHostViewModel : ObservableObject
             var value = document.Value!;
             _additionId = id;
             Title = value.Title;
+            ApiVersion = value.ApiVersion;
             foreach (var child in value.Children)
             {
                 AddNode(child, depth: 0);
@@ -190,6 +194,47 @@ public sealed partial class NativeUiHostViewModel : ObservableObject
                     Command = node.Command,
                 });
                 break;
+
+            case "image":
+                Blocks.Add(new NativeUiHostBlock(NativeUiHostBlockKind.Image, depth)
+                {
+                    Source = node.Source,
+                    Alt = node.Alt ?? string.Empty,
+                    Fit = node.Fit ?? "contain",
+                });
+                break;
+
+            case "canvas":
+                Blocks.Add(new NativeUiHostBlock(NativeUiHostBlockKind.Canvas, depth)
+                {
+                    Width = node.Width ?? 0,
+                    Height = node.Height ?? 0,
+                    Background = node.Background,
+                    Primitives = node.Primitives ?? [],
+                });
+                break;
+
+            case "model3d":
+                Blocks.Add(new NativeUiHostBlock(NativeUiHostBlockKind.Model3D, depth)
+                {
+                    Source = node.Source,
+                    Alt = node.Alt ?? string.Empty,
+                    Variant = node.Variant ?? "classic",
+                    Yaw = node.Yaw ?? 0d,
+                    Pitch = node.Pitch ?? 0d,
+                    Zoom = node.Zoom ?? 1d,
+                });
+                break;
+
+            case "waveform":
+                Blocks.Add(new NativeUiHostBlock(NativeUiHostBlockKind.Waveform, depth)
+                {
+                    Label = node.Label ?? string.Empty,
+                    Peaks = node.Peaks ?? [],
+                    DurationMs = node.DurationMs ?? 0,
+                    PositionMs = node.PositionMs ?? 0,
+                });
+                break;
         }
     }
 }
@@ -201,6 +246,10 @@ public static class NativeUiHostBlockKind
     public const string List = "list";
     public const string Input = "input";
     public const string Button = "button";
+    public const string Image = "image";
+    public const string Canvas = "canvas";
+    public const string Model3D = "model3d";
+    public const string Waveform = "waveform";
 }
 
 public sealed partial class NativeUiHostBlock : ObservableObject
@@ -223,6 +272,35 @@ public sealed partial class NativeUiHostBlock : ObservableObject
     public string? InputId { get; init; }
 
     public string? Command { get; init; }
+
+    // Native UI v1.1 富媒体描述符：只承载宿主已校验的结构化数据，渲染由宿主专用视图负责。
+    public string? Source { get; init; }
+
+    public string? Alt { get; init; }
+
+    public string? Fit { get; init; }
+
+    public int Width { get; init; }
+
+    public int Height { get; init; }
+
+    public string? Background { get; init; }
+
+    public IReadOnlyList<NativeUiCanvasPrimitive> Primitives { get; init; } = [];
+
+    public string? Variant { get; init; }
+
+    public double Yaw { get; init; }
+
+    public double Pitch { get; init; }
+
+    public double Zoom { get; init; } = 1d;
+
+    public IReadOnlyList<double> Peaks { get; init; } = [];
+
+    public int DurationMs { get; init; }
+
+    public int PositionMs { get; init; }
 
     [ObservableProperty]
     private string _title;
@@ -248,6 +326,16 @@ public sealed partial class NativeUiHostBlock : ObservableObject
     public bool IsInput => string.Equals(Kind, NativeUiHostBlockKind.Input, StringComparison.Ordinal);
 
     public bool IsButton => string.Equals(Kind, NativeUiHostBlockKind.Button, StringComparison.Ordinal);
+
+    public bool IsImage => string.Equals(Kind, NativeUiHostBlockKind.Image, StringComparison.Ordinal);
+
+    public bool IsCanvas => string.Equals(Kind, NativeUiHostBlockKind.Canvas, StringComparison.Ordinal);
+
+    public bool IsModel3D => string.Equals(Kind, NativeUiHostBlockKind.Model3D, StringComparison.Ordinal);
+
+    public bool IsWaveform => string.Equals(Kind, NativeUiHostBlockKind.Waveform, StringComparison.Ordinal);
+
+    public bool IsRichMedia => IsImage || IsCanvas || IsModel3D || IsWaveform;
 
     public double Indent => Depth * 14d;
 }

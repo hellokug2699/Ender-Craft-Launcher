@@ -74,6 +74,26 @@ public sealed record AdditionInstanceSummary(
     string Loader,
     string? LoaderVersion);
 
+/// <summary>实例文件分块读取结果：内容窗口、文件总量与修改时间；不携带文件系统路径。</summary>
+public sealed record AdditionInstanceFileRange(
+    byte[] Content,
+    long TotalBytes,
+    long Offset,
+    DateTimeOffset ModifiedAtUtc);
+
+public sealed record AdditionInstanceDirectoryEntry(
+    string Name,
+    string RelativePath,
+    bool IsDirectory,
+    long? Size,
+    DateTimeOffset ModifiedAtUtc,
+    string TypeId,
+    bool IsLink);
+
+public sealed record AdditionInstanceDirectoryListing(
+    IReadOnlyList<AdditionInstanceDirectoryEntry> Entries,
+    bool Truncated);
+
 public interface IAdditionInstanceGateway
 {
     Task<Result<IReadOnlyList<AdditionInstanceSummary>>> ListAsync(CancellationToken cancellationToken = default);
@@ -81,6 +101,19 @@ public interface IAdditionInstanceGateway
     Task<Result<byte[]>> ReadFileAsync(
         string instanceId,
         string relativePath,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<AdditionInstanceFileRange>> ReadFileRangeAsync(
+        string instanceId,
+        string relativePath,
+        long offset,
+        int length,
+        CancellationToken cancellationToken = default);
+
+    Task<Result<AdditionInstanceDirectoryListing>> ListDirectoryAsync(
+        string instanceId,
+        string relativePath,
+        int maxEntries,
         CancellationToken cancellationToken = default);
 
     Task<Result> WriteFileAsync(
@@ -144,6 +177,15 @@ public static class AdditionCredentialOperations
         };
 }
 
+/// <summary>只读账户外观网关：复用 Core 账户认证上下文与外观读取服务，只返回状态、来源、模型与皮肤 PNG。</summary>
+public interface IAdditionAppearanceGateway
+{
+    Task<Result<string>> ReadAsync(
+        AdditionId caller,
+        string? accountId,
+        CancellationToken cancellationToken = default);
+}
+
 /// <summary>宿主受控的 GitHub 项目网关：固定仓库、令牌与对象级权限校验由宿主完成。</summary>
 public interface IAdditionGitHubGateway
 {
@@ -190,7 +232,9 @@ public sealed record AdditionRuntimeGateways(
     IAdditionDataGateway? Data = null,
     IAdditionProfilerGateway? Profiler = null,
     IAdditionGitHubGateway? GitHub = null,
-    IAdditionLogSessionGateway? LogSessions = null);
+    IAdditionLogSessionGateway? LogSessions = null,
+    IAdditionDocumentService? Documents = null,
+    IAdditionAppearanceGateway? Appearance = null);
 
 /// <summary>
 /// 使用既有下载代理配置的 HTTPS 网关。不跟随跳转（避免静默跳到未声明来源），
@@ -371,6 +415,188 @@ public sealed class HostManagedInstanceGateway(
         }
     }
 
+    public async Task<Result<AdditionInstanceFileRange>> ReadFileRangeAsync(
+        string instanceId,
+        string relativePath,
+        long offset,
+        int length,
+        CancellationToken cancellationToken = default)
+    {
+        if (!AppPaths.IsValidInstanceId(instanceId))
+        {
+            return Result<AdditionInstanceFileRange>.Fail("additions.instance_id_invalid", "实例 ID 无效。");
+        }
+
+        if (offset < 0 || length < 1 || length > AdditionResourceBroker.MaxInstanceStreamChunkBytes)
+        {
+            return Result<AdditionInstanceFileRange>.Fail("additions.instance_stream_invalid", "实例文件分块读取参数无效。");
+        }
+
+        var opened = await fileAccess.OpenAsync(instanceId, cancellationToken).ConfigureAwait(false);
+        if (!opened.IsSuccess)
+        {
+            return Result<AdditionInstanceFileRange>.Fail(opened.Error!);
+        }
+
+        try
+        {
+            var workspace = opened.Value!;
+            var full = workspace.Resolve(relativePath);
+            if (!File.Exists(full))
+            {
+                return Result<AdditionInstanceFileRange>.Fail("files.not_found", "文件不存在。");
+            }
+
+            var info = new FileInfo(full);
+            if (info.Length > AdditionResourceBroker.MaxInstanceStreamFileBytes)
+            {
+                return Result<AdditionInstanceFileRange>.Fail(
+                    "additions.instance_stream_too_large",
+                    "实例文件超出流式读取的文件大小上限。");
+            }
+
+            if (offset > info.Length)
+            {
+                return Result<AdditionInstanceFileRange>.Fail(
+                    "additions.instance_stream_invalid",
+                    "读取偏移超出文件范围。");
+            }
+
+            var toRead = (int)Math.Min(length, info.Length - offset);
+            var buffer = new byte[toRead];
+            var read = 0;
+            if (toRead > 0)
+            {
+                await using var stream = new FileStream(
+                    full,
+                    FileMode.Open,
+                    FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete,
+                    bufferSize: 4096,
+                    useAsync: true);
+                stream.Seek(offset, SeekOrigin.Begin);
+                while (read < toRead)
+                {
+                    var count = await stream.ReadAsync(buffer.AsMemory(read, toRead - read), cancellationToken)
+                        .ConfigureAwait(false);
+                    if (count == 0)
+                    {
+                        break;
+                    }
+
+                    read += count;
+                }
+            }
+
+            var content = read == buffer.Length ? buffer : buffer[..read];
+            return Result<AdditionInstanceFileRange>.Ok(new AdditionInstanceFileRange(
+                content,
+                info.Length,
+                offset,
+                new DateTimeOffset(info.LastWriteTimeUtc)));
+        }
+        catch (InstancePathException exception)
+        {
+            return Result<AdditionInstanceFileRange>.Fail("additions.instance_path_invalid", exception.Message);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return Result<AdditionInstanceFileRange>.Fail(
+                "additions.instance_stream_read_failed",
+                "分块读取实例文件失败。",
+                exception.Message);
+        }
+    }
+
+    public async Task<Result<AdditionInstanceDirectoryListing>> ListDirectoryAsync(
+        string instanceId,
+        string relativePath,
+        int maxEntries,
+        CancellationToken cancellationToken = default)
+    {
+        if (!AppPaths.IsValidInstanceId(instanceId))
+        {
+            return Result<AdditionInstanceDirectoryListing>.Fail("additions.instance_id_invalid", "实例 ID 无效。");
+        }
+
+        var opened = await fileAccess.OpenAsync(instanceId, cancellationToken).ConfigureAwait(false);
+        if (!opened.IsSuccess)
+        {
+            return Result<AdditionInstanceDirectoryListing>.Fail(opened.Error!);
+        }
+
+        try
+        {
+            var workspace = opened.Value!;
+            var full = workspace.Resolve(relativePath);
+            if (!Directory.Exists(full))
+            {
+                return Result<AdditionInstanceDirectoryListing>.Fail("files.not_found", "目录不存在或不是目录。");
+            }
+
+            var limit = maxEntries <= 0
+                ? AdditionResourceBroker.MaxDirectoryEntries
+                : Math.Clamp(maxEntries, 1, AdditionResourceBroker.MaxDirectoryEntries);
+            var entries = new List<AdditionInstanceDirectoryEntry>();
+            var truncated = false;
+            foreach (var path in Directory.EnumerateFileSystemEntries(full))
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (entries.Count >= limit)
+                {
+                    truncated = true;
+                    break;
+                }
+
+                try
+                {
+                    var attributes = File.GetAttributes(path);
+                    var isDirectory = (attributes & FileAttributes.Directory) != 0;
+                    var isLink = (attributes & FileAttributes.ReparsePoint) != 0;
+                    var relative = Path.GetRelativePath(workspace.RootPath, path).Replace('\\', '/');
+                    var name = Path.GetFileName(path);
+                    long? size = isDirectory ? null : new FileInfo(path).Length;
+                    var modified = new DateTimeOffset(File.GetLastWriteTimeUtc(path));
+                    var typeId = isDirectory
+                        ? "inode/directory"
+                        : FileTypeRegistry.Detect(name, ReadOnlySpan<byte>.Empty).Id;
+                    entries.Add(new AdditionInstanceDirectoryEntry(
+                        name,
+                        relative,
+                        isDirectory,
+                        size,
+                        modified,
+                        typeId,
+                        isLink));
+                }
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                {
+                    // 单个不可访问条目不应让整个目录列举失败；不把它当成 0 字节条目。
+                }
+            }
+
+            entries.Sort((left, right) =>
+            {
+                var byDirectory = right.IsDirectory.CompareTo(left.IsDirectory);
+                return byDirectory != 0
+                    ? byDirectory
+                    : StringComparer.OrdinalIgnoreCase.Compare(left.Name, right.Name);
+            });
+            return Result<AdditionInstanceDirectoryListing>.Ok(new AdditionInstanceDirectoryListing(entries, truncated));
+        }
+        catch (InstancePathException exception)
+        {
+            return Result<AdditionInstanceDirectoryListing>.Fail("additions.instance_path_invalid", exception.Message);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return Result<AdditionInstanceDirectoryListing>.Fail(
+                "files.list_failed",
+                "列举实例目录失败。",
+                exception.Message);
+        }
+    }
+
     public async Task<Result> WriteFileAsync(
         string instanceId,
         string relativePath,
@@ -480,6 +706,80 @@ public sealed class HostManagedCredentialGateway(IAccountService accounts) : IAd
         string.Equals(payloadJson.Trim(), "{}", StringComparison.Ordinal);
 }
 
+/// <summary>
+/// 只读账户外观网关的宿主实现（ADR 0070）：复用 Core 的账户服务与当前外观读取服务，
+/// 只输出状态、来源、模型、原因码与皮肤 PNG；不复制认证流程，也不输出任何令牌或凭据字段。
+/// </summary>
+public sealed class HostManagedAppearanceGateway(
+    IAccountService accounts,
+    IAccountAppearanceService appearance) : IAdditionAppearanceGateway
+{
+    public const int MaxSkinBytes = 512 * 1024;
+
+    public async Task<Result<string>> ReadAsync(
+        AdditionId caller,
+        string? accountId,
+        CancellationToken cancellationToken = default)
+    {
+        Account? account;
+        if (string.IsNullOrWhiteSpace(accountId))
+        {
+            account = await accounts.GetDefaultAccountAsync(cancellationToken).ConfigureAwait(false);
+        }
+        else
+        {
+            var trimmed = accountId.Trim();
+            account = trimmed.Length <= 128
+                ? await accounts.GetAccountAsync(trimmed, cancellationToken).ConfigureAwait(false)
+                : null;
+        }
+
+        if (account is null)
+        {
+            return Result<string>.Fail("appearance.account_missing", "找不到指定账户或当前没有默认账户。");
+        }
+
+        var current = await appearance.GetCurrentAsync(account, cancellationToken).ConfigureAwait(false);
+        if (current.SkinPng is { Length: > MaxSkinBytes })
+        {
+            return Result<string>.Fail("appearance.skin_too_large", "账户皮肤超出扩展外观读取上限。");
+        }
+
+        var payload = new
+        {
+            accountId = account.Id,
+            accountName = account.Name,
+            accountType = account.Type switch
+            {
+                AccountType.Microsoft => "microsoft",
+                AccountType.ThirdParty => "third-party",
+                _ => "offline",
+            },
+            state = current.State switch
+            {
+                AccountAppearanceState.Available => "available",
+                AccountAppearanceState.Unavailable => "unavailable",
+                AccountAppearanceState.Failed => "failed",
+                _ => "loading",
+            },
+            source = current.Source switch
+            {
+                AccountAppearanceSource.Microsoft => "microsoft",
+                AccountAppearanceSource.ThirdParty => "third-party",
+                _ => "offline",
+            },
+            model = current.Model switch
+            {
+                AccountSkinModel.Classic => "classic",
+                AccountSkinModel.Slim => "slim",
+                _ => "unknown",
+            },
+            reasonCode = current.ReasonCode,
+            skinPngBase64 = current.SkinPng is { Length: > 0 } ? Convert.ToBase64String(current.SkinPng) : null,
+        };
+        return Result<string>.Ok(JsonSerializer.Serialize(payload, AdditionRuntimeProtocol.JsonOptions));
+    }
+}
 
 /// <summary>
 /// 实时 Profiler 网关的宿主实现：把受控的会话操作委托给 <see cref="ProfilerSessionCoordinator"/>。

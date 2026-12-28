@@ -15,21 +15,43 @@ public sealed record AdditionDocumentSession(
     int Revision,
     bool IsDirty,
     string ContentSha256,
-    bool HasRecovery);
+    bool HasRecovery,
+    string? Owner = null,
+    string? Scope = null);
 
 public sealed record AdditionDocumentRecoveryInfo(
     string SessionId,
     string DisplayName,
     int Revision,
-    DateTimeOffset SavedAtUtc);
+    DateTimeOffset SavedAtUtc,
+    string? Owner = null,
+    string? Scope = null);
+
+/// <summary>文档内容分块读取结果：内容窗口与当前修订，绝不包含文件系统路径。</summary>
+public sealed record AdditionDocumentContent(
+    byte[] Content,
+    int Revision,
+    long TotalBytes,
+    bool IsDirty);
 
 public interface IAdditionDocumentService
 {
-    Task<Result<AdditionDocumentSession>> OpenAsync(string absolutePath, CancellationToken cancellationToken = default);
+    Task<Result<AdditionDocumentSession>> OpenAsync(
+        string absolutePath,
+        string? owner = null,
+        string? scope = null,
+        CancellationToken cancellationToken = default);
 
     Task<Result<AdditionDocumentSession>> ReadAsync(string sessionId, CancellationToken cancellationToken = default);
 
     Task<Result<AdditionDocumentSession>> UpdateAsync(string sessionId, byte[] content, CancellationToken cancellationToken = default);
+
+    /// <summary>按偏移/长度读取会话内当前内容；只返回由宿主校验过归属的会话内容。</summary>
+    Task<Result<AdditionDocumentContent>> ReadContentAsync(
+        string sessionId,
+        long offset,
+        int length,
+        CancellationToken cancellationToken = default);
 
     /// <summary>保存事务：校验会话修订与磁盘未发生外部变化后，以临时文件 + 原子替换写入并清除恢复草稿。</summary>
     Task<Result<AdditionDocumentSession>> SaveAsync(
@@ -41,9 +63,16 @@ public interface IAdditionDocumentService
 
     Task<Result> CloseAsync(string sessionId, bool discardChanges, CancellationToken cancellationToken = default);
 
-    Task<Result<IReadOnlyList<AdditionDocumentRecoveryInfo>>> ListRecoverableAsync(CancellationToken cancellationToken = default);
+    /// <summary>列出恢复草稿；传入 owner 时只返回该归属的草稿，避免跨扩展泄露其他文档信息。</summary>
+    Task<Result<IReadOnlyList<AdditionDocumentRecoveryInfo>>> ListRecoverableAsync(
+        string? owner = null,
+        CancellationToken cancellationToken = default);
 
-    Task<Result<AdditionDocumentSession>> RecoverAsync(string sessionId, CancellationToken cancellationToken = default);
+    Task<Result<AdditionDocumentSession>> RecoverAsync(
+        string sessionId,
+        string? owner = null,
+        string? scopeRoot = null,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>
@@ -67,6 +96,8 @@ public sealed class AdditionDocumentService : IAdditionDocumentService
 
     public async Task<Result<AdditionDocumentSession>> OpenAsync(
         string absolutePath,
+        string? owner = null,
+        string? scope = null,
         CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(absolutePath) || !Path.IsPathFullyQualified(absolutePath))
@@ -96,7 +127,9 @@ public sealed class AdditionDocumentService : IAdditionDocumentService
                 bytes,
                 Sha256(bytes),
                 revision: 0,
-                isDirty: false);
+                isDirty: false,
+                owner: NormalizeOptional(owner),
+                scope: NormalizeOptional(scope));
             lock (_gate)
             {
                 _sessions[session.SessionId] = session;
@@ -121,6 +154,50 @@ public sealed class AdditionDocumentService : IAdditionDocumentService
         return Task.FromResult(session is null
             ? Result<AdditionDocumentSession>.Fail("documents.session_missing", "文档会话不存在或已关闭。")
             : Result<AdditionDocumentSession>.Ok(Session(session)));
+    }
+
+    public Task<Result<AdditionDocumentContent>> ReadContentAsync(
+        string sessionId,
+        long offset,
+        int length,
+        CancellationToken cancellationToken = default)
+    {
+        if (offset < 0 || length < 1)
+        {
+            return Task.FromResult(Result<AdditionDocumentContent>.Fail(
+                "documents.slice_invalid",
+                "文档内容分块参数无效。"));
+        }
+
+        SessionState? session;
+        lock (_gate)
+        {
+            _sessions.TryGetValue(sessionId ?? string.Empty, out session);
+        }
+
+        if (session is null)
+        {
+            return Task.FromResult(Result<AdditionDocumentContent>.Fail(
+                "documents.session_missing",
+                "文档会话不存在或已关闭。"));
+        }
+
+        if (offset > session.Content.Length)
+        {
+            return Task.FromResult(Result<AdditionDocumentContent>.Fail(
+                "documents.slice_invalid",
+                "文档内容读取偏移超出范围。"));
+        }
+
+        var take = (int)Math.Min(length, session.Content.Length - offset);
+        var content = take == 0
+            ? []
+            : session.Content.AsSpan((int)offset, take).ToArray();
+        return Task.FromResult(Result<AdditionDocumentContent>.Ok(new AdditionDocumentContent(
+            content,
+            session.Revision,
+            session.Content.Length,
+            session.IsDirty)));
     }
 
     public async Task<Result<AdditionDocumentSession>> UpdateAsync(
@@ -289,6 +366,7 @@ public sealed class AdditionDocumentService : IAdditionDocumentService
     }
 
     public Task<Result<IReadOnlyList<AdditionDocumentRecoveryInfo>>> ListRecoverableAsync(
+        string? owner = null,
         CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -299,6 +377,7 @@ public sealed class AdditionDocumentService : IAdditionDocumentService
                 return Task.FromResult(Result<IReadOnlyList<AdditionDocumentRecoveryInfo>>.Ok([]));
             }
 
+            var normalizedOwner = NormalizeOptional(owner);
             var results = new List<AdditionDocumentRecoveryInfo>();
             foreach (var file in Directory.EnumerateFiles(_recoveryDirectory, "*.json"))
             {
@@ -308,13 +387,17 @@ public sealed class AdditionDocumentService : IAdditionDocumentService
                     var draft = JsonSerializer.Deserialize<RecoveryDraft>(
                         File.ReadAllText(file),
                         EclJson.Default);
-                    if (draft is not null && !string.IsNullOrWhiteSpace(draft.SessionId))
+                    if (draft is not null &&
+                        !string.IsNullOrWhiteSpace(draft.SessionId) &&
+                        (normalizedOwner is null || string.Equals(NormalizeOptional(draft.Owner), normalizedOwner, StringComparison.Ordinal)))
                     {
                         results.Add(new AdditionDocumentRecoveryInfo(
                             draft.SessionId,
                             draft.DisplayName ?? string.Empty,
                             draft.Revision,
-                            draft.SavedAtUtc));
+                            draft.SavedAtUtc,
+                            NormalizeOptional(draft.Owner),
+                            NormalizeOptional(draft.Scope)));
                     }
                 }
                 catch (Exception exception) when (exception is JsonException or IOException)
@@ -335,6 +418,8 @@ public sealed class AdditionDocumentService : IAdditionDocumentService
 
     public async Task<Result<AdditionDocumentSession>> RecoverAsync(
         string sessionId,
+        string? owner = null,
+        string? scopeRoot = null,
         CancellationToken cancellationToken = default)
     {
         try
@@ -353,6 +438,19 @@ public sealed class AdditionDocumentService : IAdditionDocumentService
                 return Result<AdditionDocumentSession>.Fail("documents.recovery_corrupt", "文档恢复草稿损坏。");
             }
 
+            var normalizedOwner = NormalizeOptional(owner);
+            if (normalizedOwner is not null &&
+                !string.Equals(NormalizeOptional(draft.Owner), normalizedOwner, StringComparison.Ordinal))
+            {
+                return Result<AdditionDocumentSession>.Fail("documents.recovery_denied", "恢复草稿不属于当前调用者。");
+            }
+
+            if (!string.IsNullOrWhiteSpace(scopeRoot) &&
+                !Ecl.Deployment.UpdatePathSafety.IsContainedIn(scopeRoot, draft.Path))
+            {
+                return Result<AdditionDocumentSession>.Fail("documents.recovery_corrupt", "恢复草稿路径越出允许的文档作用域。");
+            }
+
             var content = Convert.FromBase64String(draft.ContentBase64);
             if (content.Length > MaxDocumentBytes)
             {
@@ -369,7 +467,9 @@ public sealed class AdditionDocumentService : IAdditionDocumentService
                 content,
                 Sha256(disk),
                 draft.Revision,
-                isDirty: true);
+                isDirty: true,
+                NormalizeOptional(draft.Owner),
+                NormalizeOptional(draft.Scope));
             lock (_gate)
             {
                 _sessions[session.SessionId] = session;
@@ -396,6 +496,8 @@ public sealed class AdditionDocumentService : IAdditionDocumentService
                 Revision = session.Revision,
                 SavedAtUtc = DateTimeOffset.UtcNow,
                 ContentBase64 = Convert.ToBase64String(session.Content),
+                Owner = session.Owner,
+                Scope = session.Scope,
             };
             var target = RecoveryPath(session.SessionId);
             var temporary = $"{target}.{Guid.NewGuid():N}.tmp";
@@ -447,7 +549,9 @@ public sealed class AdditionDocumentService : IAdditionDocumentService
         state.Revision,
         state.IsDirty,
         Sha256(state.Content),
-        IsRecoverable(state.SessionId));
+        IsRecoverable(state.SessionId),
+        state.Owner,
+        state.Scope);
 
     private bool IsRecoverable(string sessionId)
     {
@@ -463,6 +567,9 @@ public sealed class AdditionDocumentService : IAdditionDocumentService
 
     private static string Sha256(byte[] content) => Convert.ToHexStringLower(SHA256.HashData(content));
 
+    private static string? NormalizeOptional(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
     private sealed class SessionState(
         string sessionId,
         string displayName,
@@ -470,7 +577,9 @@ public sealed class AdditionDocumentService : IAdditionDocumentService
         byte[] content,
         string diskSha256,
         int revision,
-        bool isDirty)
+        bool isDirty,
+        string? owner = null,
+        string? scope = null)
     {
         public string SessionId { get; } = sessionId;
 
@@ -485,6 +594,10 @@ public sealed class AdditionDocumentService : IAdditionDocumentService
         public int Revision { get; set; } = revision;
 
         public bool IsDirty { get; set; } = isDirty;
+
+        public string? Owner { get; } = owner;
+
+        public string? Scope { get; } = scope;
     }
 
     private sealed class RecoveryDraft
@@ -500,5 +613,9 @@ public sealed class AdditionDocumentService : IAdditionDocumentService
         public DateTimeOffset SavedAtUtc { get; set; }
 
         public string? ContentBase64 { get; set; }
+
+        public string? Owner { get; set; }
+
+        public string? Scope { get; set; }
     }
 }

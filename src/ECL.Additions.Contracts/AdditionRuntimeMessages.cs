@@ -101,6 +101,33 @@ public sealed record AdditionHttpRequestArgument(
 
 public sealed record AdditionInstanceArgument(string InstanceId);
 
+public sealed record AdditionInstanceFileSliceArgument(string InstanceId, long Offset, int Length);
+
+public sealed record AdditionInstanceDirectoryArgument(string InstanceId, string? RelativePath = null, int MaxEntries = 0);
+
+public sealed record AdditionWorkspaceArgument(
+    string? RelativePath = null,
+    long Offset = 0,
+    int Length = 0,
+    bool Append = false,
+    int MaxEntries = 0);
+
+public sealed record AdditionDocumentArgument(
+    string Action,
+    string? Scope = null,
+    string? RelativePath = null,
+    string? SessionId = null,
+    int ExpectedRevision = 0,
+    bool DiscardChanges = false,
+    long Offset = 0,
+    int Length = 0);
+
+public sealed record AdditionAppearanceArgument(string? AccountId = null);
+
+public sealed record AdditionDirectoryListingPayload(
+    IReadOnlyList<AdditionHostDirectoryEntry> Entries,
+    bool Truncated);
+
 public sealed record AdditionLogSessionArgument(string InstanceId, string SessionId, string SourceKind, string? ArtifactId = null, int MaxBytes = 0);
 
 public sealed record AdditionDataArgument(string AdditionId);
