@@ -10,6 +10,7 @@ using Ecl.App.Dialogs.ViewModels;
 using Ecl.App.Services;
 using Ecl.Core;
 using Ecl.Core.Localization;
+using Ecl.Minecraft.Instances;
 
 namespace Ecl.App.ViewModels.Settings;
 
@@ -325,7 +326,20 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
                 return;
             }
 
-            var consentView = new AdditionConsentDialogViewModel(prompt, _localizer);
+            IReadOnlyList<GameInstance>? managedInstances = null;
+            if (prompt.Entries.Any(entry => entry.Capabilities.Any(cap => cap.Definition.RequiresProcessModificationWarning)))
+            {
+                try
+                {
+                    managedInstances = await _additions.GetManagedInstancesForAbaRecommendationAsync().ConfigureAwait(true);
+                }
+                catch (Exception)
+                {
+                    managedInstances = null;
+                }
+            }
+
+            var consentView = new AdditionConsentDialogViewModel(prompt, _localizer, managedInstances: managedInstances);
             var result = await _dialogEngine.ShowAsync(new DialogRequest
             {
                 Title = consentView.Title,

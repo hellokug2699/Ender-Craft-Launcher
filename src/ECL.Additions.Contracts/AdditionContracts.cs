@@ -294,7 +294,12 @@ public sealed record AdditionAudioBridgeRequest(
     string? InstanceId = null,
     string? AgentRelativePath = null,
     string? AgentSha256 = null,
-    double? MusicVolume = null);
+    double? MusicVolume = null,
+    string? VariantId = null,
+    string? MinecraftVersion = null,
+    string? Loader = null,
+    string? AdapterProfile = null,
+    int? MinJavaMajor = null);
 
 /// <summary>由运行时实现的最小宿主 API；隔离宿主进程只能通过 IPC 调用它。</summary>
 public interface IAdditionHostOperations

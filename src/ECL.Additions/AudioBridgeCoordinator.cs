@@ -7,6 +7,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Ecl.Core;
+using Ecl.Minecraft.Launch;
 
 namespace Ecl.Additions;
 
@@ -48,6 +49,24 @@ public interface IAdditionAudioBridgeGateway
         string? expectedAgentSha256,
         double? musicVolume,
         CancellationToken cancellationToken = default);
+
+    /// <summary>支持多 Java 变体与 Minecraft 版本/加载器适配档案的扩展配置入口。</summary>
+    Task<Result<string>> ExecuteWithMetadataAsync(
+        AdditionId caller,
+        string action,
+        string? instanceId,
+        string? agentJarAbsolutePath,
+        string? expectedAgentSha256,
+        double? musicVolume,
+        string? variantId,
+        string? minecraftVersion,
+        string? loader,
+        string? adapterProfile,
+        int? minJavaMajor,
+        string? fallbackUniversalJarPath = null,
+        string? fallbackUniversalSha256 = null,
+        CancellationToken cancellationToken = default) =>
+        ExecuteAsync(caller, action, instanceId, agentJarAbsolutePath, expectedAgentSha256, musicVolume, cancellationToken);
 }
 
 /// <summary>
@@ -62,38 +81,93 @@ public sealed record AudioBridgeInstanceSession(
     string AgentSha256,
     bool Connected,
     string? ReportedStatus,
-    double TargetMusicVolume)
+    double TargetMusicVolume,
+    string VariantId = "aba-universal-mr",
+    string? MinecraftVersion = null,
+    string? Loader = null,
+    string? AdapterProfile = null,
+    int MinJavaMajor = 8)
 {
     public string BuildJvmAgentArgument() =>
-        $"-javaagent:{AgentJarPath}=port={Port};token={SessionToken};instance={InstanceId}";
+        HostManagedAudioBridgeGateway.FormatJvmAgentArgument(
+            AgentJarPath,
+            Port,
+            SessionToken,
+            InstanceId,
+            MinecraftVersion,
+            Loader,
+            AdapterProfile,
+            VariantId);
 }
 
 /// <summary>
 /// 宿主侧 Minecraft Audio Bridge 协调器（ADR 0067 §3–§7）：
 /// 为每个显式授权的实例绑定独立本地回环控制端口与随机令牌，校验 Agent JAR 完整性，
-/// 仅发送最小音量控制命令（SET_MUSIC_VOLUME 0.0 / 1.0 / RESTORE / STATUS），
-/// 不支持跨实例控制、不支持静默附加到已运行进程，也不提供任意命令执行。
+/// 支持 Java 8 / 17 / 21 / 25 多目标变体与 Minecraft 版本/加载器适配档案，
+/// 并在游戏启动前进行 Java 字节码版本防呆检查与二次 SHA-256 校验。
 /// </summary>
-public sealed class HostManagedAudioBridgeGateway : IAdditionAudioBridgeGateway, IAsyncDisposable
+public sealed class HostManagedAudioBridgeGateway
+    : IAdditionAudioBridgeGateway, IAudioBridgeLaunchArgumentProvider, IAsyncDisposable
 {
     private readonly Dictionary<string, InstanceBridgeChannel> _channels = new(StringComparer.Ordinal);
     private readonly object _gate = new();
 
-    public async Task<Result<string>> ExecuteAsync(
+    public Task<Result<string>> ExecuteAsync(
         AdditionId caller,
         string action,
         string? instanceId,
         string? agentJarAbsolutePath,
         string? expectedAgentSha256,
         double? musicVolume,
+        CancellationToken cancellationToken = default) =>
+        ExecuteWithMetadataAsync(
+            caller,
+            action,
+            instanceId,
+            agentJarAbsolutePath,
+            expectedAgentSha256,
+            musicVolume,
+            variantId: null,
+            minecraftVersion: null,
+            loader: null,
+            adapterProfile: null,
+            minJavaMajor: null,
+            fallbackUniversalJarPath: null,
+            fallbackUniversalSha256: null,
+            cancellationToken: cancellationToken);
+
+    public async Task<Result<string>> ExecuteWithMetadataAsync(
+        AdditionId caller,
+        string action,
+        string? instanceId,
+        string? agentJarAbsolutePath,
+        string? expectedAgentSha256,
+        double? musicVolume,
+        string? variantId,
+        string? minecraftVersion,
+        string? loader,
+        string? adapterProfile,
+        int? minJavaMajor,
+        string? fallbackUniversalJarPath = null,
+        string? fallbackUniversalSha256 = null,
         CancellationToken cancellationToken = default)
     {
         var normalized = action?.Trim().ToLowerInvariant() ?? string.Empty;
         switch (normalized)
         {
             case "configure":
-                return await ConfigureInstanceAsync(instanceId, agentJarAbsolutePath, expectedAgentSha256, cancellationToken)
-                    .ConfigureAwait(false);
+                return await ConfigureInstanceAsync(
+                    instanceId,
+                    agentJarAbsolutePath,
+                    expectedAgentSha256,
+                    variantId,
+                    minecraftVersion,
+                    loader,
+                    adapterProfile,
+                    minJavaMajor,
+                    fallbackUniversalJarPath,
+                    fallbackUniversalSha256,
+                    cancellationToken).ConfigureAwait(false);
             case "status":
                 return Result<string>.Ok(SerializeStatus(instanceId));
             case "set-volume":
@@ -121,6 +195,145 @@ public sealed class HostManagedAudioBridgeGateway : IAdditionAudioBridgeGateway,
         }
     }
 
+    /// <summary>
+    /// 启动流水线调用入口：执行启动前二次 SHA-256 完整性校验与 Java 字节码主版本兼容性门禁。
+    /// 若目标实例实际启动的 Java 低于所配 ABA 变体要求，自动回退到已校验的 Universal Multi-Release JAR，
+    /// 或安全跳过注入并输出警告，绝不引发 UnsupportedClassVersionError。
+    /// </summary>
+    public AudioBridgeLaunchResolution ResolveForLaunch(
+        string instanceId,
+        string gameVersion,
+        string loader,
+        int? launchJavaMajor)
+    {
+        if (string.IsNullOrWhiteSpace(instanceId))
+        {
+            return new AudioBridgeLaunchResolution(false);
+        }
+
+        InstanceBridgeChannel? channel;
+        lock (_gate)
+        {
+            _channels.TryGetValue(instanceId.Trim(), out channel);
+        }
+
+        if (channel is null)
+        {
+            return new AudioBridgeLaunchResolution(false);
+        }
+
+        var selectedJar = channel.AgentJarPath;
+        var selectedSha = channel.AgentSha256;
+        var selectedVariant = channel.VariantId;
+        var selectedMinJava = channel.MinJavaMajor;
+        string? warning = null;
+
+        if (launchJavaMajor is > 0 && launchJavaMajor.Value < selectedMinJava)
+        {
+            if (!string.IsNullOrWhiteSpace(channel.FallbackUniversalJarPath) &&
+                !string.IsNullOrWhiteSpace(channel.FallbackUniversalSha256) &&
+                launchJavaMajor.Value >= 8 &&
+                VerifyJarSha256(channel.FallbackUniversalJarPath, channel.FallbackUniversalSha256))
+            {
+                selectedJar = channel.FallbackUniversalJarPath;
+                selectedSha = channel.FallbackUniversalSha256;
+                selectedVariant = AudioBridgeRecommendationEngine.UniversalMultiReleaseVariantId;
+                selectedMinJava = 8;
+                warning = $"实例实际启动 Java {launchJavaMajor.Value} 低于已配 ABA 变体 {channel.VariantId}（需 Java {channel.MinJavaMajor}+），已自动回退到 Universal Multi-Release 变体。";
+            }
+            else
+            {
+                return new AudioBridgeLaunchResolution(
+                    false,
+                    VariantId: channel.VariantId,
+                    AdapterProfile: channel.AdapterProfile,
+                    MinJavaMajor: channel.MinJavaMajor,
+                    WarningMessage: $"实例实际启动 Java {launchJavaMajor.Value} 低于已配 ABA 变体 {channel.VariantId}（需 Java {channel.MinJavaMajor}+），已安全跳过注入以避免游戏崩溃。");
+            }
+        }
+
+        if (!VerifyJarSha256(selectedJar, selectedSha))
+        {
+            return new AudioBridgeLaunchResolution(
+                false,
+                VariantId: selectedVariant,
+                AdapterProfile: channel.AdapterProfile,
+                MinJavaMajor: selectedMinJava,
+                WarningMessage: "启动前复核 Audio Bridge Agent JAR 完整性失败，已拒绝注入；本次游戏仍可正常启动。");
+        }
+
+        var effectiveMc = string.IsNullOrWhiteSpace(channel.MinecraftVersion) ? gameVersion : channel.MinecraftVersion;
+        var effectiveLoader = string.IsNullOrWhiteSpace(channel.Loader) ? loader : channel.Loader;
+        var effectiveProfile = string.IsNullOrWhiteSpace(channel.AdapterProfile)
+            ? AudioBridgeRecommendationEngine.ResolveAdapterProfile(effectiveMc, effectiveLoader).ProfileId
+            : channel.AdapterProfile;
+
+        var jvmArg = FormatJvmAgentArgument(
+            selectedJar,
+            channel.Port,
+            channel.SessionToken,
+            channel.InstanceId,
+            effectiveMc,
+            effectiveLoader,
+            effectiveProfile,
+            selectedVariant);
+
+        return new AudioBridgeLaunchResolution(
+            true,
+            jvmArg,
+            selectedVariant,
+            effectiveProfile,
+            selectedMinJava,
+            warning);
+    }
+
+    public static string FormatJvmAgentArgument(
+        string agentJarPath,
+        int port,
+        string sessionToken,
+        string instanceId,
+        string? minecraftVersion,
+        string? loader,
+        string? adapterProfile,
+        string? variantId)
+    {
+        var sb = new StringBuilder();
+        sb.Append("-javaagent:");
+        sb.Append(agentJarPath);
+        sb.Append("=port=");
+        sb.Append(port.ToString(CultureInfo.InvariantCulture));
+        sb.Append(";token=");
+        sb.Append(sessionToken);
+        sb.Append(";instance=");
+        sb.Append(SanitizeAgentArgValue(instanceId));
+
+        if (!string.IsNullOrWhiteSpace(minecraftVersion))
+        {
+            sb.Append(";mc=");
+            sb.Append(SanitizeAgentArgValue(minecraftVersion));
+        }
+
+        if (!string.IsNullOrWhiteSpace(loader))
+        {
+            sb.Append(";loader=");
+            sb.Append(SanitizeAgentArgValue(loader));
+        }
+
+        if (!string.IsNullOrWhiteSpace(adapterProfile))
+        {
+            sb.Append(";profile=");
+            sb.Append(SanitizeAgentArgValue(adapterProfile));
+        }
+
+        if (!string.IsNullOrWhiteSpace(variantId))
+        {
+            sb.Append(";variant=");
+            sb.Append(SanitizeAgentArgValue(variantId));
+        }
+
+        return sb.ToString();
+    }
+
     /// <summary>供 Core 音频播放服务在播放/暂停/停止切换时向全部已配置实例同步 MUSIC 音量（0.0 / 1.0）。</summary>
     public async Task BroadcastMusicVolumeAsync(double musicVolume, CancellationToken cancellationToken = default)
     {
@@ -141,6 +354,13 @@ public sealed class HostManagedAudioBridgeGateway : IAdditionAudioBridgeGateway,
         string? instanceId,
         string? agentJarAbsolutePath,
         string? expectedAgentSha256,
+        string? variantId,
+        string? minecraftVersion,
+        string? loader,
+        string? adapterProfile,
+        int? minJavaMajor,
+        string? fallbackUniversalJarPath,
+        string? fallbackUniversalSha256,
         CancellationToken cancellationToken)
     {
         if (string.IsNullOrWhiteSpace(instanceId) || !AppPaths.IsValidInstanceId(instanceId.Trim()))
@@ -177,8 +397,26 @@ public sealed class HostManagedAudioBridgeGateway : IAdditionAudioBridgeGateway,
         }
 
         var normalizedInstance = instanceId.Trim();
+        var effectiveVariant = string.IsNullOrWhiteSpace(variantId)
+            ? AudioBridgeRecommendationEngine.UniversalMultiReleaseVariantId
+            : variantId.Trim();
+        var effectiveMinJava = minJavaMajor is >= 8 and <= 30 ? minJavaMajor.Value : 8;
+        var effectiveProfile = string.IsNullOrWhiteSpace(adapterProfile) && !string.IsNullOrWhiteSpace(minecraftVersion)
+            ? AudioBridgeRecommendationEngine.ResolveAdapterProfile(minecraftVersion, loader).ProfileId
+            : adapterProfile?.Trim();
+
         InstanceBridgeChannel? old = null;
-        var channel = new InstanceBridgeChannel(normalizedInstance, Path.GetFullPath(agentJarAbsolutePath), actualSha);
+        var channel = new InstanceBridgeChannel(
+            normalizedInstance,
+            Path.GetFullPath(agentJarAbsolutePath),
+            actualSha,
+            effectiveVariant,
+            minecraftVersion?.Trim(),
+            loader?.Trim(),
+            effectiveProfile,
+            effectiveMinJava,
+            string.IsNullOrWhiteSpace(fallbackUniversalJarPath) ? null : Path.GetFullPath(fallbackUniversalJarPath),
+            fallbackUniversalSha256?.Trim());
         channel.StartListening();
 
         lock (_gate)
@@ -202,10 +440,15 @@ public sealed class HostManagedAudioBridgeGateway : IAdditionAudioBridgeGateway,
                 configured = true,
                 instanceId = normalizedInstance,
                 port = channel.Port,
+                variantId = channel.VariantId,
+                minJavaMajor = channel.MinJavaMajor,
+                minecraftVersion = channel.MinecraftVersion,
+                loader = channel.Loader,
+                adapterProfile = channel.AdapterProfile,
                 agentSha256 = actualSha,
                 connected = channel.Connected,
                 targetMusicVolume = channel.TargetMusicVolume,
-                note = "仅对已选定实例生效；下次启动该实例时注入经完整性校验的 Audio Bridge Java Agent，不附加到已运行进程。",
+                note = $"已为实例选定 {channel.VariantId}（最低 Java {channel.MinJavaMajor}+）；下次启动该实例时注入经完整性校验的 Audio Bridge Java Agent，不附加到已运行进程。",
             },
             AdditionRuntimeProtocol.JsonOptions));
     }
@@ -286,6 +529,11 @@ public sealed class HostManagedAudioBridgeGateway : IAdditionAudioBridgeGateway,
                     {
                         instanceId = item.InstanceId,
                         port = item.Port,
+                        variantId = item.VariantId,
+                        minJavaMajor = item.MinJavaMajor,
+                        minecraftVersion = item.MinecraftVersion,
+                        loader = item.Loader,
+                        adapterProfile = item.AdapterProfile,
                         connected = item.Connected,
                         reportedStatus = item.ReportedStatus,
                         targetMusicVolume = item.TargetMusicVolume,
@@ -295,6 +543,27 @@ public sealed class HostManagedAudioBridgeGateway : IAdditionAudioBridgeGateway,
                 AdditionRuntimeProtocol.JsonOptions);
         }
     }
+
+    private static bool VerifyJarSha256(string path, string expectedSha256)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(path) || !File.Exists(path) || string.IsNullOrWhiteSpace(expectedSha256))
+            {
+                return false;
+            }
+
+            var actual = Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(path)));
+            return string.Equals(actual, expectedSha256.Trim(), StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return false;
+        }
+    }
+
+    private static string SanitizeAgentArgValue(string value) =>
+        value.Trim().Replace(";", "_", StringComparison.Ordinal).Replace("=", "_", StringComparison.Ordinal);
 
     public async ValueTask DisposeAsync()
     {
@@ -310,11 +579,28 @@ public sealed class HostManagedAudioBridgeGateway : IAdditionAudioBridgeGateway,
         private StreamWriter? _writer;
         private Task? _acceptTask;
 
-        public InstanceBridgeChannel(string instanceId, string agentJarPath, string agentSha256)
+        public InstanceBridgeChannel(
+            string instanceId,
+            string agentJarPath,
+            string agentSha256,
+            string variantId,
+            string? minecraftVersion,
+            string? loader,
+            string? adapterProfile,
+            int minJavaMajor,
+            string? fallbackUniversalJarPath,
+            string? fallbackUniversalSha256)
         {
             InstanceId = instanceId;
             AgentJarPath = agentJarPath;
             AgentSha256 = agentSha256;
+            VariantId = variantId;
+            MinecraftVersion = minecraftVersion;
+            Loader = loader;
+            AdapterProfile = adapterProfile;
+            MinJavaMajor = minJavaMajor;
+            FallbackUniversalJarPath = fallbackUniversalJarPath;
+            FallbackUniversalSha256 = fallbackUniversalSha256;
             SessionToken = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
             _listener = new TcpListener(IPAddress.Loopback, 0);
         }
@@ -324,6 +610,20 @@ public sealed class HostManagedAudioBridgeGateway : IAdditionAudioBridgeGateway,
         public string AgentJarPath { get; }
 
         public string AgentSha256 { get; }
+
+        public string VariantId { get; }
+
+        public string? MinecraftVersion { get; }
+
+        public string? Loader { get; }
+
+        public string? AdapterProfile { get; }
+
+        public int MinJavaMajor { get; }
+
+        public string? FallbackUniversalJarPath { get; }
+
+        public string? FallbackUniversalSha256 { get; }
 
         public string SessionToken { get; }
 
@@ -336,7 +636,15 @@ public sealed class HostManagedAudioBridgeGateway : IAdditionAudioBridgeGateway,
         public double TargetMusicVolume { get; private set; } = 1.0;
 
         public string BuildJvmArgument() =>
-            $"-javaagent:{AgentJarPath}=port={Port};token={SessionToken};instance={InstanceId}";
+            FormatJvmAgentArgument(
+                AgentJarPath,
+                Port,
+                SessionToken,
+                InstanceId,
+                MinecraftVersion,
+                Loader,
+                AdapterProfile,
+                VariantId);
 
         public void StartListening()
         {
@@ -356,6 +664,7 @@ public sealed class HostManagedAudioBridgeGateway : IAdditionAudioBridgeGateway,
         {
             TargetMusicVolume = 1.0;
             await SendLineAsync("RESTORE", CancellationToken.None).ConfigureAwait(false);
+            await Task.Delay(80).ConfigureAwait(false);
             await DisposeAsync().ConfigureAwait(false);
         }
 

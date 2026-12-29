@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ecl.Additions;
 using Ecl.Core.Localization;
+using Ecl.Minecraft.Instances;
 
 namespace Ecl.App.Dialogs.ViewModels;
 
@@ -28,7 +29,8 @@ public sealed partial class AdditionConsentDialogViewModel : ObservableObject, I
         AdditionConsentPrompt prompt,
         ILocalizer localizer,
         TimeProvider? timeProvider = null,
-        int bufferSeconds = DefaultBufferSeconds)
+        int bufferSeconds = DefaultBufferSeconds,
+        IReadOnlyList<GameInstance>? managedInstances = null)
     {
         ArgumentNullException.ThrowIfNull(prompt);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -40,7 +42,8 @@ public sealed partial class AdditionConsentDialogViewModel : ObservableObject, I
         Entries = prompt.Entries.Select(entry => new AdditionConsentEntryViewModel(
             entry,
             entry.Capabilities.Select(capability => new AdditionCapabilityConsentViewModel(capability, localizer)).ToArray(),
-            localizer)).ToArray();
+            localizer,
+            managedInstances)).ToArray();
         CapabilityHeading = localizer.Get("settings.page.additions.consent.capabilities");
         DeclineText = localizer.Get("settings.page.additions.consent.decline");
         SecondsRemaining = _bufferSeconds;
@@ -212,12 +215,18 @@ public sealed partial class AdditionConsentDialogViewModel : ObservableObject, I
     }
 }
 
+public sealed record AdditionAbaInstanceRecommendationViewModel(
+    string InstanceHeader,
+    string RecommendedVariant,
+    string Detail);
+
 public sealed class AdditionConsentEntryViewModel
 {
     public AdditionConsentEntryViewModel(
         AdditionConsentPromptEntry entry,
         IReadOnlyList<AdditionCapabilityConsentViewModel> capabilities,
-        ILocalizer localizer)
+        ILocalizer localizer,
+        IReadOnlyList<GameInstance>? managedInstances = null)
     {
         Entry = entry;
         Capabilities = capabilities;
@@ -245,6 +254,15 @@ public sealed class AdditionConsentEntryViewModel
         RequiresProcessModificationWarning = capabilities.Any(item => item.Definition.RequiresProcessModificationWarning);
         ProcessModificationWarningHeadline = AdditionCapabilityCatalog.ProcessModificationWarningHeadline;
         ProcessModificationWarningDetail = AdditionCapabilityCatalog.ProcessModificationWarningDetail;
+
+        if (RequiresProcessModificationWarning)
+        {
+            AbaRecommendations = BuildAbaRecommendations(managedInstances);
+        }
+        else
+        {
+            AbaRecommendations = [];
+        }
     }
 
     public AdditionConsentPromptEntry Entry { get; }
@@ -254,6 +272,39 @@ public sealed class AdditionConsentEntryViewModel
     public string ProcessModificationWarningHeadline { get; }
 
     public string ProcessModificationWarningDetail { get; }
+
+    public IReadOnlyList<AdditionAbaInstanceRecommendationViewModel> AbaRecommendations { get; }
+
+    public bool HasAbaRecommendations => AbaRecommendations.Count > 0;
+
+    public string AbaRecommendationsHeading => "按本机实例自动推荐的 Audio Bridge Agent (ABA) 版本";
+
+    private static IReadOnlyList<AdditionAbaInstanceRecommendationViewModel> BuildAbaRecommendations(
+        IReadOnlyList<GameInstance>? instances)
+    {
+        if (instances is not { Count: > 0 })
+        {
+            return
+            [
+                new AdditionAbaInstanceRecommendationViewModel(
+                    "尚未检测到已登记实例（多 Java 变体已随包内置）",
+                    "支持 Java 8 / 17 / 21 / 25 + Universal Multi-Release 兜底",
+                    "1.7.10–1.16.5 → Java 8 · 1.17–1.20.4 → Java 17 · 1.20.5–1.21.x & Cleanroom → Java 21 · 26.1+ → Java 25；选择目标实例时自动推荐匹配变体。"),
+            ];
+        }
+
+        return instances.Select(instance =>
+        {
+            var rec = AudioBridgeRecommendationEngine.Recommend(
+                instance.GameVersion,
+                instance.Loader,
+                instance.LoaderVersion);
+            var variant = rec.RecommendedVariant?.DisplayName ?? "未找到兼容变体";
+            var header = $"{instance.Name}（Minecraft {instance.GameVersion} · {AudioBridgeRecommendationEngine.FormatLoaderName(rec.Loader)}）";
+            var detail = $"推荐：{variant} · 映射：{rec.AdapterProfile.MappingNamespace} · Java {rec.EffectiveJavaMajor?.ToString() ?? "8+"}";
+            return new AdditionAbaInstanceRecommendationViewModel(header, variant, detail);
+        }).ToArray();
+    }
 
     public string Name { get; }
 

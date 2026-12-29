@@ -220,6 +220,8 @@ public partial class App : Application
             services.AddSingleton<HostManagedAudioBridgeGateway>();
             services.AddSingleton<IAdditionAudioBridgeGateway>(provider =>
                 provider.GetRequiredService<HostManagedAudioBridgeGateway>());
+            services.AddSingleton<Ecl.Minecraft.Launch.IAudioBridgeLaunchArgumentProvider>(provider =>
+                provider.GetRequiredService<HostManagedAudioBridgeGateway>());
             services.AddSingleton<HostManagedAudioPlaybackGateway>(provider =>
                 new HostManagedAudioPlaybackGateway(
                     provider.GetRequiredService<Dispatcher>(),

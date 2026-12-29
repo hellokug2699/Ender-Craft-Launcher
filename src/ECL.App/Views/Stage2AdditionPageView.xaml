@@ -91,6 +91,100 @@
             </StackPanel>
         </Border>
 
+        <!-- ABA 多 Java 版本与 Minecraft/加载器自动推荐与安装卡片（仅 ECL Music Player 显示） -->
+        <Border Style="{StaticResource Card}"
+                Margin="0,0,0,10"
+                Visibility="{Binding ShowAbaRecommendationPanel, Converter={StaticResource BoolToVisibility}}">
+            <StackPanel>
+                <TextBlock Text="{loc:Loc Key=tools.stage2.music.aba.heading}"
+                           Style="{StaticResource SectionText}"
+                           TextWrapping="Wrap" />
+                <TextBlock Text="{Binding AbaTargetSummary}"
+                           FontSize="12"
+                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                           TextWrapping="Wrap"
+                           Margin="0,4,0,0" />
+
+                <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                        BorderBrush="{DynamicResource MdOutlineVariantBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{StaticResource MdShapeSmall}"
+                        Padding="10,8"
+                        Margin="0,8,0,0">
+                    <StackPanel>
+                        <TextBlock Text="{Binding AbaRecommendedHeadline}"
+                                   FontSize="12"
+                                   Style="{StaticResource EmphasisText}"
+                                   Foreground="{DynamicResource MdPrimaryBrush}"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding AbaRecommendedReason}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource MdOnSurfaceBrush}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,4,0,0" />
+                        <TextBlock Text="{Binding AbaAdapterProfileSummary}"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,4,0,0" />
+                        <TextBlock Text="{Binding AbaWarningSummary}"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource MdErrorBrush}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,4,0,0"
+                                   Visibility="{Binding AbaWarningSummary, Converter={StaticResource StringToVisibility}}" />
+                    </StackPanel>
+                </Border>
+
+                <WrapPanel Orientation="Horizontal" Margin="0,10,0,0">
+                    <StackPanel Margin="0,0,12,6">
+                        <TextBlock Text="{loc:Loc Key=tools.stage2.music.aba.mcVersionLabel}"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                        <TextBox Text="{Binding AbaPreviewGameVersion, UpdateSourceTrigger=PropertyChanged}"
+                                 Width="130"
+                                 Margin="0,3,0,0" />
+                    </StackPanel>
+                    <StackPanel Margin="0,0,12,6">
+                        <TextBlock Text="{loc:Loc Key=tools.stage2.music.aba.loaderLabel}"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                        <ComboBox ItemsSource="{Binding AvailableLoaders}"
+                                  SelectedItem="{Binding AbaPreviewLoader}"
+                                  Width="130"
+                                  Margin="0,3,0,0" />
+                    </StackPanel>
+                    <StackPanel Margin="0,0,0,6">
+                        <TextBlock Text="{loc:Loc Key=tools.stage2.music.aba.variantLabel}"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                        <ComboBox ItemsSource="{Binding AbaVariants}"
+                                  SelectedItem="{Binding SelectedAbaVariant}"
+                                  DisplayMemberPath="DisplayLabel"
+                                  MinWidth="340"
+                                  MaxWidth="480"
+                                  Margin="0,3,0,0" />
+                    </StackPanel>
+                </WrapPanel>
+
+                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                    <Button Content="{loc:Loc Key=tools.stage2.music.aba.installAction}"
+                            Command="{Binding InstallRecommendedAbaCommand}"
+                            IsEnabled="{Binding IsReady}"
+                            Style="{StaticResource PrimaryButton}" />
+                    <Button Content="{loc:Loc Key=tools.stage2.music.aba.releaseAction}"
+                            Command="{Binding ReleaseAbaCommand}"
+                            IsEnabled="{Binding IsReady}"
+                            Style="{StaticResource GhostButton}"
+                            Margin="8,0,0,0" />
+                    <Button Content="{loc:Loc Key=tools.stage2.music.aba.refreshAction}"
+                            Command="{Binding RefreshAbaRecommendationCommand}"
+                            Style="{StaticResource GhostButton}"
+                            Margin="8,0,0,0" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
         <!-- 参数与操作卡片 -->
         <Border Style="{StaticResource Card}" Margin="0,0,0,10">
             <StackPanel>

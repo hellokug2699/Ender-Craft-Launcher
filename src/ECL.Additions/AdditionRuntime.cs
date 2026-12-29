@@ -1758,7 +1758,12 @@ public sealed class AdditionRuntime : IAsyncDisposable, IAdditionEventDelivery
                                             argument.InstanceId,
                                             argument.AgentRelativePath,
                                             argument.AgentSha256,
-                                            argument.MusicVolume),
+                                            argument.MusicVolume,
+                                            argument.VariantId,
+                                            argument.MinecraftVersion,
+                                            argument.Loader,
+                                            argument.AdapterProfile,
+                                            argument.MinJavaMajor),
                                     _lifetime.Token)
                                 .ConfigureAwait(false);
                             return new AdditionRuntimeHostResponseMessage

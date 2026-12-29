@@ -70,6 +70,11 @@ public interface IAdditionsService
 
     /// <summary>回滚到安装记录中的上一版本（只在该版本目录仍存在时可用）。</summary>
     Task<Result<InstalledAddition>> RollbackAsync(AdditionId id, CancellationToken cancellationToken = default);
+
+    /// <summary>在安装包含 Audio Bridge Agent (ABA) 的扩展时读取受管理实例，以便按 MC 版本/加载器自动推荐对应 ABA 变体。</summary>
+    Task<IReadOnlyList<Ecl.Minecraft.Instances.GameInstance>> GetManagedInstancesForAbaRecommendationAsync(
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult<IReadOnlyList<Ecl.Minecraft.Instances.GameInstance>>([]);
 }
 
 public sealed class AdditionsService : IAdditionsService
@@ -79,6 +84,7 @@ public sealed class AdditionsService : IAdditionsService
     private readonly IAppPaths _paths;
     private readonly IHttpClientProvider _http;
     private readonly ILogger<AdditionsService> _logger;
+    private readonly Ecl.Minecraft.Instances.IInstanceService? _instances;
     private readonly AdditionStateStore _state;
     private readonly AdditionCapabilityManager _capabilities;
     private readonly AdditionInstaller _installer;
@@ -90,7 +96,8 @@ public sealed class AdditionsService : IAdditionsService
         IAppPaths paths,
         IDownloadService download,
         IHttpClientProvider http,
-        ILogger<AdditionsService>? logger = null)
+        ILogger<AdditionsService>? logger = null,
+        Ecl.Minecraft.Instances.IInstanceService? instances = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(download);
@@ -99,6 +106,7 @@ public sealed class AdditionsService : IAdditionsService
         _paths = paths;
         _http = http;
         _logger = logger ?? NullLogger<AdditionsService>.Instance;
+        _instances = instances;
 
         var root = Path.Combine(paths.Root, "additions");
         _state = new AdditionStateStore(Path.Combine(root, "installed.json"));
@@ -112,6 +120,24 @@ public sealed class AdditionsService : IAdditionsService
     }
 
     public AdditionStateLoad LoadState() => _state.Load();
+
+    public async Task<IReadOnlyList<Ecl.Minecraft.Instances.GameInstance>> GetManagedInstancesForAbaRecommendationAsync(
+        CancellationToken cancellationToken = default)
+    {
+        if (_instances is null)
+        {
+            return [];
+        }
+
+        try
+        {
+            return await _instances.GetInstancesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        catch (Exception)
+        {
+            return [];
+        }
+    }
 
     public async Task<Result<AdditionCatalogSnapshot>> GetCatalogAsync(
         bool refresh = false,

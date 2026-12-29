@@ -179,6 +179,7 @@ public static class MinecraftServiceCollectionExtensions
         services.AddSingleton<ILaunchStep, EnsureEulaStep>();
         services.AddSingleton<IAuthlibInjectorService, AuthlibInjectorService>();
         services.AddSingleton<ILaunchStep, AuthlibInjectorStep>();
+        services.AddSingleton<ILaunchStep, AudioBridgeLaunchStep>();
         services.AddSingleton<ILaunchStep, BuildCommandStep>();
         services.AddSingleton<ILaunchStep, SecurityGateStep>();
         services.AddSingleton<ILaunchStep, StartGameStep>();

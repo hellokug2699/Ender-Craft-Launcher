@@ -44,6 +44,7 @@ public static class HomeLaunchPresentation
         ["natives"] = TimeSpan.FromSeconds(8),
         ["eula"] = TimeSpan.FromSeconds(1),
         ["authlib-injector"] = TimeSpan.FromSeconds(6),
+        ["audio-bridge"] = TimeSpan.FromSeconds(1),
         ["command"] = TimeSpan.FromSeconds(1),
         ["security"] = TimeSpan.FromSeconds(2),
         ["start"] = TimeSpan.FromSeconds(5),

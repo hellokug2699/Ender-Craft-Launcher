@@ -68,6 +68,8 @@ public sealed class MusicPlayerModule : IAdditionModule, IAdditionModuleCommandH
             "playback.stop" => await ForwardPlaybackAsync("stop", null, null, null, null, context, cancellationToken).ConfigureAwait(false),
             "playback.volume" => await SetVolumeAsync(payload, context, cancellationToken).ConfigureAwait(false),
             "playback.status" => await ForwardPlaybackAsync("status", null, null, null, null, context, cancellationToken).ConfigureAwait(false),
+            "aba.catalog" => await ListAbaCatalogAsync(context, cancellationToken).ConfigureAwait(false),
+            "aba.recommend" => await RecommendAbaAsync(payload, context, cancellationToken).ConfigureAwait(false),
             "bridge.configure" => await ConfigureBridgeAsync(payload, context, cancellationToken).ConfigureAwait(false),
             "bridge.status" => await GetBridgeStatusAsync(payload, context, cancellationToken).ConfigureAwait(false),
             "bridge.release" => await ReleaseBridgeAsync(payload, context, cancellationToken).ConfigureAwait(false),
@@ -255,6 +257,53 @@ public sealed class MusicPlayerModule : IAdditionModule, IAdditionModuleCommandH
         return res.PayloadJson;
     }
 
+    private static async Task<string> ListAbaCatalogAsync(
+        AdditionHostContext context,
+        CancellationToken cancellationToken)
+    {
+        var res = await context.ExecuteAudioBridgeAsync(
+            new AdditionAudioBridgeRequest("catalog"),
+            cancellationToken).ConfigureAwait(false);
+        if (res.Success && !string.IsNullOrWhiteSpace(res.PayloadJson))
+        {
+            return res.PayloadJson;
+        }
+
+        return JsonSerializer.Serialize(
+            new { schemaVersion = 1, variants = AudioBridgeRecommendationEngine.BuiltInVariants },
+            EclJson.Default);
+    }
+
+    private static async Task<string> RecommendAbaAsync(
+        string? payload,
+        AdditionHostContext context,
+        CancellationToken cancellationToken)
+    {
+        var req = string.IsNullOrWhiteSpace(payload)
+            ? new AbaRecommendRequest()
+            : JsonSerializer.Deserialize<AbaRecommendRequest>(payload, EclJson.Default) ?? new AbaRecommendRequest();
+
+        var res = await context.ExecuteAudioBridgeAsync(
+            new AdditionAudioBridgeRequest(
+                "recommend",
+                InstanceId: req.InstanceId,
+                MinecraftVersion: req.GameVersion,
+                Loader: req.Loader,
+                MinJavaMajor: req.DetectedJavaMajor),
+            cancellationToken).ConfigureAwait(false);
+        if (res.Success && !string.IsNullOrWhiteSpace(res.PayloadJson))
+        {
+            return res.PayloadJson;
+        }
+
+        var local = AudioBridgeRecommendationEngine.Recommend(
+            req.GameVersion,
+            req.Loader,
+            req.LoaderVersion,
+            req.DetectedJavaMajor);
+        return JsonSerializer.Serialize(local, EclJson.Default);
+    }
+
     private static async Task<string> ConfigureBridgeAsync(
         string? payload,
         AdditionHostContext context,
@@ -265,8 +314,13 @@ public sealed class MusicPlayerModule : IAdditionModule, IAdditionModuleCommandH
             new AdditionAudioBridgeRequest(
                 "configure",
                 req.InstanceId,
-                string.IsNullOrWhiteSpace(req.AgentRelativePath) ? AgentRelativePath : req.AgentRelativePath,
-                req.AgentSha256),
+                req.AgentRelativePath,
+                req.AgentSha256,
+                VariantId: req.VariantId,
+                MinecraftVersion: req.GameVersion,
+                Loader: req.Loader,
+                AdapterProfile: req.AdapterProfile,
+                MinJavaMajor: req.MinJavaMajor),
             cancellationToken).ConfigureAwait(false);
         if (!res.Success || string.IsNullOrWhiteSpace(res.PayloadJson))
         {
@@ -471,7 +525,22 @@ public sealed class MusicPlayerModule : IAdditionModule, IAdditionModuleCommandH
 
     private sealed record VolumeRequest(double Volume);
 
-    private sealed record BridgeConfigureRequest(string InstanceId, string? AgentRelativePath = null, string? AgentSha256 = null);
+    private sealed record AbaRecommendRequest(
+        string? InstanceId = null,
+        string? GameVersion = null,
+        string? Loader = null,
+        string? LoaderVersion = null,
+        int? DetectedJavaMajor = null);
+
+    private sealed record BridgeConfigureRequest(
+        string InstanceId,
+        string? AgentRelativePath = null,
+        string? AgentSha256 = null,
+        string? VariantId = null,
+        string? GameVersion = null,
+        string? Loader = null,
+        string? AdapterProfile = null,
+        int? MinJavaMajor = null);
 
     private sealed record BridgeStatusRequest(string? InstanceId = null);
 

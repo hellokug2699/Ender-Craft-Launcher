@@ -187,7 +187,12 @@ public sealed record AdditionAudioBridgeArgument(
     string? InstanceId = null,
     string? AgentRelativePath = null,
     string? AgentSha256 = null,
-    double? MusicVolume = null);
+    double? MusicVolume = null,
+    string? VariantId = null,
+    string? MinecraftVersion = null,
+    string? Loader = null,
+    string? AdapterProfile = null,
+    int? MinJavaMajor = null);
 
 public sealed record AdditionDirectoryListingPayload(
     IReadOnlyList<AdditionHostDirectoryEntry> Entries,

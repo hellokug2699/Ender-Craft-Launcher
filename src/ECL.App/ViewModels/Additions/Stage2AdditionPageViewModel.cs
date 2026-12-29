@@ -9,11 +9,23 @@ using Ecl.App.Services;
 using Ecl.Core.Json;
 using Ecl.Core.Localization;
 using Ecl.Minecraft.Instances;
+using Ecl.Minecraft.Java;
 
 namespace Ecl.App.ViewModels;
 
 /// <summary>工具中心阶段 2 扩展页面的单个动作按钮描述。</summary>
 public sealed record Stage2PageAction(string Label, IRelayCommand Command, bool IsPrimary = false);
+
+/// <summary>ABA（Audio Bridge Agent）安装下拉选项，带自动推荐标记与字节码兼容性元数据。</summary>
+public sealed record AbaVariantOption(
+    AudioBridgeVariant Variant,
+    bool IsRecommended,
+    bool IsJavaCompatible,
+    string DisplayLabel,
+    string Reason)
+{
+    public override string ToString() => DisplayLabel;
+}
 
 /// <summary>
 /// 阶段 2 扩展原生入口页公共基类（ADR 0032 / 0053 / 0055）：
@@ -74,8 +86,16 @@ public abstract partial class Stage2AdditionPageViewModel : ObservableObject
 
     public virtual bool ShowCoreAudioBar => false;
 
+    public virtual bool ShowAbaRecommendationPanel => false;
+
     [ObservableProperty]
     private InstanceChoice? _selectedInstance;
+
+    partial void OnSelectedInstanceChanged(InstanceChoice? value) => OnTargetInstanceChanged(value);
+
+    protected virtual void OnTargetInstanceChanged(InstanceChoice? value)
+    {
+    }
 
     [ObservableProperty]
     private string _primaryInput = string.Empty;
@@ -604,13 +624,19 @@ public sealed partial class MapArtStudioPageViewModel : Stage2AdditionPageViewMo
 public sealed partial class MusicPlayerPageViewModel : Stage2AdditionPageViewModel
 {
     public static readonly AdditionId Id = AdditionId.Parse("ecl.music-player");
+    private readonly IInstanceService _instanceService;
     private readonly ICoreAudioPlaybackService _audio;
+    private readonly IJavaSelectionService? _javaSelection;
+    private readonly Dictionary<string, GameInstance> _instanceMap = new(StringComparer.Ordinal);
+    private IReadOnlyList<AudioBridgeVariant> _abaCatalog = AudioBridgeRecommendationEngine.BuiltInVariants;
+    private AudioBridgeRecommendation? _currentRecommendation;
 
     public MusicPlayerPageViewModel(
         IInstanceService instances,
         IAdditionFeatureService additions,
         ICoreAudioPlaybackService audio,
-        ILocalizer localizer)
+        ILocalizer localizer,
+        IJavaSelectionService? javaSelection = null)
         : base(
             Id,
             localizer.Get("tools.entry.music-player.title"),
@@ -620,7 +646,9 @@ public sealed partial class MusicPlayerPageViewModel : Stage2AdditionPageViewMod
             localizer,
             instances)
     {
+        _instanceService = instances;
         _audio = audio;
+        _javaSelection = javaSelection;
         _audio.StateChanged += (_, snapshot) => UpdateCoreAudioText(snapshot);
         UpdateCoreAudioText(_audio.GetSnapshot());
 
@@ -628,9 +656,184 @@ public sealed partial class MusicPlayerPageViewModel : Stage2AdditionPageViewMod
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.music.library"), ListLibraryCommand));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.music.bridgeStatus"), BridgeStatusCommand));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.music.waveform"), LoadNativeUiCommand));
+
+        ApplyRecommendationForParameters("1.21.4", "fabric", null, null, "预览配置（尚无已选实例）");
     }
 
     public override bool ShowCoreAudioBar => true;
+
+    public override bool ShowAbaRecommendationPanel => true;
+
+    public IReadOnlyList<string> AvailableLoaders { get; } = ["vanilla", "fabric", "forge", "neoforge", "cleanroom"];
+
+    public ObservableCollection<AbaVariantOption> AbaVariants { get; } = [];
+
+    [ObservableProperty]
+    private AbaVariantOption? _selectedAbaVariant;
+
+    [ObservableProperty]
+    private string _abaPreviewGameVersion = "1.21.4";
+
+    [ObservableProperty]
+    private string _abaPreviewLoader = "fabric";
+
+    [ObservableProperty]
+    private string _abaTargetSummary = string.Empty;
+
+    [ObservableProperty]
+    private string _abaRecommendedHeadline = string.Empty;
+
+    [ObservableProperty]
+    private string _abaRecommendedReason = string.Empty;
+
+    [ObservableProperty]
+    private string _abaAdapterProfileSummary = string.Empty;
+
+    [ObservableProperty]
+    private string _abaWarningSummary = string.Empty;
+
+    public override async Task ActivateAsync()
+    {
+        await ReloadInstanceMetadataAsync().ConfigureAwait(true);
+        await base.ActivateAsync().ConfigureAwait(true);
+        await RefreshAbaRecommendationAsync().ConfigureAwait(true);
+    }
+
+    protected override void OnTargetInstanceChanged(InstanceChoice? value)
+    {
+        _ = RefreshAbaRecommendationAsync();
+    }
+
+    partial void OnAbaPreviewGameVersionChanged(string value)
+    {
+        if (SelectedInstance is null)
+        {
+            ApplyRecommendationForParameters(value, AbaPreviewLoader, null, null, "自定义目标预览");
+        }
+    }
+
+    partial void OnAbaPreviewLoaderChanged(string value)
+    {
+        if (SelectedInstance is null)
+        {
+            ApplyRecommendationForParameters(AbaPreviewGameVersion, value, null, null, "自定义目标预览");
+        }
+    }
+
+    [RelayCommand]
+    private async Task RefreshAbaRecommendationAsync()
+    {
+        await ReloadInstanceMetadataAsync().ConfigureAwait(true);
+
+        if (IsReady)
+        {
+            var catalogRaw = await ExecuteAdditionCommandAsync("aba.catalog", null, null).ConfigureAwait(true);
+            if (!string.IsNullOrWhiteSpace(catalogRaw))
+            {
+                try
+                {
+                    var doc = JsonSerializer.Deserialize<AudioBridgeCatalogDocument>(catalogRaw, EclJson.Default);
+                    if (doc?.Variants is { Count: > 0 })
+                    {
+                        _abaCatalog = doc.Variants;
+                    }
+                }
+                catch (JsonException)
+                {
+                }
+            }
+        }
+
+        if (SelectedInstance is { } choice && _instanceMap.TryGetValue(choice.Id, out var instance))
+        {
+            int? detectedJava = null;
+            if (_javaSelection is not null)
+            {
+                try
+                {
+                    var resolved = await _javaSelection.ResolveAsync(instance, null).ConfigureAwait(true);
+                    detectedJava = resolved.Runtime?.Version?.Major;
+                }
+                catch (Exception)
+                {
+                    detectedJava = null;
+                }
+            }
+
+            AbaPreviewGameVersion = instance.GameVersion;
+            AbaPreviewLoader = AudioBridgeRecommendationEngine.NormalizeLoader(instance.Loader);
+            ApplyRecommendationForParameters(
+                instance.GameVersion,
+                instance.Loader,
+                instance.LoaderVersion,
+                detectedJava,
+                $"目标实例：{instance.Name}");
+        }
+        else
+        {
+            ApplyRecommendationForParameters(
+                AbaPreviewGameVersion,
+                AbaPreviewLoader,
+                null,
+                null,
+                "按 Minecraft 版本与加载器预览推荐");
+        }
+    }
+
+    [RelayCommand]
+    private async Task InstallRecommendedAbaAsync()
+    {
+        if (!IsReady)
+        {
+            Status = AvailabilityText;
+            return;
+        }
+
+        if (SelectedInstance is null)
+        {
+            Status = "请先选择一个受管理实例，再为其安装/启用 Audio Bridge Agent。";
+            return;
+        }
+
+        var chosen = SelectedAbaVariant ?? AbaVariants.FirstOrDefault(v => v.IsRecommended);
+        if (chosen is null)
+        {
+            Status = "未找到可用的 ABA 变体，请先刷新推荐。";
+            return;
+        }
+
+        if (!chosen.IsJavaCompatible)
+        {
+            Status = $"所选 ABA 变体「{chosen.Variant.VariantId}」需要 Java {chosen.Variant.MinJavaMajor}+，与当前实例 Java 运行时不兼容，已阻止安装。";
+            return;
+        }
+
+        var rec = _currentRecommendation;
+        await ExecuteAdditionCommandAsync(
+            "bridge.configure",
+            new
+            {
+                instanceId = SelectedInstance.Id,
+                variantId = chosen.Variant.VariantId,
+                gameVersion = rec?.GameVersion ?? AbaPreviewGameVersion,
+                loader = rec?.Loader ?? AbaPreviewLoader,
+                adapterProfile = rec?.AdapterProfile.ProfileId,
+                minJavaMajor = chosen.Variant.MinJavaMajor,
+            },
+            null).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task ReleaseAbaAsync()
+    {
+        if (SelectedInstance is null)
+        {
+            Status = "请先选择一个受管理实例。";
+            return;
+        }
+
+        await ExecuteAdditionCommandAsync("bridge.release", new { instanceId = SelectedInstance.Id }, null).ConfigureAwait(true);
+    }
 
     [RelayCommand]
     private async Task QuickPauseAsync()
@@ -677,6 +880,72 @@ public sealed partial class MusicPlayerPageViewModel : Stage2AdditionPageViewMod
     [RelayCommand]
     private async Task BridgeStatusAsync() =>
         await ExecuteAdditionCommandAsync("bridge.status", new { instanceId = SelectedInstance?.Id }, null).ConfigureAwait(true);
+
+    private async Task ReloadInstanceMetadataAsync()
+    {
+        try
+        {
+            var list = await _instanceService.GetInstancesAsync().ConfigureAwait(true);
+            _instanceMap.Clear();
+            foreach (var item in list)
+            {
+                _instanceMap[item.Id] = item;
+            }
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    private void ApplyRecommendationForParameters(
+        string gameVersion,
+        string loader,
+        string? loaderVersion,
+        int? detectedJavaMajor,
+        string sourceLabel)
+    {
+        var rec = AudioBridgeRecommendationEngine.Recommend(
+            gameVersion,
+            loader,
+            loaderVersion,
+            detectedJavaMajor,
+            _abaCatalog);
+        _currentRecommendation = rec;
+
+        var loaderDisplay = AudioBridgeRecommendationEngine.FormatLoaderName(rec.Loader);
+        var javaText = rec.EffectiveJavaMajor is { } java ? $"Java {java}" : "Java 8+";
+        AbaTargetSummary = $"{sourceLabel} · Minecraft {rec.GameVersion} · {loaderDisplay} · 目标运行时 {javaText}";
+        AbaRecommendedHeadline = rec.RecommendedVariant is not null
+            ? $"自动推荐：{rec.RecommendedVariant.DisplayName}（v{rec.RecommendedVariant.Version} · 字节码 Java {rec.RecommendedVariant.BytecodeJavaMajor}+）"
+            : "当前 Java 版本低于 ABA 最低要求（Java 8+），将仅使用本地播放";
+        AbaRecommendedReason = rec.Reason;
+        AbaAdapterProfileSummary = $"适配档案：{rec.AdapterProfile.ProfileId} · 映射：{rec.AdapterProfile.MappingNamespace} · 音量接口：{rec.AdapterProfile.VolumeApiKind} · 类加载：{rec.AdapterProfile.ClassLoaderStrategy}";
+        AbaWarningSummary = rec.Warnings.Count > 0 ? string.Join(" ", rec.Warnings) : string.Empty;
+
+        AbaVariants.Clear();
+        AbaVariantOption? recommendedOption = null;
+        foreach (var candidate in rec.Candidates)
+        {
+            var prefix = candidate.IsRecommended
+                ? "[推荐] "
+                : !candidate.IsJavaCompatible
+                    ? "[Java不兼容] "
+                    : string.Empty;
+            var option = new AbaVariantOption(
+                candidate.Variant,
+                candidate.IsRecommended,
+                candidate.IsJavaCompatible,
+                $"{prefix}{candidate.Variant.DisplayName}",
+                candidate.Reason);
+            AbaVariants.Add(option);
+            if (candidate.IsRecommended)
+            {
+                recommendedOption = option;
+            }
+        }
+
+        SelectedAbaVariant = recommendedOption ?? AbaVariants.FirstOrDefault();
+    }
 
     private void UpdateCoreAudioText(CoreAudioPlaybackSnapshot snapshot) =>
         CoreAudioStatus = $"Core 音频宿主状态：{snapshot.State} · 曲目：{snapshot.TrackTitle ?? "无"} · 音量：{(int)Math.Round(snapshot.Volume * 100)}%";

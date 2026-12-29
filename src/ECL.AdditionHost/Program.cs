@@ -1156,7 +1156,12 @@ internal sealed class HostTransport : IDisposable
                     request.InstanceId,
                     request.AgentRelativePath,
                     request.AgentSha256,
-                    request.MusicVolume),
+                    request.MusicVolume,
+                    request.VariantId,
+                    request.MinecraftVersion,
+                    request.Loader,
+                    request.AdapterProfile,
+                    request.MinJavaMajor),
                 AdditionRuntimeProtocol.JsonOptions);
             var call = await transport
                 .CallHostRawAsync("minecraft.audio-bridge", null, null, argument, cancellationToken)

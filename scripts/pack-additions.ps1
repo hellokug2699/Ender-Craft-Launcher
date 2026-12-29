@@ -524,15 +524,21 @@ $definitions = @(
             [ordered]@{ id = "ecl.additions.file.import"; version = "1.0.0"; required = $false; purpose = "允许用户通过宿主文件对话框导入本地音乐文件至工作区播放。" },
             [ordered]@{ id = "ecl.additions.temp-workspace.read"; version = "1.0.0"; required = $false; purpose = "读取工作区音频样本用于波形分析与播放。" },
             [ordered]@{ id = "ecl.additions.temp-workspace.write"; version = "1.0.0"; required = $false; purpose = "在隔离工作区暂存导入的音乐副本。" },
-            [ordered]@{ id = "ecl.minecraft.audio-bridge"; version = "1.0.0"; required = $false; purpose = "仅在用户明确选择目标实例并确认进程修改警示后，通过 Java Agent 控制游戏内 MUSIC 分类音量。" }
+            [ordered]@{ id = "ecl.instance.metadata.read"; version = "1.0.0"; required = $false; purpose = "读取实例的 Minecraft 版本与加载器元数据，以便自动推荐对应的多 Java 版本 Audio Bridge Agent。" },
+            [ordered]@{ id = "ecl.minecraft.audio-bridge"; version = "1.0.0"; required = $false; purpose = "仅在用户明确选择目标实例并确认进程修改警示后，通过匹配该实例 Java/MC/加载器的 Audio Bridge Java Agent 控制游戏内 MUSIC 分类音量。" }
         )
         Files = {
             param($entry)
             $bin = Join-Path (Split-Path $entry.Project -Parent) "bin\$Configuration\net10.0\ECL.MusicPlayer.dll"
-            $agentJar = Join-Path $RepositoryRoot "additions\music-player\agent\build\ecl-audio-bridge-agent.jar"
+            $agentDir = Join-Path $RepositoryRoot "additions\music-player\agent\build"
             @(
                 Read-PackageFile -SourcePath $bin -PackagePath "ECL.MusicPlayer.dll"
-                Read-PackageFile -SourcePath $agentJar -PackagePath "agent/ecl-audio-bridge-agent.jar"
+                Read-PackageFile -SourcePath (Join-Path $agentDir "aba-catalog.json") -PackagePath "agent/aba-catalog.json"
+                Read-PackageFile -SourcePath (Join-Path $agentDir "ecl-audio-bridge-agent-java8.jar") -PackagePath "agent/ecl-audio-bridge-agent-java8.jar"
+                Read-PackageFile -SourcePath (Join-Path $agentDir "ecl-audio-bridge-agent-java17.jar") -PackagePath "agent/ecl-audio-bridge-agent-java17.jar"
+                Read-PackageFile -SourcePath (Join-Path $agentDir "ecl-audio-bridge-agent-java21.jar") -PackagePath "agent/ecl-audio-bridge-agent-java21.jar"
+                Read-PackageFile -SourcePath (Join-Path $agentDir "ecl-audio-bridge-agent-java25.jar") -PackagePath "agent/ecl-audio-bridge-agent-java25.jar"
+                Read-PackageFile -SourcePath (Join-Path $agentDir "ecl-audio-bridge-agent.jar") -PackagePath "agent/ecl-audio-bridge-agent.jar"
             )
         }
     },

@@ -65,23 +65,19 @@ Agent 包必须经过来源、签名/完整性和兼容性检查。授权不覆�
 
 ## 兼容性与发布
 
-- Minecraft Version Compatibility：待验证。
-- Loader Compatibility：Vanilla / Fabric / Forge / NeoForge 均须按具体版本实机验证；不作全范围兼容承诺。
-- 初始原型验证目标：Minecraft 1.7.10、1.12.2、1.16.5、1.19.2、1.19.3、1.20.1、1.21.1、1.21.11；这些是测试候选，不是已支持版本列表。
-- Java Runtime Compatibility：Agent 的字节码目标与依赖须覆盖旧版实例的 Java 运行环境，待原型验证。
-- Platform Compatibility：待验证。
-- Release Assets：暂无。
-- License：代码许可及音频解码依赖许可须在发布前审核。
-
-## 相关文档
-
-- [ADR 0067：ECL Music Player and Minecraft Audio Bridge Architecture](../../adr/0067-ecl-music-player-and-minecraft-audio-bridge-architecture.md)
-- [ADR 0032：原生功能入口与按需 Additions 扩展体系](../../adr/0032-native-feature-interfaces-and-optional-additions.md)
-- [ADR 0039：Application Runtime Lifecycle and Graceful Shutdown](../../adr/0039-application-runtime-lifecycle-and-graceful-shutdown.md)
-- [ADR 0053：Additions 能力权限模型与用户授权流程](../../adr/0053-addition-capability-permission-and-user-consent.md)
-- [ADR 0054：Addition 注册表、清单与生命周期治理](../../adr/0054-addition-registry-and-manifest-governance.md)
-- [ADR 0055：ECL 混合工作区与原生工具平台架构](../../adr/0055-ecl-hybrid-workspace-and-native-tool-platform-architecture.md)
+- **多 Java 目标构建（非仅限 Java 8）**：随 `ecl.music-player` 一并提供面向不同 Minecraft 世代与 Java 运行时的原生 ABA 变体目录（`agent/aba-catalog.json`）：
+  - `aba-legacy-java8`（Java 8 字节码 v52）：Minecraft 1.7.10–1.16.5（Vanilla / Forge / Fabric）
+  - `aba-modern-java17`（Java 17 字节码 v61 + JPMS）：Minecraft 1.17–1.20.4（Vanilla / Fabric / Forge / NeoForge）
+  - `aba-modern-java21`（Java 21 字节码 v65 + JPMS）：Minecraft 1.20.5–1.21.x（Vanilla / Fabric / Forge / NeoForge）及 Java 21+ Cleanroom 1.12.2
+  - `aba-next-java25`（Java 25 字节码 v69 + JPMS）：Minecraft 26.1+ 非混淆官方映射（Vanilla / Fabric / NeoForge / Forge）
+  - `aba-universal-mr`（Java 8 基线 + `META-INF/versions/17` Multi-Release JAR）：未知版本或自定义运行时的兜底变体
+- **安装时自动推荐**：在安装授权弹窗与「ECL 音乐播放器」页面中，ECL 会根据所选实例的 Minecraft 版本、加载器与实际 Java 运行时自动推荐对应 ABA 变体与映射适配档案，并在游戏启动前复核 SHA-256 与 Java 字节码兼容性（不兼容时自动回退或安全跳过，不阻塞游戏启动）。
+- **Loader 实机边界**：多 JDK JVM Harness（JDK 8 / 17 / 21 / 25 / 26）已完成协议与双代音频接口（Legacy Float + OptionInstance<Double>）验证；具体真机 Minecraft 整合包矩阵仍须按版本持续实测，无法可靠定位 `MUSIC` 分类时按 ADR 0067 §4/§7 安全降级为纯本地播放。
+- Platform Compatibility：Windows。
+- Release Assets：暂无（`In Development`）。
+- License：`GPL-3.0-only`。
 
 ## 修订记录
 
 - 2026-11-09：建立 Proposed 登记条目；明确 Core 托管音频播放、随 Addition 提供的 Java Agent、游戏内 `MUSIC` 分类控制、进程修改授权警示及待验证兼容性范围。无正式发布资产。
+- 2026-12-30：升级为多 Java 目标 ABA 构件矩阵（Java 8 / 17 / 21 / 25 + Universal Multi-Release），接入 Minecraft 1.19+ `OptionInstance<Double>` 与 26.1+ 非混淆适配、启动管线 Java 字节码护栏及按 MC 版本/加载器自动推荐安装。

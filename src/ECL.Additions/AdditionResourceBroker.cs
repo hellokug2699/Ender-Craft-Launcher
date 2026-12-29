@@ -2377,7 +2377,7 @@ public sealed class AdditionResourceBroker(
             : OperationFail(result.Error!);
     }
 
-    /// <summary>Minecraft Java Agent Audio Bridge 控制（ADR 0067 §3–§6）。</summary>
+    /// <summary>Minecraft Java Agent Audio Bridge 控制（ADR 0067 §3–§6），支持多 Java 变体目录与按 MC/加载器自动推荐。</summary>
     public async Task<AdditionHostOperationResult> ExecuteAudioBridgeAsync(
         AdditionId id,
         AdditionAudioBridgeRequest? request,
@@ -2386,6 +2386,63 @@ public sealed class AdditionResourceBroker(
         if (request is null || string.IsNullOrWhiteSpace(request.Action))
         {
             return OperationFail("audio_bridge.argument_invalid", "Audio Bridge 请求缺少操作类型。");
+        }
+
+        var action = request.Action.Trim().ToLowerInvariant();
+        var load = stateStore.Load();
+        var installed = load.IsCorrupt ? null : load.Document.Additions.FirstOrDefault(item => item.Id == id);
+        if (installed is null)
+        {
+            return OperationFail("additions.not_installed", $"扩展 {id.Value} 未安装。");
+        }
+
+        var installRoot = Path.GetFullPath(installed.Directory);
+        var catalogPath = Path.GetFullPath(Path.Combine(
+            installRoot,
+            AudioBridgeRecommendationEngine.CatalogRelativePath.Replace('/', Path.DirectorySeparatorChar)));
+        var catalog = UpdatePathSafety.IsContainedIn(installRoot, catalogPath) && File.Exists(catalogPath)
+            ? AudioBridgeRecommendationEngine.LoadCatalogOrDefault(catalogPath)
+            : AudioBridgeRecommendationEngine.BuiltInVariants;
+
+        if (action == "catalog")
+        {
+            var payload = System.Text.Json.JsonSerializer.Serialize(
+                new { schemaVersion = 1, variants = catalog },
+                AdditionRuntimeProtocol.JsonOptions);
+            return new AdditionHostOperationResult(true, payload);
+        }
+
+        if (action == "recommend")
+        {
+            var mcVersion = request.MinecraftVersion;
+            var loader = request.Loader;
+            string? loaderVersion = null;
+            if (!string.IsNullOrWhiteSpace(request.InstanceId) &&
+                _gateways.Instances is { } instanceGateway)
+            {
+                var listed = await instanceGateway.ListAsync(cancellationToken).ConfigureAwait(false);
+                if (listed.IsSuccess)
+                {
+                    var match = listed.Value!.FirstOrDefault(item =>
+                        string.Equals(item.Id, request.InstanceId.Trim(), StringComparison.Ordinal));
+                    if (match is not null)
+                    {
+                        mcVersion = string.IsNullOrWhiteSpace(mcVersion) ? match.GameVersion : mcVersion;
+                        loader = string.IsNullOrWhiteSpace(loader) ? match.Loader : loader;
+                        loaderVersion = match.LoaderVersion;
+                    }
+                }
+            }
+
+            var recommendation = AudioBridgeRecommendationEngine.Recommend(
+                mcVersion,
+                loader,
+                loaderVersion,
+                request.MinJavaMajor,
+                catalog);
+            return new AdditionHostOperationResult(
+                true,
+                System.Text.Json.JsonSerializer.Serialize(recommendation, AdditionRuntimeProtocol.JsonOptions));
         }
 
         var authorized = Authorize(
@@ -2403,22 +2460,77 @@ public sealed class AdditionResourceBroker(
             return OperationFail("additions.gateway_unavailable", "宿主未提供 Minecraft Audio Bridge 网关。");
         }
 
-        string? agentAbsolutePath = null;
-        if (!string.IsNullOrWhiteSpace(request.AgentRelativePath))
+        var agentRelative = request.AgentRelativePath;
+        var agentSha = request.AgentSha256;
+        var variantId = request.VariantId;
+        var targetMc = request.MinecraftVersion;
+        var targetLoader = request.Loader;
+        var adapterProfile = request.AdapterProfile;
+        var minJavaMajor = request.MinJavaMajor;
+
+        if (action == "configure")
         {
-            if (!UpdatePathSafety.TryNormalizeRelativePath(request.AgentRelativePath, out var normalizedAgent))
+            if ((string.IsNullOrWhiteSpace(targetMc) || string.IsNullOrWhiteSpace(targetLoader)) &&
+                !string.IsNullOrWhiteSpace(request.InstanceId) &&
+                _gateways.Instances is { } instanceGateway)
+            {
+                var listed = await instanceGateway.ListAsync(cancellationToken).ConfigureAwait(false);
+                if (listed.IsSuccess)
+                {
+                    var match = listed.Value!.FirstOrDefault(item =>
+                        string.Equals(item.Id, request.InstanceId.Trim(), StringComparison.Ordinal));
+                    if (match is not null)
+                    {
+                        targetMc ??= match.GameVersion;
+                        targetLoader ??= match.Loader;
+                    }
+                }
+            }
+
+            AudioBridgeVariant? selectedVariant = null;
+            if (!string.IsNullOrWhiteSpace(variantId))
+            {
+                selectedVariant = catalog.FirstOrDefault(v =>
+                    string.Equals(v.VariantId, variantId.Trim(), StringComparison.OrdinalIgnoreCase));
+                if (selectedVariant is null)
+                {
+                    return OperationFail("audio_bridge.variant_not_found", $"找不到指定的 ABA 变体：{variantId}");
+                }
+            }
+            else if (string.IsNullOrWhiteSpace(agentRelative) || string.IsNullOrWhiteSpace(agentSha))
+            {
+                var rec = AudioBridgeRecommendationEngine.Recommend(
+                    targetMc,
+                    targetLoader,
+                    null,
+                    minJavaMajor,
+                    catalog);
+                selectedVariant = rec.RecommendedVariant;
+                adapterProfile ??= rec.AdapterProfile.ProfileId;
+            }
+
+            if (selectedVariant is not null)
+            {
+                variantId = selectedVariant.VariantId;
+                agentRelative = string.IsNullOrWhiteSpace(agentRelative) ? selectedVariant.RelativePath : agentRelative;
+                agentSha = string.IsNullOrWhiteSpace(agentSha) ? selectedVariant.Sha256 : agentSha;
+                minJavaMajor ??= selectedVariant.MinJavaMajor;
+            }
+
+            if (string.IsNullOrWhiteSpace(adapterProfile) && !string.IsNullOrWhiteSpace(targetMc))
+            {
+                adapterProfile = AudioBridgeRecommendationEngine.ResolveAdapterProfile(targetMc, targetLoader).ProfileId;
+            }
+        }
+
+        string? agentAbsolutePath = null;
+        if (!string.IsNullOrWhiteSpace(agentRelative))
+        {
+            if (!UpdatePathSafety.TryNormalizeRelativePath(agentRelative, out var normalizedAgent))
             {
                 return OperationFail("audio_bridge.agent_path_invalid", "Agent 相对路径无效或越界。");
             }
 
-            var load = stateStore.Load();
-            var installed = load.IsCorrupt ? null : load.Document.Additions.FirstOrDefault(item => item.Id == id);
-            if (installed is null)
-            {
-                return OperationFail("additions.not_installed", $"扩展 {id.Value} 未安装。");
-            }
-
-            var installRoot = Path.GetFullPath(installed.Directory);
             var full = Path.GetFullPath(Path.Combine(installRoot, normalizedAgent.Replace('/', Path.DirectorySeparatorChar)));
             if (!UpdatePathSafety.IsContainedIn(installRoot, full) || !File.Exists(full))
             {
@@ -2428,14 +2540,36 @@ public sealed class AdditionResourceBroker(
             agentAbsolutePath = full;
         }
 
+        string? fallbackUniversalPath = null;
+        string? fallbackUniversalSha = null;
+        var universalVariant = catalog.FirstOrDefault(v =>
+            string.Equals(v.VariantId, AudioBridgeRecommendationEngine.UniversalMultiReleaseVariantId, StringComparison.OrdinalIgnoreCase));
+        if (universalVariant is not null &&
+            UpdatePathSafety.TryNormalizeRelativePath(universalVariant.RelativePath, out var normalizedFallback))
+        {
+            var fullFallback = Path.GetFullPath(Path.Combine(installRoot, normalizedFallback.Replace('/', Path.DirectorySeparatorChar)));
+            if (UpdatePathSafety.IsContainedIn(installRoot, fullFallback) && File.Exists(fullFallback))
+            {
+                fallbackUniversalPath = fullFallback;
+                fallbackUniversalSha = universalVariant.Sha256;
+            }
+        }
+
         var result = await gateway
-            .ExecuteAsync(
+            .ExecuteWithMetadataAsync(
                 id,
-                request.Action,
+                action,
                 request.InstanceId,
                 agentAbsolutePath,
-                request.AgentSha256,
+                agentSha,
                 request.MusicVolume,
+                variantId,
+                targetMc,
+                targetLoader,
+                adapterProfile,
+                minJavaMajor,
+                fallbackUniversalPath,
+                fallbackUniversalSha,
                 cancellationToken)
             .ConfigureAwait(false);
         return result.IsSuccess

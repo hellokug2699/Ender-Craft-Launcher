@@ -69,6 +69,39 @@
                                     </StackPanel>
                                 </Border>
 
+                                <!-- 安装 ABA 时按本机实例 Minecraft 版本与加载器自动推荐对应 ABA 变体 -->
+                                <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                                        BorderBrush="{DynamicResource MdOutlineVariantBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="{StaticResource MdShapeSmall}"
+                                        Padding="10,8"
+                                        Margin="0,8,0,0"
+                                        Visibility="{Binding HasAbaRecommendations, Converter={StaticResource BoolToVisibility}}">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding AbaRecommendationsHeading}"
+                                                   FontSize="12"
+                                                   Style="{StaticResource EmphasisText}"
+                                                   TextWrapping="Wrap" />
+                                        <ItemsControl ItemsSource="{Binding AbaRecommendations}" Margin="0,6,0,0">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Margin="0,0,0,6">
+                                                        <TextBlock Text="{Binding InstanceHeader}"
+                                                                   FontSize="12"
+                                                                   Foreground="{DynamicResource MdOnSurfaceBrush}"
+                                                                   TextWrapping="Wrap" />
+                                                        <TextBlock Text="{Binding Detail}"
+                                                                   FontSize="11"
+                                                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                                                   TextWrapping="Wrap"
+                                                                   Margin="0,2,0,0" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </StackPanel>
+                                </Border>
+
                                 <TextBlock Text="{Binding CapabilitiesNote}"
                                            FontSize="12"
                                            Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
