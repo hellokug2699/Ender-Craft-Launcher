@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Ecl.AppearanceEnhance</RootNamespace>
+    <AssemblyName>ECL.AppearanceEnhance</AssemblyName>
+    <Description>Isolated Appearance Enhance addition module providing local wardrobe management, strict PNG validation, ADR 0070 account capability matrix, and Native UI 3D player model previews.</Description>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\src\ECL.Additions.Contracts\ECL.Additions.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\..\..\src\ECL.Core\Json\EclJson.cs" Link="Compat\EclJson.cs" />
+  </ItemGroup>
+
+</Project>

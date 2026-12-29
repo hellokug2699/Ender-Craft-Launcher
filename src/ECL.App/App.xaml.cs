@@ -214,7 +214,20 @@ public partial class App : Application
                     provider.GetRequiredService<IAccountAppearanceService>()));
             services.AddSingleton<IAdditionFileImportGateway>(provider =>
                 new HostManagedFileImportGateway(provider.GetRequiredService<Dispatcher>()));
+            services.AddSingleton<IAdditionFileExportGateway>(provider =>
+                new HostManagedFileExportGateway(provider.GetRequiredService<Dispatcher>()));
             services.AddSingleton<IAdditionArchiveGateway, HostManagedArchiveGateway>();
+            services.AddSingleton<HostManagedAudioBridgeGateway>();
+            services.AddSingleton<IAdditionAudioBridgeGateway>(provider =>
+                provider.GetRequiredService<HostManagedAudioBridgeGateway>());
+            services.AddSingleton<HostManagedAudioPlaybackGateway>(provider =>
+                new HostManagedAudioPlaybackGateway(
+                    provider.GetRequiredService<Dispatcher>(),
+                    provider.GetRequiredService<HostManagedAudioBridgeGateway>()));
+            services.AddSingleton<ICoreAudioPlaybackService>(provider =>
+                provider.GetRequiredService<HostManagedAudioPlaybackGateway>());
+            services.AddSingleton<IAdditionAudioPlaybackGateway>(provider =>
+                provider.GetRequiredService<HostManagedAudioPlaybackGateway>());
             // 平台基础服务：宿主事件总线、文档会话服务（含保存事务/冲突/恢复）与原生界面宿主。
             services.AddSingleton<Ecl.Additions.IAdditionEventBus, Ecl.Additions.AdditionEventBus>();
             services.AddSingleton<Ecl.Additions.IAdditionDocumentService>(provider =>
@@ -230,6 +243,14 @@ public partial class App : Application
             services.AddSingleton<NetworkDiagnosticsPageViewModel>();
             services.AddSingleton<NbtExplorerPageViewModel>();
             services.AddSingleton<GitHubProjectCenterPageViewModel>();
+            services.AddSingleton<WorldRegionSelectorPageViewModel>();
+            services.AddSingleton<SchematicPreviewPageViewModel>();
+            services.AddSingleton<ResourcePackStudioPageViewModel>();
+            services.AddSingleton<AppearanceEnhancePageViewModel>();
+            services.AddSingleton<MapArtStudioPageViewModel>();
+            services.AddSingleton<MusicPlayerPageViewModel>();
+            services.AddSingleton<MediaEnginePageViewModel>();
+            services.AddSingleton<PlayerWorkspacePageViewModel>();
             // 工具中心的原生条目只在 NativeToolsCenterCatalog 登记一次；工具内容仍是既有页面对象。
             services.AddSingleton<IToolsCenterCatalog, NativeToolsCenterCatalog>();
             services.AddSingleton<DiagnosticsViewModel>();

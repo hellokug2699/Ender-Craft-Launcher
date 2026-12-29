@@ -67,7 +67,10 @@ public sealed class AdditionFeatureService : IAdditionFeatureService, IAsyncDisp
         IAdditionAppearanceGateway appearance,
         IAdditionFileImportGateway? fileImport = null,
         IAdditionArchiveGateway? archive = null,
-        IAdditionEventBus? eventBus = null)
+        IAdditionEventBus? eventBus = null,
+        IAdditionFileExportGateway? fileExport = null,
+        IAdditionAudioPlaybackGateway? audioPlayback = null,
+        IAdditionAudioBridgeGateway? audioBridge = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(network);
@@ -100,7 +103,10 @@ public sealed class AdditionFeatureService : IAdditionFeatureService, IAsyncDisp
                 appearance,
                 fileImport,
                 archive ?? new HostManagedArchiveGateway(),
-                eventBus));
+                eventBus,
+                FileExport: fileExport,
+                AudioPlayback: audioPlayback,
+                AudioBridge: audioBridge));
     }
 
     public Task<Result<AdditionFeatureState>> GetStateAsync(

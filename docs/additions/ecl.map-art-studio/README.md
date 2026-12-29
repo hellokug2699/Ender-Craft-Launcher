@@ -3,7 +3,7 @@
 - Addition ID: `ecl.map-art-studio`
 - Type: `Feature`
 - Category: Map Art Planning and Material Analysis
-- Registry Status: `Proposed`
+- Registry Status: `In Development`
 - Current Version: 尚未发布
 
 ## 概述

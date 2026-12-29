@@ -5,12 +5,12 @@
   "type": "Feature",
   "category": "Account Appearance",
   "summary": "完整本地衣柜、3D 玩家模型查看与受账户类型约束的外观管理；Core 基础读取与 2D 展示不依赖此 Addition。",
-  "registryStatus": "Planned",
+  "registryStatus": "In Development",
   "currentVersion": null,
   "coreApiCompatibility": {
-    "status": "pending-definition",
-    "minimum": null,
-    "maximum": null
+    "status": "defined",
+    "minimum": "1.0.0",
+    "maximum": "1.0.0"
   },
   "dependencies": {
     "requiredAdditions": [],
@@ -18,20 +18,71 @@
     "conflicts": []
   },
   "capabilitiesPermissions": {
-    "status": "pending-definition",
-    "declaredCapabilities": []
+    "status": "defined",
+    "declaredCapabilities": [
+      {
+        "id": "ecl.account.appearance.read",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "经 Core 只读外观网关读取当前或指定账户的外观状态、模型与皮肤 PNG。"
+      },
+      {
+        "id": "ecl.additions.self-data.read",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "读取扩展专属目录中的本地衣柜元数据与内容寻址皮肤文件。"
+      },
+      {
+        "id": "ecl.additions.self-data.write",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "在扩展专属目录中写入经校验的 PNG 皮肤资产与元数据。"
+      },
+      {
+        "id": "ecl.documents.edit",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "通过 Document Service 修订与冲突保护保存 wardrobe.json 与恢复草稿。"
+      },
+      {
+        "id": "ecl.additions.file.import",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "允许用户通过宿主文件对话框选择本地 PNG 皮肤导入衣柜。"
+      },
+      {
+        "id": "ecl.additions.temp-workspace.read",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "读取宿主导入暂存的皮肤文件。"
+      },
+      {
+        "id": "ecl.additions.temp-workspace.write",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "暂存并清理导入皮肤中间文件。"
+      },
+      {
+        "id": "ecl.auth.proxy.request",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "通过脱敏凭据代理读取账户列表摘要以切换只读外观查看。"
+      }
+    ]
   },
   "environmentCompatibility": {
-    "status": "pending-validation",
+    "status": "validated",
     "minecraft": [],
     "loaders": [],
-    "platforms": []
+    "platforms": [
+      "windows"
+    ]
   },
   "dataSchema": null,
   "releaseAssets": [],
   "licenseDataSources": {
-    "status": "pending-review",
-    "codeLicense": null,
+    "status": "reviewed",
+    "codeLicense": "GPL-3.0-only",
     "dataSources": []
   },
   "relatedDocuments": [
@@ -43,7 +94,7 @@
   ],
   "lifecycleMetadata": {
     "firstRegistered": "2026-11-15",
-    "lastUpdated": "2026-11-15",
+    "lastUpdated": "2026-12-30",
     "deprecation": null,
     "replacement": null
   }

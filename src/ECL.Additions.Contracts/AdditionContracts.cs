@@ -267,6 +267,35 @@ public sealed record AdditionEventRequest(
     int Capacity = 64,
     string? PayloadJson = null);
 
+/// <summary>
+/// 受控文件导出或显式确认的源文件替换请求（ADR 0068 §4）：
+/// 导出为新文件与破坏性替换严格分离；替换必须显式确认并提供源文件指纹。
+/// </summary>
+public sealed record AdditionFileExportRequest(
+    string Action,
+    string WorkspaceRelativePath,
+    string? SuggestedFileName = null,
+    string? Title = null,
+    string? ExpectedSourceSha256 = null,
+    bool ConfirmDestructiveReplace = false);
+
+/// <summary>Core 托管音频播放控制请求（ADR 0067 §2）：状态与快速暂停由 Core 权威持有。</summary>
+public sealed record AdditionAudioPlaybackRequest(
+    string Action,
+    string? SourceScope = null,
+    string? RelativePath = null,
+    double? Volume = null,
+    long? PositionMs = null,
+    string? TrackTitle = null);
+
+/// <summary>Minecraft Java Agent 音量桥接请求（ADR 0067 §3–§6）：仅对用户选定且授权的实例生效。</summary>
+public sealed record AdditionAudioBridgeRequest(
+    string Action,
+    string? InstanceId = null,
+    string? AgentRelativePath = null,
+    string? AgentSha256 = null,
+    double? MusicVolume = null);
+
 /// <summary>由运行时实现的最小宿主 API；隔离宿主进程只能通过 IPC 调用它。</summary>
 public interface IAdditionHostOperations
 {
@@ -420,6 +449,33 @@ public interface IAdditionHostOperations
     Task<AdditionHostOperationResult> ExecuteEventOperationAsync(
         AdditionEventRequest request,
         CancellationToken cancellationToken = default);
+
+    /// <summary>将扩展隔离工作区中的成品导出为新文件，或在用户显式确认与指纹校验后替换源文件（ADR 0068 §4）。</summary>
+    Task<AdditionHostOperationResult> ExportWorkspaceFileAsync(
+        AdditionFileExportRequest request,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(new AdditionHostOperationResult(
+            false,
+            ErrorCode: "additions.gateway_unavailable",
+            ErrorMessage: "宿主未提供文件导出网关。"));
+
+    /// <summary>控制 Core 托管音频播放会话（load/play/pause/stop/seek/volume/status，ADR 0067 §2）。</summary>
+    Task<AdditionHostOperationResult> ExecuteAudioPlaybackAsync(
+        AdditionAudioPlaybackRequest request,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(new AdditionHostOperationResult(
+            false,
+            ErrorCode: "additions.gateway_unavailable",
+            ErrorMessage: "宿主未提供音频播放网关。"));
+
+    /// <summary>控制经用户显式授权的 Minecraft Java Agent 音量桥接（configure/status/set-volume/release，ADR 0067 §3–§6）。</summary>
+    Task<AdditionHostOperationResult> ExecuteAudioBridgeAsync(
+        AdditionAudioBridgeRequest request,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(new AdditionHostOperationResult(
+            false,
+            ErrorCode: "additions.gateway_unavailable",
+            ErrorMessage: "宿主未提供 Minecraft Audio Bridge 网关。"));
 }
 
 /// <summary>可选事件处理器：隔离宿主接收经 ECL Event Bus 授权投递的事件，不能直连其他 Addition。</summary>
@@ -601,6 +657,21 @@ public sealed class AdditionHostContext
         AdditionEventRequest request,
         CancellationToken cancellationToken = default) =>
         _operations.ExecuteEventOperationAsync(request, cancellationToken);
+
+    public Task<AdditionHostOperationResult> ExportWorkspaceFileAsync(
+        AdditionFileExportRequest request,
+        CancellationToken cancellationToken = default) =>
+        _operations.ExportWorkspaceFileAsync(request, cancellationToken);
+
+    public Task<AdditionHostOperationResult> ExecuteAudioPlaybackAsync(
+        AdditionAudioPlaybackRequest request,
+        CancellationToken cancellationToken = default) =>
+        _operations.ExecuteAudioPlaybackAsync(request, cancellationToken);
+
+    public Task<AdditionHostOperationResult> ExecuteAudioBridgeAsync(
+        AdditionAudioBridgeRequest request,
+        CancellationToken cancellationToken = default) =>
+        _operations.ExecuteAudioBridgeAsync(request, cancellationToken);
 }
 
 /// <summary>

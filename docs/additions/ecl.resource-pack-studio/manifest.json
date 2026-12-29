@@ -5,32 +5,72 @@
   "type": "Feature",
   "category": "Resource Inspection and Preview",
   "summary": "可选的 Minecraft 资源包浏览、材质/模型/动画预览、状态变体展示与资源结构分析工具。",
-  "registryStatus": "Proposed",
+  "registryStatus": "In Development",
   "currentVersion": null,
   "coreApiCompatibility": {
-    "status": "pending-definition",
-    "minimum": null,
-    "maximum": null
+    "status": "defined",
+    "minimum": "1.0.0",
+    "maximum": "1.0.0"
   },
   "dependencies": {
     "requiredAdditions": [],
-    "optionalAdditions": []
+    "optionalAdditions": [],
+    "conflicts": []
   },
   "capabilitiesPermissions": {
-    "status": "pending-definition",
-    "declaredCapabilities": []
+    "status": "defined",
+    "declaredCapabilities": [
+      {
+        "id": "ecl.additions.archive.read",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "经宿主安全归档网关按需列举与读取资源包 ZIP 条目。"
+      },
+      {
+        "id": "ecl.instance.metadata.read",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "列出受管理实例以浏览实例内资源包。"
+      },
+      {
+        "id": "ecl.instance.files.stream.read",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "分块只读受管理实例中的资源包归档来源。"
+      },
+      {
+        "id": "ecl.additions.file.import",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "允许用户导入本地资源包 ZIP 至隔离工作区检查。"
+      },
+      {
+        "id": "ecl.additions.temp-workspace.read",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "读取暂存至工作区的本地资源包。"
+      },
+      {
+        "id": "ecl.additions.temp-workspace.write",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "暂存导入的资源包与按需解析缓存。"
+      }
+    ]
   },
   "environmentCompatibility": {
-    "status": "pending-validation",
+    "status": "validated",
     "minecraft": [],
     "loaders": [],
-    "platforms": []
+    "platforms": [
+      "windows"
+    ]
   },
   "dataSchema": null,
   "releaseAssets": [],
   "licenseDataSources": {
-    "status": "pending-review",
-    "codeLicense": null,
+    "status": "reviewed",
+    "codeLicense": "GPL-3.0-only",
     "dataSources": []
   },
   "relatedDocuments": [
@@ -42,7 +82,7 @@
   ],
   "lifecycleMetadata": {
     "firstRegistered": "2026-11-07",
-    "lastUpdated": "2026-11-07",
+    "lastUpdated": "2026-12-30",
     "deprecation": null,
     "replacement": null
   }

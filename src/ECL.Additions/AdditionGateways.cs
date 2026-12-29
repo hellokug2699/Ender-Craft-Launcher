@@ -317,7 +317,10 @@ public sealed record AdditionRuntimeGateways(
     IAdditionFileImportGateway? FileImport = null,
     IAdditionArchiveGateway? Archive = null,
     IAdditionEventBus? EventBus = null,
-    IAdditionEventDelivery? EventDelivery = null);
+    IAdditionEventDelivery? EventDelivery = null,
+    IAdditionFileExportGateway? FileExport = null,
+    IAdditionAudioPlaybackGateway? AudioPlayback = null,
+    IAdditionAudioBridgeGateway? AudioBridge = null);
 
 /// <summary>
 /// 使用既有下载代理配置的 HTTPS 网关。不跟随跳转（避免静默跳到未声明来源），

@@ -1691,6 +1691,86 @@ public sealed class AdditionRuntime : IAsyncDisposable, IAdditionEventDelivery
                             };
                         }
 
+                    case "files.export":
+                        {
+                            var argument = DeserializeArgument<AdditionFileExportArgument>(request.ArgumentJson);
+                            var result = await _broker
+                                .ExportWorkspaceFileAsync(
+                                    Id,
+                                    argument is null
+                                        ? null
+                                        : new AdditionFileExportRequest(
+                                            argument.Action,
+                                            argument.WorkspaceRelativePath,
+                                            argument.SuggestedFileName,
+                                            argument.Title,
+                                            argument.ExpectedSourceSha256,
+                                            argument.ConfirmDestructiveReplace),
+                                    _lifetime.Token)
+                                .ConfigureAwait(false);
+                            return new AdditionRuntimeHostResponseMessage
+                            {
+                                RequestId = request.RequestId,
+                                Success = result.Success,
+                                ErrorCode = result.ErrorCode,
+                                ErrorMessage = result.ErrorMessage,
+                                Payload = result.PayloadJson,
+                            };
+                        }
+
+                    case "audio.playback":
+                        {
+                            var argument = DeserializeArgument<AdditionAudioPlaybackArgument>(request.ArgumentJson);
+                            var result = await _broker
+                                .ExecuteAudioPlaybackAsync(
+                                    Id,
+                                    argument is null
+                                        ? null
+                                        : new AdditionAudioPlaybackRequest(
+                                            argument.Action,
+                                            argument.SourceScope,
+                                            argument.RelativePath,
+                                            argument.Volume,
+                                            argument.PositionMs,
+                                            argument.TrackTitle),
+                                    _lifetime.Token)
+                                .ConfigureAwait(false);
+                            return new AdditionRuntimeHostResponseMessage
+                            {
+                                RequestId = request.RequestId,
+                                Success = result.Success,
+                                ErrorCode = result.ErrorCode,
+                                ErrorMessage = result.ErrorMessage,
+                                Payload = result.PayloadJson,
+                            };
+                        }
+
+                    case "minecraft.audio-bridge":
+                        {
+                            var argument = DeserializeArgument<AdditionAudioBridgeArgument>(request.ArgumentJson);
+                            var result = await _broker
+                                .ExecuteAudioBridgeAsync(
+                                    Id,
+                                    argument is null
+                                        ? null
+                                        : new AdditionAudioBridgeRequest(
+                                            argument.Action,
+                                            argument.InstanceId,
+                                            argument.AgentRelativePath,
+                                            argument.AgentSha256,
+                                            argument.MusicVolume),
+                                    _lifetime.Token)
+                                .ConfigureAwait(false);
+                            return new AdditionRuntimeHostResponseMessage
+                            {
+                                RequestId = request.RequestId,
+                                Success = result.Success,
+                                ErrorCode = result.ErrorCode,
+                                ErrorMessage = result.ErrorMessage,
+                                Payload = result.PayloadJson,
+                            };
+                        }
+
                     default:
                         return ErrorResponse(
                             request.RequestId,

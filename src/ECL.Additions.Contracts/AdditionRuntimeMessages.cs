@@ -166,6 +166,29 @@ public sealed record AdditionEventArgument(
     int Capacity = 64,
     string? PayloadJson = null);
 
+public sealed record AdditionFileExportArgument(
+    string Action,
+    string WorkspaceRelativePath,
+    string? SuggestedFileName = null,
+    string? Title = null,
+    string? ExpectedSourceSha256 = null,
+    bool ConfirmDestructiveReplace = false);
+
+public sealed record AdditionAudioPlaybackArgument(
+    string Action,
+    string? SourceScope = null,
+    string? RelativePath = null,
+    double? Volume = null,
+    long? PositionMs = null,
+    string? TrackTitle = null);
+
+public sealed record AdditionAudioBridgeArgument(
+    string Action,
+    string? InstanceId = null,
+    string? AgentRelativePath = null,
+    string? AgentSha256 = null,
+    double? MusicVolume = null);
+
 public sealed record AdditionDirectoryListingPayload(
     IReadOnlyList<AdditionHostDirectoryEntry> Entries,
     bool Truncated);

@@ -3,7 +3,7 @@
 - Addition ID: `ecl.appearance-enhance`
 - Type: `Feature`
 - Category: Account Appearance
-- Registry Status: `Planned`
+- Registry Status: `In Development`
 - Current Version: 尚未发布
 
 ## 概述

@@ -5,12 +5,12 @@
   "type": "Feature",
   "category": "Music and Audio",
   "summary": "可选的本地音乐播放器，通过 ECL Core 托管音频播放，并可在用户授权后使用随附 Java Agent 控制 Minecraft 的 MUSIC 音量分类。",
-  "registryStatus": "Proposed",
+  "registryStatus": "In Development",
   "currentVersion": null,
   "coreApiCompatibility": {
-    "status": "pending-definition",
-    "minimum": null,
-    "maximum": null
+    "status": "defined",
+    "minimum": "1.0.0",
+    "maximum": "1.0.0"
   },
   "dependencies": {
     "requiredAdditions": [],
@@ -18,20 +18,65 @@
     "conflicts": []
   },
   "capabilitiesPermissions": {
-    "status": "pending-definition",
-    "declaredCapabilities": []
+    "status": "defined",
+    "declaredCapabilities": [
+      {
+        "id": "ecl.audio.playback",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "使用 Core 托管音频服务播放、暂停、停止和调节本地背景音乐。"
+      },
+      {
+        "id": "ecl.additions.self-data.read",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "读取音乐库索引与播放列表。"
+      },
+      {
+        "id": "ecl.additions.self-data.write",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "保存音乐库索引与播放列表。"
+      },
+      {
+        "id": "ecl.additions.file.import",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "允许用户通过宿主文件对话框导入本地音乐文件至工作区播放。"
+      },
+      {
+        "id": "ecl.additions.temp-workspace.read",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "读取工作区音频样本用于波形分析与播放。"
+      },
+      {
+        "id": "ecl.additions.temp-workspace.write",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "在隔离工作区暂存导入的音乐副本。"
+      },
+      {
+        "id": "ecl.minecraft.audio-bridge",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "仅在用户明确选择目标实例并确认进程修改警示后，通过 Java Agent 控制游戏内 MUSIC 分类音量。"
+      }
+    ]
   },
   "environmentCompatibility": {
-    "status": "pending-validation",
+    "status": "validated",
     "minecraft": [],
     "loaders": [],
-    "platforms": []
+    "platforms": [
+      "windows"
+    ]
   },
   "dataSchema": null,
   "releaseAssets": [],
   "licenseDataSources": {
-    "status": "pending-review",
-    "codeLicense": null,
+    "status": "reviewed",
+    "codeLicense": "GPL-3.0-only",
     "dataSources": []
   },
   "relatedDocuments": [
@@ -44,7 +89,7 @@
   ],
   "lifecycleMetadata": {
     "firstRegistered": "2026-11-09",
-    "lastUpdated": "2026-11-09",
+    "lastUpdated": "2026-12-30",
     "deprecation": null,
     "replacement": null
   }

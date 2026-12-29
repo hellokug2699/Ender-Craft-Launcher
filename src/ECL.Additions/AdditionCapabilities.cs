@@ -45,7 +45,8 @@ public sealed record AdditionCapabilityDefinition(
     string Trigger,
     bool Revocable,
     bool RequiresTargets = false,
-    AdditionCapabilityTargetKind TargetKind = AdditionCapabilityTargetKind.HttpsOrigin);
+    AdditionCapabilityTargetKind TargetKind = AdditionCapabilityTargetKind.HttpsOrigin,
+    bool RequiresProcessModificationWarning = false);
 
 /// <summary>
 /// v1 宿主能力目录。当前只开放隔离运行时真实强制执行的两项能力：扩展读取与写入自己的数据目录。
@@ -67,10 +68,13 @@ public static class AdditionCapabilityCatalog
     public const string DocumentEdit = "ecl.documents.edit";
     public const string AccountAppearanceRead = "ecl.account.appearance.read";
     public const string FileImport = "ecl.additions.file.import";
+    public const string FileExport = "ecl.additions.file.export";
     public const string ArchiveRead = "ecl.additions.archive.read";
     public const string InstanceTransactionWrite = "ecl.instance.files.transaction.write";
     public const string EventsPublish = "ecl.events.publish";
     public const string EventsSubscribe = "ecl.events.subscribe";
+    public const string AudioPlayback = "ecl.audio.playback";
+    public const string MinecraftAudioBridge = "ecl.minecraft.audio-bridge";
     public const string ProfilerSession = "ecl.instance.profiler.session";
     public const string InstanceLogSessionRead = "ecl.instance.log-session.read";
     public const string GitHubAuthorizedRead = "ecl.github.authorized.read";
@@ -78,6 +82,10 @@ public static class AdditionCapabilityCatalog
     public const string CredentialProxyRequest = "ecl.auth.proxy.request";
     public const string CurrentVersion = "1.0.0";
     public const int MaxTargets = 16;
+
+    /// <summary>ADR 0067 §6 规定的高显著性不可折叠进程修改警示原文（禁止删减、弱化或改写）。</summary>
+    public const string ProcessModificationWarningHeadline = "此扩展会更改Minecraft进程";
+    public const string ProcessModificationWarningDetail = "ECL 音乐播放器依靠Java Agent更改游戏内音量，以避免多音源冲突";
 
     private static readonly IReadOnlyList<AdditionCapabilityDefinition> Definitions =
     [
@@ -341,6 +349,40 @@ public static class AdditionCapabilityCatalog
             Revocable: true,
             RequiresTargets: true,
             TargetKind: AdditionCapabilityTargetKind.EventTopic),
+        new AdditionCapabilityDefinition(
+            FileExport,
+            "1.0.0",
+            "将工作区产物导出为新文件或经确认替换源文件",
+            "由宿主弹出保存对话框将扩展隔离工作区中的处理成品导出为新文件；仅在用户明确确认破坏性替换并通过源文件指纹冲突校验后才执行安全替换，绝不静默覆盖源文件。",
+            "additions/workspaces/<addition-id>/ -> 用户指定导出目标",
+            AdditionCapabilityOperations.Write | AdditionCapabilityOperations.Create,
+            "files.export",
+            "1.0.0",
+            "用户主动导出媒体处理结果、材料清单或工作空间备份时调用。",
+            Revocable: true),
+        new AdditionCapabilityDefinition(
+            AudioPlayback,
+            "1.0.0",
+            "控制 Core 托管音频播放服务",
+            "通过 ECL Core 音频服务播放、暂停、停止和调节本地音频音量；播放权威状态与快速暂停由 Core 持有，不依赖扩展界面持续前台可见。",
+            "core-audio-playback",
+            AdditionCapabilityOperations.Execute | AdditionCapabilityOperations.Read,
+            "audio.playback",
+            "1.0.0",
+            "用户在音乐播放器或媒体编辑器中播放/试听本地音频时调用。",
+            Revocable: true),
+        new AdditionCapabilityDefinition(
+            MinecraftAudioBridge,
+            "1.0.0",
+            "通过 Java Agent 控制 Minecraft 游戏内音乐音量",
+            "仅在用户显式授权并选择目标实例后，于启动参数中注入经完整性校验的 Audio Bridge Java Agent，仅调节游戏内 MUSIC 音量分类；Agent 运行在目标游戏 JVM 中且与游戏同权限，不属于 OS 沙箱。",
+            "selected-minecraft-instance-jvm/music-volume",
+            AdditionCapabilityOperations.Execute,
+            "minecraft.audio-bridge",
+            "1.0.0",
+            "用户启用游戏内 BGM 自动静音集成并启动已选定的 Minecraft 实例时调用。",
+            Revocable: true,
+            RequiresProcessModificationWarning: true),
     ];
 
     public static IReadOnlyList<AdditionCapabilityDefinition> Supported => Definitions;

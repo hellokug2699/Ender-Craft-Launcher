@@ -95,21 +95,33 @@ public sealed partial class NativeUiHostViewModel : ObservableObject
                 return;
             }
 
-            var value = document.Value!;
-            _additionId = id;
-            Title = value.Title;
-            ApiVersion = value.ApiVersion;
-            foreach (var child in value.Children)
-            {
-                AddNode(child, depth: 0);
-            }
-
-            Status = _localizer.Get("additions.native_ui.ready", Blocks.Count);
+            ApplyDocument(id, document.Value!);
         }
         finally
         {
             IsBusy = false;
         }
+    }
+
+    public bool HasContent => Blocks.Count > 0;
+
+    public Task LoadAsync(AdditionId additionId, string command = UiCommand) =>
+        ActivateAsync(additionId.Value);
+
+    public void ApplyDocument(AdditionId additionId, NativeUiDocument document)
+    {
+        ArgumentNullException.ThrowIfNull(document);
+        Blocks.Clear();
+        _additionId = additionId;
+        Title = document.Title;
+        ApiVersion = document.ApiVersion;
+        foreach (var child in document.Children)
+        {
+            AddNode(child, depth: 0);
+        }
+
+        OnPropertyChanged(nameof(HasContent));
+        Status = _localizer.Get("additions.native_ui.ready", Blocks.Count);
     }
 
     public async Task ExecuteBlockAsync(NativeUiHostBlock block)

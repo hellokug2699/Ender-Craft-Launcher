@@ -3,7 +3,7 @@
 - Addition ID: `ecl.world-region-selector`
 - Type: `Feature`
 - Category: World Management
-- Registry Status: `Planned`
+- Registry Status: `In Development`
 - Current Version: 尚未发布
 
 ## 概述

@@ -3,7 +3,7 @@
 - Addition ID: `ecl.player-workspace`
 - Type: `Feature`
 - Category: Productivity & Organization
-- Registry Status: `Proposed`
+- Registry Status: `In Development`
 - Current Version: 尚未发布
 
 ## 概述

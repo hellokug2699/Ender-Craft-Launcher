@@ -112,6 +112,32 @@
             <views:NativeUiHostView />
         </DataTemplate>
 
+        <!-- 阶段 2 扩展原生入口页模板（均遵循 ADR 0032 未安装/授权状态隔离 + Native UI 宿主） -->
+        <DataTemplate DataType="{x:Type vm:WorldRegionSelectorPageViewModel}">
+            <views:Stage2AdditionPageView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:SchematicPreviewPageViewModel}">
+            <views:Stage2AdditionPageView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:ResourcePackStudioPageViewModel}">
+            <views:Stage2AdditionPageView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:AppearanceEnhancePageViewModel}">
+            <views:Stage2AdditionPageView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:MapArtStudioPageViewModel}">
+            <views:Stage2AdditionPageView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:MusicPlayerPageViewModel}">
+            <views:Stage2AdditionPageView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:MediaEnginePageViewModel}">
+            <views:Stage2AdditionPageView />
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type vm:PlayerWorkspacePageViewModel}">
+            <views:Stage2AdditionPageView />
+        </DataTemplate>
+
         <!-- 工具内容仍由工具自己的 ViewModel 与既有视图标记承载；工具中心不复制领域逻辑。 -->
         <DataTemplate DataType="{x:Type vm:EngineToolsViewModel}">
             <StackPanel>

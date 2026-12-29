@@ -5,12 +5,12 @@
   "type": "Feature",
   "category": "World Management",
   "summary": "ECL 自研的世界地图与 Region/Chunk 选择管理工具，提供 MCA Selector 类工作流，但不依赖或封装 MCA Selector。",
-  "registryStatus": "Planned",
+  "registryStatus": "In Development",
   "currentVersion": null,
   "coreApiCompatibility": {
-    "status": "pending-definition",
-    "minimum": null,
-    "maximum": null
+    "status": "defined",
+    "minimum": "1.0.0",
+    "maximum": "1.0.0"
   },
   "dependencies": {
     "requiredAdditions": [],
@@ -18,20 +18,71 @@
     "conflicts": []
   },
   "capabilitiesPermissions": {
-    "status": "pending-definition",
-    "declaredCapabilities": []
+    "status": "defined",
+    "declaredCapabilities": [
+      {
+        "id": "ecl.instance.metadata.read",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "列出受管理实例以便选择只读浏览目标世界。"
+      },
+      {
+        "id": "ecl.instance.files.list",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "有界列举实例 saves 目录、维度目录与 Region 目录。"
+      },
+      {
+        "id": "ecl.instance.files.stream.read",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "分块只读 .mca Region 文件头与区块摘要。"
+      },
+      {
+        "id": "ecl.instance.files.read",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "读取世界 level.dat 以显示世界名称与指纹。"
+      },
+      {
+        "id": "ecl.additions.self-data.read",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "读取扩展保存的视图偏好与最近实例标识。"
+      },
+      {
+        "id": "ecl.additions.self-data.write",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "保存扩展视图偏好与最近实例标识。"
+      },
+      {
+        "id": "ecl.additions.temp-workspace.read",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "读取 Region 头缓存与派生预览数据。"
+      },
+      {
+        "id": "ecl.additions.temp-workspace.write",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "在隔离临时工作区写入可丢弃的 Region 头摘要缓存。"
+      }
+    ]
   },
   "environmentCompatibility": {
-    "status": "pending-validation",
+    "status": "validated",
     "minecraft": [],
     "loaders": [],
-    "platforms": []
+    "platforms": [
+      "windows"
+    ]
   },
   "dataSchema": null,
   "releaseAssets": [],
   "licenseDataSources": {
-    "status": "pending-review",
-    "codeLicense": null,
+    "status": "reviewed",
+    "codeLicense": "GPL-3.0-only",
     "dataSources": []
   },
   "relatedDocuments": [
@@ -41,7 +92,7 @@
   ],
   "lifecycleMetadata": {
     "firstRegistered": "2026-11-07",
-    "lastUpdated": "2026-11-07",
+    "lastUpdated": "2026-12-30",
     "deprecation": null,
     "replacement": null
   }

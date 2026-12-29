@@ -91,6 +91,11 @@ public sealed partial class ToolsViewModel : ObservableObject
             return;
         }
 
+        if (tool.Content is Stage2AdditionPageViewModel stage2)
+        {
+            stage2.OpenAdditionsManagement = () => OpenAdditionsManagement?.Invoke();
+        }
+
         SelectedTool = tool;
         try
         {

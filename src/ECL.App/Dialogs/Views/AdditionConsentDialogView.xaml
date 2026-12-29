@@ -47,6 +47,28 @@
                                            Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                            Margin="0,2,0,0" />
 
+                                <!-- ADR 0067 §6：进程修改高显著性不可折叠警示区，必须完整展示规定两行原文 -->
+                                <Border Background="{DynamicResource MdErrorContainerBrush}"
+                                        BorderBrush="{DynamicResource MdErrorBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="{StaticResource MdShapeSmall}"
+                                        Padding="12,10"
+                                        Margin="0,10,0,0"
+                                        Visibility="{Binding RequiresProcessModificationWarning, Converter={StaticResource BoolToVisibility}}">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding ProcessModificationWarningHeadline}"
+                                                   FontSize="14"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource MdOnErrorContainerBrush}"
+                                                   TextWrapping="Wrap" />
+                                        <TextBlock Text="{Binding ProcessModificationWarningDetail}"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource MdOnErrorContainerBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,4,0,0" />
+                                    </StackPanel>
+                                </Border>
+
                                 <TextBlock Text="{Binding CapabilitiesNote}"
                                            FontSize="12"
                                            Foreground="{DynamicResource MdOnSurfaceVariantBrush}"

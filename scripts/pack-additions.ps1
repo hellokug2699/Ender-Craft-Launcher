@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$RepositoryRoot = "",
     [string]$OutputDirectory = "",
     [string]$Configuration = "Release",
@@ -9,6 +9,7 @@ param(
 # 发布仍需在具备 GitHub 连接的环境上传 Release Asset、更新 catalog 并由私钥签名。
 
 $ErrorActionPreference = "Stop"
+Add-Type -AssemblyName System.IO.Compression
 
 if ([string]::IsNullOrWhiteSpace($RepositoryRoot)) {
     $RepositoryRoot = (Resolve-Path (Join-Path $PSScriptRoot "..")).Path
@@ -36,7 +37,7 @@ function Get-Sha256Lower {
 
 function Build-ModuleProject {
     param([string]$ProjectPath)
-    & dotnet build $ProjectPath -c $Configuration --nologo | Out-Host
+    & dotnet build $ProjectPath -c $Configuration --nologo -p:UseSharedCompilation=false | Out-Host
     if ($LASTEXITCODE -ne 0) {
         throw "构建失败：$ProjectPath"
     }
@@ -396,6 +397,180 @@ $definitions = @(
             param($entry)
             $bin = Join-Path (Split-Path $entry.Project -Parent) "bin\$Configuration\net10.0\ECL.GitHubProjectCenter.dll"
             @(Read-PackageFile -SourcePath $bin -PackagePath "ECL.GitHubProjectCenter.dll")
+        }
+    },
+    @{
+        Id = "ecl.world-region-selector"
+        Version = "0.1.0"
+        Kind = "feature"
+        DataSchemaVersion = 0
+        Project = Join-Path $RepositoryRoot "additions\world-region-selector\src\ECL.WorldRegionSelector\ECL.WorldRegionSelector.csproj"
+        EntryAssembly = "ECL.WorldRegionSelector.dll"
+        Capabilities = @(
+            [ordered]@{ id = "ecl.instance.metadata.read"; version = "1.0.0"; required = $true; purpose = "列出受管理实例以便选择只读浏览目标世界。" },
+            [ordered]@{ id = "ecl.instance.files.list"; version = "1.0.0"; required = $true; purpose = "有界列举实例 saves 目录、维度目录与 Region 目录。" },
+            [ordered]@{ id = "ecl.instance.files.stream.read"; version = "1.0.0"; required = $true; purpose = "分块只读 .mca Region 文件头与区块摘要。" },
+            [ordered]@{ id = "ecl.instance.files.read"; version = "1.0.0"; required = $false; purpose = "读取世界 level.dat 以显示世界名称与指纹。" },
+            [ordered]@{ id = "ecl.additions.self-data.read"; version = "1.0.0"; required = $true; purpose = "读取扩展保存的视图偏好与最近实例标识。" },
+            [ordered]@{ id = "ecl.additions.self-data.write"; version = "1.0.0"; required = $true; purpose = "保存扩展视图偏好与最近实例标识。" },
+            [ordered]@{ id = "ecl.additions.temp-workspace.read"; version = "1.0.0"; required = $true; purpose = "读取 Region 头缓存与派生预览数据。" },
+            [ordered]@{ id = "ecl.additions.temp-workspace.write"; version = "1.0.0"; required = $true; purpose = "在隔离临时工作区写入可丢弃的 Region 头摘要缓存。" }
+        )
+        Files = {
+            param($entry)
+            $bin = Join-Path (Split-Path $entry.Project -Parent) "bin\$Configuration\net10.0\ECL.WorldRegionSelector.dll"
+            @(Read-PackageFile -SourcePath $bin -PackagePath "ECL.WorldRegionSelector.dll")
+        }
+    },
+    @{
+        Id = "ecl.schematic-preview"
+        Version = "0.1.0"
+        Kind = "feature"
+        DataSchemaVersion = 0
+        Project = Join-Path $RepositoryRoot "additions\schematic-preview\src\ECL.SchematicPreview\ECL.SchematicPreview.csproj"
+        EntryAssembly = "ECL.SchematicPreview.dll"
+        Capabilities = @(
+            [ordered]@{ id = "ecl.instance.metadata.read"; version = "1.0.0"; required = $true; purpose = "列出受管理实例以便选择投影文件目录。" },
+            [ordered]@{ id = "ecl.instance.files.list"; version = "1.0.0"; required = $true; purpose = "有界列举实例中的 schematics 等候选投影目录。" },
+            [ordered]@{ id = "ecl.instance.files.stream.read"; version = "1.0.0"; required = $true; purpose = "分块只读 .litematic / .schem / .schematic / .nbt 投影文件。" },
+            [ordered]@{ id = "ecl.additions.file.import"; version = "1.0.0"; required = $false; purpose = "允许用户通过宿主文件对话框导入本地投影文件至隔离工作区。" },
+            [ordered]@{ id = "ecl.additions.temp-workspace.read"; version = "1.0.0"; required = $true; purpose = "读取工作区暂存投影与派生摘要/切片缓存。" },
+            [ordered]@{ id = "ecl.additions.temp-workspace.write"; version = "1.0.0"; required = $true; purpose = "写入与清理派生摘要缓存及切片预览产物。" },
+            [ordered]@{ id = "ecl.additions.self-data.read"; version = "1.0.0"; required = $true; purpose = "读取扩展偏好设置。" },
+            [ordered]@{ id = "ecl.additions.self-data.write"; version = "1.0.0"; required = $true; purpose = "保存扩展偏好设置。" }
+        )
+        Files = {
+            param($entry)
+            $bin = Join-Path (Split-Path $entry.Project -Parent) "bin\$Configuration\net10.0\ECL.SchematicPreview.dll"
+            @(Read-PackageFile -SourcePath $bin -PackagePath "ECL.SchematicPreview.dll")
+        }
+    },
+    @{
+        Id = "ecl.resource-pack-studio"
+        Version = "0.1.0"
+        Kind = "feature"
+        DataSchemaVersion = 0
+        Project = Join-Path $RepositoryRoot "additions\resource-pack-studio\src\ECL.ResourcePackStudio\ECL.ResourcePackStudio.csproj"
+        EntryAssembly = "ECL.ResourcePackStudio.dll"
+        Capabilities = @(
+            [ordered]@{ id = "ecl.additions.archive.read"; version = "1.0.0"; required = $true; purpose = "经宿主安全归档网关按需列举与读取资源包 ZIP 条目。" },
+            [ordered]@{ id = "ecl.instance.metadata.read"; version = "1.0.0"; required = $false; purpose = "列出受管理实例以浏览实例内资源包。" },
+            [ordered]@{ id = "ecl.instance.files.stream.read"; version = "1.0.0"; required = $false; purpose = "分块只读受管理实例中的资源包归档来源。" },
+            [ordered]@{ id = "ecl.additions.file.import"; version = "1.0.0"; required = $false; purpose = "允许用户导入本地资源包 ZIP 至隔离工作区检查。" },
+            [ordered]@{ id = "ecl.additions.temp-workspace.read"; version = "1.0.0"; required = $false; purpose = "读取暂存至工作区的本地资源包。" },
+            [ordered]@{ id = "ecl.additions.temp-workspace.write"; version = "1.0.0"; required = $false; purpose = "暂存导入的资源包与按需解析缓存。" }
+        )
+        Files = {
+            param($entry)
+            $bin = Join-Path (Split-Path $entry.Project -Parent) "bin\$Configuration\net10.0\ECL.ResourcePackStudio.dll"
+            @(Read-PackageFile -SourcePath $bin -PackagePath "ECL.ResourcePackStudio.dll")
+        }
+    },
+    @{
+        Id = "ecl.appearance-enhance"
+        Version = "0.1.0"
+        Kind = "feature"
+        DataSchemaVersion = 0
+        Project = Join-Path $RepositoryRoot "additions\appearance-enhance\src\ECL.AppearanceEnhance\ECL.AppearanceEnhance.csproj"
+        EntryAssembly = "ECL.AppearanceEnhance.dll"
+        Capabilities = @(
+            [ordered]@{ id = "ecl.account.appearance.read"; version = "1.0.0"; required = $true; purpose = "经 Core 只读外观网关读取当前或指定账户的外观状态、模型与皮肤 PNG。" },
+            [ordered]@{ id = "ecl.additions.self-data.read"; version = "1.0.0"; required = $true; purpose = "读取扩展专属目录中的本地衣柜元数据与内容寻址皮肤文件。" },
+            [ordered]@{ id = "ecl.additions.self-data.write"; version = "1.0.0"; required = $true; purpose = "在扩展专属目录中写入经校验的 PNG 皮肤资产与元数据。" },
+            [ordered]@{ id = "ecl.documents.edit"; version = "1.0.0"; required = $true; purpose = "通过 Document Service 修订与冲突保护保存 wardrobe.json 与恢复草稿。" },
+            [ordered]@{ id = "ecl.additions.file.import"; version = "1.0.0"; required = $false; purpose = "允许用户通过宿主文件对话框选择本地 PNG 皮肤导入衣柜。" },
+            [ordered]@{ id = "ecl.additions.temp-workspace.read"; version = "1.0.0"; required = $false; purpose = "读取宿主导入暂存的皮肤文件。" },
+            [ordered]@{ id = "ecl.additions.temp-workspace.write"; version = "1.0.0"; required = $false; purpose = "暂存并清理导入皮肤中间文件。" },
+            [ordered]@{ id = "ecl.auth.proxy.request"; version = "1.0.0"; required = $false; purpose = "通过脱敏凭据代理读取账户列表摘要以切换只读外观查看。" }
+        )
+        Files = {
+            param($entry)
+            $bin = Join-Path (Split-Path $entry.Project -Parent) "bin\$Configuration\net10.0\ECL.AppearanceEnhance.dll"
+            @(Read-PackageFile -SourcePath $bin -PackagePath "ECL.AppearanceEnhance.dll")
+        }
+    },
+    @{
+        Id = "ecl.map-art-studio"
+        Version = "0.1.0"
+        Kind = "feature"
+        DataSchemaVersion = 0
+        Project = Join-Path $RepositoryRoot "additions\map-art-studio\src\ECL.MapArtStudio\ECL.MapArtStudio.csproj"
+        EntryAssembly = "ECL.MapArtStudio.dll"
+        Capabilities = @(
+            [ordered]@{ id = "ecl.additions.file.import"; version = "1.0.0"; required = $false; purpose = "允许用户通过宿主文件对话框导入本地图片至隔离工作区。" },
+            [ordered]@{ id = "ecl.additions.temp-workspace.read"; version = "1.0.0"; required = $false; purpose = "读取暂存至工作区的图片与中间画布缓存。" },
+            [ordered]@{ id = "ecl.additions.temp-workspace.write"; version = "1.0.0"; required = $false; purpose = "在隔离工作区暂存导入图片与导出材料清单。" },
+            [ordered]@{ id = "ecl.instance.files.stream.read"; version = "1.0.0"; required = $false; purpose = "只读受管理实例中的原生 map_*.dat 地图数据以还原像素与元数据。" },
+            [ordered]@{ id = "ecl.additions.self-data.read"; version = "1.0.0"; required = $false; purpose = "读取地图画项目偏好。" },
+            [ordered]@{ id = "ecl.additions.self-data.write"; version = "1.0.0"; required = $false; purpose = "保存地图画项目偏好。" }
+        )
+        Files = {
+            param($entry)
+            $bin = Join-Path (Split-Path $entry.Project -Parent) "bin\$Configuration\net10.0\ECL.MapArtStudio.dll"
+            @(Read-PackageFile -SourcePath $bin -PackagePath "ECL.MapArtStudio.dll")
+        }
+    },
+    @{
+        Id = "ecl.music-player"
+        Version = "0.1.0"
+        Kind = "feature"
+        DataSchemaVersion = 0
+        Project = Join-Path $RepositoryRoot "additions\music-player\src\ECL.MusicPlayer\ECL.MusicPlayer.csproj"
+        EntryAssembly = "ECL.MusicPlayer.dll"
+        Capabilities = @(
+            [ordered]@{ id = "ecl.audio.playback"; version = "1.0.0"; required = $true; purpose = "使用 Core 托管音频服务播放、暂停、停止和调节本地背景音乐。" },
+            [ordered]@{ id = "ecl.additions.self-data.read"; version = "1.0.0"; required = $true; purpose = "读取音乐库索引与播放列表。" },
+            [ordered]@{ id = "ecl.additions.self-data.write"; version = "1.0.0"; required = $true; purpose = "保存音乐库索引与播放列表。" },
+            [ordered]@{ id = "ecl.additions.file.import"; version = "1.0.0"; required = $false; purpose = "允许用户通过宿主文件对话框导入本地音乐文件至工作区播放。" },
+            [ordered]@{ id = "ecl.additions.temp-workspace.read"; version = "1.0.0"; required = $false; purpose = "读取工作区音频样本用于波形分析与播放。" },
+            [ordered]@{ id = "ecl.additions.temp-workspace.write"; version = "1.0.0"; required = $false; purpose = "在隔离工作区暂存导入的音乐副本。" },
+            [ordered]@{ id = "ecl.minecraft.audio-bridge"; version = "1.0.0"; required = $false; purpose = "仅在用户明确选择目标实例并确认进程修改警示后，通过 Java Agent 控制游戏内 MUSIC 分类音量。" }
+        )
+        Files = {
+            param($entry)
+            $bin = Join-Path (Split-Path $entry.Project -Parent) "bin\$Configuration\net10.0\ECL.MusicPlayer.dll"
+            $agentJar = Join-Path $RepositoryRoot "additions\music-player\agent\build\ecl-audio-bridge-agent.jar"
+            @(
+                Read-PackageFile -SourcePath $bin -PackagePath "ECL.MusicPlayer.dll"
+                Read-PackageFile -SourcePath $agentJar -PackagePath "agent/ecl-audio-bridge-agent.jar"
+            )
+        }
+    },
+    @{
+        Id = "ecl.media-engine"
+        Version = "0.1.0"
+        Kind = "feature"
+        DataSchemaVersion = 0
+        Project = Join-Path $RepositoryRoot "additions\media-engine\src\ECL.MediaEngine\ECL.MediaEngine.csproj"
+        EntryAssembly = "ECL.MediaEngine.dll"
+        Capabilities = @(
+            [ordered]@{ id = "ecl.additions.temp-workspace.read"; version = "1.0.0"; required = $true; purpose = "读取隔离临时工作区中的媒体工作副本与未完成任务。" },
+            [ordered]@{ id = "ecl.additions.temp-workspace.write"; version = "1.0.0"; required = $true; purpose = "在隔离临时工作区创建编辑产物与预览缓存，保护源文件不被直接改写。" },
+            [ordered]@{ id = "ecl.additions.file.import"; version = "1.0.0"; required = $false; purpose = "允许用户通过宿主文件对话框导入本地媒体到工作区副本。" },
+            [ordered]@{ id = "ecl.additions.file.export"; version = "1.0.0"; required = $false; purpose = "将工作区编辑成品导出为新文件，或在用户显式确认且通过指纹校验后安全替换源文件。" }
+        )
+        Files = {
+            param($entry)
+            $bin = Join-Path (Split-Path $entry.Project -Parent) "bin\$Configuration\net10.0\ECL.MediaEngine.dll"
+            @(Read-PackageFile -SourcePath $bin -PackagePath "ECL.MediaEngine.dll")
+        }
+    },
+    @{
+        Id = "ecl.player-workspace"
+        Version = "0.1.0"
+        Kind = "feature"
+        DataSchemaVersion = 0
+        Project = Join-Path $RepositoryRoot "additions\player-workspace\src\ECL.PlayerWorkspace\ECL.PlayerWorkspace.csproj"
+        EntryAssembly = "ECL.PlayerWorkspace.dll"
+        Capabilities = @(
+            [ordered]@{ id = "ecl.additions.self-data.read"; version = "1.0.0"; required = $true; purpose = "读取本地优先存储的玩家工作空间资料。" },
+            [ordered]@{ id = "ecl.additions.self-data.write"; version = "1.0.0"; required = $true; purpose = "保存玩家项目、表格、目标、任务与笔记资料；卸载时不删除。" },
+            [ordered]@{ id = "ecl.documents.edit"; version = "1.0.0"; required = $true; purpose = "通过 Document Service 修订冲突保护与草稿恢复保存 workspace-db.json。" }
+        )
+        Files = {
+            param($entry)
+            $bin = Join-Path (Split-Path $entry.Project -Parent) "bin\$Configuration\net10.0\ECL.PlayerWorkspace.dll"
+            @(Read-PackageFile -SourcePath $bin -PackagePath "ECL.PlayerWorkspace.dll")
         }
     }
 )

@@ -3,7 +3,7 @@
 - Addition ID: `ecl.schematic-preview`
 - Type: `Feature`
 - Category: Building and Creation
-- Registry Status: `Planned`
+- Registry Status: `In Development`
 - Current Version: 尚未发布
 
 ## 概述

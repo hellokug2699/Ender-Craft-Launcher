@@ -3,7 +3,7 @@
 - Addition ID: `ecl.music-player`
 - Type: `Feature`
 - Category: Music and Audio
-- Registry Status: `Proposed`
+- Registry Status: `In Development`
 - Current Version: 尚未发布
 
 ## 概述

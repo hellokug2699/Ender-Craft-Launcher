@@ -3,7 +3,7 @@
 - Addition ID: `ecl.media-engine`
 - Type: `Feature`
 - Category: Media Processing
-- Registry Status: `Proposed`
+- Registry Status: `In Development`
 - Current Version: 尚未发布
 
 ## 概述

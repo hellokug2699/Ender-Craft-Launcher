@@ -2233,6 +2233,216 @@ public sealed class AdditionResourceBroker(
     private static AdditionHostDataResult Fail(EclError error) =>
         new(false, error.Code, error.Message);
 
+    /// <summary>受控文件导出或显式确认的源文件替换（ADR 0068 §4）。</summary>
+    public async Task<AdditionHostOperationResult> ExportWorkspaceFileAsync(
+        AdditionId id,
+        AdditionFileExportRequest? request,
+        CancellationToken cancellationToken = default)
+    {
+        if (request is null || string.IsNullOrWhiteSpace(request.Action) || string.IsNullOrWhiteSpace(request.WorkspaceRelativePath))
+        {
+            return OperationFail("additions.file_export_invalid", "文件导出请求缺少操作或工作区相对路径。");
+        }
+
+        var action = request.Action.Trim().ToLowerInvariant();
+        if (action is not ("export" or "replace"))
+        {
+            return OperationFail("additions.file_export_invalid", $"不支持的文件导出动作：{request.Action}");
+        }
+
+        if (action == "replace" && !request.ConfirmDestructiveReplace)
+        {
+            return OperationFail("additions.file_replace_unconfirmed", "破坏性替换源文件必须经用户显式确认；默认只允许导出为新文件。");
+        }
+
+        if (!UpdatePathSafety.TryNormalizeRelativePath(request.WorkspaceRelativePath, out var normalizedRelative))
+        {
+            return OperationFail("additions.workspace_path_invalid", "工作区相对路径无效或越界。");
+        }
+
+        var authorized = Authorize(
+            id,
+            AdditionCapabilityCatalog.FileExport,
+            AdditionCapabilityOperations.Write | AdditionCapabilityOperations.Create,
+            out _);
+        if (!authorized.IsSuccess)
+        {
+            return OperationFail(authorized.Error!);
+        }
+
+        var workspaceRead = Authorize(id, AdditionCapabilityCatalog.TempWorkspaceRead, AdditionCapabilityOperations.Read, out _);
+        if (!workspaceRead.IsSuccess)
+        {
+            return OperationFail(workspaceRead.Error!);
+        }
+
+        if (_gateways.FileExport is not { } gateway)
+        {
+            return OperationFail("additions.gateway_unavailable", "宿主未提供文件导出网关。");
+        }
+
+        var root = Path.GetFullPath(Path.Combine(AdditionsRoot, "workspaces", id.Value));
+        var full = Path.GetFullPath(Path.Combine(root, normalizedRelative.Replace('/', Path.DirectorySeparatorChar)));
+        if (!UpdatePathSafety.IsContainedIn(root, full) || !File.Exists(full))
+        {
+            return OperationFail("additions.workspace_not_found", "找不到要导出的工作区文件。");
+        }
+
+        var result = await gateway
+            .ExportAsync(
+                id,
+                action,
+                full,
+                request.SuggestedFileName,
+                request.Title,
+                request.ExpectedSourceSha256,
+                request.ConfirmDestructiveReplace,
+                cancellationToken)
+            .ConfigureAwait(false);
+        return result.IsSuccess
+            ? new AdditionHostOperationResult(true, result.Value)
+            : OperationFail(result.Error!);
+    }
+
+    /// <summary>Core 托管音频播放控制（ADR 0067 §2）。</summary>
+    public async Task<AdditionHostOperationResult> ExecuteAudioPlaybackAsync(
+        AdditionId id,
+        AdditionAudioPlaybackRequest? request,
+        CancellationToken cancellationToken = default)
+    {
+        if (request is null || string.IsNullOrWhiteSpace(request.Action))
+        {
+            return OperationFail("audio.argument_invalid", "音频播放请求缺少操作类型。");
+        }
+
+        var action = request.Action.Trim().ToLowerInvariant();
+        if (action is not ("load" or "play" or "pause" or "stop" or "seek" or "volume" or "status"))
+        {
+            return OperationFail("audio.action_invalid", $"不支持的音频操作：{request.Action}");
+        }
+
+        var op = action == "status" ? AdditionCapabilityOperations.Read : AdditionCapabilityOperations.Execute;
+        var authorized = Authorize(id, AdditionCapabilityCatalog.AudioPlayback, op, out _);
+        if (!authorized.IsSuccess)
+        {
+            return OperationFail(authorized.Error!);
+        }
+
+        if (_gateways.AudioPlayback is not { } gateway)
+        {
+            return OperationFail("additions.gateway_unavailable", "宿主未提供 Core 音频播放服务。");
+        }
+
+        string? resolvedPath = null;
+        if (!string.IsNullOrWhiteSpace(request.RelativePath))
+        {
+            var scope = (request.SourceScope ?? "workspace").Trim().ToLowerInvariant();
+            if (scope is not ("workspace" or "self-data"))
+            {
+                return OperationFail("audio.scope_invalid", $"音频文件作用域无效：{request.SourceScope}");
+            }
+
+            if (!UpdatePathSafety.TryNormalizeRelativePath(request.RelativePath, out var normalized))
+            {
+                return OperationFail("audio.path_invalid", "音频相对路径无效或越界。");
+            }
+
+            var scopeRead = RequireScopeCapability(id, scope, AdditionCapabilityOperations.Read);
+            if (!scopeRead.IsSuccess)
+            {
+                return OperationFail(scopeRead.Error!);
+            }
+
+            var resolved = ResolveDocumentPath(id, scope, normalized);
+            if (!resolved.IsSuccess || !File.Exists(resolved.Value!))
+            {
+                return OperationFail("audio.file_not_found", "找不到指定的音频文件。");
+            }
+
+            resolvedPath = resolved.Value!;
+        }
+
+        var result = await gateway
+            .ExecuteAsync(
+                id,
+                action,
+                resolvedPath,
+                request.Volume,
+                request.PositionMs,
+                request.TrackTitle,
+                cancellationToken)
+            .ConfigureAwait(false);
+        return result.IsSuccess
+            ? new AdditionHostOperationResult(true, result.Value)
+            : OperationFail(result.Error!);
+    }
+
+    /// <summary>Minecraft Java Agent Audio Bridge 控制（ADR 0067 §3–§6）。</summary>
+    public async Task<AdditionHostOperationResult> ExecuteAudioBridgeAsync(
+        AdditionId id,
+        AdditionAudioBridgeRequest? request,
+        CancellationToken cancellationToken = default)
+    {
+        if (request is null || string.IsNullOrWhiteSpace(request.Action))
+        {
+            return OperationFail("audio_bridge.argument_invalid", "Audio Bridge 请求缺少操作类型。");
+        }
+
+        var authorized = Authorize(
+            id,
+            AdditionCapabilityCatalog.MinecraftAudioBridge,
+            AdditionCapabilityOperations.Execute,
+            out _);
+        if (!authorized.IsSuccess)
+        {
+            return OperationFail(authorized.Error!);
+        }
+
+        if (_gateways.AudioBridge is not { } gateway)
+        {
+            return OperationFail("additions.gateway_unavailable", "宿主未提供 Minecraft Audio Bridge 网关。");
+        }
+
+        string? agentAbsolutePath = null;
+        if (!string.IsNullOrWhiteSpace(request.AgentRelativePath))
+        {
+            if (!UpdatePathSafety.TryNormalizeRelativePath(request.AgentRelativePath, out var normalizedAgent))
+            {
+                return OperationFail("audio_bridge.agent_path_invalid", "Agent 相对路径无效或越界。");
+            }
+
+            var load = stateStore.Load();
+            var installed = load.IsCorrupt ? null : load.Document.Additions.FirstOrDefault(item => item.Id == id);
+            if (installed is null)
+            {
+                return OperationFail("additions.not_installed", $"扩展 {id.Value} 未安装。");
+            }
+
+            var installRoot = Path.GetFullPath(installed.Directory);
+            var full = Path.GetFullPath(Path.Combine(installRoot, normalizedAgent.Replace('/', Path.DirectorySeparatorChar)));
+            if (!UpdatePathSafety.IsContainedIn(installRoot, full) || !File.Exists(full))
+            {
+                return OperationFail("audio_bridge.agent_missing", "扩展安装目录内找不到指定的 Audio Bridge Agent JAR。");
+            }
+
+            agentAbsolutePath = full;
+        }
+
+        var result = await gateway
+            .ExecuteAsync(
+                id,
+                request.Action,
+                request.InstanceId,
+                agentAbsolutePath,
+                request.AgentSha256,
+                request.MusicVolume,
+                cancellationToken)
+            .ConfigureAwait(false);
+        return result.IsSuccess
+            ? new AdditionHostOperationResult(true, result.Value)
+            : OperationFail(result.Error!);
+    }
+
     private static void TryDelete(string path)
     {
         try

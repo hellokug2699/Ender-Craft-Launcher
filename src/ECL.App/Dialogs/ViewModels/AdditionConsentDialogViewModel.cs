@@ -242,9 +242,18 @@ public sealed class AdditionConsentEntryViewModel
         CapabilitiesNote = capabilities.Count == 0
             ? localizer.Get("settings.page.additions.consent.noCapabilities")
             : localizer.Get("settings.page.additions.consent.capabilityNote");
+        RequiresProcessModificationWarning = capabilities.Any(item => item.Definition.RequiresProcessModificationWarning);
+        ProcessModificationWarningHeadline = AdditionCapabilityCatalog.ProcessModificationWarningHeadline;
+        ProcessModificationWarningDetail = AdditionCapabilityCatalog.ProcessModificationWarningDetail;
     }
 
     public AdditionConsentPromptEntry Entry { get; }
+
+    public bool RequiresProcessModificationWarning { get; }
+
+    public string ProcessModificationWarningHeadline { get; }
+
+    public string ProcessModificationWarningDetail { get; }
 
     public string Name { get; }
 

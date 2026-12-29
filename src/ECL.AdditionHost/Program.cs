@@ -1099,6 +1099,74 @@ internal sealed class HostTransport : IDisposable
                 call.Result.ErrorCode,
                 call.Result.ErrorMessage);
         }
+
+        public async Task<AdditionHostOperationResult> ExportWorkspaceFileAsync(
+            AdditionFileExportRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            var argument = JsonSerializer.Serialize(
+                new AdditionFileExportArgument(
+                    request.Action,
+                    request.WorkspaceRelativePath,
+                    request.SuggestedFileName,
+                    request.Title,
+                    request.ExpectedSourceSha256,
+                    request.ConfirmDestructiveReplace),
+                AdditionRuntimeProtocol.JsonOptions);
+            var call = await transport
+                .CallHostRawAsync("files.export", null, null, argument, cancellationToken)
+                .ConfigureAwait(false);
+            return new AdditionHostOperationResult(
+                call.Result.Success,
+                call.Payload,
+                call.Result.ErrorCode,
+                call.Result.ErrorMessage);
+        }
+
+        public async Task<AdditionHostOperationResult> ExecuteAudioPlaybackAsync(
+            AdditionAudioPlaybackRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            var argument = JsonSerializer.Serialize(
+                new AdditionAudioPlaybackArgument(
+                    request.Action,
+                    request.SourceScope,
+                    request.RelativePath,
+                    request.Volume,
+                    request.PositionMs,
+                    request.TrackTitle),
+                AdditionRuntimeProtocol.JsonOptions);
+            var call = await transport
+                .CallHostRawAsync("audio.playback", null, null, argument, cancellationToken)
+                .ConfigureAwait(false);
+            return new AdditionHostOperationResult(
+                call.Result.Success,
+                call.Payload,
+                call.Result.ErrorCode,
+                call.Result.ErrorMessage);
+        }
+
+        public async Task<AdditionHostOperationResult> ExecuteAudioBridgeAsync(
+            AdditionAudioBridgeRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            var argument = JsonSerializer.Serialize(
+                new AdditionAudioBridgeArgument(
+                    request.Action,
+                    request.InstanceId,
+                    request.AgentRelativePath,
+                    request.AgentSha256,
+                    request.MusicVolume),
+                AdditionRuntimeProtocol.JsonOptions);
+            var call = await transport
+                .CallHostRawAsync("minecraft.audio-bridge", null, null, argument, cancellationToken)
+                .ConfigureAwait(false);
+            return new AdditionHostOperationResult(
+                call.Result.Success,
+                call.Payload,
+                call.Result.ErrorCode,
+                call.Result.ErrorMessage);
+        }
     }
 
     private sealed class AdditionLoadContext : AssemblyLoadContext
