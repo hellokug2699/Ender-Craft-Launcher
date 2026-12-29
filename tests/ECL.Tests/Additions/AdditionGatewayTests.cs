@@ -311,9 +311,10 @@ public sealed class AdditionGatewayTests
         Assert.DoesNotContain("secret-access-token", list.Value, StringComparison.Ordinal);
         Assert.DoesNotContain("secret-refresh-token", list.Value, StringComparison.Ordinal);
         Assert.DoesNotContain("secret-client-token", list.Value, StringComparison.Ordinal);
-        Assert.Equal(2, AdditionCredentialOperations.Supported.Count);
+        Assert.Equal(3, AdditionCredentialOperations.Supported.Count);
         Assert.True(AdditionCredentialOperations.Supported.ContainsKey(AdditionCredentialOperations.AccountSummary));
         Assert.True(AdditionCredentialOperations.Supported.ContainsKey(AdditionCredentialOperations.AccountList));
+        Assert.True(AdditionCredentialOperations.Supported.ContainsKey(AdditionCredentialOperations.AccountCapabilities));
 
         var listWithPayload = await gateway.ExecuteAsync(
             AdditionId.Parse("ecl.demo"),

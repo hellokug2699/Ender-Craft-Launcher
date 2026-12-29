@@ -30,6 +30,16 @@ public sealed class AdditionResourceBroker(
     public const int MaxWorkspaceFileBytes = 16 * 1024 * 1024;
     public const long MaxWorkspaceTotalBytes = 64L * 1024 * 1024;
     public const int MaxExposedDocumentBytes = AdditionRuntimeProtocol.MaxDataBytes;
+    public const int MaxImportBytes = 16 * 1024 * 1024;
+    public const long MaxTransactionCommitBytes = 256L * 1024 * 1024;
+    public const int MaxArchiveEntries = HostManagedArchiveGateway.MaxEntries;
+    public const int MaxArchiveEntryBytes = HostManagedArchiveGateway.MaxEntryBytes;
+
+    private readonly object _eventSubscriptionsGate = new();
+    private readonly Dictionary<string, (AdditionId Owner, IDisposable Handle)> _eventSubscriptions = new(StringComparer.Ordinal);
+    private volatile IAdditionEventDelivery? _eventDelivery;
+
+    public void SetEventDelivery(IAdditionEventDelivery? delivery) => _eventDelivery = delivery;
 
     public string AdditionsRoot { get; } = Path.TrimEndingDirectorySeparator(Path.GetFullPath(additionsRoot));
 
@@ -1219,6 +1229,623 @@ public sealed class AdditionResourceBroker(
             ? new AdditionHostOperationResult(true, result.Value)
             : OperationFail(result.Error!);
     }
+
+    /// <summary>
+    /// 用户文件受控导入：宿主弹窗与读取、Broker 配额与能力复核、结果暂存至扩展隔离工作区；
+    /// 扩展只得到工作区相对路径与元数据，绝不知道宿主绝对路径。
+    /// </summary>
+    public async Task<AdditionHostOperationResult> ImportUserFileAsync(
+        AdditionId id,
+        AdditionFileImportRequest? request,
+        CancellationToken cancellationToken = default)
+    {
+        var import = request ?? new AdditionFileImportRequest();
+        if (!TryNormalizeExtensions(import.AllowedExtensions, out var allowedExtensions, out var extensionError))
+        {
+            return OperationFail("additions.file_import_extension_invalid", extensionError!);
+        }
+
+        var maxBytes = import.MaxBytes <= 0 ? MaxReadBytes : Math.Min(import.MaxBytes, MaxImportBytes);
+        if (import.MaxBytes > MaxImportBytes || import.Title is { Length: > 200 })
+        {
+            return OperationFail("additions.file_import_invalid", "导入请求参数超出上限。");
+        }
+
+        var authorized = Authorize(id, AdditionCapabilityCatalog.FileImport, AdditionCapabilityOperations.Execute, out _);
+        if (!authorized.IsSuccess)
+        {
+            return OperationFail(authorized.Error!);
+        }
+
+        var workspaceWrite = Authorize(
+            id,
+            AdditionCapabilityCatalog.TempWorkspaceWrite,
+            AdditionCapabilityOperations.Write | AdditionCapabilityOperations.Create,
+            out _);
+        if (!workspaceWrite.IsSuccess)
+        {
+            return OperationFail(workspaceWrite.Error!);
+        }
+
+        if (_gateways.FileImport is not { } gateway)
+        {
+            return OperationFail("additions.gateway_unavailable", "宿主未提供文件导入网关。");
+        }
+
+        var imported = await gateway
+            .ImportAsync(id, import.Title, allowedExtensions, maxBytes, cancellationToken)
+            .ConfigureAwait(false);
+        if (!imported.IsSuccess)
+        {
+            return OperationFail(imported.Error!);
+        }
+
+        var value = imported.Value!;
+        if (value.Content.Length == 0 || value.Content.Length > maxBytes)
+        {
+            return OperationFail("additions.file_import_too_large", "导入文件为空或超出大小上限。");
+        }
+
+        var extension = Path.GetExtension(value.SuggestedFileName ?? string.Empty).TrimStart('.').ToLowerInvariant();
+        if (allowedExtensions.Length > 0 && !allowedExtensions.Contains(extension, StringComparer.Ordinal))
+        {
+            return OperationFail("additions.file_import_extension_denied", $"导入文件扩展名不在允许清单中：{extension}");
+        }
+
+        var safeExtension = extension.Length is >= 1 and <= 10 && extension.All(character => character is (>= 'a' and <= 'z') or (>= '0' and <= '9'))
+            ? "." + extension
+            : string.Empty;
+        var fileName = $"{Guid.NewGuid():N}{safeExtension}";
+        var root = Path.GetFullPath(Path.Combine(AdditionsRoot, "workspaces", id.Value));
+        var directory = Path.Combine(root, "imports");
+        var target = Path.Combine(directory, fileName);
+        var total = ComputeDirectoryBytes(root, target) + value.Content.Length;
+        if (total > MaxWorkspaceTotalBytes)
+        {
+            return OperationFail("additions.workspace_quota_exceeded", "扩展临时工作区总量超出上限。");
+        }
+
+        var temporary = $"{target}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            Directory.CreateDirectory(directory);
+            await File.WriteAllBytesAsync(temporary, value.Content, cancellationToken).ConfigureAwait(false);
+            File.Move(temporary, target, overwrite: true);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            TryDelete(temporary);
+            return OperationFail("additions.file_import_write_failed", $"暂存导入文件失败：{exception.Message}");
+        }
+
+        var sha256 = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(value.Content));
+        var relativePath = $"imports/{fileName}";
+        var payload = new
+        {
+            relativePath,
+            size = value.Content.Length,
+            sha256,
+            extension = safeExtension.TrimStart('.'),
+            displayName = SanitizeDisplayName(value.SuggestedFileName),
+        };
+        return new AdditionHostOperationResult(
+            true,
+            System.Text.Json.JsonSerializer.Serialize(payload, AdditionRuntimeProtocol.JsonOptions));
+    }
+
+    /// <summary>安全列举或分块读取 ZIP 归档条目；来源仅限实例文件、扩展自有数据或隔离临时工作区。</summary>
+    public async Task<AdditionHostPayloadResult> ExecuteArchiveOperationAsync(
+        AdditionId id,
+        AdditionArchiveArgument? request,
+        CancellationToken cancellationToken = default)
+    {
+        if (request is null || request.Action is null)
+        {
+            return ArchiveFail("archive.argument_invalid", "归档请求参数无效。");
+        }
+
+        var action = request.Action.Trim().ToLowerInvariant();
+        if (action is not ("list" or "read"))
+        {
+            return ArchiveFail("archive.action_invalid", $"不支持的归档操作：{request.Action}");
+        }
+
+        var authorized = Authorize(id, AdditionCapabilityCatalog.ArchiveRead, AdditionCapabilityOperations.Read, out _);
+        if (!authorized.IsSuccess)
+        {
+            return ArchiveFail(authorized.Error!);
+        }
+
+        if (_gateways.Archive is not { } gateway)
+        {
+            return ArchiveFail("additions.gateway_unavailable", "宿主未提供归档网关。");
+        }
+
+        var source = await ResolveArchiveSourceAsync(id, request.SourceScope, request.InstanceId, request.RelativePath, cancellationToken)
+            .ConfigureAwait(false);
+        if (!source.IsSuccess)
+        {
+            return ArchiveFail(source.Error!);
+        }
+
+        if (action == "list")
+        {
+            var list = await gateway.ListAsync(source.Value!, cancellationToken).ConfigureAwait(false);
+            return list.IsSuccess
+                ? new AdditionHostPayloadResult(true, list.Value)
+                : ArchiveFail(list.Error!);
+        }
+
+        if (string.IsNullOrWhiteSpace(request.EntryPath))
+        {
+            return ArchiveFail("archive.slice_invalid", "归档条目路径不能为空。");
+        }
+
+        if (request.Offset < 0 || request.Length < 1 || request.Length > MaxInstanceStreamChunkBytes)
+        {
+            return ArchiveFail("archive.slice_invalid", $"归档条目分块长度须在 1–{MaxInstanceStreamChunkBytes} 字节之间。");
+        }
+
+        var entry = await gateway
+            .ReadEntryAsync(source.Value!, request.EntryPath!, request.Offset, request.Length, cancellationToken)
+            .ConfigureAwait(false);
+        if (!entry.IsSuccess)
+        {
+            return ArchiveFail(entry.Error!);
+        }
+
+        var value = entry.Value!;
+        var meta = new
+        {
+            totalBytes = value.TotalBytes,
+            offset = value.Offset,
+            hasMore = value.Offset + value.Content.Length < value.TotalBytes,
+        };
+        return new AdditionHostPayloadResult(
+            true,
+            System.Text.Json.JsonSerializer.Serialize(meta, AdditionRuntimeProtocol.JsonOptions),
+            value.Content);
+    }
+
+    /// <summary>
+    /// 大文件实例事务写入：先在隔离工作区分块暂存，再经实例事务提交（并发前置检查、快照与恢复由实例引擎负责）。
+    /// 任何阶段都不向扩展暴露绝对路径或实例目录本身。
+    /// </summary>
+    public async Task<AdditionHostOperationResult> ExecuteInstanceCommitAsync(
+        AdditionId id,
+        AdditionInstanceCommitRequest? request,
+        byte[]? stagedChunk,
+        CancellationToken cancellationToken = default)
+    {
+        if (request is null || string.IsNullOrWhiteSpace(request.Action))
+        {
+            return OperationFail("additions.commit_argument_invalid", "事务提交参数无效。");
+        }
+
+        var action = request.Action.Trim().ToLowerInvariant();
+        if (action is not ("stage" or "commit" or "cancel" or "delete"))
+        {
+            return OperationFail("additions.commit_action_invalid", $"不支持的事务提交操作：{request.Action}");
+        }
+
+        var requiredOperation = action == "cancel"
+            ? AdditionCapabilityOperations.Delete
+            : AdditionCapabilityOperations.Write | AdditionCapabilityOperations.Create;
+        var authorized = Authorize(id, AdditionCapabilityCatalog.InstanceTransactionWrite, requiredOperation, out _);
+        if (!authorized.IsSuccess)
+        {
+            return OperationFail(authorized.Error!);
+        }
+
+        if (action == "delete")
+        {
+            if (!AppPaths.IsValidInstanceId(request.InstanceId) ||
+                !UpdatePathSafety.TryNormalizeRelativePath(request.RelativePath, out var deletePath))
+            {
+                return OperationFail("additions.instance_path_invalid", "实例 ID 或目标相对路径无效。");
+            }
+
+            if (_gateways.Instances is not { } instancesForDelete)
+            {
+                return OperationFail("additions.gateway_unavailable", "宿主未提供实例网关。");
+            }
+
+            var deleted = await instancesForDelete
+                .DeleteFileByTransactionAsync(request.InstanceId!, deletePath, cancellationToken)
+                .ConfigureAwait(false);
+            return deleted.IsSuccess
+                ? new AdditionHostOperationResult(
+                    true,
+                    System.Text.Json.JsonSerializer.Serialize(new { transactionId = deleted.Value }, AdditionRuntimeProtocol.JsonOptions))
+                : OperationFail(deleted.Error!);
+        }
+
+        var stagedResolve = ResolveStagingPath(
+            id,
+            request.StagedRelativePath,
+            action == "cancel" ? AdditionCapabilityOperations.Delete : AdditionCapabilityOperations.Write | AdditionCapabilityOperations.Create);
+        if (!stagedResolve.IsSuccess)
+        {
+            return OperationFail(stagedResolve.Error!);
+        }
+
+        var (stagedPath, stagedDirectory, root) = stagedResolve.Value;
+        if (action == "cancel")
+        {
+            TryDelete(stagedPath);
+            return new AdditionHostOperationResult(
+                true,
+                System.Text.Json.JsonSerializer.Serialize(new { cancelled = true }, AdditionRuntimeProtocol.JsonOptions));
+        }
+
+        if (action == "stage")
+        {
+            if (stagedChunk is null || stagedChunk.Length == 0 || stagedChunk.Length > MaxReadBytes)
+            {
+                return OperationFail("additions.commit_chunk_invalid", $"暂存分块须在 1–{MaxReadBytes} 字节之间。");
+            }
+
+            var existing = File.Exists(stagedPath) ? new FileInfo(stagedPath).Length : 0;
+            if (existing + stagedChunk.Length > MaxTransactionCommitBytes)
+            {
+                return OperationFail("additions.commit_too_large", $"暂存文件超出 {MaxTransactionCommitBytes} 字节上限。");
+            }
+
+            var workspaceTotal = ComputeDirectoryBytes(root, stagedPath) + existing + stagedChunk.Length;
+            if (workspaceTotal > MaxWorkspaceTotalBytes)
+            {
+                return OperationFail("additions.workspace_quota_exceeded", "扩展临时工作区总量超出上限。");
+            }
+
+            try
+            {
+                Directory.CreateDirectory(stagedDirectory);
+                await using var stream = new FileStream(
+                    stagedPath,
+                    FileMode.Append,
+                    FileAccess.Write,
+                    FileShare.None,
+                    bufferSize: 4096,
+                    useAsync: true);
+                await stream.WriteAsync(stagedChunk, cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                return OperationFail("additions.commit_stage_failed", $"暂存文件分块失败：{exception.Message}");
+            }
+
+            var size = new FileInfo(stagedPath).Length;
+            return new AdditionHostOperationResult(
+                true,
+                System.Text.Json.JsonSerializer.Serialize(
+                    new { relativePath = request.StagedRelativePath, size },
+                    AdditionRuntimeProtocol.JsonOptions));
+        }
+
+        // commit
+        if (!AppPaths.IsValidInstanceId(request.InstanceId) ||
+            !UpdatePathSafety.TryNormalizeRelativePath(request.RelativePath, out var targetPath))
+        {
+            return OperationFail("additions.instance_path_invalid", "实例 ID 或目标相对路径无效。");
+        }
+
+        var stagedRead = Authorize(id, AdditionCapabilityCatalog.TempWorkspaceRead, AdditionCapabilityOperations.Read, out _);
+        if (!stagedRead.IsSuccess)
+        {
+            return OperationFail(stagedRead.Error!);
+        }
+
+        if (_gateways.Instances is not { } instances)
+        {
+            return OperationFail("additions.gateway_unavailable", "宿主未提供实例网关。");
+        }
+
+        var committed = await instances
+            .CommitStagedFileAsync(
+                request.InstanceId!,
+                targetPath,
+                stagedPath,
+                request.ExpectedStagedSha256 ?? string.Empty,
+                cancellationToken)
+            .ConfigureAwait(false);
+        if (!committed.IsSuccess)
+        {
+            return OperationFail(committed.Error!);
+        }
+
+        TryDelete(stagedPath);
+        var result = committed.Value!;
+        return new AdditionHostOperationResult(
+            true,
+            System.Text.Json.JsonSerializer.Serialize(
+                new { transactionId = result.TransactionId, sha256 = result.Sha256, size = result.Size },
+                AdditionRuntimeProtocol.JsonOptions));
+    }
+
+    /// <summary>Event Bus 发布/订阅/取消订阅：发布仅限自身命名空间，订阅前缀必须经能力 targets 显式授权。</summary>
+    public async Task<AdditionHostOperationResult> ExecuteEventOperationAsync(
+        AdditionId id,
+        AdditionEventRequest? request,
+        CancellationToken cancellationToken = default)
+    {
+        if (request is null || string.IsNullOrWhiteSpace(request.Action))
+        {
+            return OperationFail("additions.event_argument_invalid", "事件操作参数无效。");
+        }
+
+        var action = request.Action.Trim().ToLowerInvariant();
+        if (action is not ("publish" or "subscribe" or "unsubscribe"))
+        {
+            return OperationFail("additions.event_action_invalid", $"不支持的事件操作：{request.Action}");
+        }
+
+        if (_gateways.EventBus is not { } bus)
+        {
+            return OperationFail("additions.gateway_unavailable", "宿主未提供事件总线。");
+        }
+
+        switch (action)
+        {
+            case "publish":
+                {
+                    var authorized = Authorize(id, AdditionCapabilityCatalog.EventsPublish, AdditionCapabilityOperations.Execute, out _);
+                    if (!authorized.IsSuccess)
+                    {
+                        return OperationFail(authorized.Error!);
+                    }
+
+                    var topic = request.Topic?.Trim().ToLowerInvariant() ?? string.Empty;
+                    var ownNamespace = $"addition.{id.Value}";
+                    if (!AdditionEventBus.IsValidTopic(topic) ||
+                        (!string.Equals(topic, ownNamespace, StringComparison.Ordinal) &&
+                         !topic.StartsWith(ownNamespace + ".", StringComparison.Ordinal)))
+                    {
+                        return OperationFail("additions.event_namespace_denied", "扩展只能发布自身 addition.<id>.* 命名空间事件。");
+                    }
+
+                    var published = await bus.PublishAsync(id, topic, request.PayloadJson, cancellationToken).ConfigureAwait(false);
+                    if (!published.IsSuccess)
+                    {
+                        return OperationFail(published.Error!);
+                    }
+
+                    return new AdditionHostOperationResult(
+                        true,
+                        System.Text.Json.JsonSerializer.Serialize(
+                            new { delivered = published.Value },
+                            AdditionRuntimeProtocol.JsonOptions));
+                }
+
+            case "subscribe":
+                {
+                    var authorized = Authorize(id, AdditionCapabilityCatalog.EventsSubscribe, AdditionCapabilityOperations.Read, out var declaration);
+                    if (!authorized.IsSuccess)
+                    {
+                        return OperationFail(authorized.Error!);
+                    }
+
+                    var prefix = request.TopicPrefix?.Trim().ToLowerInvariant() ?? string.Empty;
+                    if (declaration is null || !AdditionCapabilityCatalog.IsEventTopicAllowed(declaration, id, prefix))
+                    {
+                        return OperationFail("additions.event_subscription_denied", "订阅主题前缀未获清单 targets 授权。");
+                    }
+
+                    var capacity = request.Capacity == 0 ? 64 : request.Capacity;
+                    if (capacity is < 1 or > 1024)
+                    {
+                        return OperationFail("additions.event_capacity_invalid", "事件订阅队列容量需为 1–1024。");
+                    }
+
+                    var subscription = bus.Subscribe(
+                        id,
+                        prefix,
+                        (message, token) => (_eventDelivery ?? _gateways.EventDelivery)?.DeliverAsync(id, message, token) ?? Task.CompletedTask,
+                        capacity);
+                    if (!subscription.IsSuccess)
+                    {
+                        return OperationFail(subscription.Error!);
+                    }
+
+                    var subscriptionId = Guid.NewGuid().ToString("N");
+                    lock (_eventSubscriptionsGate)
+                    {
+                        if (!_eventSubscriptions.TryAdd(subscriptionId, (id, subscription.Value!)))
+                        {
+                            subscription.Value!.Dispose();
+                            return OperationFail("additions.event_subscription_failed", "无法登记事件订阅。");
+                        }
+                    }
+
+                    return new AdditionHostOperationResult(
+                        true,
+                        System.Text.Json.JsonSerializer.Serialize(
+                            new { subscriptionId, topicPrefix = prefix },
+                            AdditionRuntimeProtocol.JsonOptions));
+                }
+
+            default:
+                {
+                    var subscriptionId = request.SubscriptionId ?? string.Empty;
+                    lock (_eventSubscriptionsGate)
+                    {
+                        if (!_eventSubscriptions.Remove(subscriptionId, out var entry) || entry.Owner != id)
+                        {
+                            return OperationFail("additions.event_subscription_missing", "订阅不存在或不属于当前扩展。");
+                        }
+
+                        entry.Handle.Dispose();
+                    }
+
+                    return new AdditionHostOperationResult(
+                        true,
+                        System.Text.Json.JsonSerializer.Serialize(new { unsubscribed = true }, AdditionRuntimeProtocol.JsonOptions));
+                }
+        }
+    }
+
+    /// <summary>释放扩展的所有事件订阅（运行时释放或崩溃时调用，避免向已退出进程继续投递）。</summary>
+    public void DisposeEventSubscriptions(AdditionId? additionId = null)
+    {
+        KeyValuePair<string, (AdditionId Owner, IDisposable Handle)>[] snapshot;
+        lock (_eventSubscriptionsGate)
+        {
+            snapshot = additionId is null
+                ? _eventSubscriptions.ToArray()
+                : _eventSubscriptions.Where(item => item.Value.Owner == additionId).ToArray();
+            foreach (var item in snapshot)
+            {
+                _eventSubscriptions.Remove(item.Key);
+            }
+        }
+
+        foreach (var item in snapshot)
+        {
+            try
+            {
+                item.Value.Handle.Dispose();
+            }
+            catch (ObjectDisposedException)
+            {
+            }
+        }
+    }
+
+    private async Task<Result<string>> ResolveArchiveSourceAsync(
+        AdditionId id,
+        string? scope,
+        string? instanceId,
+        string? relativePath,
+        CancellationToken cancellationToken)
+    {
+        var normalizedScope = scope?.Trim().ToLowerInvariant();
+        if (normalizedScope is not ("instance" or "workspace" or "self-data"))
+        {
+            return Result<string>.Fail("archive.scope_invalid", "归档来源必须是 instance、workspace 或 self-data。");
+        }
+
+        if (!UpdatePathSafety.TryNormalizeRelativePath(relativePath, out var normalized))
+        {
+            return Result<string>.Fail("archive.path_invalid", "归档相对路径无效或越界。");
+        }
+
+        switch (normalizedScope)
+        {
+            case "instance":
+                {
+                    if (!AppPaths.IsValidInstanceId(instanceId))
+                    {
+                        return Result<string>.Fail("additions.instance_id_invalid", "实例 ID 无效。");
+                    }
+
+                    var read = Authorize(id, AdditionCapabilityCatalog.InstanceFilesStreamRead, AdditionCapabilityOperations.Read, out _);
+                    if (!read.IsSuccess)
+                    {
+                        return Result<string>.Fail(read.Error!);
+                    }
+
+                    if (_gateways.Instances is not { } gateway)
+                    {
+                        return Result<string>.Fail("additions.gateway_unavailable", "宿主未提供实例网关。");
+                    }
+
+                    return await gateway.ResolveFilePathAsync(instanceId!, normalized, cancellationToken).ConfigureAwait(false);
+                }
+
+            case "workspace":
+                {
+                    var resolved = ResolveWorkspace(id, normalized, AdditionCapabilityOperations.Read);
+                    return resolved.IsSuccess
+                        ? Result<string>.Ok(resolved.Value.Path)
+                        : Result<string>.Fail(resolved.Error!);
+                }
+
+            default:
+                {
+                    var read = Authorize(id, AdditionCapabilityCatalog.SelfDataRead, AdditionCapabilityOperations.Read, out _);
+                    if (!read.IsSuccess)
+                    {
+                        return Result<string>.Fail(read.Error!);
+                    }
+
+                    var resolved = Resolve(id, normalized, AdditionCapabilityOperations.Read);
+                    return resolved.IsSuccess
+                        ? Result<string>.Ok(resolved.Value.Path)
+                        : Result<string>.Fail(resolved.Error!);
+                }
+        }
+    }
+
+    private Result<(string Path, string Directory, string Root)> ResolveStagingPath(
+        AdditionId id,
+        string? relativePath,
+        AdditionCapabilityOperations operation)
+    {
+        if (!UpdatePathSafety.TryNormalizeRelativePath(relativePath, out var normalized) ||
+            !normalized.StartsWith("staging/", StringComparison.Ordinal))
+        {
+            return Result<(string, string, string)>.Fail(
+                "additions.commit_staging_invalid",
+                "暂存路径必须位于隔离工作区 staging/ 目录内。");
+        }
+
+        return ResolveWorkspace(id, normalized, operation);
+    }
+
+    private static bool TryNormalizeExtensions(
+        IReadOnlyList<string>? allowed,
+        out string[] normalized,
+        out string? error)
+    {
+        normalized = [];
+        error = null;
+        if (allowed is null || allowed.Count == 0)
+        {
+            return true;
+        }
+
+        if (allowed.Count > 16)
+        {
+            error = "允许的扩展名超过 16 个上限。";
+            return false;
+        }
+
+        var result = new List<string>();
+        foreach (var raw in allowed)
+        {
+            var candidate = (raw ?? string.Empty).Trim().TrimStart('.').ToLowerInvariant();
+            if (candidate.Length is < 1 or > 10 ||
+                !candidate.All(character => character is (>= 'a' and <= 'z') or (>= '0' and <= '9')))
+            {
+                error = $"扩展名格式无效：{raw}";
+                return false;
+            }
+
+            if (!result.Contains(candidate, StringComparer.Ordinal))
+            {
+                result.Add(candidate);
+            }
+        }
+
+        normalized = [.. result];
+        return true;
+    }
+
+    private static string SanitizeDisplayName(string? fileName)
+    {
+        if (string.IsNullOrWhiteSpace(fileName))
+        {
+            return "imported";
+        }
+
+        var name = Path.GetFileName(fileName.Replace('\\', '/'));
+        return name.Length <= 200 ? name : name[..200];
+    }
+
+    private static AdditionHostPayloadResult ArchiveFail(EclError error) =>
+        new(false, ErrorCode: error.Code, ErrorMessage: error.Message);
+
+    private static AdditionHostPayloadResult ArchiveFail(string code, string message) =>
+        new(false, ErrorCode: code, ErrorMessage: message);
 
     private Result<InstalledAddition> Authorize(
         AdditionId id,

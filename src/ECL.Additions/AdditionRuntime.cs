@@ -29,17 +29,25 @@ public sealed record ActivatedAddition(
     AdditionId Id,
     ReleaseVersion Version,
     Guid RuntimeId,
-    int ProcessId);
+    int ProcessId,
+    AdditionRuntimeMode Mode = AdditionRuntimeMode.Dedicated,
+    string? RuntimeKey = null,
+    int ActiveWorkspaces = 1,
+    AdditionIsolationLevel SandboxLevel = AdditionIsolationLevel.ProcessBoundary);
 
 /// <summary>宿主进程路径等可选运行参数；默认与 ECL 主程序位于同一目录。</summary>
-public sealed record AdditionRuntimeOptions(string? HostExecutablePath = null, TimeSpan? CommandTimeout = null);
+public sealed record AdditionRuntimeOptions(
+    string? HostExecutablePath = null,
+    TimeSpan? CommandTimeout = null,
+    AdditionSandboxOptions? SandboxOptions = null);
 
 /// <summary>
 /// 隔离 Addition 运行时（ADR 0055 §7–§9）：每个被激活的扩展在独立宿主进程中运行，通过经过
-/// 握手令牌、协议版本与帧大小校验的命名管道通信。宿主进程崩溃只影响该运行时；不会自动重启，
-/// 用户再次显式激活时才创建新的 Runtime ID 与新 IPC 会话。宿主进程不是操作系统沙箱。
+/// 握手令牌、协议版本与帧大小校验的命名管道通信。支持 Dedicated / Shared / Service 策略规划与
+/// 跨工作区引用计数、跨 Addition 事件投递与强化 Windows Job Object 限制；宿主进程崩溃只影响
+/// 该运行时且不自动重启。宿主进程不是完整 AppContainer OS 沙箱。
 /// </summary>
-public sealed class AdditionRuntime : IAsyncDisposable
+public sealed class AdditionRuntime : IAsyncDisposable, IAdditionEventDelivery
 {
     private const int MaxPayloadBytes = 64 * 1024;
 
@@ -69,11 +77,28 @@ public sealed class AdditionRuntime : IAsyncDisposable
         _capabilityManager = capabilityManager ?? new AdditionCapabilityManager(
             new AdditionGrantStore(Path.Combine(AdditionsRoot, "grants.json")));
         _broker = new AdditionResourceBroker(stateStore, _capabilityManager, AdditionsRoot, gateways);
+        _broker.SetEventDelivery(this);
     }
 
     public string AdditionsRoot { get; }
 
     public AdditionCapabilityManager CapabilityManager => _capabilityManager;
+
+    public AdditionSandboxReport? GetSandboxReport(AdditionId id) =>
+        _loaded.TryGetValue(id, out var instance) ? instance.SandboxReport : null;
+
+    public async Task DeliverAsync(
+        AdditionId additionId,
+        AdditionEvent message,
+        CancellationToken cancellationToken = default)
+    {
+        if (!_loaded.TryGetValue(additionId, out var instance) || !instance.IsAlive)
+        {
+            return;
+        }
+
+        await instance.DeliverEventAsync(message, cancellationToken).ConfigureAwait(false);
+    }
 
     public IReadOnlyList<AdditionRuntimeSnapshot> Snapshot()
     {
@@ -94,25 +119,24 @@ public sealed class AdditionRuntime : IAsyncDisposable
         }).ToArray();
     }
 
+    public Task<Result<ActivatedAddition>> ActivateAsync(
+        AdditionId id,
+        CancellationToken cancellationToken = default) =>
+        ActivateAsync(id, requirements: null, cancellationToken);
+
+    /// <summary>
+    /// 按策略激活隔离运行时（ADR 0055 §8）：未传 <paramref name="requirements"/> 时按默认 Dedicated
+    /// 模式运行；传入时经 <see cref="AdditionRuntimePolicyEvaluator"/> 校验 Shared/Service 前置条件，
+    /// Shared 模式在并发工作区上限内复用同一独立进程并递增工作区计数，Service 模式按独立后台服务运行。
+    /// </summary>
     public async Task<Result<ActivatedAddition>> ActivateAsync(
         AdditionId id,
+        AdditionRuntimeRequirements? requirements,
         CancellationToken cancellationToken = default)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (_loaded.TryGetValue(id, out var existing))
-            {
-                if (existing.IsAlive)
-                {
-                    return Result<ActivatedAddition>.Ok(existing.Activation);
-                }
-
-                // 崩溃或已退出的运行时不得复用；显式激活创建全新的 Runtime ID。
-                _loaded.Remove(id);
-                await existing.DisposeAsync().ConfigureAwait(false);
-            }
-
             var load = _stateStore.Load();
             if (load.IsCorrupt)
             {
@@ -140,6 +164,50 @@ public sealed class AdditionRuntime : IAsyncDisposable
                 return Result<ActivatedAddition>.Fail(
                     "additions.incompatible_core_api",
                     $"扩展 {id.Value} 与当前 Core API {_coreApiVersion} 不兼容。");
+            }
+
+            var effectiveRequirements = requirements ?? new AdditionRuntimeRequirements(
+                id,
+                record.CoreApiMin ?? _coreApiVersion,
+                record.CoreApiMax ?? _coreApiVersion);
+            var evaluated = AdditionRuntimePolicyEvaluator.Evaluate(effectiveRequirements, _coreApiVersion);
+            if (!evaluated.IsSuccess)
+            {
+                return Result<ActivatedAddition>.Fail(evaluated.Error!);
+            }
+
+            var plan = evaluated.Value!;
+
+            if (_loaded.TryGetValue(id, out var existing))
+            {
+                if (existing.IsAlive)
+                {
+                    if (plan.Mode == AdditionRuntimeMode.Shared && existing.Plan.Mode == AdditionRuntimeMode.Shared)
+                    {
+                        if (!existing.TryAcquireWorkspace(effectiveRequirements.MaxConcurrentWorkspaces))
+                        {
+                            return Result<ActivatedAddition>.Fail(
+                                "additions.runtime_workspace_limit",
+                                $"扩展 {id.Value} 的共享运行时并发工作区数已达上限（{effectiveRequirements.MaxConcurrentWorkspaces}）。");
+                        }
+
+                        return Result<ActivatedAddition>.Ok(existing.Activation);
+                    }
+
+                    if (requirements is not null && existing.Plan.Mode != plan.Mode)
+                    {
+                        return Result<ActivatedAddition>.Fail(
+                            "additions.runtime_mode_conflict",
+                            $"扩展 {id.Value} 已按 {existing.Plan.Mode} 模式运行，不能直接切换为 {plan.Mode}。");
+                    }
+
+                    return Result<ActivatedAddition>.Ok(existing.Activation);
+                }
+
+                // 崩溃或已退出的运行时不得复用；显式激活创建全新的 Runtime ID。
+                _loaded.Remove(id);
+                _broker.DisposeEventSubscriptions(id);
+                await existing.DisposeAsync().ConfigureAwait(false);
             }
 
             if (record.Type == AdditionType.Data)
@@ -194,6 +262,7 @@ public sealed class AdditionRuntime : IAsyncDisposable
             {
                 instance = await StartHostAsync(
                         record,
+                        plan,
                         runtimeId,
                         pipeName,
                         token,
@@ -226,11 +295,14 @@ public sealed class AdditionRuntime : IAsyncDisposable
 
                 _loaded[id] = instance;
                 _logger.LogInformation(
-                    "扩展 {Addition} {Version} 已在独立运行时 {RuntimeId}（PID {ProcessId}）加载。",
+                    "扩展 {Addition} {Version} 已在 {Mode} 运行时 {RuntimeKey}（{RuntimeId}，PID {ProcessId}，沙箱 {Sandbox}）加载。",
                     id.Value,
                     record.Version,
+                    plan.Mode,
+                    plan.RuntimeKey,
                     runtimeId,
-                    instance.Process.Id);
+                    instance.Process.Id,
+                    instance.SandboxReport.Level);
                 return Result<ActivatedAddition>.Ok(instance.Activation);
             }
             catch (OperationCanceledException)
@@ -311,6 +383,36 @@ public sealed class AdditionRuntime : IAsyncDisposable
                 response.Value.ErrorMessage ?? $"扩展命令 {command} 执行失败。");
     }
 
+    /// <summary>释放 Shared 运行时的一个工作区引用；当引用归零时关闭宿主进程（Service/Dedicated 按 Deactivate 语义处理）。</summary>
+    public async Task<Result<int>> ReleaseWorkspaceAsync(
+        AdditionId id,
+        CancellationToken cancellationToken = default)
+    {
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        try
+        {
+            if (!_loaded.TryGetValue(id, out var instance))
+            {
+                return Result<int>.Ok(0);
+            }
+
+            var remaining = instance.ReleaseWorkspace();
+            if (remaining <= 0 && instance.Plan.Mode != AdditionRuntimeMode.Service)
+            {
+                _loaded.Remove(id);
+                _broker.DisposeEventSubscriptions(id);
+                await instance.DisposeAsync().ConfigureAwait(false);
+                return Result<int>.Ok(0);
+            }
+
+            return Result<int>.Ok(remaining);
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
+
     public async Task<Result> DeactivateAsync(
         AdditionId id,
         CancellationToken cancellationToken = default)
@@ -318,6 +420,7 @@ public sealed class AdditionRuntime : IAsyncDisposable
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            _broker.DisposeEventSubscriptions(id);
             if (!_loaded.Remove(id, out var instance))
             {
                 return Result.Ok();
@@ -346,6 +449,7 @@ public sealed class AdditionRuntime : IAsyncDisposable
         try
         {
             await gate.ConfigureAwait(false);
+            _broker.DisposeEventSubscriptions();
             foreach (var instance in _loaded.Values.ToArray())
             {
                 await instance.DisposeAsync().ConfigureAwait(false);
@@ -389,6 +493,7 @@ public sealed class AdditionRuntime : IAsyncDisposable
 
     private async Task<RuntimeInstance> StartHostAsync(
         InstalledAddition record,
+        AdditionRuntimePlan plan,
         Guid runtimeId,
         string pipeName,
         string token,
@@ -434,6 +539,8 @@ public sealed class AdditionRuntime : IAsyncDisposable
         startInfo.ArgumentList.Add("--entry-assembly");
         startInfo.ArgumentList.Add(entryAssembly);
         startInfo.Environment[AdditionRuntimeProtocol.TokenEnvironmentVariable] = token;
+        startInfo.Environment["DOTNET_DbgEnableMiniDump"] = "0";
+        startInfo.Environment["DOTNET_EnableCrashReport"] = "0";
 
         var process = new Process { StartInfo = startInfo, EnableRaisingEvents = true };
         IDisposable? sandbox = null;
@@ -444,9 +551,12 @@ public sealed class AdditionRuntime : IAsyncDisposable
                 throw new InvalidOperationException("无法启动 Addition 宿主进程。");
             }
 
-            // 基础 OS 级收敛：Windows 下用 Job Object 禁止宿主脱离、限制子进程数量并在句柄关闭时终止；
-            // 这不是文件系统/网络隔离（见 ADR 0055 §9），能力强制检查仍由 Broker 执行。
-            sandbox = WindowsJobObjectProcessSandbox.TryAttach(process);
+            // 强化 Windows Job Object：限制子进程数、UI 句柄/剪贴板/桌面交互与作业内存配额，随宿主关闭自动终止；
+            // 仍非 AppContainer 或文件系统/网络 OS 沙箱（见 ADR 0055 §9），能力强制边界仍在 Broker。
+            sandbox = WindowsJobObjectProcessSandbox.TryAttach(
+                process,
+                _options.SandboxOptions ?? new AdditionSandboxOptions(),
+                out var sandboxReport);
             using var handshakeTimeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
             handshakeTimeout.CancelAfter(TimeSpan.FromSeconds(AdditionRuntimeProtocol.HandshakeTimeoutSeconds));
             await server.WaitForConnectionAsync(handshakeTimeout.Token).ConfigureAwait(false);
@@ -514,12 +624,13 @@ public sealed class AdditionRuntime : IAsyncDisposable
             var instance = new RuntimeInstance(
                 record.Id,
                 record.Version,
+                plan,
                 runtimeId,
                 process,
                 server,
-                new ActivatedAddition(record.Id, record.Version, runtimeId, process.Id),
                 _broker,
                 _logger,
+                sandboxReport,
                 sandbox);
             sandbox = null;
             instance.Start();
@@ -625,10 +736,12 @@ public sealed class AdditionRuntime : IAsyncDisposable
         private static readonly TimeSpan ShutdownTimeout = TimeSpan.FromSeconds(AdditionRuntimeProtocol.ShutdownTimeoutSeconds);
 
         private readonly ReleaseVersion _version;
+        private readonly AdditionRuntimePlan _plan;
         private readonly Process _process;
         private readonly NamedPipeServerStream _pipe;
         private readonly AdditionResourceBroker _broker;
         private readonly ILogger _logger;
+        private readonly AdditionSandboxReport _sandboxReport;
         private readonly IDisposable? _sandbox;
         private readonly SemaphoreSlim _writeGate = new(1, 1);
         private readonly SemaphoreSlim _hostRequestSlots = new(AdditionRuntimeProtocol.MaxConcurrentHostRequests, AdditionRuntimeProtocol.MaxConcurrentHostRequests);
@@ -636,6 +749,7 @@ public sealed class AdditionRuntime : IAsyncDisposable
         private readonly object _pendingLock = new();
         private readonly CancellationTokenSource _lifetime = new();
         private readonly List<string> _stderrTail = [];
+        private int _activeWorkspaces = 1;
         private int _rateWindowSecond;
         private int _rateWindowCount;
         private int _rateViolations;
@@ -648,22 +762,24 @@ public sealed class AdditionRuntime : IAsyncDisposable
         public RuntimeInstance(
             AdditionId id,
             ReleaseVersion version,
+            AdditionRuntimePlan plan,
             Guid runtimeId,
             Process process,
             NamedPipeServerStream pipe,
-            ActivatedAddition activation,
             AdditionResourceBroker broker,
             ILogger logger,
+            AdditionSandboxReport sandboxReport,
             IDisposable? sandbox = null)
         {
             Id = id;
             _version = version;
+            _plan = plan;
             RuntimeId = runtimeId;
             _process = process;
             _pipe = pipe;
-            Activation = activation;
             _broker = broker;
             _logger = logger;
+            _sandboxReport = sandboxReport;
             _sandbox = sandbox;
         }
 
@@ -671,9 +787,75 @@ public sealed class AdditionRuntime : IAsyncDisposable
 
         public Guid RuntimeId { get; }
 
+        public AdditionRuntimePlan Plan => _plan;
+
+        public AdditionSandboxReport SandboxReport => _sandboxReport;
+
         public Process Process => _process;
 
-        public ActivatedAddition Activation { get; }
+        public ActivatedAddition Activation => new(
+            Id,
+            _version,
+            RuntimeId,
+            _process.Id,
+            _plan.Mode,
+            _plan.RuntimeKey,
+            Volatile.Read(ref _activeWorkspaces),
+            _sandboxReport.Level);
+
+        public bool TryAcquireWorkspace(int maxConcurrent)
+        {
+            lock (_pendingLock)
+            {
+                if (_activeWorkspaces >= maxConcurrent)
+                {
+                    return false;
+                }
+
+                _activeWorkspaces++;
+                return true;
+            }
+        }
+
+        public int ReleaseWorkspace()
+        {
+            lock (_pendingLock)
+            {
+                if (_activeWorkspaces > 0)
+                {
+                    _activeWorkspaces--;
+                }
+
+                return _activeWorkspaces;
+            }
+        }
+
+        public async Task DeliverEventAsync(AdditionEvent message, CancellationToken cancellationToken)
+        {
+            if (!IsAlive)
+            {
+                return;
+            }
+
+            try
+            {
+                using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, _lifetime.Token);
+                await WriteFrameAsync(
+                        new AdditionRuntimeEventMessage
+                        {
+                            Topic = message.Topic,
+                            PayloadJson = message.PayloadJson,
+                            Source = message.Source?.Value,
+                            PublishedAt = message.PublishedAt,
+                        },
+                        linked.Token)
+                    .ConfigureAwait(false);
+            }
+            catch (Exception exception) when (exception is IOException or OperationCanceledException or ObjectDisposedException)
+            {
+                // 事件投递失败不回传给发布者，不阻塞 Event Bus。
+            }
+        }
 
         public CancellationToken LifetimeToken => _lifetime.Token;
 
@@ -1405,6 +1587,110 @@ public sealed class AdditionRuntime : IAsyncDisposable
                             };
                         }
 
+                    case "files.import":
+                        {
+                            var argument = DeserializeArgument<AdditionFileImportArgument>(request.ArgumentJson);
+                            var result = await _broker
+                                .ImportUserFileAsync(
+                                    Id,
+                                    argument is null
+                                        ? null
+                                        : new AdditionFileImportRequest(argument.Title, argument.AllowedExtensions, argument.MaxBytes),
+                                    _lifetime.Token)
+                                .ConfigureAwait(false);
+                            return new AdditionRuntimeHostResponseMessage
+                            {
+                                RequestId = request.RequestId,
+                                Success = result.Success,
+                                ErrorCode = result.ErrorCode,
+                                ErrorMessage = result.ErrorMessage,
+                                Payload = result.PayloadJson,
+                            };
+                        }
+
+                    case "archive.read":
+                        {
+                            var argument = DeserializeArgument<AdditionArchiveArgument>(request.ArgumentJson);
+                            var result = await _broker
+                                .ExecuteArchiveOperationAsync(Id, argument, _lifetime.Token)
+                                .ConfigureAwait(false);
+                            return new AdditionRuntimeHostResponseMessage
+                            {
+                                RequestId = request.RequestId,
+                                Success = result.Success,
+                                ErrorCode = result.ErrorCode,
+                                ErrorMessage = result.ErrorMessage,
+                                Payload = result.PayloadJson,
+                                ContentBase64 = result.Content is null ? null : Convert.ToBase64String(result.Content),
+                            };
+                        }
+
+                    case "instance.files.commit":
+                        {
+                            var argument = DeserializeArgument<AdditionInstanceCommitArgument>(request.ArgumentJson);
+                            byte[]? stagedChunk = null;
+                            if (request.ContentBase64 is not null)
+                            {
+                                var decoded = DecodeContent(request.ContentBase64);
+                                if (decoded.IsFailure)
+                                {
+                                    return ErrorResponse(request.RequestId, decoded.Error!);
+                                }
+
+                                stagedChunk = decoded.Value;
+                            }
+
+                            var result = await _broker
+                                .ExecuteInstanceCommitAsync(
+                                    Id,
+                                    argument is null
+                                        ? null
+                                        : new AdditionInstanceCommitRequest(
+                                            argument.Action,
+                                            argument.InstanceId,
+                                            argument.RelativePath,
+                                            argument.StagedRelativePath,
+                                            argument.ExpectedStagedSha256),
+                                    stagedChunk,
+                                    _lifetime.Token)
+                                .ConfigureAwait(false);
+                            return new AdditionRuntimeHostResponseMessage
+                            {
+                                RequestId = request.RequestId,
+                                Success = result.Success,
+                                ErrorCode = result.ErrorCode,
+                                ErrorMessage = result.ErrorMessage,
+                                Payload = result.PayloadJson,
+                            };
+                        }
+
+                    case "events.operation":
+                        {
+                            var argument = DeserializeArgument<AdditionEventArgument>(request.ArgumentJson);
+                            var result = await _broker
+                                .ExecuteEventOperationAsync(
+                                    Id,
+                                    argument is null
+                                        ? null
+                                        : new AdditionEventRequest(
+                                            argument.Action,
+                                            argument.Topic,
+                                            argument.TopicPrefix,
+                                            argument.SubscriptionId,
+                                            argument.Capacity,
+                                            argument.PayloadJson),
+                                    _lifetime.Token)
+                                .ConfigureAwait(false);
+                            return new AdditionRuntimeHostResponseMessage
+                            {
+                                RequestId = request.RequestId,
+                                Success = result.Success,
+                                ErrorCode = result.ErrorCode,
+                                ErrorMessage = result.ErrorMessage,
+                                Payload = result.PayloadJson,
+                            };
+                        }
+
                     default:
                         return ErrorResponse(
                             request.RequestId,
@@ -1538,6 +1824,7 @@ public sealed class AdditionRuntime : IAsyncDisposable
                 _logger.LogWarning("扩展 {Addition} 的隔离运行时终止：{Message}", Id.Value, message);
             }
 
+            _broker.DisposeEventSubscriptions(Id);
             _lifetime.Cancel();
             FailPending(message);
             try
@@ -1628,6 +1915,7 @@ public sealed class AdditionRuntime : IAsyncDisposable
             }
             finally
             {
+                _broker.DisposeEventSubscriptions(Id);
                 _lifetime.Cancel();
                 FailPending("隔离运行时已关闭。");
                 try

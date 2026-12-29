@@ -3,6 +3,7 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="clr-namespace:Ecl.App.Localization"
              xmlns:vm="clr-namespace:Ecl.App.ViewModels"
+             xmlns:views="clr-namespace:Ecl.App.Views"
              xmlns:controls="clr-namespace:Ecl.App.Controls"
              xmlns:behaviors="clr-namespace:Ecl.App.Behaviors">
     <UserControl.Resources>
@@ -104,6 +105,11 @@
                                Margin="0,4,0,0" />
                 </StackPanel>
             </Border>
+        </DataTemplate>
+
+        <!-- Native UI SDK v1.0–v1.2 真实 WPF 富媒体与 3D/地图视图宿主模板 -->
+        <DataTemplate DataType="{x:Type vm:NativeUiHostViewModel}">
+            <views:NativeUiHostView />
         </DataTemplate>
 
         <!-- 工具内容仍由工具自己的 ViewModel 与既有视图标记承载；工具中心不复制领域逻辑。 -->
@@ -443,6 +449,97 @@
                                                            Foreground="{DynamicResource MdPrimaryBrush}"
                                                            VerticalAlignment="Center" Margin="10,0,0,0" />
                                             </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- ADR 0040 离线原版计算与指令辅助工具区 -->
+                    <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Key=additions.toolkit.calc.coordTitle}" Style="{StaticResource SectionText}" />
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <TextBlock Text="X" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                                <TextBox Text="{Binding CoordXText, UpdateSourceTrigger=PropertyChanged}" Width="80" Margin="6,0,10,0" VerticalContentAlignment="Center" />
+                                <TextBlock Text="Y" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                                <TextBox Text="{Binding CoordYText, UpdateSourceTrigger=PropertyChanged}" Width="80" Margin="6,0,10,0" VerticalContentAlignment="Center" />
+                                <TextBlock Text="Z" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                                <TextBox Text="{Binding CoordZText, UpdateSourceTrigger=PropertyChanged}" Width="80" Margin="6,0,10,0" VerticalContentAlignment="Center" />
+                                <CheckBox Content="{loc:Loc Key=additions.toolkit.calc.fromNether}" IsChecked="{Binding CoordFromNether, Mode=TwoWay}"
+                                          VerticalAlignment="Center" Margin="4,0,10,0" Foreground="{DynamicResource MdOnSurfaceBrush}" />
+                                <Button Content="{loc:Loc Key=additions.toolkit.calc.run}" Command="{Binding CalculateCoordinatesCommand}" Style="{StaticResource GhostButton}" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding CoordinateResultText}" FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                       Visibility="{Binding CoordinateResultText, Converter={StaticResource StringToVisibility}}" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Key=additions.toolkit.calc.xpTitle}" Style="{StaticResource SectionText}" />
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <TextBlock Text="{loc:Loc Key=additions.toolkit.calc.xpFrom}" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                                <TextBox Text="{Binding XpFromLevelText, UpdateSourceTrigger=PropertyChanged}" Width="72" Margin="6,0,12,0" VerticalContentAlignment="Center" />
+                                <TextBlock Text="{loc:Loc Key=additions.toolkit.calc.xpTo}" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                                <TextBox Text="{Binding XpToLevelText, UpdateSourceTrigger=PropertyChanged}" Width="72" Margin="6,0,12,0" VerticalContentAlignment="Center" />
+                                <Button Content="{loc:Loc Key=additions.toolkit.calc.run}" Command="{Binding CalculateExperienceCommand}" Style="{StaticResource GhostButton}" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding XpResultText}" FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                       Visibility="{Binding XpResultText, Converter={StaticResource StringToVisibility}}" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Key=additions.toolkit.calc.anvilTitle}" Style="{StaticResource SectionText}" />
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <TextBlock Text="{loc:Loc Key=additions.toolkit.calc.anvilLeft}" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                                <TextBox Text="{Binding AnvilTargetWorkText, UpdateSourceTrigger=PropertyChanged}" Width="54" Margin="6,0,10,0" VerticalContentAlignment="Center" />
+                                <TextBlock Text="{loc:Loc Key=additions.toolkit.calc.anvilRight}" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                                <TextBox Text="{Binding AnvilSacrificeWorkText, UpdateSourceTrigger=PropertyChanged}" Width="54" Margin="6,0,10,0" VerticalContentAlignment="Center" />
+                                <TextBlock Text="{loc:Loc Key=additions.toolkit.calc.anvilBase}" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                                <TextBox Text="{Binding AnvilBaseCostText, UpdateSourceTrigger=PropertyChanged}" Width="54" Margin="6,0,10,0" VerticalContentAlignment="Center" />
+                                <CheckBox Content="{loc:Loc Key=additions.toolkit.calc.anvilRename}" IsChecked="{Binding AnvilRename, Mode=TwoWay}"
+                                          VerticalAlignment="Center" Margin="4,0,10,0" Foreground="{DynamicResource MdOnSurfaceBrush}" />
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <TextBlock Text="{loc:Loc Key=additions.toolkit.calc.anvilEnchants}" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                                <TextBox Text="{Binding AnvilEnchantmentsText, UpdateSourceTrigger=PropertyChanged}" Width="320" Margin="6,0,10,0" VerticalContentAlignment="Center" />
+                                <Button Content="{loc:Loc Key=additions.toolkit.calc.run}" Command="{Binding CalculateAnvilCommand}" Style="{StaticResource GhostButton}" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding AnvilResultText}" FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                       Visibility="{Binding AnvilResultText, Converter={StaticResource StringToVisibility}}" />
+                        </StackPanel>
+                    </Border>
+
+                    <Border Style="{StaticResource Card}" Margin="0,10,0,0">
+                        <StackPanel>
+                            <TextBlock Text="{loc:Loc Key=additions.toolkit.calc.cmdTitle}" Style="{StaticResource SectionText}" />
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <TextBlock Text="{loc:Loc Key=additions.toolkit.calc.cmdVersion}" FontSize="12" VerticalAlignment="Center" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                                <TextBox Text="{Binding CommandVersionText, UpdateSourceTrigger=PropertyChanged}" Width="110" Margin="6,0,10,0" VerticalContentAlignment="Center" />
+                                <Button Content="{loc:Loc Key=additions.toolkit.calc.cmdRefresh}" Command="{Binding RefreshCommandTemplatesCommand}" Style="{StaticResource GhostButton}" />
+                            </StackPanel>
+                            <ItemsControl ItemsSource="{Binding CommandTemplates}" Margin="0,8,0,0">
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                                                BorderBrush="{DynamicResource MdOutlineVariantBrush}"
+                                                BorderThickness="1" CornerRadius="{StaticResource MdShapeSmall}"
+                                                Padding="10,8" Margin="0,6,0,0">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Name}" FontSize="12" Style="{StaticResource EmphasisText}" />
+                                                <TextBlock Text="{Binding Syntax}" FontSize="11" FontFamily="Consolas" Margin="0,3,0,0" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding Example}" FontSize="11" FontFamily="Consolas" Margin="0,2,0,0" TextWrapping="Wrap"
+                                                           Foreground="{DynamicResource MdPrimaryBrush}" />
+                                                <TextBlock Text="{Binding VersionNote}" FontSize="11" Margin="0,3,0,0" TextWrapping="Wrap"
+                                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                                            </StackPanel>
                                         </Border>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -1319,9 +1416,23 @@
                                          Margin="8,0,0,0" VerticalContentAlignment="Center" />
                                 <Button Content="{loc:Loc Key=additions.nbt.inspect}" Command="{Binding InspectCommand}"
                                         Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" />
+                                <Button Content="{loc:Loc Key=additions.nbt.region.scan}" Command="{Binding ScanRegionCommand}"
+                                        Style="{StaticResource GhostButton}" Margin="8,0,0,0" />
                                 <ProgressBar Width="110" Height="4" Margin="12,0,0,0" IsIndeterminate="True"
                                              Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
                             </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0"
+                                        Visibility="{Binding HasRegionChunks, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Text="{loc:Loc Key=additions.nbt.region.chunkLabel}" FontSize="12"
+                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}" VerticalAlignment="Center" />
+                                <ComboBox ItemsSource="{Binding RegionChunks}" SelectedItem="{Binding SelectedRegionChunk}"
+                                          DisplayMemberPath="DisplayName" Width="340" Margin="8,0,8,0" />
+                                <Button Content="{loc:Loc Key=additions.nbt.region.inspectChunk}" Command="{Binding InspectRegionChunkCommand}"
+                                        Style="{StaticResource PrimaryButton}" />
+                            </StackPanel>
+                            <TextBlock Text="{Binding RegionSummary}" FontSize="11" Margin="0,6,0,0" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                       Visibility="{Binding RegionSummary, Converter={StaticResource StringToVisibility}}" />
                             <TextBlock Text="{Binding Summary}" FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap" />
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                                 <TextBox Text="{Binding SearchText, UpdateSourceTrigger=PropertyChanged}" Width="340"

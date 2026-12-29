@@ -64,7 +64,10 @@ public sealed class AdditionFeatureService : IAdditionFeatureService, IAsyncDisp
         IAdditionGitHubGateway github,
         IAdditionLogSessionGateway logSessions,
         IAdditionDocumentService documents,
-        IAdditionAppearanceGateway appearance)
+        IAdditionAppearanceGateway appearance,
+        IAdditionFileImportGateway? fileImport = null,
+        IAdditionArchiveGateway? archive = null,
+        IAdditionEventBus? eventBus = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(network);
@@ -94,7 +97,10 @@ public sealed class AdditionFeatureService : IAdditionFeatureService, IAsyncDisp
                 github,
                 logSessions,
                 documents,
-                appearance));
+                appearance,
+                fileImport,
+                archive ?? new HostManagedArchiveGateway(),
+                eventBus));
     }
 
     public Task<Result<AdditionFeatureState>> GetStateAsync(

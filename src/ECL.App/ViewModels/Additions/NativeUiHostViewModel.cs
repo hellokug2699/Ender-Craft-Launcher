@@ -235,6 +235,35 @@ public sealed partial class NativeUiHostViewModel : ObservableObject
                     PositionMs = node.PositionMs ?? 0,
                 });
                 break;
+
+            case "voxel3d":
+                Blocks.Add(new NativeUiHostBlock(NativeUiHostBlockKind.Voxel3D, depth)
+                {
+                    Alt = node.Alt ?? string.Empty,
+                    SizeX = node.SizeX ?? 0,
+                    SizeY = node.SizeY ?? 0,
+                    SizeZ = node.SizeZ ?? 0,
+                    Palette = node.Palette ?? [],
+                    Voxels = node.Voxels ?? [],
+                    Yaw = node.Yaw ?? 35d,
+                    Pitch = node.Pitch ?? 25d,
+                    Zoom = node.Zoom ?? 1d,
+                });
+                break;
+
+            case "mapview":
+                Blocks.Add(new NativeUiHostBlock(NativeUiHostBlockKind.MapView, depth)
+                {
+                    Width = node.Width ?? 0,
+                    Height = node.Height ?? 0,
+                    Background = node.Background,
+                    Alt = node.Alt ?? string.Empty,
+                    Zoom = node.Zoom ?? 1d,
+                    CenterX = node.CenterX ?? 0d,
+                    CenterZ = node.CenterZ ?? 0d,
+                    Tiles = node.Tiles ?? [],
+                });
+                break;
         }
     }
 }
@@ -250,6 +279,8 @@ public static class NativeUiHostBlockKind
     public const string Canvas = "canvas";
     public const string Model3D = "model3d";
     public const string Waveform = "waveform";
+    public const string Voxel3D = "voxel3d";
+    public const string MapView = "mapview";
 }
 
 public sealed partial class NativeUiHostBlock : ObservableObject
@@ -302,6 +333,23 @@ public sealed partial class NativeUiHostBlock : ObservableObject
 
     public int PositionMs { get; init; }
 
+    // Native UI v1.2 空间体素与 2D 区域地图描述符。
+    public int SizeX { get; init; }
+
+    public int SizeY { get; init; }
+
+    public int SizeZ { get; init; }
+
+    public IReadOnlyList<string> Palette { get; init; } = [];
+
+    public IReadOnlyList<NativeUiVoxel> Voxels { get; init; } = [];
+
+    public double CenterX { get; init; }
+
+    public double CenterZ { get; init; }
+
+    public IReadOnlyList<NativeUiMapTile> Tiles { get; init; } = [];
+
     [ObservableProperty]
     private string _title;
 
@@ -335,7 +383,11 @@ public sealed partial class NativeUiHostBlock : ObservableObject
 
     public bool IsWaveform => string.Equals(Kind, NativeUiHostBlockKind.Waveform, StringComparison.Ordinal);
 
-    public bool IsRichMedia => IsImage || IsCanvas || IsModel3D || IsWaveform;
+    public bool IsVoxel3D => string.Equals(Kind, NativeUiHostBlockKind.Voxel3D, StringComparison.Ordinal);
+
+    public bool IsMapView => string.Equals(Kind, NativeUiHostBlockKind.MapView, StringComparison.Ordinal);
+
+    public bool IsRichMedia => IsImage || IsCanvas || IsModel3D || IsWaveform || IsVoxel3D || IsMapView;
 
     public double Indent => Depth * 14d;
 }

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Runtime.Loader;
 using System.Text.Json;
 using Ecl.Additions;
@@ -14,8 +15,20 @@ namespace Ecl.AdditionHost;
 /// </summary>
 internal static class Program
 {
+    private const uint SemFailCriticalErrors = 0x0001;
+    private const uint SemNoGpFaultErrorBox = 0x0002;
+    private const uint SemNoOpenFileErrorBox = 0x8000;
+
+    [DllImport("kernel32.dll")]
+    private static extern uint SetErrorMode(uint mode);
+
     private static async Task<int> Main(string[] args)
     {
+        if (OperatingSystem.IsWindows())
+        {
+            SetErrorMode(SemFailCriticalErrors | SemNoGpFaultErrorBox | SemNoOpenFileErrorBox);
+        }
+
         var options = HostOptions.Parse(args);
         if (options is null)
         {
@@ -182,6 +195,42 @@ internal sealed class HostTransport : IDisposable
             if (string.Equals(type, AdditionRuntimeProtocol.HostResponseMessageType, StringComparison.Ordinal))
             {
                 CompleteHostResponse(body);
+                continue;
+            }
+
+            if (string.Equals(type, AdditionRuntimeProtocol.EventMessageType, StringComparison.Ordinal))
+            {
+                AdditionRuntimeEventMessage eventMessage;
+                try
+                {
+                    eventMessage = AdditionRuntimeFrame.Deserialize<AdditionRuntimeEventMessage>(body);
+                }
+                catch (InvalidDataException)
+                {
+                    continue;
+                }
+
+                var currentModule = module;
+                if (currentModule is IAdditionModuleEventHandler eventHandler && initialized)
+                {
+                    var delivered = new AdditionEventMessage(
+                        eventMessage.Topic,
+                        eventMessage.PayloadJson,
+                        eventMessage.Source,
+                        eventMessage.PublishedAt);
+                    _ = Task.Run(async () =>
+                    {
+                        try
+                        {
+                            await eventHandler.HandleEventAsync(delivered, context, _lifetime.Token).ConfigureAwait(false);
+                        }
+                        catch (Exception)
+                        {
+                            // 订阅事件处理异常不终止宿主主循环。
+                        }
+                    });
+                }
+
                 continue;
             }
 
@@ -787,6 +836,94 @@ internal sealed class HostTransport : IDisposable
                 AdditionRuntimeProtocol.JsonOptions);
             var call = await transport
                 .CallHostRawAsync("account.appearance.read", null, null, argument, cancellationToken)
+                .ConfigureAwait(false);
+            return new AdditionHostOperationResult(
+                call.Result.Success,
+                call.Payload,
+                call.Result.ErrorCode,
+                call.Result.ErrorMessage);
+        }
+
+        public async Task<AdditionHostOperationResult> ImportUserFileAsync(
+            AdditionFileImportRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            var argument = JsonSerializer.Serialize(
+                new AdditionFileImportArgument(request.Title, request.AllowedExtensions, request.MaxBytes),
+                AdditionRuntimeProtocol.JsonOptions);
+            var call = await transport
+                .CallHostRawAsync("files.import", null, null, argument, cancellationToken)
+                .ConfigureAwait(false);
+            return new AdditionHostOperationResult(
+                call.Result.Success,
+                call.Payload,
+                call.Result.ErrorCode,
+                call.Result.ErrorMessage);
+        }
+
+        public async Task<AdditionHostPayloadResult> ExecuteArchiveOperationAsync(
+            AdditionArchiveRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            var argument = JsonSerializer.Serialize(
+                new AdditionArchiveArgument(
+                    request.Action,
+                    request.SourceScope,
+                    request.InstanceId,
+                    request.RelativePath,
+                    request.EntryPath,
+                    request.Offset,
+                    request.Length),
+                AdditionRuntimeProtocol.JsonOptions);
+            var call = await transport
+                .CallHostRawAsync("archive.read", null, null, argument, cancellationToken)
+                .ConfigureAwait(false);
+            return new AdditionHostPayloadResult(
+                call.Result.Success,
+                call.Payload,
+                call.Result.Content,
+                call.Result.ErrorCode,
+                call.Result.ErrorMessage);
+        }
+
+        public async Task<AdditionHostOperationResult> ExecuteInstanceCommitAsync(
+            AdditionInstanceCommitRequest request,
+            byte[]? stagedChunk = null,
+            CancellationToken cancellationToken = default)
+        {
+            var argument = JsonSerializer.Serialize(
+                new AdditionInstanceCommitArgument(
+                    request.Action,
+                    request.InstanceId,
+                    request.RelativePath,
+                    request.StagedRelativePath,
+                    request.ExpectedStagedSha256),
+                AdditionRuntimeProtocol.JsonOptions);
+            var call = await transport
+                .CallHostRawAsync("instance.files.commit", null, stagedChunk, argument, cancellationToken)
+                .ConfigureAwait(false);
+            return new AdditionHostOperationResult(
+                call.Result.Success,
+                call.Payload,
+                call.Result.ErrorCode,
+                call.Result.ErrorMessage);
+        }
+
+        public async Task<AdditionHostOperationResult> ExecuteEventOperationAsync(
+            AdditionEventRequest request,
+            CancellationToken cancellationToken = default)
+        {
+            var argument = JsonSerializer.Serialize(
+                new AdditionEventArgument(
+                    request.Action,
+                    request.Topic,
+                    request.TopicPrefix,
+                    request.SubscriptionId,
+                    request.Capacity,
+                    request.PayloadJson),
+                AdditionRuntimeProtocol.JsonOptions);
+            var call = await transport
+                .CallHostRawAsync("events.operation", null, null, argument, cancellationToken)
                 .ConfigureAwait(false);
             return new AdditionHostOperationResult(
                 call.Result.Success,

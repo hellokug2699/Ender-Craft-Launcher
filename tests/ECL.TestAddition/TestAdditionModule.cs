@@ -9,8 +9,23 @@ namespace Ecl.TestAddition;
 /// 测试用最小扩展：只通过受控宿主上下文读写自己的数据目录，并写入可观察的初始化/命令标记。
 /// 它不引用启动器 UI、实例服务或任何内部对象，用于验证隔离运行时的按需加载与能力授权边界。
 /// </summary>
-public sealed class TestAdditionModule : IAdditionModule, IAdditionModuleCommandHandler
+public sealed class TestAdditionModule : IAdditionModule, IAdditionModuleCommandHandler, IAdditionModuleEventHandler
 {
+    private readonly List<AdditionEventMessage> _receivedEvents = [];
+    private readonly object _eventGate = new();
+
+    public ValueTask HandleEventAsync(
+        AdditionEventMessage message,
+        AdditionHostContext context,
+        CancellationToken cancellationToken)
+    {
+        lock (_eventGate)
+        {
+            _receivedEvents.Add(message);
+        }
+
+        return ValueTask.CompletedTask;
+    }
     public async ValueTask InitializeAsync(AdditionHostContext context, CancellationToken cancellationToken)
     {
         var content = Encoding.UTF8.GetBytes(
@@ -307,6 +322,162 @@ public sealed class TestAdditionModule : IAdditionModule, IAdditionModuleCommand
             return result.Success
                 ? new AdditionModuleCommandResult(true, result.PayloadJson)
                 : new AdditionModuleCommandResult(false, ErrorCode: result.ErrorCode, ErrorMessage: result.ErrorMessage);
+        }
+
+        if (string.Equals(command, "file-import", StringComparison.Ordinal))
+        {
+            var ext = string.IsNullOrWhiteSpace(payload) ? null : payload.Split(',', StringSplitOptions.RemoveEmptyEntries);
+            var result = await context
+                .ImportUserFileAsync(new AdditionFileImportRequest("Import", ext, 1024 * 1024), cancellationToken)
+                .ConfigureAwait(false);
+            return result.Success
+                ? new AdditionModuleCommandResult(true, result.PayloadJson)
+                : new AdditionModuleCommandResult(false, ErrorCode: result.ErrorCode, ErrorMessage: result.ErrorMessage);
+        }
+
+        if (string.Equals(command, "archive-list", StringComparison.Ordinal))
+        {
+            var parts = (payload ?? string.Empty).Split('|', 3);
+            if (parts.Length < 2)
+            {
+                return new AdditionModuleCommandResult(false, ErrorCode: "test.invalid_payload", ErrorMessage: "需要 scope|relativePath[|instanceId]");
+            }
+
+            var result = await context
+                .ExecuteArchiveOperationAsync(
+                    new AdditionArchiveRequest("list", parts[0], parts.Length > 2 ? parts[2] : null, parts[1]),
+                    cancellationToken)
+                .ConfigureAwait(false);
+            return result.Success
+                ? new AdditionModuleCommandResult(true, result.PayloadJson)
+                : new AdditionModuleCommandResult(false, ErrorCode: result.ErrorCode, ErrorMessage: result.ErrorMessage);
+        }
+
+        if (string.Equals(command, "archive-read", StringComparison.Ordinal))
+        {
+            var parts = (payload ?? string.Empty).Split('|', 5);
+            if (parts.Length < 3)
+            {
+                return new AdditionModuleCommandResult(false, ErrorCode: "test.invalid_payload", ErrorMessage: "需要 scope|relativePath|entryPath[|offset|length]");
+            }
+
+            var offset = parts.Length > 3 && long.TryParse(parts[3], out var parsedOffset) ? parsedOffset : 0;
+            var length = parts.Length > 4 && int.TryParse(parts[4], out var parsedLength) ? parsedLength : 256;
+            var result = await context
+                .ExecuteArchiveOperationAsync(
+                    new AdditionArchiveRequest("read", parts[0], null, parts[1], parts[2], offset, length),
+                    cancellationToken)
+                .ConfigureAwait(false);
+            return result.Success
+                ? new AdditionModuleCommandResult(true, $"{result.PayloadJson}|{Encoding.UTF8.GetString(result.Content ?? [])}")
+                : new AdditionModuleCommandResult(false, ErrorCode: result.ErrorCode, ErrorMessage: result.ErrorMessage);
+        }
+
+        if (string.Equals(command, "commit-stage", StringComparison.Ordinal))
+        {
+            var parts = (payload ?? string.Empty).Split('|', 2);
+            if (parts.Length != 2)
+            {
+                return new AdditionModuleCommandResult(false, ErrorCode: "test.invalid_payload", ErrorMessage: "需要 stagedRelativePath|text");
+            }
+
+            var result = await context
+                .ExecuteInstanceCommitAsync(
+                    new AdditionInstanceCommitRequest("stage", StagedRelativePath: parts[0]),
+                    Encoding.UTF8.GetBytes(parts[1]),
+                    cancellationToken)
+                .ConfigureAwait(false);
+            return result.Success
+                ? new AdditionModuleCommandResult(true, result.PayloadJson)
+                : new AdditionModuleCommandResult(false, ErrorCode: result.ErrorCode, ErrorMessage: result.ErrorMessage);
+        }
+
+        if (string.Equals(command, "commit-apply", StringComparison.Ordinal))
+        {
+            var parts = (payload ?? string.Empty).Split('|', 4);
+            if (parts.Length < 3)
+            {
+                return new AdditionModuleCommandResult(false, ErrorCode: "test.invalid_payload", ErrorMessage: "需要 instanceId|targetPath|stagedPath[|sha256]");
+            }
+
+            var result = await context
+                .ExecuteInstanceCommitAsync(
+                    new AdditionInstanceCommitRequest("commit", parts[0], parts[1], parts[2], parts.Length > 3 ? parts[3] : null),
+                    null,
+                    cancellationToken)
+                .ConfigureAwait(false);
+            return result.Success
+                ? new AdditionModuleCommandResult(true, result.PayloadJson)
+                : new AdditionModuleCommandResult(false, ErrorCode: result.ErrorCode, ErrorMessage: result.ErrorMessage);
+        }
+
+        if (string.Equals(command, "commit-delete", StringComparison.Ordinal))
+        {
+            var parts = (payload ?? string.Empty).Split('|', 2);
+            if (parts.Length != 2)
+            {
+                return new AdditionModuleCommandResult(false, ErrorCode: "test.invalid_payload", ErrorMessage: "需要 instanceId|targetPath");
+            }
+
+            var result = await context
+                .ExecuteInstanceCommitAsync(
+                    new AdditionInstanceCommitRequest("delete", parts[0], parts[1]),
+                    null,
+                    cancellationToken)
+                .ConfigureAwait(false);
+            return result.Success
+                ? new AdditionModuleCommandResult(true, result.PayloadJson)
+                : new AdditionModuleCommandResult(false, ErrorCode: result.ErrorCode, ErrorMessage: result.ErrorMessage);
+        }
+
+        if (string.Equals(command, "event-subscribe", StringComparison.Ordinal))
+        {
+            var result = await context
+                .ExecuteEventOperationAsync(
+                    new AdditionEventRequest("subscribe", TopicPrefix: payload ?? string.Empty),
+                    cancellationToken)
+                .ConfigureAwait(false);
+            return result.Success
+                ? new AdditionModuleCommandResult(true, result.PayloadJson)
+                : new AdditionModuleCommandResult(false, ErrorCode: result.ErrorCode, ErrorMessage: result.ErrorMessage);
+        }
+
+        if (string.Equals(command, "event-publish", StringComparison.Ordinal))
+        {
+            var parts = (payload ?? string.Empty).Split('|', 2);
+            var result = await context
+                .ExecuteEventOperationAsync(
+                    new AdditionEventRequest("publish", Topic: parts[0], PayloadJson: parts.Length > 1 ? parts[1] : null),
+                    cancellationToken)
+                .ConfigureAwait(false);
+            return result.Success
+                ? new AdditionModuleCommandResult(true, result.PayloadJson)
+                : new AdditionModuleCommandResult(false, ErrorCode: result.ErrorCode, ErrorMessage: result.ErrorMessage);
+        }
+
+        if (string.Equals(command, "event-unsubscribe", StringComparison.Ordinal))
+        {
+            var result = await context
+                .ExecuteEventOperationAsync(
+                    new AdditionEventRequest("unsubscribe", SubscriptionId: payload ?? string.Empty),
+                    cancellationToken)
+                .ConfigureAwait(false);
+            return result.Success
+                ? new AdditionModuleCommandResult(true, result.PayloadJson)
+                : new AdditionModuleCommandResult(false, ErrorCode: result.ErrorCode, ErrorMessage: result.ErrorMessage);
+        }
+
+        if (string.Equals(command, "event-received", StringComparison.Ordinal))
+        {
+            AdditionEventMessage[] snapshot;
+            lock (_eventGate)
+            {
+                snapshot = [.. _receivedEvents];
+            }
+
+            return new AdditionModuleCommandResult(
+                true,
+                System.Text.Json.JsonSerializer.Serialize(snapshot, AdditionRuntimeProtocol.JsonOptions));
         }
 
         if (string.Equals(command, "crash", StringComparison.Ordinal))

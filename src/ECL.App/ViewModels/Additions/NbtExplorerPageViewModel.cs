@@ -51,6 +51,8 @@ public sealed partial class NbtExplorerPageViewModel : ObservableObject
 
     public ObservableCollection<NbtNodeRow> Nodes { get; } = [];
 
+    public ObservableCollection<NbtRegionChunkRow> RegionChunks { get; } = [];
+
     public IReadOnlyList<NbtEditTypeOption> EditTypes { get; } =
     [
         new("String"),
@@ -113,9 +115,17 @@ public sealed partial class NbtExplorerPageViewModel : ObservableObject
     [ObservableProperty]
     private bool _confirmEdit;
 
+    [ObservableProperty]
+    private NbtRegionChunkRow? _selectedRegionChunk;
+
+    [ObservableProperty]
+    private string _regionSummary = string.Empty;
+
     public bool HasNodes => Nodes.Count > 0;
 
     public bool ShowNoNodes => !HasNodes;
+
+    public bool HasRegionChunks => RegionChunks.Count > 0;
 
     public async Task ActivateAsync()
     {
@@ -226,6 +236,169 @@ public sealed partial class NbtExplorerPageViewModel : ObservableObject
             }
 
             _allNodes.Clear();
+            foreach (var node in root.GetProperty("nodes").EnumerateArray())
+            {
+                _allNodes.Add(new NbtNodeRow(
+                    node.GetProperty("path").GetString() ?? string.Empty,
+                    node.GetProperty("name").GetString() ?? string.Empty,
+                    node.GetProperty("type").GetString() ?? string.Empty,
+                    node.GetProperty("value").GetString() ?? string.Empty,
+                    node.GetProperty("depth").GetInt32()));
+            }
+
+            var total = summary.GetProperty("totalNodes").GetInt32();
+            var returned = summary.GetProperty("returnedNodes").GetInt32();
+            var truncated = summary.GetProperty("truncated").GetBoolean();
+            Summary = truncated
+                ? _localizer.Get("additions.nbt.summary.truncated", total, returned)
+                : _localizer.Get("additions.nbt.summary", total);
+            ApplyFilter();
+            _lastInspectSucceeded = true;
+            Status = _localizer.Get("additions.nbt.status.completed", _allNodes.Count);
+        }
+        catch (Exception exception) when (exception is IOException
+            or InvalidOperationException
+            or JsonException
+            or UnauthorizedAccessException
+            or KeyNotFoundException)
+        {
+            Status = _localizer.Get("additions.nbt.status.failed", exception.Message);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ScanRegionAsync()
+    {
+        if (!IsReady)
+        {
+            Status = _localizer.Get("additions.page.notReadyAction");
+            return;
+        }
+
+        if (SelectedInstance is null)
+        {
+            Status = _localizer.Get("instances.selectFirst");
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(RelativePath))
+        {
+            Status = _localizer.Get("additions.nbt.status.failed", _localizer.Get("additions.nbt.path.empty"));
+            return;
+        }
+
+        IsBusy = true;
+        RegionChunks.Clear();
+        SelectedRegionChunk = null;
+        RegionSummary = string.Empty;
+        RaiseFlags();
+        Status = _localizer.Get("additions.nbt.region.scanning");
+        try
+        {
+            var payload = JsonSerializer.Serialize(
+                new
+                {
+                    instanceId = SelectedInstance.Id,
+                    relativePath = RelativePath.Trim().Replace('\\', '/'),
+                },
+                EclJson.Default);
+            var result = await _additions
+                .ExecuteCommandAsync(NbtAdditionId, "region-chunks", payload)
+                .ConfigureAwait(true);
+            if (!result.IsSuccess)
+            {
+                Status = _localizer.Get("additions.nbt.region.failed", result.Error?.Message ?? "error");
+                return;
+            }
+
+            using var document = JsonDocument.Parse(result.Value ?? string.Empty);
+            var root = document.RootElement;
+            foreach (var chunk in root.GetProperty("chunks").EnumerateArray())
+            {
+                var localX = chunk.GetProperty("localX").GetInt32();
+                var localZ = chunk.GetProperty("localZ").GetInt32();
+                int? chunkX = chunk.TryGetProperty("chunkX", out var cx) && cx.ValueKind == JsonValueKind.Number ? cx.GetInt32() : null;
+                int? chunkZ = chunk.TryGetProperty("chunkZ", out var cz) && cz.ValueKind == JsonValueKind.Number ? cz.GetInt32() : null;
+                var byteLength = chunk.GetProperty("byteLength").GetInt64();
+                RegionChunks.Add(new NbtRegionChunkRow(localX, localZ, chunkX, chunkZ, byteLength));
+            }
+
+            SelectedRegionChunk = RegionChunks.FirstOrDefault();
+            RegionSummary = _localizer.Get("additions.nbt.region.summary", RegionChunks.Count);
+            Status = RegionSummary;
+            RaiseFlags();
+        }
+        catch (Exception exception) when (exception is IOException
+            or InvalidOperationException
+            or JsonException
+            or UnauthorizedAccessException
+            or KeyNotFoundException)
+        {
+            Status = _localizer.Get("additions.nbt.region.failed", exception.Message);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task InspectRegionChunkAsync()
+    {
+        if (!IsReady)
+        {
+            Status = _localizer.Get("additions.page.notReadyAction");
+            return;
+        }
+
+        if (SelectedInstance is null)
+        {
+            Status = _localizer.Get("instances.selectFirst");
+            return;
+        }
+
+        if (SelectedRegionChunk is null)
+        {
+            Status = _localizer.Get("additions.nbt.region.selectChunk");
+            return;
+        }
+
+        IsBusy = true;
+        _lastInspectSucceeded = false;
+        _lastSha256 = null;
+        _allNodes.Clear();
+        Nodes.Clear();
+        Summary = string.Empty;
+        RaiseFlags();
+        Status = _localizer.Get("additions.nbt.status.running");
+        try
+        {
+            var payload = JsonSerializer.Serialize(
+                new
+                {
+                    instanceId = SelectedInstance.Id,
+                    relativePath = RelativePath.Trim().Replace('\\', '/'),
+                    localX = SelectedRegionChunk.LocalX,
+                    localZ = SelectedRegionChunk.LocalZ,
+                    maxNodes = 500,
+                },
+                EclJson.Default);
+            var result = await _additions
+                .ExecuteCommandAsync(NbtAdditionId, "region-chunk-inspect", payload)
+                .ConfigureAwait(true);
+            if (!result.IsSuccess)
+            {
+                Status = _localizer.Get("additions.nbt.status.failed", result.Error?.Message ?? "error");
+                return;
+            }
+
+            using var document = JsonDocument.Parse(result.Value ?? string.Empty);
+            var root = document.RootElement;
+            var summary = root.GetProperty("summary");
             foreach (var node in root.GetProperty("nodes").EnumerateArray())
             {
                 _allNodes.Add(new NbtNodeRow(
@@ -430,6 +603,9 @@ public sealed partial class NbtExplorerPageViewModel : ObservableObject
     {
         _allNodes.Clear();
         Nodes.Clear();
+        RegionChunks.Clear();
+        SelectedRegionChunk = null;
+        RegionSummary = string.Empty;
         Summary = string.Empty;
         RaiseFlags();
     }
@@ -438,6 +614,7 @@ public sealed partial class NbtExplorerPageViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(HasNodes));
         OnPropertyChanged(nameof(ShowNoNodes));
+        OnPropertyChanged(nameof(HasRegionChunks));
     }
 }
 
@@ -446,7 +623,18 @@ public sealed record NbtNodeRow(string Path, string Name, string Type, string Va
     public string IndentedPath => $"{new string(' ', Math.Min(Depth, 12) * 2)}{Name}";
 }
 
+public sealed record NbtRegionChunkRow(int LocalX, int LocalZ, int? ChunkX, int? ChunkZ, long ByteLength)
+{
+    public string DisplayName => ChunkX is { } cx && ChunkZ is { } cz
+        ? $"Chunk ({cx}, {cz}) · local ({LocalX}, {LocalZ}) · {ByteLength:N0} B"
+        : $"Local ({LocalX}, {LocalZ}) · {ByteLength:N0} B";
+
+    public override string ToString() => DisplayName;
+}
+
 public sealed record NbtEditTypeOption(string Type)
 {
     public string Label => Type;
+
+    public override string ToString() => Label;
 }

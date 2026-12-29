@@ -26,6 +26,7 @@ public enum AdditionCapabilityTargetKind
     HttpsOrigin,
     AdditionId,
     ProfilerBackend,
+    EventTopic,
 }
 
 /// <summary>
@@ -65,6 +66,11 @@ public static class AdditionCapabilityCatalog
     public const string TempWorkspaceWrite = "ecl.additions.temp-workspace.write";
     public const string DocumentEdit = "ecl.documents.edit";
     public const string AccountAppearanceRead = "ecl.account.appearance.read";
+    public const string FileImport = "ecl.additions.file.import";
+    public const string ArchiveRead = "ecl.additions.archive.read";
+    public const string InstanceTransactionWrite = "ecl.instance.files.transaction.write";
+    public const string EventsPublish = "ecl.events.publish";
+    public const string EventsSubscribe = "ecl.events.subscribe";
     public const string ProfilerSession = "ecl.instance.profiler.session";
     public const string InstanceLogSessionRead = "ecl.instance.log-session.read";
     public const string GitHubAuthorizedRead = "ecl.github.authorized.read";
@@ -278,6 +284,63 @@ public static class AdditionCapabilityCatalog
             "1.0.0",
             "扩展在 3D 外观查看或本地衣柜展示账户当前皮肤时读取只读外观。",
             Revocable: true),
+        new AdditionCapabilityDefinition(
+            FileImport,
+            "1.0.0",
+            "请求用户选择本地文件并受控导入",
+            "由宿主显示受控文件选择对话框，按用户明确选择读取有界字节并暂存到该扩展隔离临时工作区；只向扩展返回工作区相对路径、大小与哈希，不暴露绝对路径或目录浏览权限。",
+            "additions/workspaces/<addition-id>/imports",
+            AdditionCapabilityOperations.Execute,
+            "files.import",
+            "1.0.0",
+            "用户主动导入本地 PNG 皮肤、投影文件或其他扩展支持的资源时调用。",
+            Revocable: true),
+        new AdditionCapabilityDefinition(
+            ArchiveRead,
+            "1.0.0",
+            "安全读取受控 ZIP 归档条目",
+            "列举或分块读取受管理实例内或扩展隔离临时工作区中 ZIP 归档的条目；宿主校验 zip-slip、条目数量、解压尺寸与压缩比，不返回绝对路径。",
+            "ecl-managed-instances/game-directory/files + additions/workspaces/<addition-id>/",
+            AdditionCapabilityOperations.Read,
+            "archive.read",
+            "1.0.0",
+            "扩展分析资源包、投影归档或实例内 ZIP 内容时读取经过安全校验的条目。",
+            Revocable: true),
+        new AdditionCapabilityDefinition(
+            InstanceTransactionWrite,
+            "1.0.0",
+            "经实例事务提交受控大文件",
+            "将先在隔离临时工作区分块暂存的大文件经实例引擎事务提交到受管理实例内；事务提供并发前置检查、快照与恢复，不直接改写实例文件，来源哈希与文件大小均受限。",
+            "ecl-managed-instances/game-directory/files",
+            AdditionCapabilityOperations.Write | AdditionCapabilityOperations.Create | AdditionCapabilityOperations.Delete,
+            "instance.files.commit",
+            "1.0.0",
+            "用户确认后对 Region 或大型世界文件执行受控替换时使用。",
+            Revocable: true),
+        new AdditionCapabilityDefinition(
+            EventsPublish,
+            "1.0.0",
+            "发布自身命名空间事件",
+            "经 ECL Event Bus 发布 addition.<addition-id>.* 命名空间的受控事件；负载必须为 ≤32 KiB 的 JSON，不承载大文件或二进制，不冒充 ECL 系统事件。",
+            "addition.<addition-id>.*",
+            AdditionCapabilityOperations.Execute,
+            "events.publish",
+            "1.0.0",
+            "扩展向订阅方通知自身工作区状态变化或可复用结果标识时使用。",
+            Revocable: true),
+        new AdditionCapabilityDefinition(
+            EventsSubscribe,
+            "1.0.0",
+            "订阅获准的事件主题",
+            "经 ECL Event Bus 订阅清单 targets 显式登记的主题前缀；每订阅者有界队列与 DropOldest 背压，不能绕过授权监听其他扩展或系统内部事件。",
+            "清单 targets 声明的事件主题前缀",
+            AdditionCapabilityOperations.Read,
+            "events.subscribe",
+            "1.0.0",
+            "扩展需要响应已获准的 ECL 工作区事件或自身命名空间事件时使用。",
+            Revocable: true,
+            RequiresTargets: true,
+            TargetKind: AdditionCapabilityTargetKind.EventTopic),
     ];
 
     public static IReadOnlyList<AdditionCapabilityDefinition> Supported => Definitions;
@@ -404,6 +467,26 @@ public static class AdditionCapabilityCatalog
                     continue;
                 }
 
+                if (definition.TargetKind == AdditionCapabilityTargetKind.EventTopic)
+                {
+                    var topicPrefix = target?.Trim().ToLowerInvariant() ?? string.Empty;
+                    if (!AdditionEventBus.IsValidTopic(topicPrefix) || topicPrefix.Contains('*'))
+                    {
+                        return Result<AdditionCapabilityDefinition>.Fail(
+                            "additions.capability_target_invalid",
+                            $"能力 {declaration.Id} 的目标必须是有效的事件主题前缀：{target}");
+                    }
+
+                    if (!seenTargets.Add(topicPrefix))
+                    {
+                        return Result<AdditionCapabilityDefinition>.Fail(
+                            "additions.capability_target_duplicate",
+                            $"能力 {declaration.Id} 声明了重复主题：{topicPrefix}");
+                    }
+
+                    continue;
+                }
+
                 if (!TryNormalizeHttpsOrigin(target, out var origin))
                 {
                     return Result<AdditionCapabilityDefinition>.Fail(
@@ -482,6 +565,37 @@ public static class AdditionCapabilityCatalog
             string.Equals(candidate, normalized, StringComparison.Ordinal));
     }
 
+    /// <summary>
+    /// 检查订阅事件主题是否落在声明 targets 内，且只允许自身命名空间或显式批准的 ECL 系统命名空间（ADR 0055 §10）。
+    /// </summary>
+    public static bool IsEventTopicAllowed(AdditionCapabilityDeclaration declaration, AdditionId caller, string? topicPrefix)
+    {
+        ArgumentNullException.ThrowIfNull(declaration);
+        var normalized = topicPrefix?.Trim().ToLowerInvariant() ?? string.Empty;
+        if (!AdditionEventBus.IsValidTopic(normalized))
+        {
+            return false;
+        }
+
+        var ownNamespace = $"addition.{caller.Value}";
+        var isAllowedNamespace =
+            string.Equals(normalized, ownNamespace, StringComparison.Ordinal) ||
+            normalized.StartsWith(ownNamespace + ".", StringComparison.Ordinal) ||
+            normalized is "ecl.workspace" or "ecl.minecraft" or "ecl.resource" or "ecl.diagnostics" ||
+            normalized.StartsWith("ecl.workspace.", StringComparison.Ordinal) ||
+            normalized.StartsWith("ecl.minecraft.", StringComparison.Ordinal) ||
+            normalized.StartsWith("ecl.resource.", StringComparison.Ordinal) ||
+            normalized.StartsWith("ecl.diagnostics.", StringComparison.Ordinal);
+        if (!isAllowedNamespace)
+        {
+            return false;
+        }
+
+        return (declaration.Targets ?? []).Any(item =>
+            string.Equals(item?.Trim().ToLowerInvariant(), normalized, StringComparison.Ordinal) ||
+            normalized.StartsWith((item?.Trim().ToLowerInvariant() ?? string.Empty) + ".", StringComparison.Ordinal));
+    }
+
     private static bool TryNormalizeProfilerBackendId(string? value, out string backendId)
     {
         backendId = value?.Trim().ToLowerInvariant() ?? string.Empty;
@@ -517,6 +631,7 @@ public static class AdditionCapabilityCatalog
         AdditionCapabilityTargetKind.AdditionId => target?.Trim() ?? string.Empty,
         AdditionCapabilityTargetKind.ProfilerBackend =>
             TryNormalizeProfilerBackendId(target, out var backendId) ? backendId : target,
+        AdditionCapabilityTargetKind.EventTopic => target?.Trim().ToLowerInvariant() ?? string.Empty,
         _ => TryNormalizeHttpsOrigin(target, out var origin) ? origin : target,
     };
 

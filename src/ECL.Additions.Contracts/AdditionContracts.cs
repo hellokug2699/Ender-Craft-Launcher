@@ -219,6 +219,54 @@ public sealed record AdditionHostDocumentResult(
     string? ErrorCode = null,
     string? ErrorMessage = null);
 
+/// <summary>宿主受控二进制/元数据组合结果（归档条目读取等）。</summary>
+public sealed record AdditionHostPayloadResult(
+    bool Success,
+    string? PayloadJson = null,
+    byte[]? Content = null,
+    string? ErrorCode = null,
+    string? ErrorMessage = null);
+
+/// <summary>用户文件选择/导入请求；宿主弹窗与文件读取完全由宿主完成，扩展只收到暂存后的相对路径与元数据。</summary>
+public sealed record AdditionFileImportRequest(
+    string? Title = null,
+    IReadOnlyList<string>? AllowedExtensions = null,
+    int MaxBytes = 0);
+
+/// <summary>受控归档操作（list / read）；来源仅限实例文件或扩展临时工作区，条目路径由宿主规范化。</summary>
+public sealed record AdditionArchiveRequest(
+    string Action,
+    string SourceScope,
+    string? InstanceId = null,
+    string? RelativePath = null,
+    string? EntryPath = null,
+    long Offset = 0,
+    int Length = 0);
+
+/// <summary>实例受控事务写入（stage / commit）：大文件先分块暂存在隔离工作区，再经实例事务提交并提供来源哈希与并发检查。</summary>
+public sealed record AdditionInstanceCommitRequest(
+    string Action,
+    string? InstanceId = null,
+    string? RelativePath = null,
+    string? StagedRelativePath = null,
+    string? ExpectedStagedSha256 = null);
+
+/// <summary>经宿主 Event Bus 投递的受控事件；不含大文件或二进制内容。</summary>
+public sealed record AdditionEventMessage(
+    string Topic,
+    string? PayloadJson,
+    string? Source,
+    DateTimeOffset PublishedAt);
+
+/// <summary>Event Bus 操作（publish / subscribe / unsubscribe）。订阅前缀必须经清单 targets 授权。</summary>
+public sealed record AdditionEventRequest(
+    string Action,
+    string? Topic = null,
+    string? TopicPrefix = null,
+    string? SubscriptionId = null,
+    int Capacity = 64,
+    string? PayloadJson = null);
+
 /// <summary>由运行时实现的最小宿主 API；隔离宿主进程只能通过 IPC 调用它。</summary>
 public interface IAdditionHostOperations
 {
@@ -349,6 +397,38 @@ public interface IAdditionHostOperations
     Task<AdditionHostOperationResult> ReadAccountAppearanceAsync(
         string? accountId = null,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 用户显式选择本地文件后由宿主有界读取并暂存到扩展隔离临时工作区；扩展不获得绝对路径。
+    /// </summary>
+    Task<AdditionHostOperationResult> ImportUserFileAsync(
+        AdditionFileImportRequest request,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>安全列举或分块读取 ZIP 归档条目（zip-slip、条目数、尺寸与压缩比均由宿主校验）。</summary>
+    Task<AdditionHostPayloadResult> ExecuteArchiveOperationAsync(
+        AdditionArchiveRequest request,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>大文件先 stage 到隔离工作区，再经实例事务提交（并发检查/快照/恢复由实例引擎负责）。</summary>
+    Task<AdditionHostOperationResult> ExecuteInstanceCommitAsync(
+        AdditionInstanceCommitRequest request,
+        byte[]? stagedChunk = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>发布自身命名空间事件、订阅获准主题前缀或取消订阅（ADR 0055 §10）。</summary>
+    Task<AdditionHostOperationResult> ExecuteEventOperationAsync(
+        AdditionEventRequest request,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>可选事件处理器：隔离宿主接收经 ECL Event Bus 授权投递的事件，不能直连其他 Addition。</summary>
+public interface IAdditionModuleEventHandler
+{
+    ValueTask HandleEventAsync(
+        AdditionEventMessage message,
+        AdditionHostContext context,
+        CancellationToken cancellationToken);
 }
 
 public sealed class AdditionHostContext
@@ -500,6 +580,27 @@ public sealed class AdditionHostContext
         string? accountId = null,
         CancellationToken cancellationToken = default) =>
         _operations.ReadAccountAppearanceAsync(accountId, cancellationToken);
+
+    public Task<AdditionHostOperationResult> ImportUserFileAsync(
+        AdditionFileImportRequest request,
+        CancellationToken cancellationToken = default) =>
+        _operations.ImportUserFileAsync(request, cancellationToken);
+
+    public Task<AdditionHostPayloadResult> ExecuteArchiveOperationAsync(
+        AdditionArchiveRequest request,
+        CancellationToken cancellationToken = default) =>
+        _operations.ExecuteArchiveOperationAsync(request, cancellationToken);
+
+    public Task<AdditionHostOperationResult> ExecuteInstanceCommitAsync(
+        AdditionInstanceCommitRequest request,
+        byte[]? stagedChunk = null,
+        CancellationToken cancellationToken = default) =>
+        _operations.ExecuteInstanceCommitAsync(request, stagedChunk, cancellationToken);
+
+    public Task<AdditionHostOperationResult> ExecuteEventOperationAsync(
+        AdditionEventRequest request,
+        CancellationToken cancellationToken = default) =>
+        _operations.ExecuteEventOperationAsync(request, cancellationToken);
 }
 
 /// <summary>
@@ -515,6 +616,7 @@ public static class AdditionRuntimeProtocol
     public const string HostResponseMessageType = "hostResponse";
     public const string CommandMessageType = "command";
     public const string CommandResponseMessageType = "commandResponse";
+    public const string EventMessageType = "event";
     public const string TokenEnvironmentVariable = "ECL_ADDITION_RUNTIME_TOKEN";
 
     public const int MaxFrameBytes = 2 * 1024 * 1024;

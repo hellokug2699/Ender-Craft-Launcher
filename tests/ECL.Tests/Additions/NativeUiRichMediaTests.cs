@@ -118,11 +118,17 @@ public sealed class NativeUiRichMediaTests
     {
         var latest = NativeUiSdk.Negotiate();
         Assert.True(latest.IsSuccess);
-        Assert.Equal("1.1.0", latest.Value!.ApiVersion);
+        Assert.Equal("1.2.0", latest.Value!.ApiVersion);
         Assert.Contains("model3d", latest.Value.NodeTypes);
-        Assert.Equal(NativeUiSdk.RichMediaNodeTypes, latest.Value.RichMediaViews);
+        Assert.Contains("voxel3d", latest.Value.NodeTypes);
+        Assert.Contains("mapview", latest.Value.NodeTypes);
         Assert.Equal(NativeUiSdk.MaxDocumentBytes, latest.Value.MaxDocumentBytes);
         Assert.Equal(NativeUiSdk.MaxImageBytes, latest.Value.MaxImageBytes);
+
+        var richVersion = NativeUiSdk.Negotiate("1.1.0");
+        Assert.True(richVersion.IsSuccess);
+        Assert.Equal(NativeUiSdk.RichMediaNodeTypes, richVersion.Value!.RichMediaViews);
+        Assert.DoesNotContain("voxel3d", richVersion.Value.NodeTypes);
 
         var baseVersion = NativeUiSdk.Negotiate("1.0.0");
         Assert.True(baseVersion.IsSuccess);
@@ -130,6 +136,51 @@ public sealed class NativeUiRichMediaTests
         Assert.Empty(baseVersion.Value.RichMediaViews);
 
         Assert.Equal("additions.native_ui_api_unsupported", NativeUiSdk.Negotiate("2.0.0").Error?.Code);
+    }
+
+    [Fact]
+    public void SpatialVersionAcceptsBoundedVoxel3DAndMapViewAndRejectsInEarlierVersions()
+    {
+        var spatialDoc = $$"""
+            {"type":"page","title":"Spatial","apiVersion":"1.2.0","children":[
+              {"type":"voxel3d","id":"schem","sizeX":4,"sizeY":3,"sizeZ":4,"palette":["#44aa44","#888888"],"voxels":[[0,0,0,0],[1,0,0,1]],"caption":"Demo","yaw":45,"pitch":20,"zoom":1.2},
+              {"type":"mapview","id":"worldmap","width":512,"height":512,"background":"#111827","caption":"Overworld","zoom":1.5,"centerX":0,"centerZ":0,"tiles":[
+                {"x":0,"z":0,"label":"r.0.0","color":"#22c55e","selected":true},
+                {"x":1,"z":0,"label":"r.1.0","image":"data:image/png;base64,{{OnePixelPng}}","selected":false}
+              ]}
+            ]}
+            """;
+
+        var parsed = NativeUiValidator.Validate(spatialDoc);
+        Assert.True(parsed.IsSuccess, parsed.Error?.ToString());
+        Assert.Equal("1.2.0", parsed.Value!.ApiVersion);
+        Assert.Equal(2, parsed.Value.Children.Count);
+
+        var voxel = parsed.Value.Children[0];
+        Assert.Equal("voxel3d", voxel.Type);
+        Assert.Equal(4, voxel.SizeX);
+        Assert.Equal(2, voxel.Palette!.Count);
+        Assert.Equal(2, voxel.Voxels!.Count);
+
+        var map = parsed.Value.Children[1];
+        Assert.Equal("mapview", map.Type);
+        Assert.Equal(2, map.Tiles!.Count);
+        Assert.True(map.Tiles[0].Selected);
+
+        // 1.1.0 文档不允许使用 1.2.0 空间节点。
+        var wrongVersion = NativeUiValidator.Validate(
+            """{"type":"page","title":"Old","apiVersion":"1.1.0","children":[{"type":"voxel3d","sizeX":2,"sizeY":2,"sizeZ":2,"palette":["#ffffff"],"voxels":[]}]}""");
+        Assert.Equal("additions.native_ui_invalid", wrongVersion.Error?.Code);
+
+        // 越界体素与非法调色板索引被拒绝。
+        var outOfBounds = NativeUiValidator.Validate(
+            """{"type":"page","title":"Bad","apiVersion":"1.2.0","children":[{"type":"voxel3d","sizeX":2,"sizeY":2,"sizeZ":2,"palette":["#ffffff"],"voxels":[[2,0,0,0]]}]}""");
+        Assert.Equal("additions.native_ui_invalid", outOfBounds.Error?.Code);
+
+        // mapview 瓦片不允许外部 URL。
+        var unsafeTile = NativeUiValidator.Validate(
+            """{"type":"page","title":"Bad","apiVersion":"1.2.0","children":[{"type":"mapview","width":100,"height":100,"tiles":[{"x":0,"z":0,"image":"https://example.com/t.png"}]}]}""");
+        Assert.Equal("additions.native_ui_invalid", unsafeTile.Error?.Code);
     }
 
     [Fact]

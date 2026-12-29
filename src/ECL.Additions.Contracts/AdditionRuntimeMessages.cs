@@ -94,6 +94,19 @@ public sealed class AdditionRuntimeCommandResponseMessage
     public string? ErrorMessage { get; init; }
 }
 
+public sealed class AdditionRuntimeEventMessage
+{
+    public string Type { get; init; } = AdditionRuntimeProtocol.EventMessageType;
+
+    public string Topic { get; init; } = string.Empty;
+
+    public string? PayloadJson { get; init; }
+
+    public string? Source { get; init; }
+
+    public DateTimeOffset PublishedAt { get; init; }
+}
+
 public sealed record AdditionHttpRequestArgument(
     string Method,
     string Url,
@@ -123,6 +136,35 @@ public sealed record AdditionDocumentArgument(
     int Length = 0);
 
 public sealed record AdditionAppearanceArgument(string? AccountId = null);
+
+public sealed record AdditionFileImportArgument(
+    string? Title = null,
+    IReadOnlyList<string>? AllowedExtensions = null,
+    int MaxBytes = 0);
+
+public sealed record AdditionArchiveArgument(
+    string Action,
+    string SourceScope,
+    string? InstanceId = null,
+    string? RelativePath = null,
+    string? EntryPath = null,
+    long Offset = 0,
+    int Length = 0);
+
+public sealed record AdditionInstanceCommitArgument(
+    string Action,
+    string? InstanceId = null,
+    string? RelativePath = null,
+    string? StagedRelativePath = null,
+    string? ExpectedStagedSha256 = null);
+
+public sealed record AdditionEventArgument(
+    string Action,
+    string? Topic = null,
+    string? TopicPrefix = null,
+    string? SubscriptionId = null,
+    int Capacity = 64,
+    string? PayloadJson = null);
 
 public sealed record AdditionDirectoryListingPayload(
     IReadOnlyList<AdditionHostDirectoryEntry> Entries,

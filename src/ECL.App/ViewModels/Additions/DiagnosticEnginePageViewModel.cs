@@ -808,14 +808,20 @@ public sealed partial class DiagnosticEnginePageViewModel : ObservableObject
     };
 }
 
-public sealed record DiagnosticInputModeOption(string Key, string DisplayName);
+public sealed record DiagnosticInputModeOption(string Key, string DisplayName)
+{
+    public override string ToString() => DisplayName;
+}
 
 public sealed record DiagnosticSessionOption(
     string SessionId,
     string InstanceId,
     string DisplayName,
     string StateText,
-    string IsolationText);
+    string IsolationText)
+{
+    public override string ToString() => DisplayName;
+}
 
 public sealed record DiagnosticSessionSourceOption(
     string SourceKind,
@@ -823,4 +829,7 @@ public sealed record DiagnosticSessionSourceOption(
     string DisplayName,
     string Ownership,
     string? Warning,
-    bool IsEvidence);
+    bool IsEvidence)
+{
+    public override string ToString() => DisplayName;
+}

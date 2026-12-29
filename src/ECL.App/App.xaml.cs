@@ -212,6 +212,9 @@ public partial class App : Application
                 new HostManagedAppearanceGateway(
                     provider.GetRequiredService<IAccountService>(),
                     provider.GetRequiredService<IAccountAppearanceService>()));
+            services.AddSingleton<IAdditionFileImportGateway>(provider =>
+                new HostManagedFileImportGateway(provider.GetRequiredService<Dispatcher>()));
+            services.AddSingleton<IAdditionArchiveGateway, HostManagedArchiveGateway>();
             // 平台基础服务：宿主事件总线、文档会话服务（含保存事务/冲突/恢复）与原生界面宿主。
             services.AddSingleton<Ecl.Additions.IAdditionEventBus, Ecl.Additions.AdditionEventBus>();
             services.AddSingleton<Ecl.Additions.IAdditionDocumentService>(provider =>

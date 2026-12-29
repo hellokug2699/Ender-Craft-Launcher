@@ -23,6 +23,18 @@ public sealed record NativeUiCanvasPrimitive(
     string? Text = null,
     double? Size = null);
 
+/// <summary>Native UI v1.2 只读体素预览单个体素坐标与调色板索引。</summary>
+public sealed record NativeUiVoxel(int X, int Y, int Z, int ColorIndex);
+
+/// <summary>Native UI v1.2 只读地图瓦片描述符（世界/Region 坐标、颜色或内联 PNG 与选中态）。</summary>
+public sealed record NativeUiMapTile(
+    int X,
+    int Z,
+    string? Label = null,
+    string? Color = null,
+    string? Image = null,
+    bool Selected = false);
+
 /// <summary>Native UI SDK 节点：由宿主校验并映射为原生控件，Addition 不能注入任意 XAML/WebView/脚本。</summary>
 public sealed record NativeUiNode(
     string Type,
@@ -48,7 +60,15 @@ public sealed record NativeUiNode(
     double? Zoom = null,
     IReadOnlyList<double>? Peaks = null,
     int? DurationMs = null,
-    int? PositionMs = null);
+    int? PositionMs = null,
+    int? SizeX = null,
+    int? SizeY = null,
+    int? SizeZ = null,
+    IReadOnlyList<string>? Palette = null,
+    IReadOnlyList<NativeUiVoxel>? Voxels = null,
+    IReadOnlyList<NativeUiMapTile>? Tiles = null,
+    double? CenterX = null,
+    double? CenterZ = null);
 
 /// <summary>Native UI SDK 文档：单个 page 根、协商后的 API 版本与有界原生组件树。</summary>
 public sealed record NativeUiDocument(
@@ -75,7 +95,10 @@ public static class NativeUiSdk
     /// <summary>富媒体协议版本：在基础组件上增加 image/canvas/model3d/waveform 只读视图描述符。</summary>
     public const string RichMediaApiVersion = "1.1.0";
 
-    public const string ApiVersion = RichMediaApiVersion;
+    /// <summary>空间与地图视图协议版本：在 1.1.0 上增加 voxel3d 与 mapview 只读视图描述符。</summary>
+    public const string SpatialApiVersion = "1.2.0";
+
+    public const string ApiVersion = SpatialApiVersion;
     public const int MaxDocumentBytes = 512 * 1024;
     public const int MaxNodes = 300;
     public const int MaxDepth = 10;
@@ -92,8 +115,12 @@ public static class NativeUiSdk
     public const int MaxCanvasDimension = 4096;
     public const int MaxCanvasTextLength = 200;
     public const int MaxWaveformPeaks = 2048;
+    public const int MaxVoxelDimension = 64;
+    public const int MaxVoxelPalette = 256;
+    public const int MaxVoxelsPerNode = 16_384;
+    public const int MaxMapTiles = 64;
 
-    public static IReadOnlyList<string> SupportedApiVersions { get; } = [BaseApiVersion, RichMediaApiVersion];
+    public static IReadOnlyList<string> SupportedApiVersions { get; } = [BaseApiVersion, RichMediaApiVersion, SpatialApiVersion];
 
     public static IReadOnlyList<string> BaseNodeTypes { get; } =
         ["page", "section", "text", "list", "input", "button"];
@@ -101,8 +128,11 @@ public static class NativeUiSdk
     public static IReadOnlyList<string> RichMediaNodeTypes { get; } =
         ["image", "canvas", "model3d", "waveform"];
 
+    public static IReadOnlyList<string> SpatialNodeTypes { get; } =
+        ["voxel3d", "mapview"];
+
     public static IReadOnlyList<string> SupportedNodeTypes { get; } =
-        [.. BaseNodeTypes, .. RichMediaNodeTypes];
+        [.. BaseNodeTypes, .. RichMediaNodeTypes, .. SpatialNodeTypes];
 
     public static bool IsSupportedApiVersion(string? apiVersion) =>
         !string.IsNullOrWhiteSpace(apiVersion) &&
@@ -124,9 +154,24 @@ public static class NativeUiSdk
                 $"不支持的 Native UI API 版本：{requestedApiVersion}");
         }
 
-        var baseVersion = string.Equals(version, BaseApiVersion, StringComparison.Ordinal);
-        var nodeTypes = baseVersion ? BaseNodeTypes : SupportedNodeTypes;
-        IReadOnlyList<string> richViews = baseVersion ? [] : RichMediaNodeTypes;
+        IReadOnlyList<string> nodeTypes;
+        IReadOnlyList<string> richViews;
+        if (string.Equals(version, BaseApiVersion, StringComparison.Ordinal))
+        {
+            nodeTypes = BaseNodeTypes;
+            richViews = [];
+        }
+        else if (string.Equals(version, RichMediaApiVersion, StringComparison.Ordinal))
+        {
+            nodeTypes = [.. BaseNodeTypes, .. RichMediaNodeTypes];
+            richViews = RichMediaNodeTypes;
+        }
+        else
+        {
+            nodeTypes = SupportedNodeTypes;
+            richViews = [.. RichMediaNodeTypes, .. SpatialNodeTypes];
+        }
+
         return Result<NativeUiCapabilities>.Ok(new NativeUiCapabilities(
             version,
             nodeTypes,
@@ -273,7 +318,8 @@ public static class NativeUiValidator
             var type = typeElement.GetString() ?? string.Empty;
             var baseAllowed = type is "section" or "text" or "list" or "input" or "button";
             var richAllowed = context.AllowsRichMedia && type is "image" or "canvas" or "model3d" or "waveform";
-            if (!baseAllowed && !richAllowed)
+            var spatialAllowed = context.AllowsSpatial && type is "voxel3d" or "mapview";
+            if (!baseAllowed && !richAllowed && !spatialAllowed)
             {
                 error = $"不支持的原生组件类型（或当前 API 版本 {context.ApiVersion} 不支持）：{type}";
                 return null;
@@ -475,6 +521,79 @@ public static class NativeUiValidator
                             Peaks: peaks,
                             DurationMs: durationMs,
                             PositionMs: positionMs ?? 0));
+                        break;
+                    }
+
+                case "voxel3d":
+                    {
+                        if (!TryReadInt(child, "sizeX", 1, NativeUiSdk.MaxVoxelDimension, required: true, out var sizeX, out error) ||
+                            !TryReadInt(child, "sizeY", 1, NativeUiSdk.MaxVoxelDimension, required: true, out var sizeY, out error) ||
+                            !TryReadInt(child, "sizeZ", 1, NativeUiSdk.MaxVoxelDimension, required: true, out var sizeZ, out error) ||
+                            !TryReadOptionalString(child, "caption", NativeUiSdk.MaxLabelLength, out var caption, out error) ||
+                            !TryReadOptionalNumber(child, "yaw", -360d, 360d, out var yaw, out error) ||
+                            !TryReadOptionalNumber(child, "pitch", -90d, 90d, out var pitch, out error) ||
+                            !TryReadOptionalNumber(child, "zoom", 0.25d, 4d, out var zoom, out error))
+                        {
+                            return null;
+                        }
+
+                        var palette = ParsePalette(child, out error);
+                        if (palette is null)
+                        {
+                            return null;
+                        }
+
+                        var voxels = ParseVoxels(child, sizeX!.Value, sizeY!.Value, sizeZ!.Value, palette.Count, out error);
+                        if (voxels is null)
+                        {
+                            return null;
+                        }
+
+                        children.Add(new NativeUiNode(
+                            "voxel3d",
+                            Id: id,
+                            Alt: caption,
+                            SizeX: sizeX,
+                            SizeY: sizeY,
+                            SizeZ: sizeZ,
+                            Palette: palette,
+                            Voxels: voxels,
+                            Yaw: yaw ?? 35d,
+                            Pitch: pitch ?? 25d,
+                            Zoom: zoom ?? 1d));
+                        break;
+                    }
+
+                case "mapview":
+                    {
+                        if (!TryReadInt(child, "width", 1, NativeUiSdk.MaxCanvasDimension, required: true, out var mapWidth, out error) ||
+                            !TryReadInt(child, "height", 1, NativeUiSdk.MaxCanvasDimension, required: true, out var mapHeight, out error) ||
+                            !TryReadOptionalColor(child, "background", out var mapBackground, out error) ||
+                            !TryReadOptionalString(child, "caption", NativeUiSdk.MaxLabelLength, out var mapCaption, out error) ||
+                            !TryReadOptionalNumber(child, "zoom", 0.25d, 8d, out var mapZoom, out error) ||
+                            !TryReadOptionalNumber(child, "centerX", -1_000_000d, 1_000_000d, out var centerX, out error) ||
+                            !TryReadOptionalNumber(child, "centerZ", -1_000_000d, 1_000_000d, out var centerZ, out error))
+                        {
+                            return null;
+                        }
+
+                        var tiles = ParseMapTiles(child, context, out error);
+                        if (tiles is null)
+                        {
+                            return null;
+                        }
+
+                        children.Add(new NativeUiNode(
+                            "mapview",
+                            Id: id,
+                            Width: mapWidth,
+                            Height: mapHeight,
+                            Background: mapBackground,
+                            Alt: mapCaption,
+                            Zoom: mapZoom ?? 1d,
+                            CenterX: centerX ?? 0d,
+                            CenterZ: centerZ ?? 0d,
+                            Tiles: tiles));
                         break;
                     }
             }
@@ -680,6 +799,155 @@ public static class NativeUiValidator
         return peaks;
     }
 
+    private static IReadOnlyList<string>? ParsePalette(JsonElement node, out string? error)
+    {
+        error = null;
+        if (!node.TryGetProperty("palette", out var element) || element.ValueKind != JsonValueKind.Array)
+        {
+            error = "voxel3d 节点必须包含 palette 颜色数组。";
+            return null;
+        }
+
+        var colors = new List<string>();
+        foreach (var item in element.EnumerateArray())
+        {
+            if (item.ValueKind != JsonValueKind.String || item.GetString() is not { } color || !IsValidColor(color))
+            {
+                error = "voxel3d.palette 只能包含 #RRGGBB 或 #RRGGBBAA 颜色字符串。";
+                return null;
+            }
+
+            if (colors.Count >= NativeUiSdk.MaxVoxelPalette)
+            {
+                error = $"voxel3d.palette 超过 {NativeUiSdk.MaxVoxelPalette} 项上限。";
+                return null;
+            }
+
+            colors.Add(color);
+        }
+
+        if (colors.Count == 0)
+        {
+            error = "voxel3d.palette 至少需要 1 个颜色。";
+            return null;
+        }
+
+        return colors;
+    }
+
+    private static IReadOnlyList<NativeUiVoxel>? ParseVoxels(
+        JsonElement node,
+        int sizeX,
+        int sizeY,
+        int sizeZ,
+        int paletteCount,
+        out string? error)
+    {
+        error = null;
+        if (!node.TryGetProperty("voxels", out var element) || element.ValueKind != JsonValueKind.Array)
+        {
+            error = "voxel3d 节点必须包含 voxels 数组。";
+            return null;
+        }
+
+        var voxels = new List<NativeUiVoxel>();
+        foreach (var item in element.EnumerateArray())
+        {
+            if (voxels.Count >= NativeUiSdk.MaxVoxelsPerNode)
+            {
+                error = $"voxel3d.voxels 超过 {NativeUiSdk.MaxVoxelsPerNode} 个体素上限。";
+                return null;
+            }
+
+            if (item.ValueKind != JsonValueKind.Array || item.GetArrayLength() != 4)
+            {
+                error = "voxel3d.voxels 每项必须是 [x, y, z, colorIndex] 四元组。";
+                return null;
+            }
+
+            if (!item[0].TryGetInt32(out var x) || x < 0 || x >= sizeX ||
+                !item[1].TryGetInt32(out var y) || y < 0 || y >= sizeY ||
+                !item[2].TryGetInt32(out var z) || z < 0 || z >= sizeZ ||
+                !item[3].TryGetInt32(out var colorIndex) || colorIndex < 0 || colorIndex >= paletteCount)
+            {
+                error = "voxel3d.voxels 坐标或调色板索引越界。";
+                return null;
+            }
+
+            voxels.Add(new NativeUiVoxel(x, y, z, colorIndex));
+        }
+
+        return voxels;
+    }
+
+    private static IReadOnlyList<NativeUiMapTile>? ParseMapTiles(
+        JsonElement node,
+        ValidationContext context,
+        out string? error)
+    {
+        error = null;
+        if (!node.TryGetProperty("tiles", out var element) || element.ValueKind != JsonValueKind.Array)
+        {
+            error = "mapview 节点必须包含 tiles 数组。";
+            return null;
+        }
+
+        var tiles = new List<NativeUiMapTile>();
+        foreach (var item in element.EnumerateArray())
+        {
+            if (tiles.Count >= NativeUiSdk.MaxMapTiles)
+            {
+                error = $"mapview.tiles 超过 {NativeUiSdk.MaxMapTiles} 块瓦片上限。";
+                return null;
+            }
+
+            if (item.ValueKind != JsonValueKind.Object)
+            {
+                error = "mapview.tiles 每项必须是对象。";
+                return null;
+            }
+
+            foreach (var property in item.EnumerateObject())
+            {
+                if (property.Name is not ("x" or "z" or "label" or "color" or "image" or "selected"))
+                {
+                    error = $"mapview.tile 包含不支持的属性：{property.Name}";
+                    return null;
+                }
+            }
+
+            if (!TryReadInt(item, "x", -1_000_000, 1_000_000, required: true, out var x, out error) ||
+                !TryReadInt(item, "z", -1_000_000, 1_000_000, required: true, out var z, out error) ||
+                !TryReadOptionalString(item, "label", 64, out var label, out error) ||
+                !TryReadOptionalColor(item, "color", out var color, out error) ||
+                !TryReadOptionalString(item, "image", NativeUiSdk.MaxImageBytes * 2, out var image, out error))
+            {
+                return null;
+            }
+
+            if (image is not null && !TryDecodeDataImage(image, PngMediaTypes, context, out error))
+            {
+                return null;
+            }
+
+            var selected = false;
+            if (item.TryGetProperty("selected", out var selectedElement))
+            {
+                if (selectedElement.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
+                {
+                    error = "mapview.tile.selected 必须是布尔值。";
+                    return null;
+                }
+
+                selected = selectedElement.GetBoolean();
+            }
+
+            tiles.Add(new NativeUiMapTile(x!.Value, z!.Value, label, color, image, selected));
+        }
+
+        return tiles;
+    }
+
     private static bool TryValidateProperties(JsonElement node, string type, out string? error)
     {
         error = null;
@@ -697,6 +965,8 @@ public static class NativeUiValidator
                 "canvas" => property.Name is "type" or "id" or "width" or "height" or "background" or "primitives",
                 "model3d" => property.Name is "type" or "id" or "kind" or "variant" or "texture" or "caption" or "yaw" or "pitch" or "zoom",
                 "waveform" => property.Name is "type" or "id" or "peaks" or "durationMs" or "positionMs" or "label",
+                "voxel3d" => property.Name is "type" or "id" or "sizeX" or "sizeY" or "sizeZ" or "palette" or "voxels" or "caption" or "yaw" or "pitch" or "zoom",
+                "mapview" => property.Name is "type" or "id" or "width" or "height" or "background" or "caption" or "zoom" or "centerX" or "centerZ" or "tiles",
                 _ => false,
             };
             if (!allowed)
@@ -1006,7 +1276,12 @@ public static class NativeUiValidator
     {
         public string ApiVersion { get; } = apiVersion;
 
-        public bool AllowsRichMedia => string.Equals(ApiVersion, NativeUiSdk.RichMediaApiVersion, StringComparison.Ordinal);
+        public bool AllowsRichMedia =>
+            string.Equals(ApiVersion, NativeUiSdk.RichMediaApiVersion, StringComparison.Ordinal) ||
+            string.Equals(ApiVersion, NativeUiSdk.SpatialApiVersion, StringComparison.Ordinal);
+
+        public bool AllowsSpatial =>
+            string.Equals(ApiVersion, NativeUiSdk.SpatialApiVersion, StringComparison.Ordinal);
 
         public int NodeCount { get; set; }
 

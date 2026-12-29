@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 using System.Collections.Concurrent;
+using System.IO.Compression;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
@@ -94,6 +95,29 @@ public sealed record AdditionInstanceDirectoryListing(
     IReadOnlyList<AdditionInstanceDirectoryEntry> Entries,
     bool Truncated);
 
+public sealed record AdditionInstanceCommitResult(
+    string TransactionId,
+    string Sha256,
+    long Size);
+
+public sealed record AdditionImportedFile(
+    byte[] Content,
+    string? SuggestedFileName,
+    string? Extension);
+
+public sealed record AdditionArchiveEntryInfo(
+    string Name,
+    string RelativePath,
+    bool IsDirectory,
+    long Size,
+    long CompressedSize,
+    DateTimeOffset ModifiedAtUtc);
+
+public sealed record AdditionArchiveEntrySlice(
+    byte[] Content,
+    long TotalBytes,
+    long Offset);
+
 public interface IAdditionInstanceGateway
 {
     Task<Result<IReadOnlyList<AdditionInstanceSummary>>> ListAsync(CancellationToken cancellationToken = default);
@@ -115,6 +139,29 @@ public interface IAdditionInstanceGateway
         string relativePath,
         int maxEntries,
         CancellationToken cancellationToken = default);
+
+    /// <summary>仅宿主侧解析实例文件的绝对路径供归档网关使用；绝不向扩展返回路径。</summary>
+    Task<Result<string>> ResolveFilePathAsync(
+        string instanceId,
+        string relativePath,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result<string>.Fail("additions.gateway_unavailable", "实例网关不支持路径解析。"));
+
+    /// <summary>经实例事务提交已暂存的大文件；来源哈希与实例前置并发检查由事务服务执行。</summary>
+    Task<Result<AdditionInstanceCommitResult>> CommitStagedFileAsync(
+        string instanceId,
+        string relativePath,
+        string stagedAbsolutePath,
+        string expectedStagedSha256,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result<AdditionInstanceCommitResult>.Fail("additions.gateway_unavailable", "实例网关不支持大文件事务提交。"));
+
+    /// <summary>经实例事务删除受管理实例内的单个文件（支持并发前置检查与恢复）。</summary>
+    Task<Result<string>> DeleteFileByTransactionAsync(
+        string instanceId,
+        string relativePath,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result<string>.Fail("additions.gateway_unavailable", "实例网关不支持事务删除。"));
 
     Task<Result> WriteFileAsync(
         string instanceId,
@@ -167,6 +214,7 @@ public static class AdditionCredentialOperations
 {
     public const string AccountSummary = "account.summary";
     public const string AccountList = "account.list";
+    public const string AccountCapabilities = "account.capabilities";
 
     /// <summary>完整白名单；未列出的操作一律由宿主拒绝，不回退、不探测。</summary>
     public static IReadOnlyDictionary<string, AdditionCredentialOperationInfo> Supported { get; } =
@@ -174,7 +222,38 @@ public static class AdditionCredentialOperations
         {
             [AccountSummary] = new(AccountSummary, "读取默认账户的脱敏摘要（ID、名称、类型、UUID）；不返回任何令牌。"),
             [AccountList] = new(AccountList, "列出本机账户的脱敏摘要（ID、名称、类型、UUID）；不返回任何令牌。"),
+            [AccountCapabilities] = new(AccountCapabilities, "读取默认账户按 ADR 0070 界定的脱敏能力边界（只读/写入支持状态）；不返回任何令牌或认证地址。"),
         };
+}
+
+/// <summary>宿主向隔离 Addition 进程投递授权事件的接口；由 AdditionRuntime 实现。</summary>
+public interface IAdditionEventDelivery
+{
+    Task DeliverAsync(AdditionId additionId, AdditionEvent message, CancellationToken cancellationToken = default);
+}
+
+/// <summary>宿主受控的用户文件选择网关：由宿主弹窗、用户明确选择并读取有界字节，不向扩展暴露绝对路径。</summary>
+public interface IAdditionFileImportGateway
+{
+    Task<Result<AdditionImportedFile>> ImportAsync(
+        AdditionId caller,
+        string? title,
+        IReadOnlyList<string>? allowedExtensions,
+        int maxBytes,
+        CancellationToken cancellationToken = default);
+}
+
+/// <summary>受控 ZIP 归档读取网关：宿主解析路径并实施 zip-slip、条目数、尺寸与压缩比限制。</summary>
+public interface IAdditionArchiveGateway
+{
+    Task<Result<string>> ListAsync(string sourceAbsolutePath, CancellationToken cancellationToken = default);
+
+    Task<Result<AdditionArchiveEntrySlice>> ReadEntryAsync(
+        string sourceAbsolutePath,
+        string normalizedEntryPath,
+        long offset,
+        int length,
+        CancellationToken cancellationToken = default);
 }
 
 /// <summary>只读账户外观网关：复用 Core 账户认证上下文与外观读取服务，只返回状态、来源、模型与皮肤 PNG。</summary>
@@ -234,7 +313,11 @@ public sealed record AdditionRuntimeGateways(
     IAdditionGitHubGateway? GitHub = null,
     IAdditionLogSessionGateway? LogSessions = null,
     IAdditionDocumentService? Documents = null,
-    IAdditionAppearanceGateway? Appearance = null);
+    IAdditionAppearanceGateway? Appearance = null,
+    IAdditionFileImportGateway? FileImport = null,
+    IAdditionArchiveGateway? Archive = null,
+    IAdditionEventBus? EventBus = null,
+    IAdditionEventDelivery? EventDelivery = null);
 
 /// <summary>
 /// 使用既有下载代理配置的 HTTPS 网关。不跟随跳转（避免静默跳到未声明来源），
@@ -597,6 +680,114 @@ public sealed class HostManagedInstanceGateway(
         }
     }
 
+    public async Task<Result<string>> ResolveFilePathAsync(
+        string instanceId,
+        string relativePath,
+        CancellationToken cancellationToken = default)
+    {
+        if (!AppPaths.IsValidInstanceId(instanceId))
+        {
+            return Result<string>.Fail("additions.instance_id_invalid", "实例 ID 无效。");
+        }
+
+        var opened = await fileAccess.OpenAsync(instanceId, cancellationToken).ConfigureAwait(false);
+        if (!opened.IsSuccess)
+        {
+            return Result<string>.Fail(opened.Error!);
+        }
+
+        try
+        {
+            return Result<string>.Ok(opened.Value!.Resolve(relativePath));
+        }
+        catch (InstancePathException exception)
+        {
+            return Result<string>.Fail("additions.instance_path_invalid", exception.Message);
+        }
+    }
+
+    public async Task<Result<AdditionInstanceCommitResult>> CommitStagedFileAsync(
+        string instanceId,
+        string relativePath,
+        string stagedAbsolutePath,
+        string expectedStagedSha256,
+        CancellationToken cancellationToken = default)
+    {
+        if (!AppPaths.IsValidInstanceId(instanceId))
+        {
+            return Result<AdditionInstanceCommitResult>.Fail("additions.instance_id_invalid", "实例 ID 无效。");
+        }
+
+        if (!string.IsNullOrWhiteSpace(expectedStagedSha256) &&
+            !Ecl.Deployment.UpdateHash.IsSha256(expectedStagedSha256))
+        {
+            return Result<AdditionInstanceCommitResult>.Fail("additions.commit_hash_invalid", "暂存文件期望哈希无效。");
+        }
+
+        try
+        {
+            if (!File.Exists(stagedAbsolutePath))
+            {
+                return Result<AdditionInstanceCommitResult>.Fail("additions.commit_stage_missing", "暂存文件不存在。");
+            }
+
+            var stagedBytes = await File.ReadAllBytesAsync(stagedAbsolutePath, cancellationToken).ConfigureAwait(false);
+            var actualSha = Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(stagedBytes));
+            if (!string.IsNullOrWhiteSpace(expectedStagedSha256) &&
+                !string.Equals(actualSha, expectedStagedSha256, StringComparison.OrdinalIgnoreCase))
+            {
+                return Result<AdditionInstanceCommitResult>.Fail("additions.commit_hash_mismatch", "暂存文件内容与期望哈希不一致。");
+            }
+
+            var plan = new InstanceChangePlan(
+                [InstanceChangeOperation.CopyFrom(relativePath, stagedAbsolutePath, actualSha)],
+                "Addition 受控事务提交");
+            var committed = await transactions.ExecuteAsync(instanceId, plan, cancellationToken).ConfigureAwait(false);
+            if (!committed.IsSuccess)
+            {
+                return Result<AdditionInstanceCommitResult>.Fail(committed.Error!);
+            }
+
+            return Result<AdditionInstanceCommitResult>.Ok(new AdditionInstanceCommitResult(
+                committed.Value!.TransactionId,
+                actualSha,
+                stagedBytes.LongLength));
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InstancePathException)
+        {
+            return Result<AdditionInstanceCommitResult>.Fail(
+                "additions.commit_failed",
+                "经实例事务提交暂存文件失败。",
+                exception.Message);
+        }
+    }
+
+    public async Task<Result<string>> DeleteFileByTransactionAsync(
+        string instanceId,
+        string relativePath,
+        CancellationToken cancellationToken = default)
+    {
+        if (!AppPaths.IsValidInstanceId(instanceId))
+        {
+            return Result<string>.Fail("additions.instance_id_invalid", "实例 ID 无效。");
+        }
+
+        try
+        {
+            var plan = new InstanceChangePlan(
+                [InstanceChangeOperation.Delete(relativePath)],
+                "Addition 受控事务删除");
+            var deleted = await transactions.ExecuteAsync(instanceId, plan, cancellationToken).ConfigureAwait(false);
+            return deleted.IsSuccess
+                ? Result<string>.Ok(deleted.Value!.TransactionId)
+                : Result<string>.Fail(deleted.Error!);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or InstancePathException)
+        {
+            return Result<string>.Fail("additions.commit_failed", "经实例事务删除文件失败。", exception.Message);
+        }
+    }
+
     public async Task<Result> WriteFileAsync(
         string instanceId,
         string relativePath,
@@ -662,6 +853,7 @@ public sealed class HostManagedCredentialGateway(IAccountService accounts) : IAd
             {
                 AdditionCredentialOperations.AccountSummary => await GetAccountSummaryAsync(cancellationToken).ConfigureAwait(false),
                 AdditionCredentialOperations.AccountList => await GetAccountListAsync(cancellationToken).ConfigureAwait(false),
+                AdditionCredentialOperations.AccountCapabilities => await GetAccountCapabilitiesAsync(cancellationToken).ConfigureAwait(false),
                 _ => Result<string>.Fail("additions.credential_operation_denied", $"凭据代理不支持操作：{operation}"),
             };
         }
@@ -689,6 +881,34 @@ public sealed class HostManagedCredentialGateway(IAccountService accounts) : IAd
         {
             accounts = list.Select(Sanitize).ToArray(),
             count = list.Count,
+        }));
+    }
+
+    private async Task<Result<string>> GetAccountCapabilitiesAsync(CancellationToken cancellationToken)
+    {
+        var account = await accounts.GetDefaultAccountAsync(cancellationToken).ConfigureAwait(false);
+        if (account is null)
+        {
+            return Result<string>.Fail("additions.credential_no_account", "当前没有默认账户。");
+        }
+
+        // ADR 0070：第三方账户始终仅只读，忽略 uploadableTextures；Microsoft 写入在逐项验证前一律关闭。
+        var (canReadAppearance, canAssociateWardrobe, note) = account.Type switch
+        {
+            AccountType.Microsoft => (true, false, "Microsoft 账户仅开放只读外观查看；写入与披风需逐项实机验证后另行开放。"),
+            AccountType.ThirdParty => (true, false, "第三方账户仅支持只读当前外观，禁止衣柜关联与任何写入操作。"),
+            _ => (false, true, "离线账户无上游外观，可使用本地衣柜整理自有皮肤资源。"),
+        };
+        return Result<string>.Ok(JsonSerializer.Serialize(new
+        {
+            id = account.Id,
+            name = account.Name,
+            type = account.Type.ToString(),
+            canReadAppearance,
+            canWriteAppearance = false,
+            canManageCapes = false,
+            canAssociateWardrobe,
+            note,
         }));
     }
 
@@ -1611,5 +1831,220 @@ public sealed class HostManagedLogSessionGateway(
         var fullDirectory = Path.TrimEndingDirectorySeparator(Path.GetFullPath(directory));
         var fullPath = Path.GetFullPath(path);
         return fullPath.StartsWith(fullDirectory + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+    }
+}
+
+/// <summary>
+/// 受控 ZIP 归档读取网关（ADR 0055 §11）：宿主解析归档绝对路径，强制校验 zip-slip、条目数、
+/// 单条目/总解压尺寸与压缩比；只返回相对条目路径和有界内容分块，不向扩展暴露宿主路径。
+/// </summary>
+public sealed class HostManagedArchiveGateway : IAdditionArchiveGateway
+{
+    public const int MaxEntries = 2000;
+    public const int MaxEntryBytes = 16 * 1024 * 1024;
+    public const long MaxTotalUncompressedBytes = 64L * 1024 * 1024;
+    public const int MaxCompressionRatio = 100;
+
+    public Task<Result<string>> ListAsync(string sourceAbsolutePath, CancellationToken cancellationToken = default)
+    {
+        try
+        {
+            using var stream = OpenArchive(sourceAbsolutePath);
+            using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false);
+            if (archive.Entries.Count > MaxEntries)
+            {
+                return Task.FromResult(Result<string>.Fail("archive.too_many_entries", $"归档条目超过 {MaxEntries} 个上限。"));
+            }
+
+            long total = 0;
+            var entries = new List<AdditionArchiveEntryInfo>(archive.Entries.Count);
+            foreach (var entry in archive.Entries)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!TryNormalizeEntryPath(entry.FullName, out var normalized))
+                {
+                    return Task.FromResult(Result<string>.Fail("archive.unsafe_entry", $"归档包含不安全条目路径：{entry.FullName}"));
+                }
+
+                if (entry.Length > MaxEntryBytes)
+                {
+                    return Task.FromResult(Result<string>.Fail("archive.entry_too_large", $"归档条目超出 {MaxEntryBytes} 字节上限：{normalized}"));
+                }
+
+                total += entry.Length;
+                if (total > MaxTotalUncompressedBytes)
+                {
+                    return Task.FromResult(Result<string>.Fail("archive.total_too_large", $"归档解压总量超出 {MaxTotalUncompressedBytes} 字节上限。"));
+                }
+
+                if (entry.Length > 0 && entry.CompressedLength > 0 &&
+                    entry.Length / entry.CompressedLength > MaxCompressionRatio)
+                {
+                    return Task.FromResult(Result<string>.Fail("archive.ratio_exceeded", $"归档条目压缩比异常：{normalized}"));
+                }
+
+                entries.Add(new AdditionArchiveEntryInfo(
+                    Path.GetFileName(normalized),
+                    normalized,
+                    entry.Length == 0 && entry.FullName.EndsWith('/'),
+                    entry.Length,
+                    entry.CompressedLength,
+                    new DateTimeOffset(entry.LastWriteTime.UtcDateTime)));
+            }
+
+            entries.Sort((left, right) => StringComparer.OrdinalIgnoreCase.Compare(left.RelativePath, right.RelativePath));
+            return Task.FromResult(Result<string>.Ok(JsonSerializer.Serialize(
+                new { entries = entries, truncated = false },
+                AdditionRuntimeProtocol.JsonOptions)));
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            return Task.FromResult(Result<string>.Fail(
+                "archive.corrupt",
+                "归档无法安全读取。",
+                exception.Message));
+        }
+    }
+
+    public async Task<Result<AdditionArchiveEntrySlice>> ReadEntryAsync(
+        string sourceAbsolutePath,
+        string normalizedEntryPath,
+        long offset,
+        int length,
+        CancellationToken cancellationToken = default)
+    {
+        if (offset < 0 || length is < 1 or > AdditionResourceBroker.MaxInstanceStreamChunkBytes ||
+            !TryNormalizeEntryPath(normalizedEntryPath, out var entryPath))
+        {
+            return Result<AdditionArchiveEntrySlice>.Fail("archive.slice_invalid", "归档条目读取参数无效。");
+        }
+
+        try
+        {
+            using var stream = OpenArchive(sourceAbsolutePath);
+            using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false);
+            if (archive.Entries.Count > MaxEntries)
+            {
+                return Result<AdditionArchiveEntrySlice>.Fail("archive.too_many_entries", "归档条目数量超出上限。");
+            }
+
+            var entry = archive.Entries.FirstOrDefault(item =>
+                TryNormalizeEntryPath(item.FullName, out var normalized) &&
+                string.Equals(normalized, entryPath, StringComparison.Ordinal));
+            if (entry is null)
+            {
+                return Result<AdditionArchiveEntrySlice>.Fail("archive.entry_missing", "归档条目不存在。");
+            }
+
+            if (entry.Length > MaxEntryBytes)
+            {
+                return Result<AdditionArchiveEntrySlice>.Fail("archive.entry_too_large", "归档条目超出大小上限。");
+            }
+
+            if (offset > entry.Length)
+            {
+                return Result<AdditionArchiveEntrySlice>.Fail("archive.slice_invalid", "读取偏移超出条目长度。");
+            }
+
+            var toRead = (int)Math.Min(length, entry.Length - offset);
+            var buffer = new byte[toRead];
+            var read = 0;
+            long actualDecompressed = 0;
+            await using (var content = entry.Open())
+            {
+                if (offset > 0)
+                {
+                    var skipped = 0L;
+                    var skipBuffer = new byte[8192];
+                    while (skipped < offset)
+                    {
+                        var skip = await content.ReadAsync(skipBuffer.AsMemory(0, (int)Math.Min(skipBuffer.Length, offset - skipped)), cancellationToken)
+                            .ConfigureAwait(false);
+                        if (skip == 0)
+                        {
+                            break;
+                        }
+
+                        skipped += skip;
+                        actualDecompressed += skip;
+                        if (actualDecompressed > MaxEntryBytes)
+                        {
+                            return Result<AdditionArchiveEntrySlice>.Fail("archive.entry_too_large", "归档条目实际解压长度超出上限。");
+                        }
+                    }
+                }
+
+                while (read < toRead)
+                {
+                    var count = await content.ReadAsync(buffer.AsMemory(read, toRead - read), cancellationToken).ConfigureAwait(false);
+                    if (count == 0)
+                    {
+                        break;
+                    }
+
+                    read += count;
+                    actualDecompressed += count;
+                    if (actualDecompressed > MaxEntryBytes)
+                    {
+                        return Result<AdditionArchiveEntrySlice>.Fail("archive.entry_too_large", "归档条目实际解压长度超出上限。");
+                    }
+                }
+            }
+
+            return Result<AdditionArchiveEntrySlice>.Ok(new AdditionArchiveEntrySlice(
+                read == buffer.Length ? buffer : buffer[..read],
+                entry.Length,
+                offset));
+        }
+        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
+        {
+            return Result<AdditionArchiveEntrySlice>.Fail(
+                "archive.corrupt",
+                "归档条目无法安全读取。",
+                exception.Message);
+        }
+    }
+
+    private static FileStream OpenArchive(string absolutePath)
+    {
+        if (string.IsNullOrWhiteSpace(absolutePath) || !Path.IsPathFullyQualified(absolutePath))
+        {
+            throw new InvalidDataException("归档路径无效。");
+        }
+
+        return new FileStream(
+            Path.GetFullPath(absolutePath),
+            FileMode.Open,
+            FileAccess.Read,
+            FileShare.ReadWrite | FileShare.Delete,
+            bufferSize: 4096,
+            useAsync: true);
+    }
+
+    private static bool TryNormalizeEntryPath(string? entryName, out string normalized)
+    {
+        normalized = string.Empty;
+        if (string.IsNullOrWhiteSpace(entryName) || entryName.Length > 1024)
+        {
+            return false;
+        }
+
+        var candidate = entryName.Replace('\\', '/').TrimEnd('/');
+        if (candidate.Length == 0 || candidate.StartsWith('/') || candidate.Contains(':') || candidate.Contains('\0') ||
+            candidate.Split('/').Any(segment => segment is "" or "." or ".." || segment.EndsWith(' ') || segment.EndsWith('.')))
+        {
+            return false;
+        }
+
+        foreach (var character in candidate)
+        {
+            if (character < 0x20)
+            {
+                return false;
+            }
+        }
+
+        normalized = candidate;
+        return true;
     }
 }

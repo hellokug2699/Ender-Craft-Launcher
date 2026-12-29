@@ -45,9 +45,12 @@ public sealed partial class VanillaToolkitPageViewModel : ObservableObject
         _selectedKind = Kinds[0];
         _availabilityText = localizer.Get("tools.additions.status.loading");
         _status = string.Empty;
+        RefreshCommandTemplates();
     }
 
     public ObservableCollection<RegistryResultRow> Results { get; } = [];
+
+    public ObservableCollection<VanillaToolkitCalculators.CommandTemplate> CommandTemplates { get; } = [];
 
     public IReadOnlyList<KindOption> Kinds { get; }
 
@@ -89,6 +92,52 @@ public sealed partial class VanillaToolkitPageViewModel : ObservableObject
 
     [ObservableProperty]
     private bool _showNoResults;
+
+    // 离线原版计算器与指令辅助状态（ADR 0040：纯本地结构化工具，显式标注适用版本与精确性）。
+    [ObservableProperty]
+    private string _coordXText = "0";
+
+    [ObservableProperty]
+    private string _coordYText = "64";
+
+    [ObservableProperty]
+    private string _coordZText = "0";
+
+    [ObservableProperty]
+    private bool _coordFromNether;
+
+    [ObservableProperty]
+    private string _coordinateResultText = string.Empty;
+
+    [ObservableProperty]
+    private string _xpFromLevelText = "0";
+
+    [ObservableProperty]
+    private string _xpToLevelText = "30";
+
+    [ObservableProperty]
+    private string _xpResultText = string.Empty;
+
+    [ObservableProperty]
+    private string _anvilTargetWorkText = "0";
+
+    [ObservableProperty]
+    private string _anvilSacrificeWorkText = "0";
+
+    [ObservableProperty]
+    private string _anvilBaseCostText = "4";
+
+    [ObservableProperty]
+    private bool _anvilRename;
+
+    [ObservableProperty]
+    private string _anvilEnchantmentsText = "sharpness, mending";
+
+    [ObservableProperty]
+    private string _anvilResultText = string.Empty;
+
+    [ObservableProperty]
+    private string _commandVersionText = "1.20.1";
 
     public async Task ActivateAsync()
     {
@@ -145,6 +194,8 @@ public sealed partial class VanillaToolkitPageViewModel : ObservableObject
             DataVersionText = _localizer.Get("additions.toolkit.dataVersion", _pack.Manifest.DataVersion);
             MinecraftVersionText = _localizer.Get("additions.toolkit.minecraftVersion", string.Join(", ", _pack.Manifest.MinecraftVersions));
             EntryCountText = _localizer.Get("additions.toolkit.entryCount", _pack.Registry.Count);
+            CommandVersionText = _pack.Manifest.MinecraftVersions[0];
+            RefreshCommandTemplates();
             Status = _localizer.Get(
                 "additions.toolkit.status.ready",
                 _pack.Manifest.MinecraftVersions[0],
@@ -199,6 +250,78 @@ public sealed partial class VanillaToolkitPageViewModel : ObservableObject
             ? _localizer.Get("additions.toolkit.query.noResults")
             : _localizer.Get("additions.toolkit.query.resultCount", Results.Count);
         await Task.CompletedTask.ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private void CalculateCoordinates()
+    {
+        if (!int.TryParse(CoordXText.Trim(), out var x) ||
+            !int.TryParse(CoordYText.Trim(), out var y) ||
+            !int.TryParse(CoordZText.Trim(), out var z))
+        {
+            CoordinateResultText = _localizer.Get("additions.toolkit.calc.invalidNumber");
+            return;
+        }
+
+        var result = VanillaToolkitCalculators.CalculateCoordinates(x, y, z, CoordFromNether);
+        CoordinateResultText =
+            $"主世界 ({result.OverworldX}, {result.InputY}, {result.OverworldZ}) ↔ 下界 ({result.NetherX}, {result.InputY}, {result.NetherZ})\n" +
+            $"区块 ({result.ChunkX}, {result.ChunkZ}) · 区块内 ({result.LocalChunkX}, {result.LocalChunkZ}) · Region {result.RegionFileName}\n" +
+            $"{result.VersionScope} · {result.AccuracyNote}";
+    }
+
+    [RelayCommand]
+    private void CalculateExperience()
+    {
+        if (!int.TryParse(XpFromLevelText.Trim(), out var from) ||
+            !int.TryParse(XpToLevelText.Trim(), out var to) ||
+            from < 0 ||
+            to < 0)
+        {
+            XpResultText = _localizer.Get("additions.toolkit.calc.invalidNumber");
+            return;
+        }
+
+        var result = VanillaToolkitCalculators.CalculateExperience(from, to);
+        XpResultText =
+            $"当前等级 {result.Level}（累计 {result.TotalExperienceAtLevel:N0} XP，升至下一级需 {result.ExperienceForNextLevel:N0} XP）\n" +
+            $"与目标等级 {result.TargetLevel} 相差 {result.DeltaExperience:N0} XP\n" +
+            $"{result.VersionScope} · {result.AccuracyNote}";
+    }
+
+    [RelayCommand]
+    private void CalculateAnvil()
+    {
+        if (!int.TryParse(AnvilTargetWorkText.Trim(), out var left) ||
+            !int.TryParse(AnvilSacrificeWorkText.Trim(), out var right) ||
+            !int.TryParse(AnvilBaseCostText.Trim(), out var baseCost) ||
+            left < 0 || right < 0 || baseCost < 0)
+        {
+            AnvilResultText = _localizer.Get("additions.toolkit.calc.invalidNumber");
+            return;
+        }
+
+        var enchants = (AnvilEnchantmentsText ?? string.Empty)
+            .Split([',', '，', ';', ' '], StringSplitOptions.RemoveEmptyEntries);
+        var result = VanillaToolkitCalculators.CalculateAnvil(left, right, baseCost, AnvilRename, enchants);
+        var conflictLine = result.Conflicts.Count == 0
+            ? "未检出互斥附魔冲突。"
+            : $"存在互斥附魔冲突：{string.Join("；", result.Conflicts)}";
+        var capNote = result.SurvivalTooExpensive ? "（生存模式 ≥40 级：过于昂贵！）" : "（生存模式可执行）";
+        AnvilResultText =
+            $"总消耗 {result.TotalLevelCost} 级{capNote} · 累计惩罚 {result.PriorWorkPenalty} 级 · 合并后操作次数 {result.ResultingPriorWork}\n" +
+            $"{conflictLine}\n" +
+            $"{result.VersionScope} · {result.AccuracyNote}";
+    }
+
+    [RelayCommand]
+    private void RefreshCommandTemplates()
+    {
+        CommandTemplates.Clear();
+        foreach (var template in VanillaToolkitCalculators.GetCommandTemplates(CommandVersionText))
+        {
+            CommandTemplates.Add(template);
+        }
     }
 
     private async Task<Result<LoadedVanillaDataPack>> LoadInstalledPackAsync()
@@ -307,7 +430,10 @@ public sealed partial class VanillaToolkitPageViewModel : ObservableObject
     };
 }
 
-public sealed record KindOption(string Value, string Label);
+public sealed record KindOption(string Value, string Label)
+{
+    public override string ToString() => Label;
+}
 
 public sealed record RegistryResultRow(
     string Id,

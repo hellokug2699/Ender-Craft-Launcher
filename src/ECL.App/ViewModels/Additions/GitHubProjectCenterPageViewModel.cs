@@ -994,7 +994,10 @@ public sealed partial class GitHubProjectCenterPageViewModel : ObservableObject
     }
 }
 
-public sealed record GitHubStateOption(string Value, string Label);
+public sealed record GitHubStateOption(string Value, string Label)
+{
+    public override string ToString() => Label;
+}
 
 public sealed record GitHubItemRow(string PrimaryText, string MetaText, string BodyPreview);
 

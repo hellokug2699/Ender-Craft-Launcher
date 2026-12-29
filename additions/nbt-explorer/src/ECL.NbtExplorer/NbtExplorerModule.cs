@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+using System.Buffers.Binary;
 using System.Globalization;
+using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using Ecl.Additions;
 using Ecl.Core.Json;
 using Ecl.World.Nbt;
@@ -16,9 +19,14 @@ namespace Ecl.NbtExplorer;
 /// 修改仅在用户显式提交并经 <c>instance.files.write</c> 授权后，由宿主实例事务服务写回
 /// （遵守并发锁、快照与恢复边界），并要求调用方提交读取时获得的文件 SHA-256 以防并发覆盖。
 /// </summary>
-public sealed class NbtExplorerModule : IAdditionModule, IAdditionModuleCommandHandler
+public sealed partial class NbtExplorerModule : IAdditionModule, IAdditionModuleCommandHandler
 {
     public const int MaxBytes = 512 * 1024;
+    public const int MaxStreamBytes = 16 * 1024 * 1024;
+    public const int MaxRegionChunkBytes = 4 * 1024 * 1024;
+    public const int MaxRegionChunkDecompressedBytes = 8 * 1024 * 1024;
+    public const int RegionHeaderBytes = 8192;
+    public const int RegionSectorBytes = 4096;
     public const int DefaultMaxNodes = 500;
     public const int MaxNodesLimit = 2000;
     public const int MaxEditOperations = 16;
@@ -54,15 +62,23 @@ public sealed class NbtExplorerModule : IAdditionModule, IAdditionModuleCommandH
                             coreApi = context.CoreApiVersion,
                             readOnly = false,
                             supportsEdit = true,
+                            supportsRegionBrowse = true,
                             maxBytes = MaxBytes,
+                            maxStreamBytes = MaxStreamBytes,
                             maxNodes = MaxNodesLimit,
                             maxEditOperations = MaxEditOperations,
-                            note = "支持只读浏览/检索与受控编辑；写入必须经宿主实例事务与文件哈希校验，不直接写实例文件。",
+                            note = "支持只读浏览/检索（含大文件分块读取与 .mca Region 区块级浏览）与受控单文件编辑；写入必须经宿主实例事务与文件哈希校验，不直接写实例文件。",
                         },
                         EclJson.Default));
 
             case "inspect":
                 return await InspectAsync(payload, context, cancellationToken).ConfigureAwait(false);
+
+            case "region-chunks":
+                return await ListRegionChunksAsync(payload, context, cancellationToken).ConfigureAwait(false);
+
+            case "region-chunk-inspect":
+                return await InspectRegionChunkAsync(payload, context, cancellationToken).ConfigureAwait(false);
 
             case "edit":
                 return await EditAsync(payload, context, cancellationToken).ConfigureAwait(false);
@@ -111,10 +127,44 @@ public sealed class NbtExplorerModule : IAdditionModule, IAdditionModuleCommandH
 
         var maxNodes = request.MaxNodes is >= 1 and <= MaxNodesLimit ? request.MaxNodes.Value : DefaultMaxNodes;
         var search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
+        byte[] content;
+        var streamed = false;
         var read = await context
             .ReadInstanceFileAsync(request.InstanceId, request.RelativePath, cancellationToken)
             .ConfigureAwait(false);
-        if (!read.Success)
+        if (read.Success)
+        {
+            if (read.Content is null || read.Content.Length == 0)
+            {
+                return new AdditionModuleCommandResult(
+                    false,
+                    ErrorCode: "nbt_explorer.input_empty",
+                    ErrorMessage: "NBT 文件为空。");
+            }
+
+            content = read.Content;
+        }
+        else if (string.Equals(read.ErrorCode, "additions.instance_content_too_large", StringComparison.Ordinal))
+        {
+            var streamRead = await ReadFileViaStreamAsync(
+                    context,
+                    request.InstanceId,
+                    request.RelativePath,
+                    MaxStreamBytes,
+                    cancellationToken)
+                .ConfigureAwait(false);
+            if (!streamRead.Success)
+            {
+                return new AdditionModuleCommandResult(
+                    false,
+                    ErrorCode: streamRead.ErrorCode,
+                    ErrorMessage: streamRead.ErrorMessage);
+            }
+
+            content = streamRead.Content!;
+            streamed = true;
+        }
+        else
         {
             return new AdditionModuleCommandResult(
                 false,
@@ -122,23 +172,15 @@ public sealed class NbtExplorerModule : IAdditionModule, IAdditionModuleCommandH
                 ErrorMessage: read.ErrorMessage);
         }
 
-        if (read.Content is null || read.Content.Length == 0)
-        {
-            return new AdditionModuleCommandResult(
-                false,
-                ErrorCode: "nbt_explorer.input_empty",
-                ErrorMessage: "NBT 文件为空。");
-        }
-
-        if (read.Content.Length > MaxBytes)
+        if (content.Length > MaxStreamBytes)
         {
             return new AdditionModuleCommandResult(
                 false,
                 ErrorCode: "nbt_explorer.input_too_large",
-                ErrorMessage: "NBT 文件超出隔离读取上限；请选择较小的 NBT 文件。");
+                ErrorMessage: "NBT 文件超出流式读取上限；请选择较小的 NBT 文件。");
         }
 
-        if (!TryReadNbt(read.Content, out var root, out var parseError))
+        if (!TryReadNbt(content, streamed ? MaxStreamBytes : MaxBytes, out var root, out var parseError))
         {
             return new AdditionModuleCommandResult(
                 false,
@@ -160,8 +202,9 @@ public sealed class NbtExplorerModule : IAdditionModule, IAdditionModuleCommandH
                 {
                     instanceId = request.InstanceId,
                     relativePath = request.RelativePath,
-                    bytes = read.Content.Length,
-                    sha256 = ComputeSha256(read.Content),
+                    bytes = content.Length,
+                    streamed,
+                    sha256 = ComputeSha256(content),
                 },
                 summary = new
                 {
@@ -181,7 +224,9 @@ public sealed class NbtExplorerModule : IAdditionModule, IAdditionModuleCommandH
                     value = row.Value,
                     depth = row.Depth,
                 }),
-                note = "只读浏览结果；未对实例文件执行任何写入。",
+                note = streamed
+                    ? "大文件经分块只读流式读取解析；只读浏览未执行任何实例写入。"
+                    : "只读浏览结果；未对实例文件执行任何写入。",
             },
             EclJson.Default);
         return new AdditionModuleCommandResult(true, result);
@@ -235,6 +280,515 @@ public sealed class NbtExplorerModule : IAdditionModule, IAdditionModuleCommandH
             }
         }
     }
+
+    private static async Task<AdditionModuleCommandResult> ListRegionChunksAsync(
+        string? payload,
+        AdditionHostContext context,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(payload))
+        {
+            return new AdditionModuleCommandResult(
+                false,
+                ErrorCode: "nbt_explorer.payload_missing",
+                ErrorMessage: "需要传入包含 instanceId 与 relativePath 的请求 JSON。");
+        }
+
+        RegionListPayload? request;
+        try
+        {
+            request = JsonSerializer.Deserialize<RegionListPayload>(payload, InputJson);
+        }
+        catch (JsonException exception)
+        {
+            return new AdditionModuleCommandResult(
+                false,
+                ErrorCode: "nbt_explorer.payload_invalid",
+                ErrorMessage: $"请求 JSON 无效：{exception.Message}");
+        }
+
+        if (string.IsNullOrWhiteSpace(request?.InstanceId) || string.IsNullOrWhiteSpace(request.RelativePath))
+        {
+            return new AdditionModuleCommandResult(
+                false,
+                ErrorCode: "nbt_explorer.input_invalid",
+                ErrorMessage: "需要提供 instanceId 与 relativePath。");
+        }
+
+        var header = await ReadRegionRangeAsync(context, request.InstanceId, request.RelativePath, 0, RegionHeaderBytes, cancellationToken)
+            .ConfigureAwait(false);
+        if (!header.Success)
+        {
+            return new AdditionModuleCommandResult(false, ErrorCode: header.ErrorCode, ErrorMessage: header.ErrorMessage);
+        }
+
+        if (header.Content is null || header.Content.Length < RegionHeaderBytes)
+        {
+            return new AdditionModuleCommandResult(
+                false,
+                ErrorCode: "nbt_explorer.region_corrupt",
+                ErrorMessage: "Region 文件小于 8192 字节，不包含有效的 Anvil 文件头。");
+        }
+
+        TryParseRegionCoords(request.RelativePath, out var regionX, out var regionZ);
+        var chunks = new List<object>();
+        for (var index = 0; index < 1024; index++)
+        {
+            var entryOffset = index * 4;
+            var sectorOffset = (header.Content[entryOffset] << 16)
+                | (header.Content[entryOffset + 1] << 8)
+                | header.Content[entryOffset + 2];
+            var sectorCount = header.Content[entryOffset + 3];
+            if (sectorOffset == 0 || sectorCount == 0)
+            {
+                continue;
+            }
+
+            var localX = index & 31;
+            var localZ = index >> 5;
+            var timestampSeconds = BinaryPrimitives.ReadUInt32BigEndian(header.Content.AsSpan(4096 + entryOffset, 4));
+            var timestampUtc = timestampSeconds > 0
+                ? DateTimeOffset.FromUnixTimeSeconds(timestampSeconds)
+                : (DateTimeOffset?)null;
+            chunks.Add(new
+            {
+                localX,
+                localZ,
+                chunkX = regionX is { } rx ? (rx * 32) + localX : (int?)null,
+                chunkZ = regionZ is { } rz ? (rz * 32) + localZ : (int?)null,
+                sectorOffset,
+                sectorCount,
+                byteOffset = (long)sectorOffset * RegionSectorBytes,
+                byteLength = (long)sectorCount * RegionSectorBytes,
+                timestampUtc,
+            });
+        }
+
+        return new AdditionModuleCommandResult(
+            true,
+            JsonSerializer.Serialize(
+                new
+                {
+                    input = new
+                    {
+                        instanceId = request.InstanceId,
+                        relativePath = request.RelativePath,
+                        totalBytes = header.TotalBytes,
+                        regionX,
+                        regionZ,
+                    },
+                    summary = new
+                    {
+                        totalSlots = 1024,
+                        presentChunks = chunks.Count,
+                    },
+                    chunks,
+                    note = "只读 Region 头解析结果；未读取整文件，未执行任何写入。",
+                },
+                EclJson.Default));
+    }
+
+    private static async Task<AdditionModuleCommandResult> InspectRegionChunkAsync(
+        string? payload,
+        AdditionHostContext context,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(payload))
+        {
+            return new AdditionModuleCommandResult(
+                false,
+                ErrorCode: "nbt_explorer.payload_missing",
+                ErrorMessage: "需要传入包含 instanceId、relativePath、localX 与 localZ 的请求 JSON。");
+        }
+
+        RegionChunkInspectPayload? request;
+        try
+        {
+            request = JsonSerializer.Deserialize<RegionChunkInspectPayload>(payload, InputJson);
+        }
+        catch (JsonException exception)
+        {
+            return new AdditionModuleCommandResult(
+                false,
+                ErrorCode: "nbt_explorer.payload_invalid",
+                ErrorMessage: $"请求 JSON 无效：{exception.Message}");
+        }
+
+        if (string.IsNullOrWhiteSpace(request?.InstanceId) ||
+            string.IsNullOrWhiteSpace(request.RelativePath) ||
+            request.LocalX is < 0 or > 31 ||
+            request.LocalZ is < 0 or > 31)
+        {
+            return new AdditionModuleCommandResult(
+                false,
+                ErrorCode: "nbt_explorer.input_invalid",
+                ErrorMessage: "需要提供有效的 instanceId、relativePath 及 0–31 范围内的 localX/localZ。");
+        }
+
+        var header = await ReadRegionRangeAsync(context, request.InstanceId, request.RelativePath, 0, RegionHeaderBytes, cancellationToken)
+            .ConfigureAwait(false);
+        if (!header.Success)
+        {
+            return new AdditionModuleCommandResult(false, ErrorCode: header.ErrorCode, ErrorMessage: header.ErrorMessage);
+        }
+
+        if (header.Content is null || header.Content.Length < RegionHeaderBytes)
+        {
+            return new AdditionModuleCommandResult(
+                false,
+                ErrorCode: "nbt_explorer.region_corrupt",
+                ErrorMessage: "Region 文件头不完整。");
+        }
+
+        var slot = request.LocalX + (request.LocalZ * 32);
+        var entryOffset = slot * 4;
+        var sectorOffset = (header.Content[entryOffset] << 16)
+            | (header.Content[entryOffset + 1] << 8)
+            | header.Content[entryOffset + 2];
+        var sectorCount = header.Content[entryOffset + 3];
+        if (sectorOffset == 0 || sectorCount == 0)
+        {
+            return new AdditionModuleCommandResult(
+                false,
+                ErrorCode: "nbt_explorer.chunk_missing",
+                ErrorMessage: $"区块 ({request.LocalX}, {request.LocalZ}) 在该 Region 文件中不存在。");
+        }
+
+        var chunkOffset = (long)sectorOffset * RegionSectorBytes;
+        var chunkBytes = (long)sectorCount * RegionSectorBytes;
+        if (sectorOffset < 2 || chunkBytes > MaxRegionChunkBytes || chunkOffset + chunkBytes > header.TotalBytes)
+        {
+            return new AdditionModuleCommandResult(
+                false,
+                ErrorCode: "nbt_explorer.region_corrupt",
+                ErrorMessage: $"区块 ({request.LocalX}, {request.LocalZ}) 的扇区位置越界或超出读取上限。");
+        }
+
+        var rawChunk = await ReadRegionRangeAsync(
+                context,
+                request.InstanceId,
+                request.RelativePath,
+                chunkOffset,
+                (int)chunkBytes,
+                cancellationToken)
+            .ConfigureAwait(false);
+        if (!rawChunk.Success || rawChunk.Content is null || rawChunk.Content.Length < 5)
+        {
+            return new AdditionModuleCommandResult(
+                false,
+                ErrorCode: rawChunk.ErrorCode ?? "nbt_explorer.region_corrupt",
+                ErrorMessage: rawChunk.ErrorMessage ?? "区块扇区数据不完整。");
+        }
+
+        var declaredLength = BinaryPrimitives.ReadInt32BigEndian(rawChunk.Content.AsSpan(0, 4));
+        var compressionCode = rawChunk.Content[4];
+        if (declaredLength < 1 || 4L + declaredLength > rawChunk.Content.Length)
+        {
+            return new AdditionModuleCommandResult(
+                false,
+                ErrorCode: "nbt_explorer.region_corrupt",
+                ErrorMessage: "区块载荷长度越界。");
+        }
+
+        var payloadSpan = rawChunk.Content.AsSpan(5, declaredLength - 1);
+        var compressionName = compressionCode switch
+        {
+            1 => "gzip",
+            2 => "zlib",
+            3 => "uncompressed",
+            _ => "unknown",
+        };
+        if (compressionName == "unknown")
+        {
+            return new AdditionModuleCommandResult(
+                false,
+                ErrorCode: "nbt_explorer.unsupported_compression",
+                ErrorMessage: $"不支持的区块压缩类型：{compressionCode}。");
+        }
+
+        if (!TryDecompressChunk(payloadSpan.ToArray(), compressionCode, out var nbtBytes, out var decompressError))
+        {
+            return new AdditionModuleCommandResult(
+                false,
+                ErrorCode: "nbt_explorer.chunk_decompress_failed",
+                ErrorMessage: $"解压区块失败：{decompressError}");
+        }
+
+        if (!TryReadNbt(nbtBytes!, MaxRegionChunkDecompressedBytes, out var root, out var parseError))
+        {
+            return new AdditionModuleCommandResult(
+                false,
+                ErrorCode: "nbt_explorer.invalid_nbt",
+                ErrorMessage: $"无法解析区块 NBT：{parseError}");
+        }
+
+        var maxNodes = request.MaxNodes is >= 1 and <= MaxNodesLimit ? request.MaxNodes.Value : DefaultMaxNodes;
+        var search = string.IsNullOrWhiteSpace(request.Search) ? null : request.Search.Trim();
+        var rows = new List<NodeRow>();
+        var totalNodes = 0;
+        var matchedNodes = 0;
+        var truncated = false;
+        const int MaxTraversal = 100_000;
+        TraverseChunk(root!, BuildPath(string.Empty, root!.Name), 0);
+
+        return new AdditionModuleCommandResult(
+            true,
+            JsonSerializer.Serialize(
+                new
+                {
+                    input = new
+                    {
+                        instanceId = request.InstanceId,
+                        relativePath = request.RelativePath,
+                        bytes = nbtBytes!.Length,
+                        sha256 = ComputeSha256(nbtBytes),
+                    },
+                    chunk = new
+                    {
+                        localX = request.LocalX,
+                        localZ = request.LocalZ,
+                        compression = compressionName,
+                        compressedBytes = payloadSpan.Length,
+                        uncompressedBytes = nbtBytes.Length,
+                    },
+                    summary = new
+                    {
+                        rootType = root.Type.ToString(),
+                        rootName = root.Name,
+                        totalNodes,
+                        matchedNodes,
+                        returnedNodes = rows.Count,
+                        truncated,
+                        search,
+                    },
+                    nodes = rows.Select(row => new
+                    {
+                        path = row.Path,
+                        name = row.Name,
+                        type = row.Type,
+                        value = row.Value,
+                        depth = row.Depth,
+                    }),
+                    note = "Region 单区块只读浏览结果；Region 级写入需经独立事务与快照边界，不通过单文件 edit 执行。",
+                },
+                EclJson.Default));
+
+        void TraverseChunk(NbtTag tag, string path, int depth)
+        {
+            if (totalNodes >= MaxTraversal)
+            {
+                truncated = true;
+                return;
+            }
+
+            totalNodes++;
+            var value = FormatValue(tag);
+            var matches = search is null ||
+                          path.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                          tag.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                          tag.Type.ToString().Contains(search, StringComparison.OrdinalIgnoreCase) ||
+                          value.Contains(search, StringComparison.OrdinalIgnoreCase);
+            if (matches)
+            {
+                matchedNodes++;
+                if (rows.Count < maxNodes)
+                {
+                    rows.Add(new NodeRow(path, tag.Name, tag.Type.ToString(), value, depth));
+                }
+                else
+                {
+                    truncated = true;
+                }
+            }
+
+            if (!tag.IsContainer)
+            {
+                return;
+            }
+
+            if (tag.Type == NbtTagType.List)
+            {
+                for (var index = 0; index < tag.Children.Count; index++)
+                {
+                    TraverseChunk(tag.Children[index], $"{path}[{index}]", depth + 1);
+                }
+            }
+            else
+            {
+                foreach (var child in tag.Children)
+                {
+                    TraverseChunk(child, BuildPath(path, child.Name), depth + 1);
+                }
+            }
+        }
+    }
+
+    private static async Task<AdditionHostDataResult> ReadFileViaStreamAsync(
+        AdditionHostContext context,
+        string instanceId,
+        string relativePath,
+        int maxBytes,
+        CancellationToken cancellationToken)
+    {
+        using var buffer = new MemoryStream();
+        long offset = 0;
+        const int ChunkSize = 256 * 1024;
+        while (true)
+        {
+            var slice = await context
+                .ReadInstanceFileSliceAsync(instanceId, relativePath, offset, ChunkSize, cancellationToken)
+                .ConfigureAwait(false);
+            if (!slice.Success)
+            {
+                return new AdditionHostDataResult(false, slice.ErrorCode, slice.ErrorMessage);
+            }
+
+            if (slice.TotalBytes > maxBytes)
+            {
+                return new AdditionHostDataResult(
+                    false,
+                    "nbt_explorer.input_too_large",
+                    $"NBT 文件大小 {slice.TotalBytes} 字节超出 {maxBytes} 字节流式读取上限。");
+            }
+
+            var bytes = slice.Content ?? [];
+            if (bytes.Length == 0)
+            {
+                break;
+            }
+
+            buffer.Write(bytes, 0, bytes.Length);
+            offset += bytes.Length;
+            if (!slice.HasMore || offset >= slice.TotalBytes)
+            {
+                break;
+            }
+        }
+
+        return buffer.Length == 0
+            ? new AdditionHostDataResult(false, "nbt_explorer.input_empty", "NBT 文件为空。")
+            : new AdditionHostDataResult(true, Content: buffer.ToArray());
+    }
+
+    private static async Task<(bool Success, byte[]? Content, long TotalBytes, string? ErrorCode, string? ErrorMessage)> ReadRegionRangeAsync(
+        AdditionHostContext context,
+        string instanceId,
+        string relativePath,
+        long offset,
+        int length,
+        CancellationToken cancellationToken)
+    {
+        const int ChunkSize = 256 * 1024;
+        using var buffer = new MemoryStream(Math.Min(length, ChunkSize));
+        var current = offset;
+        var remaining = length;
+        long totalBytes = 0;
+
+        while (remaining > 0)
+        {
+            var step = Math.Min(remaining, ChunkSize);
+            var slice = await context
+                .ReadInstanceFileSliceAsync(instanceId, relativePath, current, step, cancellationToken)
+                .ConfigureAwait(false);
+            if (!slice.Success)
+            {
+                // 当文件 ≤512 KiB 且宿主仅授予旧版 instance.files.read 时，兼容回退到单次读取。
+                if (offset == 0 && buffer.Length == 0 &&
+                    string.Equals(slice.ErrorCode, "additions.capability_denied", StringComparison.Ordinal))
+                {
+                    var fallback = await context.ReadInstanceFileAsync(instanceId, relativePath, cancellationToken).ConfigureAwait(false);
+                    if (fallback.Success && fallback.Content is not null)
+                    {
+                        var take = (int)Math.Min(length, fallback.Content.Length);
+                        return (true, fallback.Content[..take], fallback.Content.LongLength, null, null);
+                    }
+                }
+
+                return (false, null, 0, slice.ErrorCode, slice.ErrorMessage);
+            }
+
+            totalBytes = slice.TotalBytes;
+            var chunk = slice.Content ?? [];
+            if (chunk.Length == 0)
+            {
+                break;
+            }
+
+            buffer.Write(chunk, 0, chunk.Length);
+            current += chunk.Length;
+            remaining -= chunk.Length;
+            if (!slice.HasMore)
+            {
+                break;
+            }
+        }
+
+        return (true, buffer.ToArray(), totalBytes, null, null);
+    }
+
+    private static bool TryDecompressChunk(byte[] payload, byte compressionCode, out byte[]? output, out string error)
+    {
+        output = null;
+        error = string.Empty;
+        if (compressionCode == 3)
+        {
+            if (payload.Length > MaxRegionChunkDecompressedBytes)
+            {
+                error = "未压缩区块超过大小上限。";
+                return false;
+            }
+
+            output = payload;
+            return true;
+        }
+
+        try
+        {
+            using var source = new MemoryStream(payload, writable: false);
+            using Stream decompressor = compressionCode == 1
+                ? new GZipStream(source, CompressionMode.Decompress, leaveOpen: false)
+                : new ZLibStream(source, CompressionMode.Decompress, leaveOpen: false);
+            using var target = new MemoryStream();
+            var scratch = new byte[8192];
+            int read;
+            while ((read = decompressor.Read(scratch, 0, scratch.Length)) > 0)
+            {
+                if (target.Length + read > MaxRegionChunkDecompressedBytes)
+                {
+                    error = $"区块解压超过 {MaxRegionChunkDecompressedBytes} 字节上限。";
+                    return false;
+                }
+
+                target.Write(scratch, 0, read);
+            }
+
+            output = target.ToArray();
+            return true;
+        }
+        catch (Exception exception) when (exception is InvalidDataException or IOException)
+        {
+            error = exception.Message;
+            return false;
+        }
+    }
+
+    private static void TryParseRegionCoords(string relativePath, out int? rx, out int? rz)
+    {
+        rx = null;
+        rz = null;
+        var fileName = Path.GetFileName(relativePath.Replace('\\', '/'));
+        var match = RegionFileNameRegex().Match(fileName);
+        if (match.Success &&
+            int.TryParse(match.Groups["x"].Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var parsedX) &&
+            int.TryParse(match.Groups["z"].Value, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var parsedZ))
+        {
+            rx = parsedX;
+            rz = parsedZ;
+        }
+    }
+
+    [GeneratedRegex(@"^r\.(?<x>-?\d+)\.(?<z>-?\d+)\.mca$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex RegionFileNameRegex();
 
     private static async Task<AdditionModuleCommandResult> EditAsync(
         string? payload,
@@ -333,7 +887,7 @@ public sealed class NbtExplorerModule : IAdditionModule, IAdditionModuleCommandH
                 ErrorMessage: "文件在读取后已发生变化（SHA-256 不一致），已中止写入；请重新读取后再修改。");
         }
 
-        if (!TryReadNbt(read.Content, out var root, out var parseError))
+        if (!TryReadNbt(read.Content, MaxBytes, out var root, out var parseError))
         {
             return new AdditionModuleCommandResult(
                 false,
@@ -457,7 +1011,7 @@ public sealed class NbtExplorerModule : IAdditionModule, IAdditionModuleCommandH
                 EclJson.Default));
     }
 
-    private static bool TryReadNbt(byte[] content, out NbtTag? root, out string error)
+    private static bool TryReadNbt(byte[] content, int maxBytes, out NbtTag? root, out string error)
     {
         try
         {
@@ -468,7 +1022,7 @@ public sealed class NbtExplorerModule : IAdditionModule, IAdditionModuleCommandH
                     MaxDepth = 64,
                     MaxArrayLength = 1_048_576,
                     MaxStringLength = 256 * 1024,
-                    MaxBytes = MaxBytes,
+                    MaxBytes = maxBytes,
                 });
             error = string.Empty;
             return true;
@@ -884,6 +1438,28 @@ public sealed class NbtExplorerModule : IAdditionModule, IAdditionModuleCommandH
         public string? InstanceId { get; init; }
 
         public string? RelativePath { get; init; }
+
+        public string? Search { get; init; }
+
+        public int? MaxNodes { get; init; }
+    }
+
+    private sealed class RegionListPayload
+    {
+        public string? InstanceId { get; init; }
+
+        public string? RelativePath { get; init; }
+    }
+
+    private sealed class RegionChunkInspectPayload
+    {
+        public string? InstanceId { get; init; }
+
+        public string? RelativePath { get; init; }
+
+        public int LocalX { get; init; }
+
+        public int LocalZ { get; init; }
 
         public string? Search { get; init; }
 
