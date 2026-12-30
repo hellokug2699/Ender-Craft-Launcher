@@ -22,9 +22,8 @@ public sealed class Stage3ToolsTests
     public async Task AllSevenStage3AdditionPagesRenderCleanlyAndStayFailClosedWhenUninstalled()
     {
         using var ui = new UiThread();
-        await ui.InvokeAsync(() =>
+        await ui.InvokeAsync(() => TestApplication.Run(() =>
         {
-            TestApplication.Ensure();
             var instances = new StubInstanceService(
             [
                 new GameInstance { Id = "inst-1", Name = "Fabric 1.21.4", GameVersion = "1.21.4", VersionId = "1.21.4-fabric", Loader = "fabric" },
@@ -54,7 +53,7 @@ public sealed class Stage3ToolsTests
                 var view = new Stage2AdditionPageView { DataContext = page };
                 Assert.NotNull(view);
             }
-        });
+        }));
     }
 
     [Fact]

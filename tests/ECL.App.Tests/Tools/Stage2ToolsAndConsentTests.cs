@@ -81,9 +81,8 @@ public sealed class Stage2ToolsAndConsentTests
     public async Task MusicPlayerPageAutoRecommendsAbaVariantByInstanceVersionAndLoader()
     {
         using var ui = new UiThread();
-        await ui.InvokeAsync(() =>
+        await ui.InvokeAsync(() => TestApplication.Run(() =>
         {
-            TestApplication.Ensure();
             var instances = new StubInstanceService(
             [
                 new GameInstance { Id = "i-forge-112", Name = "怀旧 1.12.2", GameVersion = "1.12.2", VersionId = "1.12.2-forge", Loader = "forge" },
@@ -126,16 +125,15 @@ public sealed class Stage2ToolsAndConsentTests
             var view = new Stage2AdditionPageView { DataContext = vm };
             Assert.NotNull(view);
             audio.Dispose();
-        });
+        }));
     }
 
     [Fact]
     public async Task Stage2AdditionPagesRenderCleanlyAndStayFailClosedWhenUninstalled()
     {
         using var ui = new UiThread();
-        await ui.InvokeAsync(() =>
+        await ui.InvokeAsync(() => TestApplication.Run(() =>
         {
-            TestApplication.Ensure();
             var fakeService = new UninstalledFeatureService();
             var audio = new HostManagedAudioPlaybackGateway(Dispatcher.CurrentDispatcher);
 
@@ -162,7 +160,7 @@ public sealed class Stage2ToolsAndConsentTests
             Assert.True(pause.IsSuccess);
             Assert.Equal("stopped", pause.Value!.State);
             audio.Dispose();
-        });
+        }));
     }
 
     private sealed class UninstalledFeatureService : IAdditionFeatureService

@@ -26,9 +26,8 @@ public sealed class NativeUiRichMediaHostTests
     public async Task WpfRichMediaControlsRenderImageCanvasWaveformPlayer3DVoxel3DAndMapView()
     {
         using var ui = new UiThread();
-        await ui.InvokeAsync(() =>
+        await ui.InvokeAsync(() => TestApplication.Run(() =>
         {
-            TestApplication.Ensure();
             var imageControl = new NativeUiImageControl
             {
                 Block = new NativeUiHostBlock(NativeUiHostBlockKind.Image, 0)
@@ -134,7 +133,7 @@ public sealed class NativeUiRichMediaHostTests
 
             var hostView = new NativeUiHostView();
             Assert.NotNull(hostView);
-        });
+        }));
     }
 
     [Fact]
