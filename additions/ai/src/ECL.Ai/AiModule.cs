@@ -68,6 +68,7 @@ public sealed partial class AiModule : IAdditionModule, IAdditionModuleCommandHa
             "ping" => "pong",
             "status" => await GetStatusAsync(context, cancellationToken).ConfigureAwait(false),
             "provider.configure" => await ConfigureProviderAsync(payload, context, cancellationToken).ConfigureAwait(false),
+            "provider.probe" => await ProbeProviderAsync(payload, context, cancellationToken).ConfigureAwait(false),
             "conversation.create" => await CreateConversationAsync(payload, context, cancellationToken).ConfigureAwait(false),
             "conversation.list" => JsonSerializer.Serialize(new
             {
@@ -134,6 +135,61 @@ public sealed partial class AiModule : IAdditionModule, IAdditionModuleCommandHa
             .ConfigureAwait(false);
 
         return JsonSerializer.Serialize(new { activeProviderId = _activeProviderId, profile }, EclJson.Default);
+    }
+
+    private async Task<string> ProbeProviderAsync(
+        string? payload,
+        AdditionHostContext context,
+        CancellationToken cancellationToken)
+    {
+        var req = ParsePayload<ProbeProviderRequest>(payload);
+        var providerId = !string.IsNullOrWhiteSpace(req.ProviderId) && _providers.ContainsKey(req.ProviderId.Trim())
+            ? req.ProviderId.Trim()
+            : _activeProviderId;
+        var provider = _providers[providerId];
+        var modelsUrl = provider.EndpointUrl.TrimEnd('/') + "/models";
+        var response = await context.SendHttpAsync(new AdditionHostHttpRequest("GET", modelsUrl), cancellationToken).ConfigureAwait(false);
+
+        var discoveredModels = new List<string>();
+        if (response.Success && response.Content is { Length: > 0 })
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(response.Content);
+                if (doc.RootElement.TryGetProperty("data", out var dataArr) && dataArr.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var item in dataArr.EnumerateArray().Take(32))
+                    {
+                        if (item.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.String)
+                        {
+                            var modelId = idEl.GetString();
+                            if (!string.IsNullOrWhiteSpace(modelId))
+                            {
+                                discoveredModels.Add(modelId);
+                            }
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+        }
+
+        return JsonSerializer.Serialize(new
+        {
+            providerId = provider.ProviderId,
+            kind = provider.Kind,
+            endpointUrl = provider.EndpointUrl,
+            configuredModel = provider.ModelName,
+            reachable = response.Success && response.StatusCode is >= 200 and < 300,
+            statusCode = response.StatusCode,
+            discoveredModels,
+            errorCode = response.Success ? null : response.ErrorCode,
+            note = response.Success
+                ? $"已探测到 {discoveredModels.Count} 个可用模型。"
+                : $"当前未连通推理端点（{response.ErrorCode ?? "unreachable"}），离线基线能力仍可正常工作。",
+        }, EclJson.Default);
     }
 
     private async Task<string> CreateConversationAsync(
@@ -246,6 +302,8 @@ public sealed partial class AiModule : IAdditionModule, IAdditionModuleCommandHa
         string replyText;
         var citations = new List<string>();
         var usedOptionalKb = false;
+        var inferenceSource = "local-baseline";
+        TokenUsageSummary? tokenUsage = null;
 
         if (mode == "diagnostic")
         {
@@ -259,6 +317,21 @@ public sealed partial class AiModule : IAdditionModule, IAdditionModuleCommandHa
             var (knowledgeReply, webCitations) = await RunKnowledgeQueryAsync(req, context, cancellationToken).ConfigureAwait(false);
             replyText = knowledgeReply;
             citations.AddRange(webCitations);
+        }
+        else if (req.LiveInference)
+        {
+            var (liveReply, liveUsage, ok) = await TryLiveOpenAiInferenceAsync(envelope, conversation, req.Prompt.Trim(), context, cancellationToken).ConfigureAwait(false);
+            if (ok && !string.IsNullOrWhiteSpace(liveReply))
+            {
+                replyText = liveReply;
+                tokenUsage = liveUsage;
+                inferenceSource = "live-http";
+            }
+            else
+            {
+                replyText = BuildChatResponse(envelope, req.Prompt.Trim());
+                inferenceSource = "local-fallback";
+            }
         }
         else
         {
@@ -274,18 +347,103 @@ public sealed partial class AiModule : IAdditionModule, IAdditionModuleCommandHa
 
         conversation.UpdatedAtUtc = DateTimeOffset.UtcNow;
         await SaveSelfJsonAsync($"conversations/{convId}.json", conversation, context, cancellationToken).ConfigureAwait(false);
-        _lastInspectorSummary = $"模式 {mode} · 后端 {envelope.ProviderId} · 字符数 {envelope.EstimatedChars}";
+        _lastInspectorSummary = $"模式 {mode} · 后端 {envelope.ProviderId} · 来源 {inferenceSource} · 字符数 {envelope.EstimatedChars}";
 
         return JsonSerializer.Serialize(new
         {
             conversationId = convId,
             mode,
             reply = replyText,
+            inferenceSource,
+            tokenUsage,
             citations,
             usedOptionalDiagnosticKnowledgeBase = usedOptionalKb,
             requestInspector = envelope,
             nativeUiDocument = BuildNativeUiObject(),
         }, EclJson.Default);
+    }
+
+    private async Task<(string? Reply, TokenUsageSummary? Usage, bool Success)> TryLiveOpenAiInferenceAsync(
+        RequestInspectorEnvelope envelope,
+        ConversationRecord conversation,
+        string userPrompt,
+        AdditionHostContext context,
+        CancellationToken cancellationToken)
+    {
+        var messages = new List<object>
+        {
+            new { role = "system", content = "You are ECL AI, a concise Minecraft & launcher assistant." },
+        };
+
+        if (envelope.IncludedSharedKnowledgeIds.Count > 0)
+        {
+            var sharedIds = new HashSet<string>(envelope.IncludedSharedKnowledgeIds, StringComparer.Ordinal);
+            var sharedSummary = string.Join("\n", _sharedKnowledge.Where(e => sharedIds.Contains(e.EntryId)).Select(e => $"- {e.Title}: {e.Content}"));
+            if (!string.IsNullOrWhiteSpace(sharedSummary))
+            {
+                messages.Add(new { role = "system", content = $"Shared Knowledge:\n{sharedSummary}" });
+            }
+        }
+
+        foreach (var turn in conversation.Turns.TakeLast(6))
+        {
+            messages.Add(new { role = turn.Role, content = turn.Content });
+        }
+
+        messages.Add(new { role = "user", content = userPrompt });
+
+        var bodyBytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
+        {
+            model = envelope.ModelName,
+            messages,
+            stream = false,
+        }, EclJson.Default));
+
+        var completionsUrl = envelope.EndpointUrl.TrimEnd('/') + "/chat/completions";
+        var response = await context.SendHttpAsync(
+            new AdditionHostHttpRequest(
+                "POST",
+                completionsUrl,
+                new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase) { ["Content-Type"] = "application/json" },
+                bodyBytes),
+            cancellationToken).ConfigureAwait(false);
+
+        if (!response.Success || response.StatusCode is < 200 or >= 300 || response.Content is not { Length: > 0 })
+        {
+            return (null, null, false);
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(response.Content);
+            string? content = null;
+            if (doc.RootElement.TryGetProperty("choices", out var choices) &&
+                choices.ValueKind == JsonValueKind.Array &&
+                choices.GetArrayLength() > 0 &&
+                choices[0].TryGetProperty("message", out var msg) &&
+                msg.TryGetProperty("content", out var contentEl) &&
+                contentEl.ValueKind == JsonValueKind.String)
+            {
+                content = contentEl.GetString();
+            }
+
+            TokenUsageSummary? usage = null;
+            if (doc.RootElement.TryGetProperty("usage", out var usageEl) && usageEl.ValueKind == JsonValueKind.Object)
+            {
+                var p = usageEl.TryGetProperty("prompt_tokens", out var pt) && pt.TryGetInt32(out var pi) ? pi : 0;
+                var c = usageEl.TryGetProperty("completion_tokens", out var ct) && ct.TryGetInt32(out var ci) ? ci : 0;
+                var t = usageEl.TryGetProperty("total_tokens", out var tt) && tt.TryGetInt32(out var ti) ? ti : p + c;
+                usage = new TokenUsageSummary(p, c, t);
+            }
+
+            return (!string.IsNullOrWhiteSpace(content), content, usage) is (true, _, _)
+                ? (content, usage, true)
+                : (null, usage, false);
+        }
+        catch (JsonException)
+        {
+            return (null, null, false);
+        }
     }
 
     private async Task<(string Reply, bool UsedKb, List<string> Citations)> RunBaselineDiagnosticAsync(
@@ -329,6 +487,31 @@ public sealed partial class AiModule : IAdditionModule, IAdditionModuleCommandHa
             (evidenceText.Contains("apply failed", StringComparison.OrdinalIgnoreCase) || evidenceText.Contains("MixinTransformerError", StringComparison.OrdinalIgnoreCase)))
         {
             findings.Add("检测到 Mixin 注入冲突：请核对报错堆栈中的模组 ID、加载器版本与对应 Minecraft 版本兼容性。");
+        }
+
+        if (evidenceText.Contains("DuplicateModsFoundException", StringComparison.OrdinalIgnoreCase) ||
+            evidenceText.Contains("Duplicate mods found", StringComparison.OrdinalIgnoreCase))
+        {
+            findings.Add("检测到重复模组冲突（DuplicateModsFoundException）：请打开实例模组目录移除重复或旧版本 JAR。");
+        }
+
+        if (evidenceText.Contains("ModResolutionException", StringComparison.OrdinalIgnoreCase) ||
+            evidenceText.Contains("Missing or unsupported mandatory dependencies", StringComparison.OrdinalIgnoreCase))
+        {
+            findings.Add("检测到模组依赖缺失或版本不兼容：请核对 Fabric API / NeoForge / Forge 前置库版本并补全缺失依赖。");
+        }
+
+        if (evidenceText.Contains("GLFW error", StringComparison.OrdinalIgnoreCase) ||
+            evidenceText.Contains("Pixel format not accelerated", StringComparison.OrdinalIgnoreCase) ||
+            evidenceText.Contains("WGL:", StringComparison.OrdinalIgnoreCase))
+        {
+            findings.Add("检测到 OpenGL / 显卡驱动初始化失败（GLFW/WGL）：请更新显卡驱动，或在多显卡设备上为 javaw.exe 指定独立显卡。");
+        }
+
+        if (evidenceText.Contains("Ticking entity", StringComparison.OrdinalIgnoreCase) ||
+            evidenceText.Contains("Ticking block entity", StringComparison.OrdinalIgnoreCase))
+        {
+            findings.Add("检测到存档实体/方块实体刻更新崩溃（Ticking Entity）：建议先备份存档，再使用 NBT Explorer / World Region Selector 定位问题区块。");
         }
 
         var usedKb = false;
@@ -519,6 +702,7 @@ public sealed partial class AiModule : IAdditionModule, IAdditionModuleCommandHa
     private sealed record ProviderProfile(string ProviderId, string Kind, string EndpointUrl, string ModelName, bool RequiresUserApiKey, bool Enabled);
     private sealed record SharedKnowledgeEntry(string EntryId, string Title, string Content, DateTimeOffset UpdatedAtUtc);
     private sealed record ConversationTurn(string Role, string Content, DateTimeOffset TimestampUtc);
+    private sealed record TokenUsageSummary(int PromptTokens, int CompletionTokens, int TotalTokens);
 
     private sealed record RequestInspectorEnvelope(
         string Mode,
@@ -552,6 +736,11 @@ public sealed partial class AiModule : IAdditionModule, IAdditionModuleCommandHa
         public string? RawApiKey { get; set; }
     }
 
+    private sealed class ProbeProviderRequest
+    {
+        public string? ProviderId { get; set; }
+    }
+
     private sealed class CreateConversationRequest
     {
         public string? Title { get; set; }
@@ -580,5 +769,6 @@ public sealed partial class AiModule : IAdditionModule, IAdditionModuleCommandHa
         public string? SessionId { get; init; }
         public bool IncludeSharedKnowledge { get; init; }
         public bool AllowWebSearch { get; init; }
+        public bool LiveInference { get; init; }
     }
 }

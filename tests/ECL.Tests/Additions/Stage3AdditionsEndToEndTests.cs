@@ -125,6 +125,37 @@ public sealed class Stage3AdditionsEndToEndTests : IDisposable
         var overlayRes = await harness.ExecuteAsync(id, "overlay.compare", JsonSerializer.Serialize(new { instanceId = "inst-wg", worldName = "DemoWorld", seed = "42424242", minecraftVersion = "1.21.4" }, EclJson.Default));
         Assert.True(overlayRes.IsSuccess, overlayRes.Error?.Message);
         Assert.Contains("\"generatedChunkCount\":1", overlayRes.Value!, StringComparison.Ordinal);
+
+        // 精确 Java LCG 史莱姆区块扫描 + Native UI MapView 校验
+        var slimeRes = await harness.ExecuteAsync(id, "slime.check", JsonSerializer.Serialize(new { seed = "42424242", centerChunkX = 0, centerChunkZ = 0, radiusChunks = 4 }, EclJson.Default));
+        Assert.True(slimeRes.IsSuccess, slimeRes.Error?.Message);
+        using (var slimeDoc = JsonDocument.Parse(slimeRes.Value!))
+        {
+            Assert.True(slimeDoc.RootElement.GetProperty("slimeChunkCount").GetInt32() > 0);
+            var uiValidation = NativeUiValidator.Validate(slimeDoc.RootElement.GetProperty("nativeUiDocument").GetRawText());
+            Assert.True(uiValidation.IsSuccess, uiValidation.Error?.Message);
+        }
+
+        // 1.9+ 128 要塞同心环坐标估算
+        var strongholdRes = await harness.ExecuteAsync(id, "stronghold.estimate", JsonSerializer.Serialize(new { seed = "42424242", maxCount = 9 }, EclJson.Default));
+        Assert.True(strongholdRes.IsSuccess, strongholdRes.Error?.Message);
+        using (var shDoc = JsonDocument.Parse(strongholdRes.Value!))
+        {
+            var shArr = shDoc.RootElement.GetProperty("strongholds");
+            Assert.Equal(9, shArr.GetArrayLength());
+            Assert.Equal(1, shArr[0].GetProperty("ring").GetInt32());
+            Assert.Equal(2, shArr[3].GetProperty("ring").GetInt32());
+        }
+
+        // 主世界 <-> 下界传送门坐标精确换算
+        var portalRes = await harness.ExecuteAsync(id, "portal.link", JsonSerializer.Serialize(new { sourceDimension = "overworld", blockX = 800, blockY = 70, blockZ = -160 }, EclJson.Default));
+        Assert.True(portalRes.IsSuccess, portalRes.Error?.Message);
+        using (var pDoc = JsonDocument.Parse(portalRes.Value!))
+        {
+            Assert.Equal("the_nether", pDoc.RootElement.GetProperty("targetDimension").GetString());
+            Assert.Equal(100, pDoc.RootElement.GetProperty("target").GetProperty("x").GetInt32());
+            Assert.Equal(-20, pDoc.RootElement.GetProperty("target").GetProperty("z").GetInt32());
+        }
     }
 
     [Fact]
@@ -263,6 +294,61 @@ public sealed class Stage3AdditionsEndToEndTests : IDisposable
         using var enrichedDoc = JsonDocument.Parse(diagEnriched.Value!);
         Assert.True(enrichedDoc.RootElement.GetProperty("usedOptionalDiagnosticKnowledgeBase").GetBoolean());
         Assert.Contains("JVM 内存不足", enrichedDoc.RootElement.GetProperty("reply").GetString() ?? string.Empty, StringComparison.Ordinal);
+
+        // 5. 多模式崩溃特征识别（重复模组 + GLFW 显卡驱动 + 实体刻更新）
+        var multiDiag = await harness.ExecuteAsync(id, "chat.send", JsonSerializer.Serialize(new
+        {
+            mode = "diagnostic",
+            prompt = "DuplicateModsFoundException\nGLFW error 65542: WGL: The driver does not appear to support OpenGL\nTicking block entity",
+        }, EclJson.Default));
+        Assert.True(multiDiag.IsSuccess, multiDiag.Error?.Message);
+        Assert.Contains("DuplicateModsFoundException", multiDiag.Value!, StringComparison.Ordinal);
+        Assert.Contains("GLFW", multiDiag.Value!, StringComparison.Ordinal);
+        Assert.Contains("Ticking Entity", multiDiag.Value!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task EclAiProbesOpenAiCompatibleBackendAndRunsLiveInferenceWithFallback()
+    {
+        var mockNetwork = new FakeAiNetworkGateway();
+        await using var harness = CreateRuntimeHarness(new AdditionRuntimeGateways { Network = mockNetwork });
+        var id = harness.InstallFeature("ecl.ai", "ECL.Ai.dll",
+        [
+            new(AdditionCapabilityCatalog.SelfDataRead, "1.0.0", true, "r"),
+            new(AdditionCapabilityCatalog.SelfDataWrite, "1.0.0", true, "w"),
+            new(AdditionCapabilityCatalog.NetworkHttpRequest, "1.0.0", false, "http") { Targets = ["https://api.openai.com"] },
+        ]);
+
+        var cfg = await harness.ExecuteAsync(id, "provider.configure", JsonSerializer.Serialize(new
+        {
+            providerId = "openai-mock",
+            kind = "remote",
+            endpointUrl = "https://api.openai.com/v1",
+            modelName = "gpt-4.1-mini",
+        }, EclJson.Default));
+        Assert.True(cfg.IsSuccess, cfg.Error?.Message);
+
+        var probe = await harness.ExecuteAsync(id, "provider.probe", JsonSerializer.Serialize(new { providerId = "openai-mock" }, EclJson.Default));
+        Assert.True(probe.IsSuccess, probe.Error?.Message);
+        using (var probeDoc = JsonDocument.Parse(probe.Value!))
+        {
+            Assert.True(probeDoc.RootElement.GetProperty("reachable").GetBoolean());
+            Assert.Contains("gpt-4.1-mini", probeDoc.RootElement.GetProperty("discoveredModels").GetRawText(), StringComparison.Ordinal);
+        }
+
+        var liveChat = await harness.ExecuteAsync(id, "chat.send", JsonSerializer.Serialize(new
+        {
+            mode = "chat",
+            prompt = "如何排查 Fabric 模组冲突？",
+            liveInference = true,
+        }, EclJson.Default));
+        Assert.True(liveChat.IsSuccess, liveChat.Error?.Message);
+        using (var chatDoc = JsonDocument.Parse(liveChat.Value!))
+        {
+            Assert.Equal("live-http", chatDoc.RootElement.GetProperty("inferenceSource").GetString());
+            Assert.Contains("OpenAI 模拟实时回复", chatDoc.RootElement.GetProperty("reply").GetString() ?? string.Empty, StringComparison.Ordinal);
+            Assert.Equal(42, chatDoc.RootElement.GetProperty("tokenUsage").GetProperty("totalTokens").GetInt32());
+        }
     }
 
     [Fact]
@@ -340,6 +426,44 @@ public sealed class Stage3AdditionsEndToEndTests : IDisposable
 
         var close = await harness.ExecuteAsync(id, "session.close", JsonSerializer.Serialize(new { sessionId }, EclJson.Default));
         Assert.True(close.IsSuccess);
+
+        // 4. 切换真实局域网 TCP 传输适配器 + 心跳探测 + 移出成员 + 套接字关闭释放
+        var sw = await harness.ExecuteAsync(id, "transport.switch", JsonSerializer.Serialize(new { adapterId = "lan-tcp" }, EclJson.Default));
+        Assert.True(sw.IsSuccess, sw.Error?.Message);
+        Assert.Contains("\"adapterId\":\"lan-tcp\"", sw.Value!, StringComparison.Ordinal);
+
+        var lanCreate = await harness.ExecuteAsync(id, "session.create", JsonSerializer.Serialize(new
+        {
+            instanceId = "host-lan",
+            minecraftVersion = "1.21.4",
+            loader = "fabric",
+            localGamePort = 0,
+        }, EclJson.Default));
+        Assert.True(lanCreate.IsSuccess, lanCreate.Error?.Message);
+        using var lanDoc = JsonDocument.Parse(lanCreate.Value!);
+        var lanSessionId = lanDoc.RootElement.GetProperty("session").GetProperty("sessionId").GetString()!;
+        var lanToken = lanDoc.RootElement.GetProperty("invite").GetProperty("token").GetString()!;
+        var boundPort = lanDoc.RootElement.GetProperty("session").GetProperty("endpoint").GetProperty("port").GetInt32();
+        Assert.True(boundPort > 0);
+        Assert.Contains(".", lanToken, StringComparison.Ordinal); // HMAC signed token
+
+        Assert.True((await harness.ExecuteAsync(id, "session.join", JsonSerializer.Serialize(new { token = lanToken, peerName = "Charlie", clientMinecraftVersion = "1.21.4" }, EclJson.Default))).IsSuccess);
+
+        var hb = await harness.ExecuteAsync(id, "session.heartbeat", JsonSerializer.Serialize(new { sessionId = lanSessionId, peerName = "Charlie" }, EclJson.Default));
+        Assert.True(hb.IsSuccess, hb.Error?.Message);
+        Assert.Contains("\"endpointActive\":true", hb.Value!, StringComparison.Ordinal);
+        Assert.Contains("\"status\":\"Online\"", hb.Value!, StringComparison.Ordinal);
+
+        var kick = await harness.ExecuteAsync(id, "session.kick", JsonSerializer.Serialize(new { sessionId = lanSessionId, peerName = "Charlie", reason = "测试移出" }, EclJson.Default));
+        Assert.True(kick.IsSuccess, kick.Error?.Message);
+        Assert.Contains("\"kicked\":true", kick.Value!, StringComparison.Ordinal);
+
+        var lanClose = await harness.ExecuteAsync(id, "session.close", JsonSerializer.Serialize(new { sessionId = lanSessionId }, EclJson.Default));
+        Assert.True(lanClose.IsSuccess, lanClose.Error?.Message);
+
+        var hbAfterClose = await harness.ExecuteAsync(id, "session.heartbeat", JsonSerializer.Serialize(new { sessionId = lanSessionId }, EclJson.Default));
+        Assert.True(hbAfterClose.IsSuccess, hbAfterClose.Error?.Message);
+        Assert.Contains("\"endpointActive\":false", hbAfterClose.Value!, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -352,12 +476,12 @@ public sealed class Stage3AdditionsEndToEndTests : IDisposable
         {
             using (var w = new StreamWriter(archive.CreateEntry("shaders/shaders.properties").Open()))
             {
-                w.Write("shadow.enabled=true");
+                w.Write("shadow.enabled=true\nprofile.LOW=SHADOW_MAP_RESOLUTION=1024 !BLOOM\nprofile.HIGH=SHADOW_MAP_RESOLUTION=2048 BLOOM\nsliders=SHADOW_MAP_RESOLUTION\niris.features.optional=SEPARATE_HARDWARE_SAMPLERS\n");
             }
 
             using (var w = new StreamWriter(archive.CreateEntry("shaders/gbuffers_terrain.fsh").Open()))
             {
-                w.Write("#version 150\n#include \"a.glsl\"\nuniform float worldTime;\nvoid main(){ /* colortex0 */ }");
+                w.Write("#version 150\n#include \"a.glsl\"\n#define SHADOW_MAP_RESOLUTION 2048 // [512 1024 2048 4096]\n//#define BLOOM\nuniform float worldTime;\nvoid main(){ /* colortex0 */ }");
             }
 
             using (var w = new StreamWriter(archive.CreateEntry("shaders/a.glsl").Open()))
@@ -402,9 +526,23 @@ public sealed class Stage3AdditionsEndToEndTests : IDisposable
             var analysis = doc.RootElement.GetProperty("analysis");
             Assert.True(analysis.GetProperty("includeCycles").GetArrayLength() >= 1);
             Assert.Contains("gbuffers_terrain", analysis.GetProperty("passes").GetRawText(), StringComparison.Ordinal);
+            Assert.Contains("LOW", doc.RootElement.GetProperty("properties").GetProperty("profiles").GetRawText(), StringComparison.Ordinal);
+            Assert.Contains("SHADOW_MAP_RESOLUTION", doc.RootElement.GetProperty("configurableOptions").GetRawText(), StringComparison.Ordinal);
+            Assert.True(doc.RootElement.GetProperty("compatibilityMatrix").GetProperty("irisCompatible").GetBoolean());
             var uiValidation = NativeUiValidator.Validate(doc.RootElement.GetProperty("nativeUiDocument").GetRawText());
             Assert.True(uiValidation.IsSuccess, uiValidation.Error?.Message);
         }
+
+        // pack.options 解析配置滑块与兼容矩阵
+        var optionsRes = await harness.ExecuteAsync(id, "pack.options", JsonSerializer.Serialize(new
+        {
+            archiveScope = "instance",
+            instanceId = "inst-sh",
+            archiveRelativePath = "shaderpacks/sample-shader.zip",
+        }, EclJson.Default));
+        Assert.True(optionsRes.IsSuccess, optionsRes.Error?.Message);
+        Assert.Contains("SHADOW_MAP_RESOLUTION", optionsRes.Value!, StringComparison.Ordinal);
+        Assert.Contains("BLOOM", optionsRes.Value!, StringComparison.Ordinal);
 
         // ADR 0060：允许 C / A+C / A+B+C，拒绝 B+C
         Assert.True((await harness.ExecuteAsync(id, "composition.check", JsonSerializer.Serialize(new { mode = "A+B+C" }, EclJson.Default))).IsSuccess);
@@ -451,11 +589,15 @@ public sealed class Stage3AdditionsEndToEndTests : IDisposable
     [Fact]
     public async Task BrowserEnforcesFiveLayerProtectionRedirectChainXssSafeBlockPageProfilesAndM138SandboxGuard()
     {
-        await using var harness = CreateRuntimeHarness();
+        var mockExport = new FakeFileExportGateway();
+        await using var harness = CreateRuntimeHarness(new AdditionRuntimeGateways { FileExport = mockExport });
         var id = harness.InstallFeature("ecl.browser", "ECL.Browser.dll",
         [
             new(AdditionCapabilityCatalog.SelfDataRead, "1.0.0", true, "r"),
             new(AdditionCapabilityCatalog.SelfDataWrite, "1.0.0", true, "w"),
+            new(AdditionCapabilityCatalog.TempWorkspaceRead, "1.0.0", false, "tmp-r"),
+            new(AdditionCapabilityCatalog.TempWorkspaceWrite, "1.0.0", false, "tmp-w"),
+            new(AdditionCapabilityCatalog.FileExport, "1.0.0", false, "export"),
         ]);
 
         // 1. 通用互联网地址正常放行（不设 Minecraft 站点白名单）
@@ -515,6 +657,66 @@ public sealed class Stage3AdditionsEndToEndTests : IDisposable
         var perm = await harness.ExecuteAsync(id, "permissions.set", JsonSerializer.Serialize(new { origin = "https://example.org", permission = "camera", decision = "deny" }, EclJson.Default));
         Assert.True(perm.IsSuccess);
         Assert.Contains("\"defaultPolicy\":\"deny\"", perm.Value!, StringComparison.Ordinal);
+
+        // 6. EasyList 规则列表批量导入、例外放行与恶意威胁独立性
+        var importList = await harness.ExecuteAsync(id, "protection.import-list", JsonSerializer.Serialize(new
+        {
+            listId = "easylist-sample",
+            sourceName = "EasyList Sample",
+            license = "CC-BY-SA-3.0",
+            layer = "advertisement",
+            rawText = "! comment\n||adbanner.test.invalid^\n@@||safe.adbanner.test.invalid^\n##.ad-box\n",
+        }, EclJson.Default));
+        Assert.True(importList.IsSuccess, importList.Error?.Message);
+        Assert.Contains("\"ruleCount\":2", importList.Value!, StringComparison.Ordinal);
+        Assert.Contains("\"skippedCosmeticCount\":1", importList.Value!, StringComparison.Ordinal);
+
+        var blockedAd = await harness.ExecuteAsync(id, "protection.evaluate", JsonSerializer.Serialize(new { url = "https://cdn.adbanner.test.invalid/slot.js" }, EclJson.Default));
+        Assert.True(blockedAd.IsSuccess);
+        Assert.Contains("\"allowed\":false", blockedAd.Value!, StringComparison.Ordinal);
+
+        var allowedSub = await harness.ExecuteAsync(id, "protection.evaluate", JsonSerializer.Serialize(new { url = "https://safe.adbanner.test.invalid/logo.png" }, EclJson.Default));
+        Assert.True(allowedSub.IsSuccess);
+        Assert.Contains("\"allowed\":true", allowedSub.Value!, StringComparison.Ordinal);
+
+        // 7. 多标签前进/后退导航与书签/阅读列表持久化（清理历史不误删书签）
+        var openTab = await harness.ExecuteAsync(id, "tabs.manage", JsonSerializer.Serialize(new { operation = "open", url = "https://minecraft.wiki/" }, EclJson.Default));
+        Assert.True(openTab.IsSuccess, openTab.Error?.Message);
+        var tabId = JsonDocument.Parse(openTab.Value!).RootElement.GetProperty("activeTabId").GetString()!;
+
+        var navTab = await harness.ExecuteAsync(id, "tabs.manage", JsonSerializer.Serialize(new { operation = "navigate", tabId, url = "https://modrinth.com/" }, EclJson.Default));
+        Assert.True(navTab.IsSuccess, navTab.Error?.Message);
+        Assert.Contains("\"canGoBack\":true", navTab.Value!, StringComparison.Ordinal);
+
+        var backTab = await harness.ExecuteAsync(id, "tabs.manage", JsonSerializer.Serialize(new { operation = "back", tabId }, EclJson.Default));
+        Assert.True(backTab.IsSuccess, backTab.Error?.Message);
+        Assert.Contains("https://minecraft.wiki/", backTab.Value!, StringComparison.Ordinal);
+        Assert.Contains("\"canGoForward\":true", backTab.Value!, StringComparison.Ordinal);
+
+        var addBm = await harness.ExecuteAsync(id, "bookmarks.manage", JsonSerializer.Serialize(new { operation = "add", url = "https://minecraft.wiki/", title = "Minecraft Wiki" }, EclJson.Default));
+        Assert.True(addBm.IsSuccess, addBm.Error?.Message);
+
+        var clearHist = await harness.ExecuteAsync(id, "profile.manage", JsonSerializer.Serialize(new { operation = "clear", clearCategory = "history" }, EclJson.Default));
+        Assert.True(clearHist.IsSuccess, clearHist.Error?.Message);
+        var listBm = await harness.ExecuteAsync(id, "bookmarks.manage", JsonSerializer.Serialize(new { operation = "list" }, EclJson.Default));
+        Assert.True(listBm.IsSuccess);
+        Assert.Contains("Minecraft Wiki", listBm.Value!, StringComparison.Ordinal);
+
+        // 8. 跨平台本机 Chromium 运行时探测 & 下载临时工作区暂存 + 安全导出
+        var probeRes = await harness.ExecuteAsync(id, "runtime.probe");
+        Assert.True(probeRes.IsSuccess, probeRes.Error?.Message);
+        Assert.Contains("\"sandboxRequired\":true", probeRes.Value!, StringComparison.Ordinal);
+
+        var commitDl = await harness.ExecuteAsync(id, "download.commit", JsonSerializer.Serialize(new
+        {
+            fileName = "iris-shader.jar",
+            contentText = "fake-jar-bytes",
+            exportToUser = true,
+        }, EclJson.Default));
+        Assert.True(commitDl.IsSuccess, commitDl.Error?.Message);
+        Assert.Contains("\"exported\":true", commitDl.Value!, StringComparison.Ordinal);
+        Assert.Contains("\"autoExecutionBlocked\":true", commitDl.Value!, StringComparison.Ordinal);
+        Assert.Equal("iris-shader.jar", mockExport.LastSuggestedFileName);
     }
 
     private RuntimeHarness CreateRuntimeHarness(AdditionRuntimeGateways? gateways = null) =>
@@ -685,6 +887,45 @@ public sealed class Stage3AdditionsEndToEndTests : IDisposable
             return Task.FromResult(File.Exists(full)
                 ? Result<string>.Ok(full)
                 : Result<string>.Fail("files.not_found", "not found"));
+        }
+    }
+
+    private sealed class FakeAiNetworkGateway : IAdditionNetworkGateway
+    {
+        public Task<AdditionHttpResponse> SendAsync(AdditionHttpRequest request, CancellationToken cancellationToken = default)
+        {
+            if (request.Method.Equals("GET", StringComparison.OrdinalIgnoreCase) && request.Url.EndsWith("/models", StringComparison.OrdinalIgnoreCase))
+            {
+                var body = Encoding.UTF8.GetBytes("{\"data\":[{\"id\":\"gpt-4.1-mini\"},{\"id\":\"qwen2.5:7b\"}]}");
+                return Task.FromResult(new AdditionHttpResponse(true, 200, "application/json", body, null, null, null));
+            }
+
+            if (request.Method.Equals("POST", StringComparison.OrdinalIgnoreCase) && request.Url.EndsWith("/chat/completions", StringComparison.OrdinalIgnoreCase))
+            {
+                var body = Encoding.UTF8.GetBytes("{\"choices\":[{\"message\":{\"role\":\"assistant\",\"content\":\"OpenAI 模拟实时回复：建议先核对 Fabric API 与模组依赖版本。\"}}],\"usage\":{\"prompt_tokens\":18,\"completion_tokens\":24,\"total_tokens\":42}}");
+                return Task.FromResult(new AdditionHttpResponse(true, 200, "application/json", body, null, null, null));
+            }
+
+            return Task.FromResult(new AdditionHttpResponse(false, 404, null, null, null, "http.not_found", "not found"));
+        }
+    }
+
+    private sealed class FakeFileExportGateway : IAdditionFileExportGateway
+    {
+        public string? LastSuggestedFileName { get; private set; }
+
+        public Task<Result<string>> ExportAsync(
+            AdditionId caller,
+            string action,
+            string workspaceFileAbsolutePath,
+            string? suggestedFileName,
+            string? title,
+            string? expectedSourceSha256,
+            bool confirmDestructiveReplace,
+            CancellationToken cancellationToken = default)
+        {
+            LastSuggestedFileName = suggestedFileName;
+            return Task.FromResult(Result<string>.Ok(JsonSerializer.Serialize(new { exported = true, file = suggestedFileName })));
         }
     }
 }

@@ -32,6 +32,8 @@ public sealed partial class WorldGenerationAnalysisPageViewModel : Stage2Additio
         PrimaryInput = "123456789";
         SecondaryInput = "1.21.4";
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.worldgen.analyzeSeed"), AnalyzeSeedCommand, true));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.worldgen.slimeCheck"), CheckSlimeChunksCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.worldgen.strongholds"), EstimateStrongholdsCommand));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.worldgen.inspectWorld"), InspectWorldSeedCommand));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.worldgen.analyzeDatapacks"), AnalyzeDataPacksCommand));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.worldgen.compareOverlay"), CompareOverlayCommand));
@@ -50,6 +52,22 @@ public sealed partial class WorldGenerationAnalysisPageViewModel : Stage2Additio
         dimension = "overworld",
         radiusChunks = 4,
     });
+
+    [RelayCommand]
+    private Task CheckSlimeChunksAsync() => ExecuteAdditionCommandAsync("slime.check", new
+    {
+        seed = PrimaryInput,
+        centerChunkX = 0,
+        centerChunkZ = 0,
+        radiusChunks = 4,
+    });
+
+    [RelayCommand]
+    private Task EstimateStrongholdsAsync() => ExecuteAdditionCommandAsync("stronghold.estimate", new
+    {
+        seed = PrimaryInput,
+        maxCount = 12,
+    }, nativeUiPropertyName: null);
 
     [RelayCommand]
     private async Task InspectWorldSeedAsync()
@@ -171,6 +189,7 @@ public sealed partial class AiPageViewModel : Stage2AdditionPageViewModel
         SecondaryInput = "diagnostic";
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.ai.send"), SendMessageCommand, true));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.ai.inspectRequest"), InspectRequestCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.ai.probeProvider"), ProbeProviderCommand));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.ai.status"), ShowStatusCommand));
     }
 
@@ -199,6 +218,9 @@ public sealed partial class AiPageViewModel : Stage2AdditionPageViewModel
     });
 
     [RelayCommand]
+    private Task ProbeProviderAsync() => ExecuteAdditionCommandAsync("provider.probe", new { }, nativeUiPropertyName: null);
+
+    [RelayCommand]
     private Task ShowStatusAsync() => ExecuteAdditionCommandAsync("status", nativeUiPropertyName: null);
 }
 
@@ -224,6 +246,7 @@ public sealed partial class MultiplayerPageViewModel : Stage2AdditionPageViewMod
         SecondaryInput = string.Empty;
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.mp.createSession"), CreateSessionCommand, true));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.mp.joinSession"), JoinSessionCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.mp.switchLanTcp"), SwitchLanTcpCommand));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.mp.status"), ShowStatusCommand));
     }
 
@@ -266,6 +289,9 @@ public sealed partial class MultiplayerPageViewModel : Stage2AdditionPageViewMod
     }
 
     [RelayCommand]
+    private Task SwitchLanTcpAsync() => ExecuteAdditionCommandAsync("transport.switch", new { adapterId = "lan-tcp" });
+
+    [RelayCommand]
     private Task ShowStatusAsync() => ExecuteAdditionCommandAsync("status", nativeUiPropertyName: null);
 }
 
@@ -292,6 +318,7 @@ public sealed partial class ShaderStudioPageViewModel : Stage2AdditionPageViewMo
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.shader.listScenes"), ListScenesCommand, true));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.shader.renderPreview"), RenderPreviewCommand));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.shader.analyzeSample"), AnalyzeSampleCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.shader.inspectOptions"), InspectOptionsCommand));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.shader.resetBaseline"), ResetBaselineCommand));
     }
 
@@ -316,6 +343,9 @@ public sealed partial class ShaderStudioPageViewModel : Stage2AdditionPageViewMo
     {
         hasShadersProperties = true,
     }, nativeUiPropertyName: null);
+
+    [RelayCommand]
+    private Task InspectOptionsAsync() => ExecuteAdditionCommandAsync("pack.options", new { }, nativeUiPropertyName: null);
 
     [RelayCommand]
     private Task ResetBaselineAsync() => ExecuteAdditionCommandAsync("preview.render", new
@@ -425,7 +455,7 @@ public sealed partial class PublisherTrustDatabasePageViewModel : Stage2Addition
     }
 }
 
-/// <summary>Rank 24: ECL Browser（ADR 0074 Proposed）原生工具中心入口页。</summary>
+/// <summary>Rank 24: ECL Browser（ADR 0074）原生工具中心入口页。</summary>
 public sealed partial class BrowserPageViewModel : Stage2AdditionPageViewModel
 {
     public static readonly AdditionId Id = AdditionId.Parse("ecl.browser");
@@ -445,7 +475,9 @@ public sealed partial class BrowserPageViewModel : Stage2AdditionPageViewModel
         SecondaryInput = "default";
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.browser.navigate"), NavigateCommand, true));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.browser.checkProtection"), CheckProtectionCommand));
-        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.browser.checkRuntime"), CheckRuntimeCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.browser.probeRuntime"), ProbeRuntimeCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.browser.listTabs"), ListTabsCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.browser.saveBookmark"), SaveBookmarkCommand));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.browser.listProfiles"), ListProfilesCommand));
     }
 
@@ -462,6 +494,15 @@ public sealed partial class BrowserPageViewModel : Stage2AdditionPageViewModel
 
     [RelayCommand]
     private Task CheckRuntimeAsync() => ExecuteAdditionCommandAsync("runtime.check", new { detectedChromiumMajor = 138 }, nativeUiPropertyName: null);
+
+    [RelayCommand]
+    private Task ProbeRuntimeAsync() => ExecuteAdditionCommandAsync("runtime.probe", new { }, nativeUiPropertyName: null);
+
+    [RelayCommand]
+    private Task ListTabsAsync() => ExecuteAdditionCommandAsync("tabs.manage", new { operation = "list" });
+
+    [RelayCommand]
+    private Task SaveBookmarkAsync() => ExecuteAdditionCommandAsync("bookmarks.manage", new { operation = "add", url = PrimaryInput.Trim() }, nativeUiPropertyName: null);
 
     [RelayCommand]
     private Task ListProfilesAsync() => ExecuteAdditionCommandAsync("profile.manage", new { operation = "list" }, nativeUiPropertyName: null);

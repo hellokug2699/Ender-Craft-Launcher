@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+using System.Collections.Concurrent;
+using System.Net;
+using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -16,6 +19,7 @@ public interface IMultiplayerTransportAdapter
     string DisplayName { get; }
     bool SupportsDirectP2P { get; }
     TransportEndpoint PrepareEndpoint(string sessionId, int localGamePort);
+    bool IsEndpointActive(string sessionId);
     void ReleaseEndpoint(string sessionId);
 }
 
@@ -24,6 +28,8 @@ public sealed record TransportEndpoint(string AdapterId, string VirtualAddress, 
 /// <summary>内置本地回环/契约验证传输适配器；未来 EasyTier 等实现只需替换此适配器。</summary>
 public sealed class LocalLoopbackTransportAdapter : IMultiplayerTransportAdapter
 {
+    private readonly ConcurrentDictionary<string, int> _activePorts = new(StringComparer.Ordinal);
+
     public string AdapterId => "loopback-local";
     public string DisplayName => "本地回环验证适配器（可替换）";
     public bool SupportsDirectP2P => false;
@@ -31,11 +37,61 @@ public sealed class LocalLoopbackTransportAdapter : IMultiplayerTransportAdapter
     public TransportEndpoint PrepareEndpoint(string sessionId, int localGamePort)
     {
         var port = localGamePort is >= 1024 and <= 65535 ? localGamePort : 25565;
+        _activePorts[sessionId] = port;
         return new TransportEndpoint(AdapterId, "127.0.0.1", port, "loopback-contract", DateTimeOffset.UtcNow);
     }
 
+    public bool IsEndpointActive(string sessionId) => _activePorts.ContainsKey(sessionId);
+
+    public void ReleaseEndpoint(string sessionId) => _activePorts.TryRemove(sessionId, out _);
+}
+
+/// <summary>真实局域网/本机 TCP 监听传输适配器：打开受管 <see cref="TcpListener"/> 并在关闭会话时释放套接字。</summary>
+public sealed class LanTcpSessionTransportAdapter : IMultiplayerTransportAdapter
+{
+    private readonly ConcurrentDictionary<string, TcpListener> _listeners = new(StringComparer.Ordinal);
+
+    public string AdapterId => "lan-tcp";
+    public string DisplayName => "局域网 TCP 直连传输适配器";
+    public bool SupportsDirectP2P => true;
+
+    public TransportEndpoint PrepareEndpoint(string sessionId, int localGamePort)
+    {
+        ReleaseEndpoint(sessionId);
+        var desiredPort = localGamePort is >= 1024 and <= 65535 ? localGamePort : 0;
+        TcpListener? listener = null;
+        try
+        {
+            listener = new TcpListener(IPAddress.Loopback, desiredPort);
+            listener.Start(backlog: 8);
+        }
+        catch (SocketException) when (desiredPort != 0)
+        {
+            listener?.Stop();
+            listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start(backlog: 8);
+        }
+
+        _listeners[sessionId] = listener;
+        var boundPort = ((IPEndPoint)listener.LocalEndpoint).Port;
+        return new TransportEndpoint(AdapterId, "127.0.0.1", boundPort, "lan-tcp-listener", DateTimeOffset.UtcNow);
+    }
+
+    public bool IsEndpointActive(string sessionId) =>
+        _listeners.TryGetValue(sessionId, out var listener) && listener.Server.IsBound;
+
     public void ReleaseEndpoint(string sessionId)
     {
+        if (_listeners.TryRemove(sessionId, out var listener))
+        {
+            try
+            {
+                listener.Stop();
+            }
+            catch
+            {
+            }
+        }
     }
 }
 
@@ -47,13 +103,25 @@ public sealed class LocalLoopbackTransportAdapter : IMultiplayerTransportAdapter
 /// </summary>
 public sealed partial class MultiplayerModule : IAdditionModule, IAdditionModuleCommandHandler
 {
-    public const string ModuleVersion = "1.0.0";
+    public const string ModuleVersion = "1.1.0";
     public const int MaxPeerMods = 1024;
     public const int MaxModIdLength = 128;
 
-    private readonly IMultiplayerTransportAdapter _transport = new LocalLoopbackTransportAdapter();
+    private readonly Dictionary<string, IMultiplayerTransportAdapter> _adapters = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["loopback-local"] = new LocalLoopbackTransportAdapter(),
+        ["lan-tcp"] = new LanTcpSessionTransportAdapter(),
+    };
+
+    private IMultiplayerTransportAdapter _transport;
+    private readonly byte[] _inviteSigningKey = RandomNumberGenerator.GetBytes(32);
     private readonly Dictionary<string, PrivateSession> _sessions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, InviteTokenRecord> _invites = new(StringComparer.Ordinal);
+
+    public MultiplayerModule()
+    {
+        _transport = _adapters["loopback-local"];
+    }
 
     [GeneratedRegex("^[0-9a-fA-F]{64}$", RegexOptions.CultureInvariant)]
     private static partial Regex Sha256Regex();
@@ -65,7 +133,7 @@ public sealed partial class MultiplayerModule : IAdditionModule, IAdditionModule
     {
         foreach (var session in _sessions.Values)
         {
-            _transport.ReleaseEndpoint(session.SessionId);
+            ReleaseSessionEndpoint(session);
             session.State = "Closed";
         }
 
@@ -110,13 +178,17 @@ public sealed partial class MultiplayerModule : IAdditionModule, IAdditionModule
                 publicLobbySupported = false,
                 standaloneChatOrVoice = false,
                 transportAdapter = new { _transport.AdapterId, _transport.DisplayName, _transport.SupportsDirectP2P },
+                availableTransports = _adapters.Values.Select(a => new { a.AdapterId, a.DisplayName, a.SupportsDirectP2P }).ToArray(),
                 activeSessions = _sessions.Values.Count(s => s.State != "Closed"),
                 activeInvites = _invites.Values.Count(i => !i.Revoked && i.ExpiresAtUtc > DateTimeOffset.UtcNow),
             }, EclJson.Default),
+            "transport.switch" => SwitchTransport(payload),
             "session.create" => await CreateSessionAsync(payload, context, cancellationToken).ConfigureAwait(false),
             "invite.create" => CreateInvite(payload),
             "invite.revoke" => RevokeInvite(payload),
             "session.join" => JoinSession(payload),
+            "session.heartbeat" => SessionHeartbeat(payload),
+            "session.kick" => KickPeer(payload),
             "session.close" => CloseSession(payload),
             "mods.diff" => await AnalyzeModDiffAsync(payload, context, cancellationToken).ConfigureAwait(false),
             "native-ui" => BuildNativeUiJson(),
@@ -133,7 +205,10 @@ public sealed partial class MultiplayerModule : IAdditionModule, IAdditionModule
         var instanceId = string.IsNullOrWhiteSpace(req.InstanceId) ? "local-host" : req.InstanceId.Trim();
         var mcVersion = string.IsNullOrWhiteSpace(req.MinecraftVersion) ? "1.21.4" : req.MinecraftVersion.Trim();
         var loader = string.IsNullOrWhiteSpace(req.Loader) ? "fabric" : req.Loader.Trim().ToLowerInvariant();
-        var port = req.LocalGamePort is >= 1024 and <= 65535 ? req.LocalGamePort : 25565;
+        var port = req.LocalGamePort is >= 0 and <= 65535 ? req.LocalGamePort : 25565;
+        var adapter = !string.IsNullOrWhiteSpace(req.TransportAdapterId) && _adapters.TryGetValue(req.TransportAdapterId.Trim(), out var chosen)
+            ? chosen
+            : _transport;
 
         var sessionId = "mp-" + Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(8));
         var session = new PrivateSession
@@ -142,12 +217,13 @@ public sealed partial class MultiplayerModule : IAdditionModule, IAdditionModule
             HostInstanceId = instanceId,
             MinecraftVersion = mcVersion,
             Loader = loader,
+            TransportAdapterId = adapter.AdapterId,
             State = "Preparing",
             CreatedAtUtc = DateTimeOffset.UtcNow,
             UpdatedAtUtc = DateTimeOffset.UtcNow,
         };
 
-        var endpoint = _transport.PrepareEndpoint(sessionId, port);
+        var endpoint = adapter.PrepareEndpoint(sessionId, port);
         session.Endpoint = endpoint;
         session.State = "NetworkReady";
         session.UpdatedAtUtc = DateTimeOffset.UtcNow;
@@ -184,13 +260,15 @@ public sealed partial class MultiplayerModule : IAdditionModule, IAdditionModule
 
     private InviteTokenRecord CreateInviteInternal(PrivateSession session, int ttlMinutes)
     {
-        var tokenBytes = RandomNumberGenerator.GetBytes(18);
-        var token = "eclmp_" + Convert.ToHexStringLower(tokenBytes);
+        var nonceHex = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
+        var sigHex = ComputeInviteSignatureHex(session.SessionId, nonceHex);
+        var token = $"eclmp_{nonceHex}.{sigHex}";
         var now = DateTimeOffset.UtcNow;
         var invite = new InviteTokenRecord
         {
             Token = token,
             SessionId = session.SessionId,
+            NonceHex = nonceHex,
             CreatedAtUtc = now,
             ExpiresAtUtc = now.AddMinutes(ttlMinutes),
             Revoked = false,
@@ -199,6 +277,42 @@ public sealed partial class MultiplayerModule : IAdditionModule, IAdditionModule
         session.State = "InviteOpen";
         session.UpdatedAtUtc = now;
         return invite;
+    }
+
+    private string ComputeInviteSignatureHex(string sessionId, string nonceHex)
+    {
+        var mac = HMACSHA256.HashData(_inviteSigningKey, Encoding.UTF8.GetBytes($"{sessionId}:{nonceHex}"));
+        return Convert.ToHexStringLower(mac.AsSpan(0, 8));
+    }
+
+    private bool VerifyInviteSignature(InviteTokenRecord invite)
+    {
+        var dot = invite.Token.LastIndexOf('.');
+        if (dot <= 6 || dot >= invite.Token.Length - 1)
+        {
+            return false;
+        }
+
+        var providedSig = Encoding.ASCII.GetBytes(invite.Token[(dot + 1)..]);
+        var expectedSig = Encoding.ASCII.GetBytes(ComputeInviteSignatureHex(invite.SessionId, invite.NonceHex));
+        return providedSig.Length == expectedSig.Length && CryptographicOperations.FixedTimeEquals(providedSig, expectedSig);
+    }
+
+    private string SwitchTransport(string? payload)
+    {
+        var req = ParsePayload<SwitchTransportRequest>(payload);
+        var adapterId = req.AdapterId?.Trim() ?? string.Empty;
+        if (!_adapters.TryGetValue(adapterId, out var adapter))
+        {
+            throw new InvalidOperationException($"multiplayer.transport_unknown: 未知传输适配器：{req.AdapterId}（可选：{string.Join(", ", _adapters.Keys)}）。");
+        }
+
+        _transport = adapter;
+        return JsonSerializer.Serialize(new
+        {
+            activeTransport = new { _transport.AdapterId, _transport.DisplayName, _transport.SupportsDirectP2P },
+            nativeUiDocument = BuildNativeUiObject(),
+        }, EclJson.Default);
     }
 
     private string RevokeInvite(string? payload)
@@ -216,7 +330,9 @@ public sealed partial class MultiplayerModule : IAdditionModule, IAdditionModule
     private string JoinSession(string? payload)
     {
         var req = ParsePayload<JoinSessionRequest>(payload);
-        if (string.IsNullOrWhiteSpace(req.Token) || !_invites.TryGetValue(req.Token.Trim(), out var invite))
+        if (string.IsNullOrWhiteSpace(req.Token) ||
+            !_invites.TryGetValue(req.Token.Trim(), out var invite) ||
+            !VerifyInviteSignature(invite))
         {
             throw new InvalidOperationException("multiplayer.invite_invalid: 邀请令牌无效。");
         }
@@ -248,6 +364,7 @@ public sealed partial class MultiplayerModule : IAdditionModule, IAdditionModule
             session.ConnectedPeers.Add(peerName);
         }
 
+        session.PeerLastSeenUtc[peerName] = DateTimeOffset.UtcNow;
         session.State = "Connected";
         session.UpdatedAtUtc = DateTimeOffset.UtcNow;
 
@@ -262,6 +379,75 @@ public sealed partial class MultiplayerModule : IAdditionModule, IAdditionModule
         }, EclJson.Default);
     }
 
+    private string SessionHeartbeat(string? payload)
+    {
+        var req = ParsePayload<SessionHeartbeatRequest>(payload);
+        if (string.IsNullOrWhiteSpace(req.SessionId) || !_sessions.TryGetValue(req.SessionId.Trim(), out var session))
+        {
+            throw new InvalidOperationException($"multiplayer.session_not_found: 找不到会话 {req.SessionId}。");
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        if (!string.IsNullOrWhiteSpace(req.PeerName))
+        {
+            var peer = req.PeerName.Trim();
+            if (!session.ConnectedPeers.Contains(peer, StringComparer.Ordinal))
+            {
+                throw new InvalidOperationException($"multiplayer.peer_not_in_session: 成员 {peer} 不在会话 {session.SessionId} 中。");
+            }
+
+            session.PeerLastSeenUtc[peer] = now;
+        }
+
+        session.UpdatedAtUtc = now;
+        var adapter = _adapters.TryGetValue(session.TransportAdapterId, out var a) ? a : _transport;
+        return JsonSerializer.Serialize(new
+        {
+            sessionId = session.SessionId,
+            state = session.State,
+            endpointActive = adapter.IsEndpointActive(session.SessionId),
+            endpoint = session.Endpoint,
+            peers = session.ConnectedPeers.Select(p => new
+            {
+                peerName = p,
+                lastSeenUtc = session.PeerLastSeenUtc.GetValueOrDefault(p, session.UpdatedAtUtc),
+                status = (now - session.PeerLastSeenUtc.GetValueOrDefault(p, session.UpdatedAtUtc)).TotalSeconds <= 60 ? "Online" : "Stale",
+            }).ToArray(),
+        }, EclJson.Default);
+    }
+
+    private string KickPeer(string? payload)
+    {
+        var req = ParsePayload<KickPeerRequest>(payload);
+        if (string.IsNullOrWhiteSpace(req.SessionId) || !_sessions.TryGetValue(req.SessionId.Trim(), out var session))
+        {
+            throw new InvalidOperationException($"multiplayer.session_not_found: 找不到会话 {req.SessionId}。");
+        }
+
+        var peer = req.PeerName?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(peer) || !session.ConnectedPeers.Remove(peer))
+        {
+            throw new InvalidOperationException($"multiplayer.peer_not_in_session: 会话中不存在成员 {req.PeerName}。");
+        }
+
+        session.PeerLastSeenUtc.Remove(peer);
+        session.UpdatedAtUtc = DateTimeOffset.UtcNow;
+        if (session.ConnectedPeers.Count == 0 && session.State == "Connected")
+        {
+            session.State = "InviteOpen";
+        }
+
+        return JsonSerializer.Serialize(new
+        {
+            kicked = true,
+            sessionId = session.SessionId,
+            peerName = peer,
+            reason = string.IsNullOrWhiteSpace(req.Reason) ? "房主移出" : req.Reason.Trim(),
+            remainingPeers = session.ConnectedPeers,
+            state = session.State,
+        }, EclJson.Default);
+    }
+
     private string CloseSession(string? payload)
     {
         var req = ParsePayload<SessionIdRequest>(payload);
@@ -270,7 +456,7 @@ public sealed partial class MultiplayerModule : IAdditionModule, IAdditionModule
             throw new InvalidOperationException($"multiplayer.session_not_found: 找不到会话 {req.SessionId}。");
         }
 
-        _transport.ReleaseEndpoint(session.SessionId);
+        ReleaseSessionEndpoint(session);
         session.State = "Closed";
         session.UpdatedAtUtc = DateTimeOffset.UtcNow;
         foreach (var invite in _invites.Values.Where(i => i.SessionId == session.SessionId))
@@ -284,6 +470,18 @@ public sealed partial class MultiplayerModule : IAdditionModule, IAdditionModule
             sessionId = session.SessionId,
             revokedInvites = _invites.Values.Count(i => i.SessionId == session.SessionId),
         }, EclJson.Default);
+    }
+
+    private void ReleaseSessionEndpoint(PrivateSession session)
+    {
+        if (_adapters.TryGetValue(session.TransportAdapterId, out var adapter))
+        {
+            adapter.ReleaseEndpoint(session.SessionId);
+        }
+        else
+        {
+            _transport.ReleaseEndpoint(session.SessionId);
+        }
     }
 
     private static async Task<string> AnalyzeModDiffAsync(
@@ -644,9 +842,11 @@ public sealed partial class MultiplayerModule : IAdditionModule, IAdditionModule
         public string HostInstanceId { get; set; } = string.Empty;
         public string MinecraftVersion { get; set; } = string.Empty;
         public string Loader { get; set; } = string.Empty;
+        public string TransportAdapterId { get; set; } = "loopback-local";
         public string State { get; set; } = string.Empty;
         public TransportEndpoint? Endpoint { get; set; }
         public List<string> ConnectedPeers { get; set; } = [];
+        public Dictionary<string, DateTimeOffset> PeerLastSeenUtc { get; set; } = new(StringComparer.Ordinal);
         public DateTimeOffset CreatedAtUtc { get; set; }
         public DateTimeOffset UpdatedAtUtc { get; set; }
     }
@@ -655,6 +855,7 @@ public sealed partial class MultiplayerModule : IAdditionModule, IAdditionModule
     {
         public string Token { get; set; } = string.Empty;
         public string SessionId { get; set; } = string.Empty;
+        public string NonceHex { get; set; } = string.Empty;
         public DateTimeOffset CreatedAtUtc { get; set; }
         public DateTimeOffset ExpiresAtUtc { get; set; }
         public bool Revoked { get; set; }
@@ -679,6 +880,25 @@ public sealed partial class MultiplayerModule : IAdditionModule, IAdditionModule
         public string? Loader { get; set; }
         public int LocalGamePort { get; set; } = 25565;
         public int InviteTtlMinutes { get; set; } = 30;
+        public string? TransportAdapterId { get; set; }
+    }
+
+    private sealed class SwitchTransportRequest
+    {
+        public string? AdapterId { get; set; }
+    }
+
+    private sealed class SessionHeartbeatRequest
+    {
+        public string? SessionId { get; set; }
+        public string? PeerName { get; set; }
+    }
+
+    private sealed class KickPeerRequest
+    {
+        public string? SessionId { get; set; }
+        public string? PeerName { get; set; }
+        public string? Reason { get; set; }
     }
 
     private sealed class InviteCreateRequest

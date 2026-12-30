@@ -55,7 +55,7 @@
   "environmentCompatibility": {
     "status": "validated",
     "runtime": [
-      "Chromium M138+ / WebView2 Host Contract (sandbox required; ADR 0074 Proposed)"
+      "Chromium M138+ / WebView2 Host Contract (sandbox required; ADR 0074 Accepted)"
     ],
     "platforms": [
       "windows"

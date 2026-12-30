@@ -104,6 +104,9 @@ public sealed class WorldGenerationAnalysisModule : IAdditionModule, IAdditionMo
             "world.inspect-seed" => await InspectWorldSeedAsync(payload, context, cancellationToken).ConfigureAwait(false),
             "datapack.analyze" => await AnalyzeDataPacksAsync(payload, context, cancellationToken).ConfigureAwait(false),
             "overlay.compare" => await CompareOverlayAsync(payload, context, cancellationToken).ConfigureAwait(false),
+            "slime.check" => CheckSlimeChunks(payload),
+            "stronghold.estimate" => EstimateStrongholds(payload),
+            "portal.link" => CalculatePortalLink(payload),
             "native-ui" => BuildNativeUiJson(_lastAnalysis),
             _ => throw new InvalidOperationException($"world_gen.unknown_command: 未知的 World Generation Analysis 命令：{command}"),
         };
@@ -521,6 +524,230 @@ public sealed class WorldGenerationAnalysisModule : IAdditionModule, IAdditionMo
         return Math.Abs(bits) % bound;
     }
 
+    /// <summary>Java 48-bit LCG 标准 <c>Random.next(bits)</c> 实现。</summary>
+    private static int NextJavaBits(ref long state, int bits)
+    {
+        state = (state * 0x5DEECE66DL + 0xBL) & ((1L << 48) - 1);
+        return (int)((ulong)state >> (48 - bits));
+    }
+
+    /// <summary>Java <c>Random.nextDouble()</c> 精确实现。</summary>
+    private static double NextJavaDouble(ref long state)
+    {
+        var hi = (long)NextJavaBits(ref state, 26) << 27;
+        var lo = NextJavaBits(ref state, 27);
+        return (hi + lo) / (double)(1L << 53);
+    }
+
+    /// <summary>Minecraft Java Edition 精确史莱姆区块判定（标准 48-bit Java LCG）。</summary>
+    public static bool IsSlimeChunk(long worldSeed, int chunkX, int chunkZ)
+    {
+        var seed = unchecked(
+            worldSeed
+            + (long)(chunkX * chunkX * 0x4C1906)
+            + (long)(chunkX * 0x5AC0DB)
+            + (long)(chunkZ * chunkZ) * 0x4307A7L
+            + (long)(chunkZ * 0x5F24F)
+            ^ 0x3AD8025FL);
+        var state = (seed ^ 0x5DEECE66DL) & ((1L << 48) - 1);
+        return NextJavaIntExact(ref state, 10) == 0;
+    }
+
+    private static int NextJavaIntExact(ref long state, int bound)
+    {
+        if ((bound & -bound) == bound)
+        {
+            return (int)((bound * (long)NextJavaBits(ref state, 31)) >> 31);
+        }
+
+        int bits;
+        int val;
+        do
+        {
+            bits = NextJavaBits(ref state, 31);
+            val = bits % bound;
+        }
+        while (bits - val + (bound - 1) < 0);
+
+        return val;
+    }
+
+    private static string CheckSlimeChunks(string? payload)
+    {
+        var req = ParsePayload<SlimeCheckRequest>(payload);
+        var rawSeed = string.IsNullOrWhiteSpace(req.Seed) ? "0" : req.Seed.Trim();
+        var numericSeed = ParseMinecraftSeed(rawSeed, out var seedSource);
+        var radius = Math.Clamp(req.RadiusChunks <= 0 ? 4 : req.RadiusChunks, 0, MaxGridRadius);
+        var centerIsSlime = IsSlimeChunk(numericSeed, req.CenterChunkX, req.CenterChunkZ);
+
+        var slimeChunks = new List<object>();
+        var tiles = new List<object>();
+        for (var dz = -radius; dz <= radius; dz++)
+        {
+            for (var dx = -radius; dx <= radius; dx++)
+            {
+                var cx = req.CenterChunkX + dx;
+                var cz = req.CenterChunkZ + dz;
+                var isSlime = IsSlimeChunk(numericSeed, cx, cz);
+                if (isSlime)
+                {
+                    slimeChunks.Add(new
+                    {
+                        chunkX = cx,
+                        chunkZ = cz,
+                        blockMinX = cx * 16,
+                        blockMinZ = cz * 16,
+                        blockMaxX = cx * 16 + 15,
+                        blockMaxZ = cz * 16 + 15,
+                    });
+                }
+
+                if (tiles.Count < 64)
+                {
+                    tiles.Add(new
+                    {
+                        x = cx,
+                        z = cz,
+                        color = isSlime ? "#22C55E" : "#334155",
+                        label = isSlime ? $"史莱姆区块 ({cx}, {cz})" : $"普通区块 ({cx}, {cz})",
+                        selected = isSlime,
+                    });
+                }
+            }
+        }
+
+        return JsonSerializer.Serialize(new
+        {
+            rawSeed,
+            numericSeed,
+            seedSource,
+            centerChunkX = req.CenterChunkX,
+            centerChunkZ = req.CenterChunkZ,
+            centerIsSlime,
+            radiusChunks = radius,
+            slimeChunkCount = slimeChunks.Count,
+            slimeChunks,
+            nativeUiDocument = new
+            {
+                type = "page",
+                apiVersion = "1.2.0",
+                title = "Slime Chunk Analysis",
+                children = new object[]
+                {
+                    new { type = "text", text = $"Seed {numericSeed} · 中心 ({req.CenterChunkX}, {req.CenterChunkZ})：{(centerIsSlime ? "史莱姆区块" : "非史莱姆区块")} · 范围内共 {slimeChunks.Count} 处史莱姆区块" },
+                    new
+                    {
+                        type = "mapview",
+                        id = "slime-chunk-map",
+                        width = 320,
+                        height = 240,
+                        background = "#0F172A",
+                        caption = "史莱姆区块分布（绿色高亮）",
+                        zoom = 1.0,
+                        centerX = req.CenterChunkX,
+                        centerZ = req.CenterChunkZ,
+                        tiles,
+                    },
+                },
+            },
+        }, EclJson.Default);
+    }
+
+    /// <summary>Minecraft Java Edition 1.9+ 128 要塞同心环初始坐标估算（标准 48-bit Java LCG）。</summary>
+    private static string EstimateStrongholds(string? payload)
+    {
+        var req = ParsePayload<StrongholdEstimateRequest>(payload);
+        var rawSeed = string.IsNullOrWhiteSpace(req.Seed) ? "0" : req.Seed.Trim();
+        var numericSeed = ParseMinecraftSeed(rawSeed, out var seedSource);
+        var maxCount = Math.Clamp(req.MaxCount <= 0 ? 12 : req.MaxCount, 1, 128);
+
+        var state = (numericSeed ^ 0x5DEECE66DL) & ((1L << 48) - 1);
+        var angle = NextJavaDouble(ref state) * Math.PI * 2.0;
+        const int distance = 32;
+        const int spread = 3;
+
+        var ringIndex = 0;
+        var inRing = 0;
+        var ringCount = spread;
+        var strongholds = new List<object>(maxCount);
+
+        for (var i = 0; i < maxCount; i++)
+        {
+            var distChunks = 4.0 * distance + distance * ringIndex * 6.0 + (NextJavaDouble(ref state) - 0.5) * (distance * 2.5);
+            var cx = (int)Math.Round(Math.Cos(angle) * distChunks);
+            var cz = (int)Math.Round(Math.Sin(angle) * distChunks);
+
+            strongholds.Add(new
+            {
+                index = i + 1,
+                ring = ringIndex + 1,
+                chunkX = cx,
+                chunkZ = cz,
+                blockX = cx * 16 + 4,
+                blockZ = cz * 16 + 4,
+                approxDistanceBlocks = (int)Math.Round(double.Hypot(cx * 16 + 4, cz * 16 + 4)),
+            });
+
+            angle += (Math.PI * 2.0) / ringCount;
+            inRing++;
+            if (inRing == ringCount)
+            {
+                ringIndex++;
+                inRing = 0;
+                ringCount += 2 * ringCount / (ringIndex + 1);
+                ringCount = Math.Min(ringCount, 128 - i - 1);
+                angle += NextJavaDouble(ref state) * Math.PI * 2.0;
+            }
+        }
+
+        return JsonSerializer.Serialize(new
+        {
+            rawSeed,
+            numericSeed,
+            seedSource,
+            algorithm = "java-concentric-rings-128",
+            count = strongholds.Count,
+            strongholds,
+        }, EclJson.Default);
+    }
+
+    private static string CalculatePortalLink(string? payload)
+    {
+        var req = ParsePayload<PortalLinkRequest>(payload);
+        var from = NormalizeDimension(req.SourceDimension);
+        if (from == "the_end")
+        {
+            throw new InvalidOperationException("world_gen.portal_dimension_invalid: 传送门坐标换算仅支持 overworld 与 the_nether。");
+        }
+
+        if (from == "overworld")
+        {
+            var netherX = (int)Math.Floor(req.BlockX / 8.0);
+            var netherZ = (int)Math.Floor(req.BlockZ / 8.0);
+            return JsonSerializer.Serialize(new
+            {
+                sourceDimension = "overworld",
+                targetDimension = "the_nether",
+                source = new { x = req.BlockX, y = req.BlockY, z = req.BlockZ },
+                target = new { x = netherX, y = Math.Clamp(req.BlockY, 1, 122), z = netherZ },
+                targetSearchRadiusBlocks = 16,
+                note = "在下界建议于 Y=1..122 高度建门，并保持 16 格搜索半径内无冲突传送门。",
+            }, EclJson.Default);
+        }
+
+        var overworldX = req.BlockX * 8;
+        var overworldZ = req.BlockZ * 8;
+        return JsonSerializer.Serialize(new
+        {
+            sourceDimension = "the_nether",
+            targetDimension = "overworld",
+            source = new { x = req.BlockX, y = req.BlockY, z = req.BlockZ },
+            target = new { x = overworldX, y = req.BlockY, z = overworldZ },
+            targetSearchRadiusBlocks = 128,
+            note = "主世界传送门会在目标坐标周围 128 格水平范围内优先匹配最近有效传送门。",
+        }, EclJson.Default);
+    }
+
     private static BiomeDef SampleBiome(long seed, string dimension, int chunkX, int chunkZ)
     {
         var h1 = Mix64(unchecked(seed ^ (chunkX * (long)0x9E3779B97F4A7C15UL) ^ (chunkZ * (long)0xBF58476D1CE4E5B9UL)));
@@ -780,5 +1007,27 @@ public sealed class WorldGenerationAnalysisModule : IAdditionModule, IAdditionMo
         public string? Dimension { get; set; }
         public string? Seed { get; set; }
         public string? MinecraftVersion { get; set; }
+    }
+
+    private sealed class SlimeCheckRequest
+    {
+        public string? Seed { get; set; }
+        public int CenterChunkX { get; set; }
+        public int CenterChunkZ { get; set; }
+        public int RadiusChunks { get; set; } = 4;
+    }
+
+    private sealed class StrongholdEstimateRequest
+    {
+        public string? Seed { get; set; }
+        public int MaxCount { get; set; } = 12;
+    }
+
+    private sealed class PortalLinkRequest
+    {
+        public string? SourceDimension { get; set; } = "overworld";
+        public int BlockX { get; set; }
+        public int BlockY { get; set; } = 64;
+        public int BlockZ { get; set; }
     }
 }

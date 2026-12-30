@@ -50,6 +50,9 @@ public sealed partial class ShaderStudioModule : IAdditionModule, IAdditionModul
     [GeneratedRegex(@"^\s*#version\s+(\d+)", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
     private static partial Regex GlslVersionRegex();
 
+    [GeneratedRegex(@"^\s*(//\s*)?#define\s+([A-Z][A-Z0-9_]{1,63})(?:[ \t]+([^\r\n/]+))?(?:\s*//\s*\[([^\]]+)\])?", RegexOptions.Multiline | RegexOptions.CultureInvariant)]
+    private static partial Regex GlslDefineOptionRegex();
+
     public ValueTask InitializeAsync(AdditionHostContext context, CancellationToken cancellationToken) =>
         ValueTask.CompletedTask;
 
@@ -102,6 +105,7 @@ public sealed partial class ShaderStudioModule : IAdditionModule, IAdditionModul
                 lightingPresets = LightingPresets,
             }, EclJson.Default),
             "pack.inspect" => await InspectPackAsync(payload, context, cancellationToken).ConfigureAwait(false),
+            "pack.options" => await InspectPackOptionsAsync(payload, context, cancellationToken).ConfigureAwait(false),
             "shader.analyze" => AnalyzeInlineGlsl(payload),
             "preview.render" => RenderPreview(payload),
             "composition.check" => CheckComposition(payload),
@@ -150,7 +154,20 @@ public sealed partial class ShaderStudioModule : IAdditionModule, IAdditionModul
             .Take(MaxGlslFilesToScan)
             .ToArray();
 
-        var hasShadersProperties = allPaths.Any(p => p.EndsWith("shaders.properties", StringComparison.OrdinalIgnoreCase));
+        var propertiesPath = allPaths.FirstOrDefault(p => p.EndsWith("shaders.properties", StringComparison.OrdinalIgnoreCase));
+        var hasShadersProperties = propertiesPath is not null;
+        string? propertiesText = null;
+        if (propertiesPath is not null)
+        {
+            var propRead = await context.ExecuteArchiveOperationAsync(
+                new AdditionArchiveRequest("read", scope, req.InstanceId, req.ArchiveRelativePath.Trim(), propertiesPath, 0, 131072),
+                cancellationToken).ConfigureAwait(false);
+            if (propRead.Success && propRead.Content is { Length: > 0 })
+            {
+                propertiesText = Encoding.UTF8.GetString(propRead.Content);
+            }
+        }
+
         var sources = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var entryPath in shaderFiles.Take(24))
         {
@@ -164,14 +181,101 @@ public sealed partial class ShaderStudioModule : IAdditionModule, IAdditionModul
         }
 
         var analysis = AnalyzeGlslFiles(sources, hasShadersProperties);
+        var propertiesSummary = ParseShadersProperties(propertiesText);
+        var configurableOptions = ExtractConfigurableDefines(sources, propertiesSummary.Sliders);
+        var compatibilityMatrix = BuildCompatibilityMatrix(analysis, propertiesSummary);
         return JsonSerializer.Serialize(new
         {
             archiveRelativePath = req.ArchiveRelativePath.Trim(),
             totalEntries = allPaths.Count,
             shaderFileCount = shaderFiles.Length,
             hasShadersProperties,
+            properties = propertiesSummary,
+            configurableOptions,
+            compatibilityMatrix,
             analysis,
             nativeUiDocument = BuildNativeUiObject(),
+        }, EclJson.Default);
+    }
+
+    private async Task<string> InspectPackOptionsAsync(
+        string? payload,
+        AdditionHostContext context,
+        CancellationToken cancellationToken)
+    {
+        var req = ParsePayload<InspectOptionsRequest>(payload);
+        string? propertiesText = req.ShadersPropertiesText;
+        var sources = req.Files is { Count: > 0 }
+            ? new Dictionary<string, string>(req.Files, StringComparer.OrdinalIgnoreCase)
+            : new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        if (!string.IsNullOrWhiteSpace(req.ArchiveRelativePath))
+        {
+            var scope = string.IsNullOrWhiteSpace(req.ArchiveScope) ? "instance" : req.ArchiveScope.Trim().ToLowerInvariant();
+            var listing = await context.ExecuteArchiveOperationAsync(
+                new AdditionArchiveRequest("list", scope, req.InstanceId, req.ArchiveRelativePath.Trim()),
+                cancellationToken).ConfigureAwait(false);
+            if (!listing.Success || string.IsNullOrWhiteSpace(listing.PayloadJson))
+            {
+                throw new InvalidOperationException($"{listing.ErrorCode ?? "shader_studio.archive_unreadable"}: {listing.ErrorMessage ?? "无法读取光影包归档。"}");
+            }
+
+            var allPaths = new List<string>();
+            using (var doc = JsonDocument.Parse(listing.PayloadJson))
+            {
+                foreach (var item in doc.RootElement.GetProperty("entries").EnumerateArray())
+                {
+                    if (!item.GetProperty("isDirectory").GetBoolean())
+                    {
+                        var relPath = item.GetProperty("relativePath").GetString();
+                        if (!string.IsNullOrWhiteSpace(relPath))
+                        {
+                            allPaths.Add(relPath);
+                        }
+                    }
+                }
+            }
+
+            var propPath = allPaths.FirstOrDefault(p => p.EndsWith("shaders.properties", StringComparison.OrdinalIgnoreCase));
+            if (propPath is not null)
+            {
+                var propRead = await context.ExecuteArchiveOperationAsync(
+                    new AdditionArchiveRequest("read", scope, req.InstanceId, req.ArchiveRelativePath.Trim(), propPath, 0, 131072),
+                    cancellationToken).ConfigureAwait(false);
+                if (propRead.Success && propRead.Content is { Length: > 0 })
+                {
+                    propertiesText = Encoding.UTF8.GetString(propRead.Content);
+                }
+            }
+
+            foreach (var entryPath in allPaths.Where(IsShaderSourcePath).Take(24))
+            {
+                var read = await context.ExecuteArchiveOperationAsync(
+                    new AdditionArchiveRequest("read", scope, req.InstanceId, req.ArchiveRelativePath.Trim(), entryPath, 0, 131072),
+                    cancellationToken).ConfigureAwait(false);
+                if (read.Success && read.Content is { Length: > 0 })
+                {
+                    sources[entryPath.Replace('\\', '/')] = Encoding.UTF8.GetString(read.Content);
+                }
+            }
+        }
+        else if (sources.Count == 0 && string.IsNullOrWhiteSpace(propertiesText))
+        {
+            propertiesText = "profile.LOW=SHADOW_MAP_RESOLUTION=1024 !VOLUMETRIC_CLOUDS\nprofile.HIGH=SHADOW_MAP_RESOLUTION=2048 VOLUMETRIC_CLOUDS\nsliders=SHADOW_MAP_RESOLUTION\nclouds=fancy\noldLighting=false\niris.features.optional=SEPARATE_HARDWARE_SAMPLERS";
+            sources["shaders/lib/settings.glsl"] = "#define SHADOW_MAP_RESOLUTION 2048 // [512 1024 2048 4096]\n//#define VOLUMETRIC_CLOUDS\n#define BLOOM";
+        }
+
+        var properties = ParseShadersProperties(propertiesText);
+        var options = ExtractConfigurableDefines(sources, properties.Sliders);
+        var analysis = AnalyzeGlslFiles(sources, !string.IsNullOrWhiteSpace(propertiesText));
+        var compatibilityMatrix = BuildCompatibilityMatrix(analysis, properties);
+
+        return JsonSerializer.Serialize(new
+        {
+            properties,
+            optionCount = options.Count,
+            configurableOptions = options,
+            compatibilityMatrix,
         }, EclJson.Default);
     }
 
@@ -348,6 +452,144 @@ public sealed partial class ShaderStudioModule : IAdditionModule, IAdditionModul
         return cycles;
     }
 
+    private static ShadersPropertiesSummary ParseShadersProperties(string? rawText)
+    {
+        var profiles = new Dictionary<string, string[]>(StringComparer.OrdinalIgnoreCase);
+        var sliders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var screens = new List<string>();
+        var directives = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var irisRequired = new List<string>();
+        var irisOptional = new List<string>();
+
+        if (!string.IsNullOrWhiteSpace(rawText))
+        {
+            using var reader = new StringReader(rawText);
+            string? rawLine;
+            while ((rawLine = reader.ReadLine()) is not null)
+            {
+                var line = rawLine.Trim();
+                if (line.Length == 0 || line[0] == '#')
+                {
+                    continue;
+                }
+
+                var eq = line.IndexOf('=');
+                if (eq <= 0)
+                {
+                    continue;
+                }
+
+                var key = line[..eq].Trim();
+                var value = line[(eq + 1)..].Trim();
+                if (key.StartsWith("profile.", StringComparison.OrdinalIgnoreCase))
+                {
+                    var name = key["profile.".Length..];
+                    profiles[name] = value.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                }
+                else if (string.Equals(key, "sliders", StringComparison.OrdinalIgnoreCase))
+                {
+                    foreach (var s in value.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+                    {
+                        sliders.Add(s);
+                    }
+                }
+                else if (key.StartsWith("screen", StringComparison.OrdinalIgnoreCase))
+                {
+                    screens.Add(key);
+                }
+                else if (string.Equals(key, "iris.features.required", StringComparison.OrdinalIgnoreCase))
+                {
+                    irisRequired.AddRange(value.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+                }
+                else if (string.Equals(key, "iris.features.optional", StringComparison.OrdinalIgnoreCase))
+                {
+                    irisOptional.AddRange(value.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+                }
+                else if (key is "clouds" or "oldLighting" or "oldHandLight" or "shadowHardwareFiltering" or "shadow.enabled" or "vignette" or "weather" or "rain.depth")
+                {
+                    directives[key] = value;
+                }
+            }
+        }
+
+        return new ShadersPropertiesSummary(
+            profiles,
+            sliders.OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToArray(),
+            screens.Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(s => s, StringComparer.OrdinalIgnoreCase).ToArray(),
+            directives,
+            irisRequired.Distinct(StringComparer.OrdinalIgnoreCase).ToArray(),
+            irisOptional.Distinct(StringComparer.OrdinalIgnoreCase).ToArray());
+    }
+
+    private static List<ShaderDefineOption> ExtractConfigurableDefines(
+        Dictionary<string, string> files,
+        IReadOnlyList<string> sliders)
+    {
+        var sliderSet = new HashSet<string>(sliders, StringComparer.OrdinalIgnoreCase);
+        var found = new Dictionary<string, ShaderDefineOption>(StringComparer.OrdinalIgnoreCase);
+
+        foreach (var (path, source) in files)
+        {
+            foreach (Match m in GlslDefineOptionRegex().Matches(source))
+            {
+                var commentedOut = m.Groups[1].Success;
+                var name = m.Groups[2].Value;
+                if (name.EndsWith("_GLSL", StringComparison.OrdinalIgnoreCase) ||
+                    name.StartsWith("INCLUDE_", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var defaultValue = m.Groups[3].Success ? m.Groups[3].Value.Trim() : (commentedOut ? "false" : "true");
+                var choices = m.Groups[4].Success
+                    ? m.Groups[4].Value.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                    : Array.Empty<string>();
+                var kind = choices.Length > 0 || sliderSet.Contains(name)
+                    ? "SliderOrEnum"
+                    : (!m.Groups[3].Success ? "BooleanToggle" : "Constant");
+
+                if (!found.ContainsKey(name) || choices.Length > 0)
+                {
+                    found[name] = new ShaderDefineOption(
+                        name,
+                        kind,
+                        !commentedOut,
+                        defaultValue,
+                        choices,
+                        sliderSet.Contains(name),
+                        path);
+                }
+
+                if (found.Count >= 128)
+                {
+                    break;
+                }
+            }
+        }
+
+        return found.Values.OrderBy(o => o.Name, StringComparer.OrdinalIgnoreCase).ToList();
+    }
+
+    private static ShaderCompatibilityMatrix BuildCompatibilityMatrix(
+        GlslStaticAnalysis analysis,
+        ShadersPropertiesSummary properties)
+    {
+        var requiresIrisOnly = properties.IrisRequiredFeatures.Count > 0 ||
+                               analysis.MaxGlslVersion >= 400 ||
+                               analysis.Passes.Any(p => p.StartsWith("dh_", StringComparison.OrdinalIgnoreCase));
+        var hasDistantHorizons = analysis.Passes.Any(p => p.StartsWith("dh_", StringComparison.OrdinalIgnoreCase)) ||
+                                 analysis.Uniforms.Any(u => u.StartsWith("dh", StringComparison.Ordinal));
+        return new ShaderCompatibilityMatrix(
+            IrisCompatible: analysis.IrisCompatibleHint || properties.IrisRequiredFeatures.Count > 0,
+            OptiFineCompatible: !requiresIrisOnly && analysis.IncludeCycles.Count == 0,
+            DistantHorizonsDetected: hasDistantHorizons,
+            RequiredIrisFeatures: properties.IrisRequiredFeatures,
+            OptionalIrisFeatures: properties.IrisOptionalFeatures,
+            Summary: requiresIrisOnly
+                ? "检测到 Iris 专属特性或高版本 GLSL，推荐在 Iris 环境下运行。"
+                : "标准 OptiFine / Iris 兼容结构。");
+    }
+
     private static bool IsShaderSourcePath(string path) =>
         path.EndsWith(".vsh", StringComparison.OrdinalIgnoreCase) ||
         path.EndsWith(".fsh", StringComparison.OrdinalIgnoreCase) ||
@@ -435,11 +677,45 @@ public sealed partial class ShaderStudioModule : IAdditionModule, IAdditionModul
         bool IrisCompatibleHint,
         string CompatibilitySummary);
 
+    private sealed record ShadersPropertiesSummary(
+        IReadOnlyDictionary<string, string[]> Profiles,
+        IReadOnlyList<string> Sliders,
+        IReadOnlyList<string> Screens,
+        IReadOnlyDictionary<string, string> Directives,
+        IReadOnlyList<string> IrisRequiredFeatures,
+        IReadOnlyList<string> IrisOptionalFeatures);
+
+    private sealed record ShaderDefineOption(
+        string Name,
+        string Kind,
+        bool EnabledByDefault,
+        string DefaultValue,
+        IReadOnlyList<string> Choices,
+        bool IsSlider,
+        string SourceFile);
+
+    private sealed record ShaderCompatibilityMatrix(
+        bool IrisCompatible,
+        bool OptiFineCompatible,
+        bool DistantHorizonsDetected,
+        IReadOnlyList<string> RequiredIrisFeatures,
+        IReadOnlyList<string> OptionalIrisFeatures,
+        string Summary);
+
     private sealed class InspectPackRequest
     {
         public string? ArchiveScope { get; set; }
         public string? InstanceId { get; set; }
         public string? ArchiveRelativePath { get; set; }
+    }
+
+    private sealed class InspectOptionsRequest
+    {
+        public string? ArchiveScope { get; set; }
+        public string? InstanceId { get; set; }
+        public string? ArchiveRelativePath { get; set; }
+        public string? ShadersPropertiesText { get; set; }
+        public Dictionary<string, string>? Files { get; set; }
     }
 
     private sealed class AnalyzeGlslRequest
