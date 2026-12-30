@@ -199,3 +199,4 @@ ECL 必须固定自己使用的 OAuth Client ID，并对自己构造的授权请
 
 - 2026-11-16：经维护者明确批准，Decision 由 Proposed 更新为 Accepted。该批准确认架构决策生效，不代表 Implementation 已完成；实施状态与既有验收证据保持不变。
 - 2026-11-30（实施状态校正）：F-11 S1–S6 已实现一次性会话、CAS 终止/提交点、loopback 加固、迟到结果丢弃、GUI/CLI 取消、错误分类和 OAuth 参数脱敏，故 Implementation 更新为 Implemented。真实 Microsoft 端到端、取消/超时和 `HttpListener` 权限验证仍未完成，因此不标记为 Verified。
+- 2026-12-30：ECL 0.9.4 完成离线 ECL 风格 Microsoft/GitHub 回环浏览器返回页（含深浅色主题跟随/切换与连接诊断及严格 CSP/安全响应头）。

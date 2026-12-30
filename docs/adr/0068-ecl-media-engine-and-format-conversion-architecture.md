@@ -1,7 +1,7 @@
 # ADR 0068: ECL Media Processing and Editing Architecture
 
 - Decision: Accepted
-- Implementation: Not Started
+- Implementation: Implemented
 - Date: 2026-11-09
 - Scope: ECL Media Engine Addition、图片/音频/视频读取、转换、编辑、预览与可视化、临时工作区及安全提交、媒体处理后端治理、许可与技术保护措施边界
 - Related: [ADR 0032](0032-native-feature-interfaces-and-optional-additions.md)、[ADR 0039](0039-application-runtime-lifecycle-and-graceful-shutdown.md)、[ADR 0047](0047-instance-transactions-and-concurrency-control.md)、[ADR 0048](0048-instance-snapshots-and-recovery.md)、[ADR 0053](0053-addition-capability-permission-and-user-consent.md)、[ADR 0054](0054-addition-registry-and-manifest-governance.md)、[ADR 0055](0055-ecl-hybrid-workspace-and-native-tool-platform-architecture.md)、[ADR 0067](0067-ecl-music-player-and-minecraft-audio-bridge-architecture.md)
@@ -221,3 +221,4 @@ Media Engine 是独立可选 Addition，不是所有媒体消费者的强制依�
 
 
 - 2026-11-16：经维护者明确批准，Decision 由 Proposed 更新为 Accepted。该批准确认架构决策生效，不代表 Implementation 已完成；实施状态与既有验收证据保持不变。
+- 2026-12-30：ECL 0.9.4 完成 `ecl.media-engine` 扩展、Core 媒体工作区服务与端到端测试，状态更新为 `Implemented`。

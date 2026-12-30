@@ -12,7 +12,7 @@ ECL Music Player 是 ECL 的可选本地音乐播放 Addition，面向玩家在 
 
 播放器由 ECL Core 托管音频播放服务；Addition 提供播放器工作区、音乐库、播放列表和播放控制体验。Minecraft 游戏内音量控制由随 Addition 提供的 ECL Audio Bridge Java Agent 实现。
 
-本条目当前为 Proposed。登记不代表已经实现、通过兼容性验证或存在可下载资产。
+本条目当前处于 `In Development`：隔离扩展实现、工具中心原生入口、Manifest（Core API `1.0.0`）与端到端测试已完成，待发布资产上传与目录签名后升为 `Available`。
 
 ## 功能方向
 
@@ -59,8 +59,8 @@ Agent 包必须经过来源、签名/完整性和兼容性检查。授权不覆�
 
 - Required Additions：无。
 - Optional Additions：无。
-- Core Audio Service：由 ECL Core 提供；具体 Core API 兼容范围待定义。
-- Minecraft Process Modification：需要用户明确授权；能力 ID 与 Manifest 权限 Schema 待实现评审后定义。
+- Core Audio Service：由 ECL Core 提供（Core API `1.0.0`）。
+- Minecraft Process Modification：已在 `manifest.json` 中声明 `ecl.minecraft.process.modify` 能力，并由用户明确授权。
 - 本登记不自动授予进程修改权限，也不代表任何实例已获授权。
 
 ## 兼容性与发布
@@ -81,3 +81,4 @@ Agent 包必须经过来源、签名/完整性和兼容性检查。授权不覆�
 
 - 2026-11-09：建立 Proposed 登记条目；明确 Core 托管音频播放、随 Addition 提供的 Java Agent、游戏内 `MUSIC` 分类控制、进程修改授权警示及待验证兼容性范围。无正式发布资产。
 - 2026-12-30：升级为多 Java 目标 ABA 构件矩阵（Java 8 / 17 / 21 / 25 + Universal Multi-Release），接入 Minecraft 1.19+ `OptionInstance<Double>` 与 26.1+ 非混淆适配、启动管线 Java 字节码护栏及按 MC 版本/加载器自动推荐安装。
+- 2026-12-30：ECL 0.9.4 同步更新正文状态说明与权限声明；状态保持 `In Development`，待发布资产上传与目录签名后升为 `Available`。

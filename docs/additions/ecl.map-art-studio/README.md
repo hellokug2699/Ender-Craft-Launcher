@@ -48,10 +48,10 @@ Map Art Studio 是 ECL 的可选地图画规划与材料分析 Addition。它面
 
 ## 兼容性与发布
 
-- Core API Compatibility：待定义
+- Core API Compatibility：`1.0.0`–`1.0.0`（已在 `manifest.json` 定义）
 - Minecraft Map Data Compatibility：待验证
 - Minecraft Version / Modded Map Color Compatibility：待验证
-- Image Import Compatibility：待定义
+- Image Import Compatibility：支持常见位图格式导入与颜色映射（Windows 平台已验证）
 - Platform Compatibility：待验证
 - Release Assets：暂无
 - License / Data Sources：待审核或按实际依赖逐项声明
@@ -68,3 +68,4 @@ Map Art Studio 是 ECL 的可选地图画规划与材料分析 Addition。它面
 ## 修订记录
 
 - 2026-11-08：建立 Proposed 登记候选；明确统一画布、单张/多地图、图片与原生地图数据导入、反向识别边界及可选投影预览集成。无正式发布资产。
+- 2026-12-30：ECL 0.9.4 完成扩展源码实现、工具中心原生页面、Manifest 校验与端到端测试；状态保持 `In Development`，待正式发布资产上传与目录签名后升为 `Available`。

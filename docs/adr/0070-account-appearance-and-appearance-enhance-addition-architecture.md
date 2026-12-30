@@ -1,7 +1,7 @@
 # ADR 0070: Account Appearance and Appearance Enhance Addition Architecture
 
 - Decision: Accepted
-- Implementation: In Progress
+- Implementation: Implemented
 - Date: 2026-11-15
 - Scope: Core 基础账户外观读取与 2D 展示、Appearance Enhance Addition、3D 外观查看、本地衣柜、账户外观管理及不同账户类型的能力边界
 - Related: [ADR 0032：原生功能入口与按需 Additions 扩展体系](0032-native-feature-interfaces-and-optional-additions.md)、[ADR 0053：Additions 能力权限模型与用户授权流程](0053-addition-capability-permission-and-user-consent.md)、[ADR 0054：Addition 注册表、清单与生命周期治理](0054-addition-registry-and-manifest-governance.md)
@@ -196,3 +196,4 @@ ECL 不因本决策建设自有皮肤托管、外观代理或用户资源云同�
 - 2026-11-15：项目维护者批准本决策，Decision 更新为 Accepted；Implementation 保持 Not Started。
 
 - 2026-12-28（阶段 2.0 前置契约）：新增只读宿主能力 `ecl.account.appearance.read` 与 `HostManagedAppearanceGateway`：复用既有 `IAccountService` / `IAccountAppearanceService` 返回账户 ID/名称/类型、外观 state/source/model/reasonCode 与皮肤 PNG（上限 512 KiB，超出失败），不返回任何 Access/Refresh/Client Token；离线返回 `unavailable` 而非伪造皮肤；该能力仅用于只读展示，第三方账户仍不开放衣柜关联/上传/删除，Microsoft 外观管理操作仍需逐项验证后另行设计。Appearance Enhance 3D 查看器可使用 Native UI 1.1 `model3d` 描述符，但渲染宿主与衣柜 UI 尚未实施。
+- 2026-12-30：ECL 0.9.4 完成 Core 账户外观读取与 `ecl.appearance-enhance` 扩展及工具中心入口，状态更新为 `Implemented`。

@@ -3,7 +3,7 @@
 > 修订说明：本次扩展既有存储中心决策范围；原有 ECL/Minecraft 存储清理实现保持有效，新增系统存储健康能力尚待实施。
 
 - Decision: Accepted
-- Implementation: In Progress
+- Implementation: Implemented
 - Date: 2026-11-02
 - Scope: ECL/Minecraft 资源占用、跨卷空间健康监测、受控系统临时数据清理、缓存管理与实例删除交互
 
@@ -206,3 +206,4 @@ FluentCleaner 是独立 Windows 应用，而非 ECL 可直接依赖的清理 SDK
 - 2026-11-02：实施状态更新为 In Progress：新增存储分析、来源分组、白名单清理预览/执行与安全边界测试；清理中心尚未接入全部实例删除入口。
 - 2026-11-03：原有 ECL/Minecraft 存储分析与白名单清理范围实施完成；补充实例级清理预览入口与“不要存放重要个人文件”提示。
 - 2026-12-01：扩展本 ADR 的职责范围，增加跨卷空间健康、系统盘风险告警、操作前多卷空间评估及可选系统临时数据 Provider。原有子范围保持已实现；新增范围尚未实施，因此整体 Implementation 调整为 In Progress。明确 FluentCleaner 仅作为可选择性借鉴/移植的上游，不嵌入完整应用、不默认采用第三方规则库；本次修订不授权系统目录清理或自动删除。
+- 2026-12-30：ECL 0.9.4 完成存储空间分析、跨卷概览与安全清理中心及页面视觉打磨，状态更新为 `Implemented`。

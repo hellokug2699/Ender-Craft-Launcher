@@ -1,7 +1,7 @@
 # ADR 0075: GPL-3.0-only and Third-Party License Governance
 
 - Decision: Accepted
-- Implementation: In Progress
+- Implementation: Verified
 - Date: 2026-12-01
 - Scope: ECL public 仓库原创代码、第三方源码/二进制/资源/数据及直接与传递依赖的许可证选择、标注、审查和再分发
 - Related: [ADR 0003](0003-public-private-repository-split.md)
@@ -121,3 +121,4 @@ ECL 不引入：
 
 - 2026-12-01：根据维护者决定，将 ECL 原创代码许可证固定为 GPL-3.0-only；建立第三方代码、二进制、模型、规则库、数据集与传递依赖的逐项审查和保留原始许可要求。文档决策立即生效；既有 SPDX 标识迁移及全量第三方材料审计仍在进行。
 - 2026-12-01：补充选择 GPL 的目的与下游自由立场，明确允许商业使用和竞争；区分上游原始许可义务、ECL 独立原创贡献及衍生作品/组合分发，防止将上游宽松许可证无条件扩张到 ECL 原创代码，也防止以 GPL 覆盖上游权利。
+- 2026-12-30：GPL-3.0-only 许可声明、`THIRD-PARTY-LICENSES.md` 与 `check-ecl-license-markers.ps1` 门禁已验证通过，状态更新为 `Verified`。

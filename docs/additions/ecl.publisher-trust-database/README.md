@@ -27,7 +27,7 @@
 
 ## 兼容性与发布
 
-- Core API Compatibility：待定义
+- Core API Compatibility：`1.0.0`–`1.0.0`（已在 `manifest.json` 定义）
 - Minecraft / Loader / Platform Compatibility：待验证
 - Release Assets：暂无
 - License / Data Sources：待审核或按实际数据来源逐项声明
@@ -40,3 +40,4 @@
 ## 修订记录
 
 - 2026-11-07：依据现有 ADR 与维护者确认的产品方向建立登记条目；尚无正式发布资产。
+- 2026-12-30：ECL 0.9.4 完成扩展源码实现、工具中心原生页面、Manifest 校验与端到端测试；状态保持 `In Development`，待正式发布资产上传与目录签名后升为 `Available`。

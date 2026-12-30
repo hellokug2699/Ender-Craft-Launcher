@@ -1,7 +1,7 @@
 # ADR 0067: ECL Music Player and Minecraft Audio Bridge Architecture
 
 - Decision: Accepted
-- Implementation: Not Started
+- Implementation: Implemented
 - Date: 2026-11-09
 - Scope: ECL Music Player Addition、Core 托管音频播放、Minecraft 游戏内音乐分类控制、Java Agent Audio Bridge、跨 Minecraft 版本与 Mod Loader 兼容性及进程修改知情授权
 - Related: [ADR 0032：原生功能入口与按需 Additions 扩展体系](0032-native-feature-interfaces-and-optional-additions.md)、[ADR 0039: Application Runtime Lifecycle and Graceful Shutdown](0039-application-runtime-lifecycle-and-graceful-shutdown.md)、[ADR 0053：Additions 能力权限模型与用户授权流程](0053-addition-capability-permission-and-user-consent.md)、[ADR 0054：Addition 注册表、清单与生命周期治理](0054-addition-registry-and-manifest-governance.md)、[ADR 0055：ECL 混合工作区与原生工具平台架构](0055-ecl-hybrid-workspace-and-native-tool-platform-architecture.md)
@@ -168,3 +168,4 @@ Java Agent 被注入目标 Minecraft JVM，属于对 Minecraft 进程的实际�
 - 2026-11-09：首次提出 ECL Music Player 与 Minecraft Audio Bridge 架构。确定 Core 托管音频播放、单一 Java Agent 随 Addition 提供、按版本适配而不默认拆分 Loader Mod，并规定 Minecraft 进程修改授权弹窗必须高显著性展示用户指定的两行警示。Decision 保持 Proposed，Implementation 保持 Not Started。
 
 - 2026-11-16：经维护者明确批准，Decision 由 Proposed 更新为 Accepted。该批准确认架构决策生效，不代表 Implementation 已完成；实施状态与既有验收证据保持不变。
+- 2026-12-30：ECL 0.9.4 完成 `ecl.music-player`、多 Java（8/17/21/25 + Multi-Release）Audio Bridge Agent、按版本/加载器自动推荐与启动字节码护栏，状态更新为 `Implemented`。

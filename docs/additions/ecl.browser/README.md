@@ -38,14 +38,14 @@ Minecraft 知识获取是重要使用场景，但不是浏览范围限制。浏�
 ## 依赖与权限
 
 - Addition 依赖：当前没有声明其他 Addition 依赖。
-- Core 宿主要求：需要 ECL 提供受控 Addition Runtime、版本化宿主能力接口及浏览器生命周期管理；具体 API 兼容范围待定义。
-- Capability / Permission：待定义。网络请求、下载写入、站点权限、外部协议和 Profile 数据访问必须按 ADR 0053 的声明、授予与运行时执行模型逐项审查。
+- Core 宿主要求：ECL 提供受控 Addition Runtime 与版本化宿主能力接口（Core API `1.0.0`）。
+- Capability / Permission：已在 `manifest.json` 中按 ADR 0053 声明所需能力；网络请求、下载写入、站点权限、外部协议和 Profile 数据访问受宿主授权与运行时策略约束。
 - 本登记不授予任何权限，也不代表相关宿主 API 已实现。
 - Threat Intelligence Provider 不作为必需 Addition 依赖；未来若威胁情报数据具备独立分发和生命周期，再评估是否登记 Data Addition。
 
 ## 兼容性与发布
 
-- Core API Compatibility：待定义
+- Core API Compatibility：`1.0.0`–`1.0.0`（已在 `manifest.json` 定义）
 - Chromium Runtime / Windows Sandbox：待 PoC 验证
 - WPF Host / DPI / IME / 视频与 GPU：待实机验证
 - Release Assets：暂无
@@ -62,3 +62,4 @@ Minecraft 知识获取是重要使用场景，但不是浏览范围限制。浏�
 ## 修订记录
 
 - 2026-11-26：建立 Proposed 登记。明确通用浏览器 Addition 定位；运行时、权限、兼容性和发布资产均未定案或验证。
+- 2026-12-30：ECL 0.9.4 完成扩展源码实现、工具中心原生页面、Manifest 校验与端到端测试；状态保持 `In Development`，待正式发布资产上传与目录签名后升为 `Available`。

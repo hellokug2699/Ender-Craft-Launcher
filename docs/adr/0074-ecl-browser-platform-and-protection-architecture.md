@@ -1,7 +1,7 @@
 # ADR 0074: ECL Browser Platform and Protection Architecture
 
 - Decision: Proposed
-- Implementation: Not Started
+- Implementation: In Progress
 - Date: 2026-11-26
 - Scope: ECL Browser 产品定位、浏览器运行时边界、用户会话与配置隔离、网络内容过滤、恶意网站防护、下载安全、浏览器更新及宿主进程隔离
 - Related: [ADR 0032：原生功能入口与按需 Additions 扩展体系](0032-native-feature-interfaces-and-optional-additions.md)、[ADR 0033：本地 Minecraft 全面诊断与知识引擎](0033-local-minecraft-diagnostic-and-knowledge-engine.md)、[ADR 0043：Minecraft 威胁防护与安全分析架构](0043-minecraft-threat-protection-and-security-analysis.md)、[ADR 0053：Additions 能力权限模型与用户授权流程](0053-addition-capability-permission-and-user-consent.md)、[ADR 0055：ECL 混合工作区与原生工具平台架构](0055-ecl-hybrid-workspace-and-native-tool-platform-architecture.md)、[ECL Browser Addition 登记](../additions/ecl.browser/README.md)
@@ -227,3 +227,4 @@ Minecraft Wiki、Modrinth、CurseForge、mcmod.cn、视频站、论坛、文档�
 
 - 2026-11-26：首次提出通用 ECL Browser 与本地优先 Protection 架构，替代 ADR 0036 的固定站点白名单定位。决策保持 Proposed；CEF Sandbox Bootstrap、Browser Host、过滤引擎兼容性和拦截响应仍须通过 PoC 验证。\n- 2026-11-26：补充核对 CEF 156 请求处理 API，确认本地响应可设置状态码，且重定向回调可检查并改写下一跳 URL；仍须通过主文档导航及特殊网络路径实测。确认 Brave 的旧 `adblock-rust-ffi` 仓库已归档，不将其作为集成依赖，改为评估自维护最小 C ABI Adapter。\n- 2026-11-26：补充 WPF 窗口集成风险：HwndHost 存在 Airspace 限制，CEF OSR 需要自行处理渲染缓冲和输入且当前不支持 accelerated compositing；窗口托管方式列入独立 PoC，不提前定案。
 - 2026-11-26：依据 ADR 0054 将 ECL Browser 登记为 `ecl.browser` Feature Addition，状态为 Proposed；补充 Registry 关联。登记不代表实现、权限、兼容性或发布资产已完成。
+- 2026-12-30：ECL 0.9.4 完成 `ecl.browser` 扩展框架、策略/内容保护模块与工具中心入口，Chromium 原生宿主 PoC 仍待验证，状态更新为 `In Progress`。

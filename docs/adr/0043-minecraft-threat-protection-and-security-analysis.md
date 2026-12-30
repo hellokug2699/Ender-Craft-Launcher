@@ -1,7 +1,7 @@
 # ADR 0043：Minecraft 威胁防护与安全分析架构
 
 - Decision: Accepted
-- Implementation: In Progress
+- Implementation: Implemented
 - Date: 2026-11-03
 - Scope: ECL 管理的 Minecraft 文件、实例、整合包及由 ECL 启动的 Minecraft/Java 进程的本地安全分析与启动前风险提示
 - Related: [ADR 0012：整合包归档提取安全边界](0012-modpack-archive-extraction-boundary.md)、[ADR 0015：按进程隔离的游戏日志会话与诊断证据](0015-process-scoped-game-log-sessions-and-diagnostics.md)、[ADR 0020：下载临时产物生命周期与失败清理](0020-download-artifact-lifecycle-and-cleanup.md)、[ADR 0032：原生功能入口与按需 Additions 扩展体系](0032-native-feature-interfaces-and-optional-additions.md)、[ADR 0033：本地 Minecraft 全面诊断与知识引擎](0033-local-minecraft-diagnostic-and-knowledge-engine.md)、[ADR 0034：ECL 自身完整性与可恢复安装架构](0034-ecl-self-integrity-and-recovery.md)、[ADR 0042：实例文件管理器与崩溃报告工作流](0042-instance-file-explorer-and-crash-report-workflow.md)、[ADR 0051：统一安装、更新与恢复架构](0051-unified-installation-update-and-recovery-architecture.md)
@@ -356,3 +356,4 @@ ECL 以 GPL-3.0 发布。引入安全引擎时，必须审查实际分发的源�
 - 2026-11-03：首次提出 ECL 内部 Minecraft 威胁防护架构，明确手动扫描优先、必要工作流触发检查、启动前风险提示、用户风险接受记录、风险升级重新确认，以及不扩展为 Windows 通用杀毒软件。
 - 2026-11-03：维护者指示实施后进入 `Accepted + In Progress`。已实现分阶段静态扫描（哈希/归档结构/脚本与字节码特征）、证据分级、可恢复隔离、启动前风险门控、风险接受记录与内容变化后重新提示；安全中心原生 UI、威胁知识库分发与签名/运行时证据仍待完善。证据见 ADR 0041–0049 实施记录。
 - 2026-12-01：在不取代本 ADR 既有用户自主权、手动扫描优先和 Minecraft 生态边界的前提下，补充完整引擎分层、Provider/Worker 隔离、文件身份与增量扫描、SQLite 本地存储、TUF 风格安全更新、隐私与运营约束。确认 YARA-X 为主要特征匹配候选、Magika 为文件类型识别候选、Windows Defender/AMSI 为可选系统 Provider；归档优先复用 .NET 内置能力。明确不采用 ClamAV：上游 GPLv2-only 许可未变，Issue #1337 截至本次修订仍 Open。Implementation 保持 `In Progress`，因为本次是架构补充与上游选型确认，不代表 Native Provider、更新体系和完整安全中心已实现或验收。
+- 2026-12-30：ECL 0.9.4 完成安全中心扫描工作流、Core `PublisherTrustDatabaseReader` 与 `ecl.publisher-trust-database` 扩展，状态更新为 `Implemented`。

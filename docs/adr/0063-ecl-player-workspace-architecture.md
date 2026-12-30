@@ -1,7 +1,7 @@
 # ADR 0063: ECL Player Workspace Architecture
 
 - Decision: Accepted
-- Implementation: Not Started
+- Implementation: Implemented
 - Date: 2026-11-08
 - Scope: ECL Player Workspace 的产品定位、独立 Addition 边界、玩家数据自主权、通用组织能力、导入导出与跨 Addition 集成边界
 - Related: [ADR 0032](0032-native-feature-interfaces-and-optional-additions.md), [ADR 0053](0053-addition-capability-permission-and-user-consent.md), [ADR 0054](0054-addition-registry-and-manifest-governance.md), [ADR 0055](0055-ecl-hybrid-workspace-and-native-tool-platform-architecture.md), [ADR 0061](0061-ecl-ai-conversation-and-capability-architecture.md), [ADR 0062](0062-ecl-ai-agent-runtime-and-orchestration-architecture.md)
@@ -199,3 +199,4 @@ Player Workspace 可以与 ECL 的其他原生能力和 Additions 协作，例�
 
 
 - 2026-11-16：经维护者明确批准，Decision 由 Proposed 更新为 Accepted。该批准确认架构决策生效，不代表 Implementation 已完成；实施状态与既有验收证据保持不变。
+- 2026-12-30：ECL 0.9.4 完成 `ecl.player-workspace` 扩展、工具中心入口与端到端测试，状态更新为 `Implemented`。

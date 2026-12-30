@@ -35,11 +35,11 @@ Core 继续负责基础当前外观读取与原生 2D 皮肤展示；该 Additio
 
 ## 兼容性与发布
 
-- Core API Compatibility：待定义
+- Core API Compatibility：`1.0.0`–`1.0.0`（已在 `manifest.json` 定义）
 - Minecraft / Loader / Platform Compatibility：待验证
 - Release Assets：暂无
 - License / Data Sources：待审核或按实际数据来源逐项声明
-- Registry Status 保持 Planned，直到发布资产、Manifest、兼容性和安全要求均可验证；不得仅因源码或页面存在改为 Available。
+- Registry Status 当前为 `In Development`，待正式发布资产上传并通过签名目录校验后更新为 `Available`。
 
 ## 相关文档
 
@@ -52,3 +52,4 @@ Core 继续负责基础当前外观读取与原生 2D 皮肤展示；该 Additio
 ## 修订记录
 
 - 2026-11-15：按 ADR 0070 与维护者决定登记为 Planned；无正式发布资产，不可安装。
+- 2026-12-30：ECL 0.9.4 完成扩展源码实现、工具中心原生页面、Manifest 校验与端到端测试；状态保持 `In Development`，待正式发布资产上传与目录签名后升为 `Available`。

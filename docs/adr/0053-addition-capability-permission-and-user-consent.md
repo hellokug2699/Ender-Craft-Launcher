@@ -1,7 +1,7 @@
 # ADR 0053：Additions 能力权限模型与用户授权流程
 
 - Decision: Accepted
-- Implementation: In Progress
+- Implementation: Implemented
 - Date: 2026-11-04
 - Scope: Additions 权限声明、宿主能力授予、安装前用户知情授权、权限撤销与运行时访问控制
 - Related: [ADR 0024：用户授权的自签名代码证书信任](0024-user-authorized-self-signed-code-signing.md)、[ADR 0032：原生功能入口与按需 Additions 扩展体系](0032-native-feature-interfaces-and-optional-additions.md)、[ADR 0045：原生 Instance Engine 架构与能力边界](0045-native-instance-engine-architecture.md)、[ADR 0052：统一弹窗引擎与渐进迁移](0052-unified-dialog-engine-and-incremental-migration.md)
@@ -192,3 +192,4 @@ Instance 文件访问继续遵循 ADR 0045 和 Instance Engine 的所有权、�
 
 - 2026-12-28（阶段 2.0 前置契约）：能力目录新增 6 项最小权限能力，为阶段 2 首批准入试点提供受控契约——`ecl.instance.files.stream.read`（Read；按偏移/长度分块读取实例文件，单次 ≤256 KiB、单文件 ≤256 MiB，不返回路径）、`ecl.instance.files.list`（Read；有界列举实例目录 ≤2000 条并如实标注截断）、`ecl.additions.temp-workspace.read` / `ecl.additions.temp-workspace.write`（扩展专属隔离临时工作区 `additions/workspaces/<addition-id>/`；Read 与 Write|Create|Delete 分离；单次 ≤512 KiB、单文件 ≤16 MiB、总量 ≤64 MiB）、`ecl.documents.edit`（Write|Create；仅经 Broker 暴露 Document Service，作用域限 self-data/workspace，拒绝跨扩展会话与任意绝对路径，内容读取仍需作用域读能力）、`ecl.account.appearance.read`（Read；只读账户外观摘要与皮肤 PNG，复用 Core 外观服务，绝不返回令牌）。每次调用由 Broker 复核安装、授权、目标与限额，撤销立即拒绝；未新增任何接受实例外绝对路径、原始凭据或合并读写的能力。
 - 2026-12-29（阶段 2.0 残余前置补全）：能力目录新增 5 项最小权限能力——`ecl.additions.file.import`（Execute；宿主原生文件选择器读取并暂存到扩展工作区 `imports/`，不暴露宿主路径）、`ecl.additions.archive.read`（Read；受控 ZIP 列举与分块读取，强制校验 zip-slip、条目数、实际解压长度与压缩比）、`ecl.instance.files.transaction.write`（Write|Create|Delete；大文件先分块暂存到工作区再经 `IInstanceTransactionService` 校验来源哈希提交/删除，遵守并发锁与恢复边界）、`ecl.events.publish`（Execute；仅发布自身 `addition.<id>.*` 命名空间）与 `ecl.events.subscribe`（Read；`targets` 显式声明获批事件主题前缀）。凭据代理白名单新增脱敏操作 `account.capabilities`（按 ADR 0070 报告账户能力边界，永不输出令牌或认证地址）。
+- 2026-12-30：ECL 0.9.4 完成 Additions 权限声明、知情授权与宿主能力代理控制，状态更新为 `Implemented`。

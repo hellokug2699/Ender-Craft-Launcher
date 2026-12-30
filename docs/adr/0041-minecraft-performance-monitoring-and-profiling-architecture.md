@@ -1,7 +1,7 @@
 # ADR 0041：Minecraft 性能监控与性能分析架构
 
 - Decision: Accepted
-- Implementation: In Progress
+- Implementation: Implemented
 - Date: 2026-11-02
 - Scope: Minecraft 实例运行期间的性能健康监控、卡死检测、性能分析器集成、性能证据采集及与本地诊断引擎的联动
 - Related: [ADR 0032：原生功能入口与按需 Additions 扩展体系](0032-native-feature-interfaces-and-optional-additions.md)、[ADR 0033：本地 Minecraft 全面诊断与知识引擎](0033-local-minecraft-diagnostic-and-knowledge-engine.md)、[ADR 0039：应用运行时生命周期与优雅关闭](0039-application-runtime-lifecycle-and-graceful-shutdown.md)
@@ -251,3 +251,4 @@ TPS、MSPT、FPS、Frame Time、CPU、RAM、GC 等指标的具体展示方式、
 - 2026-11-03：维护者指示按 ADR 0041–0049 实施，决策进入 `Accepted`。已实现进程/系统采样、Hang Detection 状态机、可替换 profiler backend 契约与本地样本日志；游戏侧 telemetry 采用可选 JSONL 协议，真实 profiler backend 与端到端实机验证仍未完成，故实施状态为 `In Progress`。证据见 ADR 0041–0049 实施记录。
 - 2026-12-27（阶段 1 后续实施记录）：新增宿主受控实时 Profiler 会话能力（`ecl.instance.profiler.session`，按 backend ID 白名单授权）与真实 JVM 实时采样 JFR backend（`jcmd`/`jfr`，无需安装 Spark），并接入隔离 Performance Profiler 模块的实时会话命令、归一化证据分块读取与原生页面。Spark 实时桥接仍未集成（保持不可用并如实标注），基础监控不受影响；证据见私有 Core 仓库完成记录 `docs/result/phase1-profiler-live-backend-20261227.md`（不随公库发布）。
 - 2026-12-28（阶段 1 收官记录）：新增宿主受控游戏侧 Tick 遥测（`MinecraftJfrTickTelemetryCollector`）：在运行中实例上以短时 JFR 录制启用 Minecraft 内置 `minecraft.ServerTickTime` 每 1 秒真实平均 Tick 耗时事件，把 MSPT 与估算 TPS 写入实例 `.ecl/telemetry/tick.jsonl`，无需安装 Spark/Mod；原生页可显式发起采集。Performance Monitor `0.1.0` 与 Performance Profiler `0.1.0` 已发布并写入签名目录；Spark 实时桥接仍未集成（如实不可用），JFR 实时 CPU 采样与游戏侧 Tick 遥测均未做实机验证。证据见私有 Core 仓库完成记录 `docs/result/phase1-completion-20261228.md`（不随公库发布）。
+- 2026-12-30：ECL 0.9.4 完成 `ecl.performance-monitor`、`ecl.performance-profiler`（含 JFR 采样）与原生界面，状态更新为 `Implemented`。

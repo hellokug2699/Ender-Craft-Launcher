@@ -1,7 +1,7 @@
 # ADR 0055：ECL 混合工作区与原生工具平台架构
 
 - Decision: Accepted
-- Implementation: In Progress
+- Implementation: Implemented
 - Date: 2026-11-04
 - Scope: ECL 主窗口工作区模型、分割布局、工具与工作区生命周期、Native UI SDK/Host、Addition Runtime 隔离、IPC、Event Bus、资源访问、文档会话及工作区恢复
 - Related: [ADR 0056: Right Auxiliary Rail and Inspector Integration](0056-right-auxiliary-rail-and-inspector-integration.md)、 [ADR 0032：原生功能入口与按需 Additions 扩展体系](0032-native-feature-interfaces-and-optional-additions.md)、[ADR 0045：原生 Instance Engine 架构与能力边界](0045-native-instance-engine-architecture.md)、[ADR 0047：实例变更事务与并发控制](0047-instance-transactions-and-concurrency-control.md)、[ADR 0048：实例快照与恢复架构](0048-instance-snapshots-and-recovery.md)、[ADR 0050：ECL UI Architecture and Design System Overhaul](0050-ecl-ui-architecture-and-design-system-overhaul.md)、[ADR 0052：统一 Dialog Engine 与渐进迁移](0052-unified-dialog-engine-and-incremental-migration.md)、[ADR 0053：Additions 能力权限模型与用户授权流程](0053-addition-capability-permission-and-user-consent.md)、[ADR 0054：Addition 注册表、清单与生命周期治理](0054-addition-registry-and-manifest-governance.md)
@@ -362,3 +362,4 @@ ADR 0053 和 ADR 0054 在本 ADR 撰写时（2026-11-04）为 Proposed；两者�
 
 - 2026-12-28（阶段 2.0 前置）：Native UI SDK 升级至 1.1.0 并加入版本/组件协商（`NativeUiSdk.Negotiate`：未声明 apiVersion 按 1.0.0 仅基础组件；1.1.0 增加只读富媒体描述符 image/canvas/model3d（仅 player）/waveform，内联 data 图像解码 ≤128 KiB、文档 ≤512 KiB/≤8 张、canvas 图元 ≤1000，禁止任意 URL/脚本/网格；宿主 ViewModel 映射为结构化块，WPF 富媒体渲染模板与体素 3D 宿主仍待实现）。Resource Broker 与 IPC 新增实例文件分块读取、实例目录列举、扩展隔离临时工作区（读/写/删除/列举）、经 Broker 的 Document Service 会话（作用域 self-data/workspace、归属校验、恢复草稿按所有者隔离、扩展文档上限 512 KiB；实例文件编辑仍只能走实例事务边界，不通过 Document Service）与只读账户外观读取；以上均为宿主 API 边界，不宣称 OS 沙箱。
 - 2026-12-29（阶段 2.0 残余前置补全）：Native UI SDK 升级至 1.2.0（新增只读 `voxel3d` 体素网格与 `mapview` 区域瓦片地图描述符，保持 1.0.0/1.1.0 向后兼容），并在 `ECL.App` 落地真实 Material 3 WPF 富媒体与 3D/地图渲染宿主（`NativeUiHostView`、`NativeUiImageControl`、`NativeUiCanvasControl`、`NativeUiWaveformControl`、`PlayerModel3DControl`、`Voxel3DPreviewControl`、`MapRegionViewControl`）。IPC/Broker 贯通用户文件导入、ZIP 归档读取、大文件实例事务提交与跨 Addition Event Bus 双向事件投递（`AdditionRuntimeEventMessage` → `IAdditionModuleEventHandler`）；`AdditionRuntime` 落地 `Shared`/`Service` 策略执行与工作区引用计数；Windows Job Object 强化增加 UI 句柄/剪贴板/桌面隔离与作业内存配额并通过 `AdditionSandboxReport` 如实声明 `IsOsAppContainer=false`（仍非完整 AppContainer/文件系统/网络沙箱）。
+- 2026-12-30：ECL 0.9.4 完成混合工作区、Native UI SDK（含 3D/富媒体控件）、独立 AdditionHost、Event Bus 与会话恢复，状态更新为 `Implemented`。

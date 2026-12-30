@@ -1,6 +1,8 @@
 # ECL Additions Registry
 
 > 本目录是 ECL 官方 Addition 的唯一登记入口。**登记不等于发布**：只有状态为 `Available` 且声明了可验证 Release Asset 的条目才可下载安装；其余状态不代表已有发布资产。
+>
+> **ECL 0.9.4 当前进展**：共登记 24 个官方 Addition（21 个 Feature Addition + 3 个 Data Addition）。其中 **9 个** 已完成发布资产签发并标记为 `Available`；其余 **15 个**（Stage 2/3）已完成扩展源码、工具中心原生页面、Manifest（Core API `1.0.0`）与端到端测试，当前保持 `In Development`，待正式发布包上传并写入签名目录后升为 `Available`。
 
 ECL 采用“原生功能入口、可选功能能力”的产品模型：页面、入口和未安装提示由 ECL 原生提供；Feature Addition 提供可选执行能力；Data Addition 提供可独立更新的数据内容。扩展架构遵循 [ADR 0032](../adr/0032-native-feature-interfaces-and-optional-additions.md)，注册治理遵循 [ADR 0054](../adr/0054-addition-registry-and-manifest-governance.md)，能力授权遵循 [ADR 0053](../adr/0053-addition-capability-permission-and-user-consent.md)。
 
@@ -43,7 +45,7 @@ ECL 采用“原生功能入口、可选功能能力”的产品模型：页面�
 | GitHub Project Center | [`ecl.github-project-center`](ecl.github-project-center/README.md) | Available | ECL 原生 GitHub 项目协作中心 | [ADR 0049](../adr/0049-native-github-integration-and-repository-bounded-navigation.md) |
 | ECL Multiplayer | [`ecl.multiplayer`](ecl.multiplayer/README.md) | In Development | ECL 自研私人联机体验与会话管理；不提供公共大厅 | [ADR 0057](../adr/0057-ecl-multiplayer-session-architecture.md)（Accepted） |
 | Appearance Enhance | [`ecl.appearance-enhance`](ecl.appearance-enhance/README.md) | In Development | 完整本地衣柜、3D 玩家模型查看与受账户类型约束的外观管理；Core 基础读取与 2D 展示不依赖此 Addition | [ADR 0070](../adr/0070-account-appearance-and-appearance-enhance-addition-architecture.md) |
-| ECL Music Player | [`ecl.music-player`](ecl.music-player/README.md) | In Development | Core 托管本地音乐播放；用户授权后通过随附 Java Agent 控制 Minecraft `MUSIC` 分类 | [ADR 0067](../adr/0067-ecl-music-player-and-minecraft-audio-bridge-architecture.md)（Accepted） |
+| ECL Music Player | [`ecl.music-player`](ecl.music-player/README.md) | In Development | Core 托管本地音乐播放；用户授权后通过多 Java（8/17/21/25 + Multi-Release）Audio Bridge Agent 控制 Minecraft `MUSIC` 分类并按 MC 版本/加载器自动推荐 | [ADR 0067](../adr/0067-ecl-music-player-and-minecraft-audio-bridge-architecture.md)（Accepted） |
 | ECL Media Engine | [`ecl.media-engine`](ecl.media-engine/README.md) | In Development | 通用图片、音频、视频格式处理、基础编辑与预览；Core 临时工作区保护源文件并管理最终提交；采用可替换后端，不将 FFmpeg 设为强制依赖 | [ADR 0068](../adr/0068-ecl-media-engine-and-format-conversion-architecture.md)（Accepted） |
 | Resource Pack Studio | [`ecl.resource-pack-studio`](ecl.resource-pack-studio/README.md) | In Development | 资源包原始浏览、材质/模型/动画与状态变体预览；不模拟 Minecraft 世界 | [ADR 0058](../adr/0058-resource-pack-studio-architecture.md)（Accepted） |
 | Shader Studio | [`ecl.shader-studio`](ecl.shader-studio/README.md) | In Development | 光影包浏览、结构与兼容性分析、固定场景视觉预览；官方标准与高级场景统一交付 | [ADR 0059](../adr/0059-shader-studio-and-standard-scene-environment-architecture.md)（Accepted） |
