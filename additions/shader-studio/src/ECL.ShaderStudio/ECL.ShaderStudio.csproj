@@ -14,6 +14,9 @@
 
   <ItemGroup>
     <Compile Include="..\..\..\..\src\ECL.Core\Json\EclJson.cs" Link="Compat\EclJson.cs" />
+    <Compile Include="..\..\..\..\src\ECL.Core\Graphics\GraphicsBackendTypes.cs" Link="Compat\GraphicsBackendTypes.cs" />
+    <Compile Include="..\..\..\..\src\ECL.Core\Graphics\GraphicsCapabilityProbe.cs" Link="Compat\GraphicsCapabilityProbe.cs" />
+    <Compile Include="..\..\..\..\src\ECL.Core\Graphics\GraphicsBackendSelector.cs" Link="Compat\GraphicsBackendSelector.cs" />
   </ItemGroup>
 
 </Project>

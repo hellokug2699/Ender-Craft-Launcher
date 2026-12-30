@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Ecl.RecipeExplorer</RootNamespace>
+    <AssemblyName>ECL.RecipeExplorer</AssemblyName>
+    <Description>Isolated ECL Recipe Explorer addition (ADR 0077): JEI/EMI-style L3 hybrid recipe browser combining offline vanilla/mod JAR and datapack indexing with optional runtime RecipeManager snapshot sync, tag expansion, reverse uses lookup, and recursive crafting tree calculation.</Description>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\src\ECL.Additions.Contracts\ECL.Additions.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\..\..\src\ECL.Core\Json\EclJson.cs" Link="Compat\EclJson.cs" />
+  </ItemGroup>
+
+</Project>

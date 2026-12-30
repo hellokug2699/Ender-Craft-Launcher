@@ -317,6 +317,7 @@ public sealed partial class ShaderStudioPageViewModel : Stage2AdditionPageViewMo
         SecondaryInput = "day";
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.shader.listScenes"), ListScenesCommand, true));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.shader.renderPreview"), RenderPreviewCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.shader.probeGraphics"), ProbeGraphicsCommand));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.shader.analyzeSample"), AnalyzeSampleCommand));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.shader.inspectOptions"), InspectOptionsCommand));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.shader.resetBaseline"), ResetBaselineCommand));
@@ -346,6 +347,9 @@ public sealed partial class ShaderStudioPageViewModel : Stage2AdditionPageViewMo
 
     [RelayCommand]
     private Task InspectOptionsAsync() => ExecuteAdditionCommandAsync("pack.options", new { }, nativeUiPropertyName: null);
+
+    [RelayCommand]
+    private Task ProbeGraphicsAsync() => ExecuteAdditionCommandAsync("render.probe", new { }, nativeUiPropertyName: null);
 
     [RelayCommand]
     private Task ResetBaselineAsync() => ExecuteAdditionCommandAsync("preview.render", new
@@ -474,6 +478,7 @@ public sealed partial class BrowserPageViewModel : Stage2AdditionPageViewModel
         PrimaryInput = "https://minecraft.wiki/";
         SecondaryInput = "default";
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.browser.navigate"), NavigateCommand, true));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.browser.searchEngines"), ListSearchEnginesCommand));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.browser.checkProtection"), CheckProtectionCommand));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.browser.probeRuntime"), ProbeRuntimeCommand));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.browser.listTabs"), ListTabsCommand));
@@ -482,12 +487,15 @@ public sealed partial class BrowserPageViewModel : Stage2AdditionPageViewModel
     }
 
     public override bool ShowPrimaryInput => true;
-    public override string PrimaryInputLabel => "目标网页 URL（支持任意正常互联网 HTTPS 地址）";
+    public override string PrimaryInputLabel => "目标网页 URL 或搜索关键词（默认 Bing，支持 @mcw / @wiki / @mod）";
     public override bool ShowSecondaryInput => true;
-    public override string SecondaryInputLabel => "Profile ID（default / temporary / 自定义名称）";
+    public override string SecondaryInputLabel => "Profile ID 或搜索引擎 ID（bing / google / duckduckgo / baidu）";
 
     [RelayCommand]
     private Task NavigateAsync() => ExecuteAdditionCommandAsync("navigate", new { url = PrimaryInput.Trim() });
+
+    [RelayCommand]
+    private Task ListSearchEnginesAsync() => ExecuteAdditionCommandAsync("search.engine", new { operation = "list" }, nativeUiPropertyName: null);
 
     [RelayCommand]
     private Task CheckProtectionAsync() => ExecuteAdditionCommandAsync("protection.evaluate", new { url = PrimaryInput.Trim() }, nativeUiPropertyName: null);
@@ -506,4 +514,86 @@ public sealed partial class BrowserPageViewModel : Stage2AdditionPageViewModel
 
     [RelayCommand]
     private Task ListProfilesAsync() => ExecuteAdditionCommandAsync("profile.manage", new { operation = "list" }, nativeUiPropertyName: null);
+}
+
+/// <summary>Rank 25: ECL Recipe Explorer（ADR 0077）JEI/EMI 风格 L3 混合配方图鉴原生入口页。</summary>
+public sealed partial class RecipeExplorerPageViewModel : Stage2AdditionPageViewModel
+{
+    public static readonly AdditionId Id = AdditionId.Parse("ecl.recipe-explorer");
+
+    public RecipeExplorerPageViewModel(
+        IInstanceService instances,
+        IAdditionFeatureService additions,
+        ILocalizer localizer)
+        : base(
+            Id,
+            localizer.Get("tools.entry.recipe-explorer.title"),
+            localizer.Get("tools.entry.recipe-explorer.description"),
+            localizer.Get("tools.entry.recipe-explorer.boundary"),
+            additions,
+            localizer,
+            instances)
+    {
+        PrimaryInput = "minecraft:crafting_table";
+        SecondaryInput = "4";
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.recipe.buildIndex"), BuildIndexCommand, true));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.recipe.search"), SearchRecipesCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.recipe.lookup"), LookupRecipesCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.recipe.uses"), LookupUsesCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.recipe.tree"), BuildCraftingTreeCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.recipe.bridgeSpec"), ShowBridgeSpecCommand));
+    }
+
+    public override bool ShowPrimaryInput => true;
+    public override string PrimaryInputLabel => "物品 ID 或中英文关键词（例如 minecraft:crafting_table / 工作台）";
+    public override bool ShowSecondaryInput => true;
+    public override string SecondaryInputLabel => "合成树目标数量（默认 4）";
+
+    [RelayCommand]
+    private async Task BuildIndexAsync()
+    {
+        if (SelectedInstance is null)
+        {
+            Status = "请先选择受管理实例以建立配方索引。";
+            return;
+        }
+
+        await ExecuteAdditionCommandAsync("index.build", new
+        {
+            instanceId = SelectedInstance.Id,
+        }).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private Task SearchRecipesAsync() => ExecuteAdditionCommandAsync("recipe.search", new
+    {
+        query = PrimaryInput.Trim(),
+        limit = 30,
+    });
+
+    [RelayCommand]
+    private Task LookupRecipesAsync() => ExecuteAdditionCommandAsync("recipe.lookup", new
+    {
+        itemId = PrimaryInput.Trim(),
+    });
+
+    [RelayCommand]
+    private Task LookupUsesAsync() => ExecuteAdditionCommandAsync("recipe.uses", new
+    {
+        itemId = PrimaryInput.Trim(),
+    });
+
+    [RelayCommand]
+    private Task BuildCraftingTreeAsync()
+    {
+        var count = int.TryParse(SecondaryInput.Trim(), out var parsed) && parsed > 0 ? parsed : 1;
+        return ExecuteAdditionCommandAsync("recipe.tree", new
+        {
+            itemId = PrimaryInput.Trim(),
+            count,
+        });
+    }
+
+    [RelayCommand]
+    private Task ShowBridgeSpecAsync() => ExecuteAdditionCommandAsync("bridge.spec", new { }, nativeUiPropertyName: null);
 }

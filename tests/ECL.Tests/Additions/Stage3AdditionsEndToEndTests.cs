@@ -549,6 +549,12 @@ public sealed class Stage3AdditionsEndToEndTests : IDisposable
         var bc = await harness.ExecuteAsync(id, "composition.check", JsonSerializer.Serialize(new { mode = "B+C" }, EclJson.Default));
         Assert.False(bc.IsSuccess);
         Assert.Equal("shader_studio.bc_unsupported", bc.Error!.Code);
+
+        // OpenGL / Vulkan 图形后端探测
+        var renderProbe = await harness.ExecuteAsync(id, "render.probe", JsonSerializer.Serialize(new { preferredBackend = "auto" }, EclJson.Default));
+        Assert.True(renderProbe.IsSuccess, renderProbe.Error?.Message);
+        Assert.Contains("shaderPreviewSelection", renderProbe.Value!, StringComparison.Ordinal);
+        Assert.Contains("general3DSelection", renderProbe.Value!, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -717,6 +723,161 @@ public sealed class Stage3AdditionsEndToEndTests : IDisposable
         Assert.Contains("\"exported\":true", commitDl.Value!, StringComparison.Ordinal);
         Assert.Contains("\"autoExecutionBlocked\":true", commitDl.Value!, StringComparison.Ordinal);
         Assert.Equal("iris-shader.jar", mockExport.LastSuggestedFileName);
+
+        // 9. 默认搜索引擎为 Bing + 快捷前缀 + 自定义引擎切换 + 仍拦截危险协议
+        var statusRes = await harness.ExecuteAsync(id, "status");
+        Assert.True(statusRes.IsSuccess);
+        Assert.Contains("\"defaultSearchEngineId\":\"bing\"", statusRes.Value!, StringComparison.Ordinal);
+
+        var bingNav = await harness.ExecuteAsync(id, "navigate", JsonSerializer.Serialize(new { url = "Minecraft 史莱姆区块" }, EclJson.Default));
+        Assert.True(bingNav.IsSuccess, bingNav.Error?.Message);
+        Assert.Contains("https://www.bing.com/search?q=", bingNav.Value!, StringComparison.Ordinal);
+        Assert.Contains("\"searchEngineId\":\"bing\"", bingNav.Value!, StringComparison.Ordinal);
+
+        var shortcutNav = await harness.ExecuteAsync(id, "navigate", JsonSerializer.Serialize(new { url = "@mcw 末地传送门" }, EclJson.Default));
+        Assert.True(shortcutNav.IsSuccess, shortcutNav.Error?.Message);
+        Assert.Contains("https://zh.minecraft.wiki/w/Special:Search?search=", shortcutNav.Value!, StringComparison.Ordinal);
+
+        var switchEngine = await harness.ExecuteAsync(id, "search.engine", JsonSerializer.Serialize(new { operation = "set", engineId = "duckduckgo" }, EclJson.Default));
+        Assert.True(switchEngine.IsSuccess, switchEngine.Error?.Message);
+        var ddgResolve = await harness.ExecuteAsync(id, "search.engine", JsonSerializer.Serialize(new { operation = "resolve", query = "fabric loader" }, EclJson.Default));
+        Assert.True(ddgResolve.IsSuccess);
+        Assert.Contains("https://duckduckgo.com/?q=fabric%20loader", ddgResolve.Value!, StringComparison.Ordinal);
+
+        var jsBlocked = await harness.ExecuteAsync(id, "navigate", JsonSerializer.Serialize(new { url = "javascript:alert(1)" }, EclJson.Default));
+        Assert.False(jsBlocked.IsSuccess);
+        Assert.Equal("browser.url_invalid", jsBlocked.Error!.Code);
+    }
+
+    [Fact]
+    public async Task RecipeExplorerBuildsL1ModpackIndexMergesL3RuntimeSnapshotAndCalculatesCraftingTree()
+    {
+        var instanceDir = Path.Combine(_root, "inst-recipes");
+        Directory.CreateDirectory(Path.Combine(instanceDir, "mods"));
+        Directory.CreateDirectory(Path.Combine(instanceDir, "kubejs", "server_scripts"));
+        await File.WriteAllTextAsync(Path.Combine(instanceDir, "kubejs", "server_scripts", "tweaks.js"), "// sample kubejs script");
+
+        // 构造含原版标签/配方、中英文译名与自定义模组机器配方的 JAR
+        var modJar = Path.Combine(instanceDir, "mods", "sample-tech.jar");
+        using (var archive = ZipFile.Open(modJar, ZipArchiveMode.Create))
+        {
+            using (var w = new StreamWriter(archive.CreateEntry("assets/minecraft/lang/zh_cn.json").Open(), Encoding.UTF8))
+            {
+                w.Write("{\"block.minecraft.crafting_table\":\"工作台\",\"item.minecraft.oak_planks\":\"橡木木板\",\"item.minecraft.oak_log\":\"橡木原木\"}");
+            }
+
+            using (var w = new StreamWriter(archive.CreateEntry("assets/techmod/lang/zh_cn.json").Open(), Encoding.UTF8))
+            {
+                w.Write("{\"item.techmod.iron_gear\":\"铁齿轮\"}");
+            }
+
+            using (var w = new StreamWriter(archive.CreateEntry("data/minecraft/tags/item/planks.json").Open(), Encoding.UTF8))
+            {
+                w.Write("{\"values\":[\"minecraft:oak_planks\",\"minecraft:spruce_planks\"]}");
+            }
+
+            using (var w = new StreamWriter(archive.CreateEntry("data/minecraft/recipes/oak_planks.json").Open(), Encoding.UTF8))
+            {
+                w.Write("{\"type\":\"minecraft:crafting_shapeless\",\"ingredients\":[{\"item\":\"minecraft:oak_log\"}],\"result\":{\"id\":\"minecraft:oak_planks\",\"count\":4}}");
+            }
+
+            using (var w = new StreamWriter(archive.CreateEntry("data/minecraft/recipes/crafting_table.json").Open(), Encoding.UTF8))
+            {
+                w.Write("{\"type\":\"minecraft:crafting_shaped\",\"pattern\":[\"##\",\"##\"],\"key\":{\"#\":{\"tag\":\"minecraft:planks\"}},\"result\":{\"id\":\"minecraft:crafting_table\",\"count\":1}}");
+            }
+
+            using (var w = new StreamWriter(archive.CreateEntry("data/techmod/recipe/iron_gear.json").Open(), Encoding.UTF8))
+            {
+                w.Write("{\"type\":\"techmod:pressing\",\"ingredients\":[{\"item\":\"minecraft:iron_ingot\",\"count\":4}],\"results\":[{\"id\":\"techmod:iron_gear\",\"count\":1}]}");
+            }
+        }
+
+        var gateways = new AdditionRuntimeGateways
+        {
+            Instances = new TestInstanceGateway("inst-rec", instanceDir),
+            Archive = new HostManagedArchiveGateway(),
+        };
+        await using var harness = CreateRuntimeHarness(gateways);
+        var id = harness.InstallFeature("ecl.recipe-explorer", "ECL.RecipeExplorer.dll",
+        [
+            new(AdditionCapabilityCatalog.InstanceMetadataRead, "1.0.0", true, "meta"),
+            new(AdditionCapabilityCatalog.InstanceFilesList, "1.0.0", true, "list"),
+            new(AdditionCapabilityCatalog.InstanceFilesRead, "1.0.0", true, "read"),
+            new(AdditionCapabilityCatalog.InstanceFilesStreamRead, "1.0.0", true, "stream"),
+            new(AdditionCapabilityCatalog.ArchiveRead, "1.0.0", true, "archive"),
+            new(AdditionCapabilityCatalog.SelfDataRead, "1.0.0", false, "self-r"),
+            new(AdditionCapabilityCatalog.SelfDataWrite, "1.0.0", false, "self-w"),
+        ]);
+
+        // 1. L1 离线索引 + KubeJS 魔改检测提示
+        var buildRes = await harness.ExecuteAsync(id, "index.build", JsonSerializer.Serialize(new { instanceId = "inst-rec" }, EclJson.Default));
+        Assert.True(buildRes.IsSuccess, buildRes.Error?.Message);
+        Assert.Contains("\"indexMode\":\"Static-L1-Offline\"", buildRes.Value!, StringComparison.Ordinal);
+        Assert.Contains("\"hasKubeJsScripts\":true", buildRes.Value!, StringComparison.Ordinal);
+        Assert.Contains("\"recipeCount\":3", buildRes.Value!, StringComparison.Ordinal);
+
+        // 2. 中文检索 + JEI R（合成）+ JEI U（通过 #minecraft:planks 反查用途）
+        var searchZh = await harness.ExecuteAsync(id, "recipe.search", JsonSerializer.Serialize(new { query = "铁齿轮" }, EclJson.Default));
+        Assert.True(searchZh.IsSuccess, searchZh.Error?.Message);
+        Assert.Contains("techmod:iron_gear", searchZh.Value!, StringComparison.Ordinal);
+
+        var usesPlanks = await harness.ExecuteAsync(id, "recipe.uses", JsonSerializer.Serialize(new { itemId = "minecraft:oak_planks" }, EclJson.Default));
+        Assert.True(usesPlanks.IsSuccess, usesPlanks.Error?.Message);
+        Assert.Contains("minecraft:crafting_table", usesPlanks.Value!, StringComparison.Ordinal);
+
+        // 3. EMI 递归合成树：2 个工作台 -> 8 块橡木木板 -> 2 个橡木原木
+        var treeRes = await harness.ExecuteAsync(id, "recipe.tree", JsonSerializer.Serialize(new { itemId = "minecraft:crafting_table", count = 2 }, EclJson.Default));
+        Assert.True(treeRes.IsSuccess, treeRes.Error?.Message);
+        using (var treeDoc = JsonDocument.Parse(treeRes.Value!))
+        {
+            var raws = treeDoc.RootElement.GetProperty("rawMaterials");
+            Assert.Equal(1, raws.GetArrayLength());
+            Assert.Equal("minecraft:oak_log", raws[0].GetProperty("itemId").GetString());
+            Assert.Equal(2, raws[0].GetProperty("totalCount").GetInt64());
+        }
+
+        // 4. L3 运行时快照导入：移除原版工作台配方并替换为 KubeJS 魔改配方
+        var l3Snapshot = JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            minecraftVersion = "1.21.4",
+            loader = "neoforge",
+            removedRecipeIds = new[] { "minecraft:crafting_table" },
+            recipes = new[]
+            {
+                new
+                {
+                    recipeId = "kubejs:hardcore_crafting_table",
+                    recipeType = "minecraft:crafting_shaped",
+                    inputs = new[]
+                    {
+                        new { itemOrTag = "#minecraft:planks", count = 4 },
+                        new { itemOrTag = "techmod:iron_gear", count = 1 },
+                    },
+                    outputs = new[] { new { itemId = "minecraft:crafting_table", count = 1 } },
+                },
+            },
+        }, EclJson.Default);
+
+        var importRes = await harness.ExecuteAsync(id, "snapshot.import", JsonSerializer.Serialize(new { snapshotJson = l3Snapshot }, EclJson.Default));
+        Assert.True(importRes.IsSuccess, importRes.Error?.Message);
+        Assert.Contains("\"indexMode\":\"Hybrid-L3-RuntimeVerified\"", importRes.Value!, StringComparison.Ordinal);
+        Assert.Contains("\"removedRecipes\":1", importRes.Value!, StringComparison.Ordinal);
+
+        // L3 生效后，工作台合成查询与合成树立即反映魔改后的铁齿轮原料
+        var lookupL3 = await harness.ExecuteAsync(id, "recipe.lookup", JsonSerializer.Serialize(new { itemId = "minecraft:crafting_table" }, EclJson.Default));
+        Assert.True(lookupL3.IsSuccess, lookupL3.Error?.Message);
+        Assert.Contains("kubejs:hardcore_crafting_table", lookupL3.Value!, StringComparison.Ordinal);
+        Assert.Contains("\"sourceKind\":\"runtime-snapshot\"", lookupL3.Value!, StringComparison.Ordinal);
+
+        var treeL3 = await harness.ExecuteAsync(id, "recipe.tree", JsonSerializer.Serialize(new { itemId = "minecraft:crafting_table", count = 1 }, EclJson.Default));
+        Assert.True(treeL3.IsSuccess, treeL3.Error?.Message);
+        Assert.Contains("minecraft:iron_ingot", treeL3.Value!, StringComparison.Ordinal);
+
+        // 5. bridge.spec 输出 L3 协议规范
+        var bridgeSpec = await harness.ExecuteAsync(id, "bridge.spec");
+        Assert.True(bridgeSpec.IsSuccess);
+        Assert.Contains(".ecl/recipe-snapshot.json", bridgeSpec.Value!, StringComparison.Ordinal);
     }
 
     private RuntimeHarness CreateRuntimeHarness(AdditionRuntimeGateways? gateways = null) =>

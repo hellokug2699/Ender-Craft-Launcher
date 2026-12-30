@@ -396,21 +396,45 @@ code{word-break:break-all;font-family:ui-monospace,Consolas,monospace;font-size:
 /// </summary>
 public sealed class BrowserModule : IAdditionModule, IAdditionModuleCommandHandler
 {
-    public const string ModuleVersion = "1.1.0";
+    public const string ModuleVersion = "1.2.0";
     public const int MinimumChromiumMajor = 138;
+    public const string BuiltInDefaultSearchEngineId = "bing";
     private const int MaxFilterListBytes = 512 * 1024;
+
+    private static readonly SearchEngineDefinition[] BuiltInSearchEngines =
+    [
+        new("bing", "Bing（必应）", "https://www.bing.com/search?q={query}", IsBuiltIn: true),
+        new("google", "Google", "https://www.google.com/search?q={query}", IsBuiltIn: true),
+        new("duckduckgo", "DuckDuckGo", "https://duckduckgo.com/?q={query}", IsBuiltIn: true),
+        new("startpage", "Startpage", "https://www.startpage.com/sp/search?query={query}", IsBuiltIn: true),
+        new("baidu", "百度", "https://www.baidu.com/s?wd={query}", IsBuiltIn: true),
+    ];
+
+    private static readonly IReadOnlyDictionary<string, (string Label, string Template)> QuickSearchShortcuts =
+        new Dictionary<string, (string Label, string Template)>(StringComparer.OrdinalIgnoreCase)
+        {
+            ["@mcw"] = ("Minecraft Wiki 中文站", "https://zh.minecraft.wiki/w/Special:Search?search={query}"),
+            ["@wiki"] = ("Minecraft Wiki", "https://minecraft.wiki/w/Special:Search?search={query}"),
+            ["@mod"] = ("Modrinth", "https://modrinth.com/mods?q={query}"),
+        };
 
     private readonly IBrowserContentFilterAdapter _filter = new LocalFirstContentFilterAdapter();
     private readonly Dictionary<string, BrowserProfileState> _profiles = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<UserRuleEntry> _userRules = [];
     private readonly List<ImportedFilterRule> _importedRules = [];
     private readonly Dictionary<string, FilterListMetadata> _filterLists = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, SearchEngineDefinition> _searchEngines = new(StringComparer.OrdinalIgnoreCase);
     private string _activeProfileId = "default";
+    private string _defaultSearchEngineId = BuiltInDefaultSearchEngineId;
 
     public BrowserModule()
     {
         _profiles["default"] = CreateProfile("default", "默认配置", isTemporary: false);
         _profiles["temporary"] = CreateProfile("temporary", "临时会话（关闭自动清理）", isTemporary: true);
+        foreach (var engine in BuiltInSearchEngines)
+        {
+            _searchEngines[engine.EngineId] = engine;
+        }
     }
 
     public async ValueTask InitializeAsync(AdditionHostContext context, CancellationToken cancellationToken)
@@ -446,6 +470,22 @@ public sealed class BrowserModule : IAdditionModule, IAdditionModuleCommandHandl
             if (!string.IsNullOrWhiteSpace(persisted.ActiveProfileId) && _profiles.ContainsKey(persisted.ActiveProfileId))
             {
                 _activeProfileId = persisted.ActiveProfileId;
+            }
+
+            if (persisted.CustomSearchEngines is { Count: > 0 })
+            {
+                foreach (var custom in persisted.CustomSearchEngines)
+                {
+                    if (!string.IsNullOrWhiteSpace(custom.EngineId) && !_searchEngines.ContainsKey(custom.EngineId))
+                    {
+                        _searchEngines[custom.EngineId] = custom with { IsBuiltIn = false };
+                    }
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(persisted.DefaultSearchEngineId) && _searchEngines.ContainsKey(persisted.DefaultSearchEngineId))
+            {
+                _defaultSearchEngineId = persisted.DefaultSearchEngineId;
             }
         }
         catch
@@ -506,6 +546,9 @@ public sealed class BrowserModule : IAdditionModule, IAdditionModuleCommandHandl
                 minimumChromiumMajor = MinimumChromiumMajor,
                 sandboxRequired = true,
                 filterAdapter = _filter.AdapterId,
+                defaultSearchEngineId = _defaultSearchEngineId,
+                defaultSearchEngineName = _searchEngines[_defaultSearchEngineId].DisplayName,
+                searchEngineCount = _searchEngines.Count,
                 activeProfileId = _activeProfileId,
                 profiles = _profiles.Values.Select(p => new
                 {
@@ -532,6 +575,7 @@ public sealed class BrowserModule : IAdditionModule, IAdditionModuleCommandHandl
             "permissions.set" => SetSitePermission(payload),
             "download.evaluate" => EvaluateDownload(payload),
             "download.commit" => await CommitDownloadAsync(payload, context, cancellationToken).ConfigureAwait(false),
+            "search.engine" => await ManageSearchEngineAsync(payload, context, cancellationToken).ConfigureAwait(false),
             "navigate" => await NavigateAsync(payload, context, cancellationToken).ConfigureAwait(false),
             "native-ui" => BuildNativeUiJson(),
             _ => throw new InvalidOperationException($"browser.unknown_command: 未知的 ECL Browser 命令：{command}"),
@@ -898,7 +942,7 @@ public sealed class BrowserModule : IAdditionModule, IAdditionModuleCommandHandl
             case "list":
                 break;
             case "open":
-                var openUri = ParseHttpUri(req.Url);
+                var openUri = ResolveAddressOrSearch(req.Url, out _, out _);
                 decision = _filter.EvaluateUrl(openUri, _userRules, _importedRules);
                 if (decision.Action == "Allow")
                 {
@@ -910,7 +954,7 @@ public sealed class BrowserModule : IAdditionModule, IAdditionModuleCommandHandl
 
                 break;
             case "navigate":
-                var navUri = ParseHttpUri(req.Url);
+                var navUri = ResolveAddressOrSearch(req.Url, out _, out _);
                 decision = _filter.EvaluateUrl(navUri, _userRules, _importedRules);
                 if (decision.Action == "Allow")
                 {
@@ -1151,13 +1195,112 @@ public sealed class BrowserModule : IAdditionModule, IAdditionModuleCommandHandl
         }, EclJson.Default);
     }
 
+    private async Task<string> ManageSearchEngineAsync(
+        string? payload,
+        AdditionHostContext context,
+        CancellationToken cancellationToken)
+    {
+        var req = ParsePayload<SearchEngineRequest>(payload);
+        var op = (req.Operation ?? "list").Trim().ToLowerInvariant();
+        string? resolvedUrl = null;
+        string? resolvedKind = null;
+        string? resolvedEngineId = null;
+
+        switch (op)
+        {
+            case "list":
+                break;
+            case "set":
+                var targetId = req.EngineId?.Trim().ToLowerInvariant() ?? string.Empty;
+                if (!_searchEngines.ContainsKey(targetId))
+                {
+                    throw new InvalidOperationException($"browser.search_engine_not_found: 找不到搜索引擎 {req.EngineId}。");
+                }
+
+                _defaultSearchEngineId = targetId;
+                await PersistProfileMetadataAsync(context, cancellationToken).ConfigureAwait(false);
+                break;
+            case "add-custom":
+                var customId = req.EngineId?.Trim().ToLowerInvariant() ?? string.Empty;
+                var template = req.SearchUrlTemplate?.Trim() ?? string.Empty;
+                if (string.IsNullOrWhiteSpace(customId) || customId.Length > 32)
+                {
+                    throw new InvalidOperationException("browser.search_engine_invalid: 自定义搜索引擎 ID 长度须为 1–32 字符。");
+                }
+
+                if (_searchEngines.TryGetValue(customId, out var existing) && existing.IsBuiltIn)
+                {
+                    throw new InvalidOperationException($"browser.search_engine_protected: 不能覆盖内置搜索引擎 {customId}。");
+                }
+
+                if (!template.StartsWith("https://", StringComparison.OrdinalIgnoreCase) ||
+                    !template.Contains("{query}", StringComparison.Ordinal))
+                {
+                    throw new InvalidOperationException("browser.search_template_invalid: 自定义搜索模板必须以 https:// 开头并包含 {query} 占位符。");
+                }
+
+                var sampleTest = template.Replace("{query}", "test", StringComparison.Ordinal);
+                if (!Uri.TryCreate(sampleTest, UriKind.Absolute, out var validatedUri) || validatedUri.Scheme != "https")
+                {
+                    throw new InvalidOperationException("browser.search_template_invalid: 自定义搜索模板不是合法的 HTTPS URL。");
+                }
+
+                var label = string.IsNullOrWhiteSpace(req.DisplayName) ? customId : req.DisplayName.Trim();
+                _searchEngines[customId] = new SearchEngineDefinition(customId, label, template, IsBuiltIn: false);
+                if (req.SetAsDefault)
+                {
+                    _defaultSearchEngineId = customId;
+                }
+
+                await PersistProfileMetadataAsync(context, cancellationToken).ConfigureAwait(false);
+                break;
+            case "remove-custom":
+                var rmId = req.EngineId?.Trim().ToLowerInvariant() ?? string.Empty;
+                if (!_searchEngines.TryGetValue(rmId, out var toRemove))
+                {
+                    throw new InvalidOperationException($"browser.search_engine_not_found: 找不到搜索引擎 {req.EngineId}。");
+                }
+
+                if (toRemove.IsBuiltIn)
+                {
+                    throw new InvalidOperationException($"browser.search_engine_protected: 不能移除内置搜索引擎 {rmId}。");
+                }
+
+                _searchEngines.Remove(rmId);
+                if (string.Equals(_defaultSearchEngineId, rmId, StringComparison.OrdinalIgnoreCase))
+                {
+                    _defaultSearchEngineId = BuiltInDefaultSearchEngineId;
+                }
+
+                await PersistProfileMetadataAsync(context, cancellationToken).ConfigureAwait(false);
+                break;
+            case "resolve":
+                var uri = ResolveAddressOrSearch(req.Query, out resolvedKind, out resolvedEngineId);
+                resolvedUrl = uri.AbsoluteUri;
+                break;
+            default:
+                throw new InvalidOperationException($"browser.search_op_invalid: 不支持的搜索引擎操作：{req.Operation}。");
+        }
+
+        return JsonSerializer.Serialize(new
+        {
+            defaultSearchEngineId = _defaultSearchEngineId,
+            defaultSearchEngine = _searchEngines[_defaultSearchEngineId],
+            engines = _searchEngines.Values.OrderByDescending(e => e.IsBuiltIn).ThenBy(e => e.EngineId, StringComparer.Ordinal).ToArray(),
+            shortcuts = QuickSearchShortcuts.Select(kv => new { prefix = kv.Key, label = kv.Value.Label, template = kv.Value.Template }).ToArray(),
+            resolvedUrl,
+            resolvedKind,
+            resolvedEngineId,
+        }, EclJson.Default);
+    }
+
     private async Task<string> NavigateAsync(
         string? payload,
         AdditionHostContext context,
         CancellationToken cancellationToken)
     {
         var req = ParsePayload<NavigateRequest>(payload);
-        var uri = ParseHttpUri(req.Url);
+        var uri = ResolveAddressOrSearch(req.Url, out var resolvedKind, out var searchEngineId);
 
         var decision = _filter.EvaluateUrl(uri, _userRules, _importedRules);
         var profile = _profiles[_activeProfileId];
@@ -1177,9 +1320,78 @@ public sealed class BrowserModule : IAdditionModule, IAdditionModuleCommandHandl
         {
             profileId = profile.ProfileId,
             tabId,
+            resolvedKind,
+            searchEngineId,
+            resolvedUrl = uri.AbsoluteUri,
             decision,
             nativeUiDocument = BuildNativeUiObject(),
         }, EclJson.Default);
+    }
+
+    private Uri ResolveAddressOrSearch(string? rawInput, out string resolvedKind, out string? searchEngineId)
+    {
+        var input = rawInput?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(input))
+        {
+            throw new InvalidOperationException("browser.url_invalid: 请输入网页地址或搜索关键词。");
+        }
+
+        // 1. 显式快捷搜索前缀（@mcw / @wiki / @mod）
+        var firstSpace = input.IndexOf(' ');
+        if (firstSpace > 0 && QuickSearchShortcuts.TryGetValue(input[..firstSpace], out var shortcut))
+        {
+            var keyword = input[(firstSpace + 1)..].Trim();
+            if (!string.IsNullOrWhiteSpace(keyword))
+            {
+                resolvedKind = "shortcut-search";
+                searchEngineId = input[..firstSpace].ToLowerInvariant();
+                var target = shortcut.Template.Replace("{query}", Uri.EscapeDataString(keyword), StringComparison.Ordinal);
+                return new Uri(target, UriKind.Absolute);
+            }
+        }
+
+        // 2. 显式协议 URL：只放行 http/https，严禁 javascript:/file:/data:/ftp:
+        if (input.Contains("://", StringComparison.Ordinal) ||
+            input.StartsWith("javascript:", StringComparison.OrdinalIgnoreCase) ||
+            input.StartsWith("data:", StringComparison.OrdinalIgnoreCase) ||
+            input.StartsWith("file:", StringComparison.OrdinalIgnoreCase) ||
+            input.StartsWith("vbscript:", StringComparison.OrdinalIgnoreCase))
+        {
+            var direct = ParseHttpUri(input);
+            resolvedKind = "direct-url";
+            searchEngineId = null;
+            return direct;
+        }
+
+        // 3. 无空格且具备域名点号（如 minecraft.wiki 或 modrinth.com/mods）自动补全 https://
+        if (!input.Any(char.IsWhiteSpace) && LooksLikeDomain(input) &&
+            Uri.TryCreate("https://" + input, UriKind.Absolute, out var inferred) &&
+            inferred.Scheme == "https")
+        {
+            resolvedKind = "inferred-https";
+            searchEngineId = null;
+            return inferred;
+        }
+
+        // 4. 其余关键词走默认搜索引擎（默认 Bing）
+        var engine = _searchEngines[_defaultSearchEngineId];
+        resolvedKind = "search-query";
+        searchEngineId = engine.EngineId;
+        var searchUrl = engine.SearchUrlTemplate.Replace("{query}", Uri.EscapeDataString(input), StringComparison.Ordinal);
+        return new Uri(searchUrl, UriKind.Absolute);
+    }
+
+    private static bool LooksLikeDomain(string candidate)
+    {
+        var hostPart = candidate.Split(['/', '?', '#'], 2)[0];
+        var dot = hostPart.LastIndexOf('.');
+        if (dot <= 0 || dot >= hostPart.Length - 2)
+        {
+            return false;
+        }
+
+        var tld = hostPart[(dot + 1)..];
+        return tld.All(c => (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'));
     }
 
     private static (string FileName, string Ext, bool IsExecutable, bool IsMinecraftArtifact, string RiskCategory) InspectDownloadFileName(string? rawName)
@@ -1266,6 +1478,8 @@ public sealed class BrowserModule : IAdditionModule, IAdditionModuleCommandHandl
             var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new PersistedBrowserState
             {
                 ActiveProfileId = _profiles.TryGetValue(_activeProfileId, out var active) && active.IsTemporary ? "default" : _activeProfileId,
+                DefaultSearchEngineId = _defaultSearchEngineId,
+                CustomSearchEngines = _searchEngines.Values.Where(e => !e.IsBuiltIn).ToList(),
                 Profiles = persistent,
                 UserRules = _userRules,
             }, EclJson.Default));
@@ -1291,7 +1505,7 @@ public sealed class BrowserModule : IAdditionModule, IAdditionModuleCommandHandl
                 new
                 {
                     type = "text",
-                    text = $"当前 Profile：{active.DisplayName}（标签 {active.Tabs.Count} / 书签 {active.Bookmarks.Count} / 阅读列表 {active.ReadingList.Count} / 历史 {active.History.Count} / 规则 {_userRules.Count + _importedRules.Count}） · 运行时安全基线 Chromium M{MinimumChromiumMajor}+（沙箱强制开启）",
+                    text = $"当前 Profile：{active.DisplayName} · 默认搜索：{_searchEngines[_defaultSearchEngineId].DisplayName}（标签 {active.Tabs.Count} / 书签 {active.Bookmarks.Count} / 阅读列表 {active.ReadingList.Count} / 历史 {active.History.Count} / 规则 {_userRules.Count + _importedRules.Count}） · 运行时安全基线 Chromium M{MinimumChromiumMajor}+（沙箱强制开启）",
                 },
             },
         };
@@ -1315,6 +1529,7 @@ public sealed class BrowserModule : IAdditionModule, IAdditionModuleCommandHandl
     }
 
     private sealed record DetectedBrowserRuntime(string RuntimeName, string BinaryName, string Version, int MajorVersion, bool MeetsSecurityFloor);
+    private sealed record SearchEngineDefinition(string EngineId, string DisplayName, string SearchUrlTemplate, bool IsBuiltIn);
     private sealed record BookmarkEntry(string Url, string Title, string Folder, DateTimeOffset SavedAtUtc);
     private sealed record HistoryItem(string Url, DateTimeOffset VisitedAtUtc);
 
@@ -1344,8 +1559,20 @@ public sealed class BrowserModule : IAdditionModule, IAdditionModuleCommandHandl
     private sealed class PersistedBrowserState
     {
         public string? ActiveProfileId { get; set; }
+        public string? DefaultSearchEngineId { get; set; }
+        public List<SearchEngineDefinition>? CustomSearchEngines { get; set; }
         public List<BrowserProfileState>? Profiles { get; set; }
         public List<UserRuleEntry>? UserRules { get; set; }
+    }
+
+    private sealed class SearchEngineRequest
+    {
+        public string? Operation { get; set; }
+        public string? EngineId { get; set; }
+        public string? DisplayName { get; set; }
+        public string? SearchUrlTemplate { get; set; }
+        public bool SetAsDefault { get; set; }
+        public string? Query { get; set; }
     }
 
     private sealed class RuntimeCheckRequest

@@ -2,7 +2,7 @@
 
 > 本目录是 ECL 官方 Addition 的唯一登记入口。**登记不等于发布**：只有状态为 `Available` 且声明了可验证 Release Asset 的条目才可下载安装；其余状态不代表已有发布资产。
 >
-> **ECL 0.9.4 当前进展**：共登记 24 个官方 Addition（21 个 Feature Addition + 3 个 Data Addition）。其中 **9 个** 已完成发布资产签发并标记为 `Available`；其余 **15 个**（Stage 2/3）已完成扩展源码、工具中心原生页面、Manifest（Core API `1.0.0`）与端到端测试，当前保持 `In Development`，待正式发布包上传并写入签名目录后升为 `Available`。
+> **ECL 0.9.4 当前进展**：共登记 25 个官方 Addition（22 个 Feature Addition + 3 个 Data Addition）。其中 **9 个** 已完成发布资产签发并标记为 `Available`；其余 **16 个**（Stage 2/3 及 Recipe Explorer）已完成扩展源码、工具中心原生页面、Manifest（Core API `1.0.0`）与端到端测试，当前保持 `In Development`，待正式发布包上传并写入签名目录后升为 `Available`。
 
 ECL 采用“原生功能入口、可选功能能力”的产品模型：页面、入口和未安装提示由 ECL 原生提供；Feature Addition 提供可选执行能力；Data Addition 提供可独立更新的数据内容。扩展架构遵循 [ADR 0032](../adr/0032-native-feature-interfaces-and-optional-additions.md)，注册治理遵循 [ADR 0054](../adr/0054-addition-registry-and-manifest-governance.md)，能力授权遵循 [ADR 0053](../adr/0053-addition-capability-permission-and-user-consent.md)。
 
@@ -48,12 +48,13 @@ ECL 采用“原生功能入口、可选功能能力”的产品模型：页面�
 | ECL Music Player | [`ecl.music-player`](ecl.music-player/README.md) | In Development | Core 托管本地音乐播放；用户授权后通过多 Java（8/17/21/25 + Multi-Release）Audio Bridge Agent 控制 Minecraft `MUSIC` 分类并按 MC 版本/加载器自动推荐 | [ADR 0067](../adr/0067-ecl-music-player-and-minecraft-audio-bridge-architecture.md)（Accepted） |
 | ECL Media Engine | [`ecl.media-engine`](ecl.media-engine/README.md) | In Development | 通用图片、音频、视频格式处理、基础编辑与预览；Core 临时工作区保护源文件并管理最终提交；采用可替换后端，不将 FFmpeg 设为强制依赖 | [ADR 0068](../adr/0068-ecl-media-engine-and-format-conversion-architecture.md)（Accepted） |
 | Resource Pack Studio | [`ecl.resource-pack-studio`](ecl.resource-pack-studio/README.md) | In Development | 资源包原始浏览、材质/模型/动画与状态变体预览；不模拟 Minecraft 世界 | [ADR 0058](../adr/0058-resource-pack-studio-architecture.md)（Accepted） |
-| Shader Studio | [`ecl.shader-studio`](ecl.shader-studio/README.md) | In Development | 光影包浏览、GLSL/`shaders.properties` 配置与兼容性矩阵分析、固定场景视觉预览；官方标准与高级场景统一交付 | [ADR 0059](../adr/0059-shader-studio-and-standard-scene-environment-architecture.md)（Accepted） |
+| Shader Studio | [`ecl.shader-studio`](ecl.shader-studio/README.md) | In Development | 光影包浏览、GLSL/`shaders.properties` 配置与兼容性矩阵分析、OpenGL/Vulkan 显卡能力探测与固定场景视觉预览；官方标准与高级场景统一交付 | [ADR 0059](../adr/0059-shader-studio-and-standard-scene-environment-architecture.md)（Accepted） |
 | ECL AI | [`ecl.ai`](ecl.ai/README.md) | In Development | 统一 Chat、Minecraft Knowledge 与 Diagnostic 工作模式；支持本地/远程 OpenAI 兼容实时推理探测与受控联网搜索 | [ADR 0061](../adr/0061-ecl-ai-conversation-and-capability-architecture.md)（Accepted） |
 | ECL AI Agent Runtime | [`ecl.ai-agent-runtime`](ecl.ai-agent-runtime/README.md) | In Development | Agent 编排运行时：Target、Plan、Task Scheduler、受控执行、Changes 审查、验证与恢复 | [ADR 0062](../adr/0062-ecl-ai-agent-runtime-and-orchestration-architecture.md)（Accepted） |
 | ECL Player Workspace | [`ecl.player-workspace`](ecl.player-workspace/README.md) | In Development | 不限定用途的通用玩家工作空间：表格、目标与任务、项目资料组织及通用数据导入导出 | [ADR 0063](../adr/0063-ecl-player-workspace-architecture.md)（Accepted） |
 | Map Art Studio | [`ecl.map-art-studio`](ecl.map-art-studio/README.md) | In Development | 地图画规划：单张/多地图画布、图片与原生地图数据导入、颜色映射和材料分析 | [ADR 0064](../adr/0064-map-art-studio-architecture.md)（Accepted） |
-| ECL Browser | [`ecl.browser`](ecl.browser/README.md) | In Development | 通用 Chromium 浏览器平台与本地五层 EasyList 内容保护、多标签/书签/Profile 隔离及下载安全守卫 | [ADR 0074](../adr/0074-ecl-browser-platform-and-protection-architecture.md)（Accepted） |
+| ECL Browser | [`ecl.browser`](ecl.browser/README.md) | In Development | 通用 Chromium 浏览器平台（默认 Bing 搜索引擎与多引擎切换）与本地五层 EasyList 内容保护、多标签/书签/Profile 隔离及下载安全守卫 | [ADR 0074](../adr/0074-ecl-browser-platform-and-protection-architecture.md)（Accepted） |
+| ECL Recipe Explorer | [`ecl.recipe-explorer`](ecl.recipe-explorer/README.md) | In Development | JEI/EMI 风格 L3 混合配方图鉴：离线扫描实例/模组 JAR 与数据包配方、自动同步运行时魔改快照、用途反查与递归合成树原料计算 | [ADR 0077](../adr/0077-recipe-explorer-and-hybrid-modpack-indexing-architecture.md)（Accepted） |
 
 ### Data Additions
 

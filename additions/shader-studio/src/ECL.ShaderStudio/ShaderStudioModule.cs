@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using Ecl.Additions;
+using Ecl.Core.Graphics;
 using Ecl.Core.Json;
 
 namespace Ecl.ShaderStudio;
@@ -108,6 +109,7 @@ public sealed partial class ShaderStudioModule : IAdditionModule, IAdditionModul
             "pack.options" => await InspectPackOptionsAsync(payload, context, cancellationToken).ConfigureAwait(false),
             "shader.analyze" => AnalyzeInlineGlsl(payload),
             "preview.render" => RenderPreview(payload),
+            "render.probe" => ProbeGraphicsBackends(payload),
             "composition.check" => CheckComposition(payload),
             "native-ui" => BuildNativeUiJson(),
             _ => throw new InvalidOperationException($"shader_studio.unknown_command: 未知的 Shader Studio 命令：{command}"),
@@ -317,6 +319,21 @@ public sealed partial class ShaderStudioModule : IAdditionModule, IAdditionModul
             compositionMode = mode,
             renderBackendDecoupled = true,
             nativeUiDocument = BuildNativeUiObject(),
+        }, EclJson.Default);
+    }
+
+    private static string ProbeGraphicsBackends(string? payload)
+    {
+        var req = ParsePayload<RenderProbeRequest>(payload);
+        var report = req.Refresh ? GraphicsCapabilityProbe.ProbeFresh() : GraphicsCapabilityProbe.ProbeCached();
+        var pref = GraphicsBackendSelector.ParsePreference(req.PreferredBackend);
+        var shaderSelection = GraphicsBackendSelector.Select(report, GraphicsWorkloadKind.ShaderPreview, pref);
+        var generalSelection = GraphicsBackendSelector.Select(report, GraphicsWorkloadKind.General3D, pref);
+        return JsonSerializer.Serialize(new
+        {
+            report,
+            shaderPreviewSelection = shaderSelection,
+            general3DSelection = generalSelection,
         }, EclJson.Default);
     }
 
@@ -738,5 +755,11 @@ public sealed partial class ShaderStudioModule : IAdditionModule, IAdditionModul
     private sealed class CompositionCheckRequest
     {
         public string? Mode { get; set; }
+    }
+
+    private sealed class RenderProbeRequest
+    {
+        public string? PreferredBackend { get; set; }
+        public bool Refresh { get; set; }
     }
 }

@@ -75,6 +75,9 @@ public static class LauncherKeys
     /// <summary>主题模式（ADR 0073 §2）；持久化 System/Light/Dark，不保存解析结果。</summary>
     public const string ThemeMode = "launcher.themeMode";
 
+    /// <summary>3D 预览与光影预览首选图形后端（auto / vulkan / opengl / wpf）；按显卡探测能力决定可用项。</summary>
+    public const string GraphicsBackend = "launcher.graphicsBackend";
+
     /// <summary>关闭按钮行为的规范值。</summary>
     public static class CloseButtonActions
     {
@@ -111,5 +114,14 @@ public static class LauncherKeys
         public const string System = "system";
         public const string Light = "light";
         public const string Dark = "dark";
+    }
+
+    /// <summary>图形渲染后端偏好的规范值；解析失败按 Auto 处理。</summary>
+    public static class GraphicsBackends
+    {
+        public const string Auto = "auto";
+        public const string Vulkan = "vulkan";
+        public const string OpenGL = "opengl";
+        public const string Wpf = "wpf";
     }
 }

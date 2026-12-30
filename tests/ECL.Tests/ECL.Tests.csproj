@@ -47,6 +47,7 @@
     <ProjectReference Include="..\..\additions\multiplayer\src\ECL.Multiplayer\ECL.Multiplayer.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\additions\shader-studio\src\ECL.ShaderStudio\ECL.ShaderStudio.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\additions\browser\src\ECL.Browser\ECL.Browser.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\additions\recipe-explorer\src\ECL.RecipeExplorer\ECL.RecipeExplorer.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\ECL.TestAddition\ECL.TestAddition.csproj" />
   </ItemGroup>
 
@@ -87,6 +88,7 @@
       <AdditionHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\..\additions\multiplayer\src\ECL.Multiplayer\bin\$(Configuration)\net10.0\ECL.Multiplayer.dll" Condition="Exists('$(MSBuildThisFileDirectory)..\..\additions\multiplayer\src\ECL.Multiplayer\bin\$(Configuration)\net10.0\ECL.Multiplayer.dll')" DestinationSubdirectory="additions" />
       <AdditionHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\..\additions\shader-studio\src\ECL.ShaderStudio\bin\$(Configuration)\net10.0\ECL.ShaderStudio.dll" Condition="Exists('$(MSBuildThisFileDirectory)..\..\additions\shader-studio\src\ECL.ShaderStudio\bin\$(Configuration)\net10.0\ECL.ShaderStudio.dll')" DestinationSubdirectory="additions" />
       <AdditionHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\..\additions\browser\src\ECL.Browser\bin\$(Configuration)\net10.0\ECL.Browser.dll" Condition="Exists('$(MSBuildThisFileDirectory)..\..\additions\browser\src\ECL.Browser\bin\$(Configuration)\net10.0\ECL.Browser.dll')" DestinationSubdirectory="additions" />
+      <AdditionHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\..\additions\recipe-explorer\src\ECL.RecipeExplorer\bin\$(Configuration)\net10.0\ECL.RecipeExplorer.dll" Condition="Exists('$(MSBuildThisFileDirectory)..\..\additions\recipe-explorer\src\ECL.RecipeExplorer\bin\$(Configuration)\net10.0\ECL.RecipeExplorer.dll')" DestinationSubdirectory="additions" />
     </ItemGroup>
     <Copy SourceFiles="@(AdditionHostRuntimeFiles)"
           DestinationFolder="$(OutDir)"

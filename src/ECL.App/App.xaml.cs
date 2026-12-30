@@ -260,6 +260,7 @@ public partial class App : Application
             services.AddSingleton<ShaderStudioPageViewModel>();
             services.AddSingleton<PublisherTrustDatabasePageViewModel>();
             services.AddSingleton<BrowserPageViewModel>();
+            services.AddSingleton<RecipeExplorerPageViewModel>();
             // 工具中心的原生条目只在 NativeToolsCenterCatalog 登记一次；工具内容仍是既有页面对象。
             services.AddSingleton<IToolsCenterCatalog, NativeToolsCenterCatalog>();
             services.AddSingleton<DiagnosticsViewModel>();
