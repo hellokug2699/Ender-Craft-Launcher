@@ -1064,6 +1064,302 @@ public sealed class Stage3AdditionsEndToEndTests : IDisposable
         Assert.Contains("\"versionEra\":\"Legacy1710\"", legacy1710.Value!, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task RecipeExplorerSupportsCatalystIconsInWorldRecipesExtendedResourcesAndModularMachinery3DPreviewWithSchematicHandoff()
+    {
+        var instanceDir = Path.Combine(_root, "inst-nova-cross");
+        Directory.CreateDirectory(Path.Combine(instanceDir, "mods"));
+        Directory.CreateDirectory(Path.Combine(instanceDir, "config", "modularmachinery", "recipes"));
+        Directory.CreateDirectory(Path.Combine(instanceDir, "config", "modularmachinery", "machinery"));
+        Directory.CreateDirectory(Path.Combine(instanceDir, "schematics"));
+
+        // 最小合法 1x1 透明 PNG 字节（用于验证 JAR 内 JEI 分类催化器纹理提取）
+        var samplePng = Convert.FromBase64String(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=");
+
+        var modJar = Path.Combine(instanceDir, "mods", "thaum-and-vanilla-1.12.2.jar");
+        using (var archive = ZipFile.Open(modJar, ZipArchiveMode.Create))
+        {
+            using (var s = archive.CreateEntry("assets/thaumcraft/textures/blocks/matrix_cost.png").Open())
+            {
+                s.Write(samplePng, 0, samplePng.Length);
+            }
+
+            using (var s = archive.CreateEntry("assets/minecraft/textures/blocks/crafting_table_front.png").Open())
+            {
+                s.Write(samplePng, 0, samplePng.Length);
+            }
+
+            using (var w = new StreamWriter(archive.CreateEntry("assets/novacraft/recipes/frame.json").Open(), Encoding.UTF8))
+            {
+                w.Write("{\"type\":\"minecraft:crafting_shaped\",\"pattern\":[\"###\",\"# #\",\"###\"],\"key\":{\"#\":{\"item\":\"minecraft:iron_ingot\"}},\"result\":{\"item\":\"novacraft:sim_frame\",\"count\":1}}");
+            }
+        }
+
+        // Nova Engineering 风格模块化机械配方（含 RF/FE 能量、流体与气体消耗）
+        await File.WriteAllTextAsync(Path.Combine(instanceDir, "config", "modularmachinery", "recipes", "biogenic_sim.json"), """
+        {
+            "machine": "biogenic_sim",
+            "registryName": "biogenic_sim_cell",
+            "recipeTime": 200,
+            "requirements": [
+                { "type": "item", "io-type": "input", "item": "novacraft:sim_frame", "amount": 2 },
+                { "type": "energy", "io-type": "input", "energyPerTick": 400 },
+                { "type": "fluid", "io-type": "input", "fluid": "lifeessence", "amount": 5000000 },
+                { "type": "gas", "io-type": "input", "gas": "oxygen", "amount": 2000 },
+                { "type": "item", "io-type": "output", "item": "novacraft:biogenic_core", "amount": 1 }
+            ]
+        }
+        """);
+
+        // Nova Engineering 风格模块化机械 3D 结构蓝图（覆盖单坐标、数组坐标、{min,max} 范围坐标、has-factory、selector-tag）
+        await File.WriteAllTextAsync(Path.Combine(instanceDir, "config", "modularmachinery", "machinery", "biogenic_sim.json"), """
+        {
+            "registryname": "biogenic_sim",
+            "localizedname": "§b生态模拟计算机",
+            "color": "00E5FF",
+            "has-factory": true,
+            "factory-only": false,
+            "parts": [
+                {
+                    "x": { "min": -1, "max": 1 },
+                    "y": -1,
+                    "z": { "min": -1, "max": 1 },
+                    "elements": ["modularmachinery:blockcasing@0"],
+                    "selector-tag": "base_casing"
+                },
+                {
+                    "x": [-1, 1],
+                    "y": 0,
+                    "z": 0,
+                    "elements": ["modularmachinery:blockinputbus@1", "modularmachinery:blockoutputbus@1"]
+                },
+                {
+                    "x": 0,
+                    "y": 1,
+                    "z": 0,
+                    "elements": ["minecraft:glass"]
+                }
+            ]
+        }
+        """);
+
+        var gateways = new AdditionRuntimeGateways
+        {
+            Instances = new TestInstanceGateway("inst-nova", instanceDir),
+            Archive = new HostManagedArchiveGateway(),
+        };
+        await using var harness = CreateRuntimeHarness(gateways);
+        var id = harness.InstallFeature("ecl.recipe-explorer", "ECL.RecipeExplorer.dll",
+        [
+            new(AdditionCapabilityCatalog.InstanceMetadataRead, "1.0.0", true, "meta"),
+            new(AdditionCapabilityCatalog.InstanceFilesList, "1.0.0", true, "list"),
+            new(AdditionCapabilityCatalog.InstanceFilesRead, "1.0.0", true, "read"),
+            new(AdditionCapabilityCatalog.InstanceFilesStreamRead, "1.0.0", true, "stream"),
+            new(AdditionCapabilityCatalog.ArchiveRead, "1.0.0", true, "archive"),
+            new(AdditionCapabilityCatalog.SelfDataRead, "1.0.0", false, "self-r"),
+            new(AdditionCapabilityCatalog.SelfDataWrite, "1.0.0", false, "self-w"),
+        ]);
+
+        // 1. L1 离线索引：提取催化器图标、MM 配方能量/流体/气体消耗与 MM 3D 结构蓝图
+        var buildRes = await harness.ExecuteAsync(id, "index.build", JsonSerializer.Serialize(new
+        {
+            instanceId = "inst-nova",
+            minecraftVersion = "1.12.2",
+            loader = "cleanroom",
+            archiveOffset = 0,
+            archiveBatchSize = 16,
+        }, EclJson.Default));
+        Assert.True(buildRes.IsSuccess, buildRes.Error?.Message);
+        using (var bDoc = JsonDocument.Parse(buildRes.Value!))
+        {
+            Assert.Equal(1, bDoc.RootElement.GetProperty("machineBlueprintCount").GetInt32());
+            Assert.True(bDoc.RootElement.GetProperty("catalystIconCount").GetInt32() >= 2);
+        }
+
+        // 验证 MM 配方卡片自动携带资源消耗（80000 RF、5000000 mB 流体、2000 mB 气体）与 3D 机器联动标志
+        var mmLookup = await harness.ExecuteAsync(id, "recipe.lookup", JsonSerializer.Serialize(new { itemId = "novacraft:biogenic_core" }, EclJson.Default));
+        Assert.True(mmLookup.IsSuccess, mmLookup.Error?.Message);
+        using (var mmDoc = JsonDocument.Parse(mmLookup.Value!))
+        {
+            var recipe = mmDoc.RootElement.GetProperty("recipes")[0];
+            Assert.True(recipe.GetProperty("hasMachineBlueprint").GetBoolean());
+            Assert.Equal("biogenic_sim", recipe.GetProperty("machineId").GetString());
+            var costs = recipe.GetProperty("resourceCosts");
+            Assert.Equal(3, costs.GetArrayLength());
+            Assert.Contains(costs.EnumerateArray(), c => c.GetProperty("kind").GetString() == "energy" && c.GetProperty("amount").GetDouble() == 80000);
+            Assert.Contains(costs.EnumerateArray(), c => c.GetProperty("kind").GetString() == "fluid" && c.GetProperty("amount").GetDouble() == 5000000);
+            Assert.Contains(costs.EnumerateArray(), c => c.GetProperty("kind").GetString() == "gas" && c.GetProperty("amount").GetDouble() == 2000);
+        }
+
+        // 2. L3 快照导入：覆盖神秘时代注魔源质、植物魔法魔力、自然灵气灵气消耗与世界内流体转化（in_world）
+        var l3Snapshot = JsonSerializer.Serialize(new
+        {
+            schemaVersion = 1,
+            minecraftVersion = "1.12.2",
+            loader = "cleanroom",
+            recipes = new object[]
+            {
+                new
+                {
+                    recipeId = "thaumcraft:infusion_boots",
+                    recipeType = "thaumcraft:infusion",
+                    inputs = new[] { new { itemOrTag = "minecraft:leather_boots", count = 1 } },
+                    outputs = new[] { new { itemId = "thaumcraft:traveller_boots", count = 1 } },
+                    resourceCosts = new object[]
+                    {
+                        new { kind = "essentia", id = "thaumcraft:motus", label = "运动源质 (Motus)", amount = 32, unit = "Essentia", detail = "注魔不稳定度：中" },
+                        new { kind = "instability", id = "instability", label = "不稳定度", amount = 4, unit = "Lv" },
+                    },
+                },
+                new
+                {
+                    recipeId = "botania:manasteel_ingot",
+                    recipeType = "botania:mana_infusion",
+                    inputs = new[] { new { itemOrTag = "minecraft:iron_ingot", count = 1 } },
+                    outputs = new[] { new { itemId = "botania:manasteel", count = 1 } },
+                    resourceCosts = new object[]
+                    {
+                        new { kind = "mana", id = "botania:mana", label = "植物魔力", amount = 3000, unit = "Mana" },
+                    },
+                },
+                new
+                {
+                    recipeId = "naturesaura:infused_iron",
+                    recipeType = "naturesaura:altar",
+                    inputs = new[] { new { itemOrTag = "minecraft:iron_ingot", count = 1 } },
+                    outputs = new[] { new { itemId = "naturesaura:infused_iron", count = 1 } },
+                    resourceCosts = new object[]
+                    {
+                        new { kind = "aura", id = "naturesaura:aura", label = "自然灵气", amount = 15000, unit = "Aura" },
+                    },
+                },
+                new
+                {
+                    recipeId = "inworldcrafting:water_crystal",
+                    recipeType = "inworldcrafting:fluid_to_item",
+                    inputs = new[] { new { itemOrTag = "minecraft:quartz", count = 1 } },
+                    outputs = new[] { new { itemId = "novacraft:aqua_crystal", count = 1 } },
+                    inWorld = new
+                    {
+                        actionType = "fluid_drop",
+                        mediumId = "minecraft:water",
+                        mediumName = "水",
+                        consumesMedium = false,
+                        summary = "将下界石英投入水中等待转化（不消耗水源）",
+                    },
+                },
+            },
+        }, EclJson.Default);
+
+        var snapRes = await harness.ExecuteAsync(id, "snapshot.import", JsonSerializer.Serialize(new { snapshotJson = l3Snapshot }, EclJson.Default));
+        Assert.True(snapRes.IsSuccess, snapRes.Error?.Message);
+
+        // 验证 JEI 分类催化器图标（神秘时代注魔矩阵 PNG Data URI + 催化器 ID）
+        var catsRes = await harness.ExecuteAsync(id, "recipe.categories");
+        Assert.True(catsRes.IsSuccess, catsRes.Error?.Message);
+        using (var cDoc = JsonDocument.Parse(catsRes.Value!))
+        {
+            var cats = cDoc.RootElement.GetProperty("categories").EnumerateArray().ToList();
+            var tcInfusion = Assert.Single(cats, c => c.GetProperty("categoryId").GetString() == "thaumcraft:infusion");
+            Assert.Equal("thaumcraft:infusion_matrix", tcInfusion.GetProperty("catalystItemId").GetString());
+            Assert.StartsWith("data:image/png;base64,", tcInfusion.GetProperty("iconDataUri").GetString(), StringComparison.Ordinal);
+
+            var inWorldCat = Assert.Single(cats, c => c.GetProperty("categoryId").GetString() == "inworldcrafting:fluid_to_item");
+            Assert.Equal("in_world", inWorldCat.GetProperty("layoutKind").GetString());
+        }
+
+        // 验证世界内流体配方布局 + 源质/魔力/灵气资源消耗字段
+        var inWorldLookup = await harness.ExecuteAsync(id, "recipe.lookup", JsonSerializer.Serialize(new { itemId = "novacraft:aqua_crystal" }, EclJson.Default));
+        Assert.True(inWorldLookup.IsSuccess);
+        using (var iwDoc = JsonDocument.Parse(inWorldLookup.Value!))
+        {
+            var iwRecipe = Assert.Single(iwDoc.RootElement.GetProperty("recipes").EnumerateArray());
+            Assert.Equal("in_world", iwRecipe.GetProperty("layoutKind").GetString());
+            Assert.Contains("将下界石英投入水中等待转化", iwRecipe.GetProperty("inWorld").GetProperty("summary").GetString(), StringComparison.Ordinal);
+        }
+
+        var auraLookup = await harness.ExecuteAsync(id, "recipe.lookup", JsonSerializer.Serialize(new { itemId = "naturesaura:infused_iron" }, EclJson.Default));
+        Assert.True(auraLookup.IsSuccess);
+        Assert.Contains("\"kind\":\"aura\"", auraLookup.Value!, StringComparison.Ordinal);
+        Assert.Contains("15000", auraLookup.Value!, StringComparison.Ordinal);
+
+        // 3. 模块化机械 3D 结构列表、Native UI v1.2 voxel3d 预览与原版 Structure .nbt 导出
+        var mList = await harness.ExecuteAsync(id, "machine.list");
+        Assert.True(mList.IsSuccess, mList.Error?.Message);
+        using (var mlDoc = JsonDocument.Parse(mList.Value!))
+        {
+            var m = Assert.Single(mlDoc.RootElement.GetProperty("machines").EnumerateArray());
+            Assert.Equal("biogenic_sim", m.GetProperty("machineId").GetString());
+            Assert.Equal("生态模拟计算机", m.GetProperty("displayName").GetString());
+            Assert.True(m.GetProperty("hasFactory").GetBoolean());
+            Assert.Equal(3, m.GetProperty("sizeX").GetInt32());
+            Assert.Equal(3, m.GetProperty("sizeY").GetInt32());
+            Assert.Equal(3, m.GetProperty("sizeZ").GetInt32());
+            Assert.Equal(13, m.GetProperty("totalBlockCount").GetInt32()); // 9 base + 2 buses + 1 glass + 1 auto controller at (0,0,0)
+            Assert.Equal(1, m.GetProperty("linkedRecipeCount").GetInt32());
+        }
+
+        var mPreview = await harness.ExecuteAsync(id, "machine.preview", JsonSerializer.Serialize(new { machineId = "biogenic_sim" }, EclJson.Default));
+        Assert.True(mPreview.IsSuccess, mPreview.Error?.Message);
+        using (var mpDoc = JsonDocument.Parse(mPreview.Value!))
+        {
+            Assert.True(mpDoc.RootElement.GetProperty("materials").GetArrayLength() >= 4);
+            var uiValidation = NativeUiValidator.Validate(mpDoc.RootElement.GetProperty("nativeUiDocument").GetRawText());
+            Assert.True(uiValidation.IsSuccess, uiValidation.Error?.Message);
+        }
+
+        var mExport = await harness.ExecuteAsync(id, "machine.export-nbt", JsonSerializer.Serialize(new { machineId = "biogenic_sim" }, EclJson.Default));
+        Assert.True(mExport.IsSuccess, mExport.Error?.Message);
+        byte[] exportedNbtBytes;
+        using (var exDoc = JsonDocument.Parse(mExport.Value!))
+        {
+            Assert.True(exDoc.RootElement.GetProperty("schematicPreviewCompatible").GetBoolean());
+            exportedNbtBytes = Convert.FromBase64String(exDoc.RootElement.GetProperty("nbtBase64").GetString()!);
+        }
+
+        // 4. 直接验证导出的 .nbt 可被 NbtFile 解析，并且可直接交给 ecl.schematic-preview 做分层切片与 3D 预览联动
+        using (var nbtMs = new MemoryStream(exportedNbtBytes))
+        {
+            var rootTag = NbtFile.Read(nbtMs);
+            Assert.Equal(3, rootTag.Child("size")!.Children.Count);
+            Assert.True(rootTag.Child("palette")!.Children.Count >= 4);
+            Assert.Equal(13, rootTag.Child("blocks")!.Children.Count);
+        }
+
+        await File.WriteAllBytesAsync(Path.Combine(instanceDir, "schematics", "biogenic_sim.nbt"), exportedNbtBytes);
+        await using var schemHarness = CreateRuntimeHarness(gateways);
+        var schemId = schemHarness.InstallFeature("ecl.schematic-preview", "ECL.SchematicPreview.dll",
+        [
+            new(AdditionCapabilityCatalog.InstanceMetadataRead, "1.0.0", true, "meta"),
+            new(AdditionCapabilityCatalog.InstanceFilesList, "1.0.0", true, "list"),
+            new(AdditionCapabilityCatalog.InstanceFilesStreamRead, "1.0.0", true, "stream"),
+            new(AdditionCapabilityCatalog.TempWorkspaceRead, "1.0.0", false, "tmp-r"),
+            new(AdditionCapabilityCatalog.TempWorkspaceWrite, "1.0.0", false, "tmp-w"),
+            new(AdditionCapabilityCatalog.SelfDataRead, "1.0.0", false, "self-r"),
+            new(AdditionCapabilityCatalog.SelfDataWrite, "1.0.0", false, "self-w"),
+        ]);
+
+        var inspected = await schemHarness.ExecuteAsync(schemId, "inspect", JsonSerializer.Serialize(new { instanceId = "inst-nova", relativePath = "schematics/biogenic_sim.nbt" }, EclJson.Default));
+        Assert.True(inspected.IsSuccess, inspected.Error?.Message);
+        using (var insDoc = JsonDocument.Parse(inspected.Value!))
+        {
+            Assert.Equal("nbt-structure", insDoc.RootElement.GetProperty("formatId").GetString());
+            Assert.Equal("Complete", insDoc.RootElement.GetProperty("completeness").GetString());
+            var docId = insDoc.RootElement.GetProperty("documentId").GetString()!;
+
+            var sliceRes = await schemHarness.ExecuteAsync(schemId, "slice", JsonSerializer.Serialize(new { documentId = docId, axis = "y", index = 0 }, EclJson.Default));
+            Assert.True(sliceRes.IsSuccess, sliceRes.Error?.Message);
+            Assert.Contains("data:image/png;base64,", sliceRes.Value!, StringComparison.Ordinal);
+
+            var voxelRes = await schemHarness.ExecuteAsync(schemId, "voxel3d", JsonSerializer.Serialize(new { documentId = docId }, EclJson.Default));
+            Assert.True(voxelRes.IsSuccess, voxelRes.Error?.Message);
+            using var vxDoc = JsonDocument.Parse(voxelRes.Value!);
+            var vxValid = NativeUiValidator.Validate(vxDoc.RootElement.GetProperty("nativeUiDocument").GetRawText());
+            Assert.True(vxValid.IsSuccess, vxValid.Error?.Message);
+        }
+    }
+
     private RuntimeHarness CreateRuntimeHarness(AdditionRuntimeGateways? gateways = null) =>
         new(Path.Combine(_root, "rt-" + Guid.NewGuid().ToString("N")[..6]), gateways);
 

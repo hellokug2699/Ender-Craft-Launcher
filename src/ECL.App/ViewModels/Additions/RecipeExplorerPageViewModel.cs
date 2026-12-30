@@ -2,18 +2,59 @@
 
 using System.Collections.ObjectModel;
 using System.Text.Json;
+using System.Windows.Media;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ecl.Additions;
+using Ecl.App.Controls.NativeUi;
 using Ecl.App.Services;
 using Ecl.Core.Localization;
 using Ecl.Minecraft.Instances;
 
 namespace Ecl.App.ViewModels;
 
-public sealed record RecipeCategoryItem(string CategoryId, string DisplayName, string LayoutKind, int RecipeCount)
+public sealed record RecipeCategoryItem(
+    string CategoryId,
+    string DisplayName,
+    string LayoutKind,
+    int RecipeCount,
+    string? CatalystItemId = null,
+    ImageSource? IconImage = null)
 {
     public string BadgeText => $"{DisplayName} ({RecipeCount})";
+    public bool HasIcon => IconImage is not null;
+    public string ToolTipText => string.IsNullOrWhiteSpace(CatalystItemId)
+        ? $"{DisplayName}（{RecipeCount} 条）"
+        : $"{DisplayName}\n催化器：{CatalystItemId}";
+}
+
+public sealed record ResourceCostBadgeItem(string Kind, string Label, string AmountText, string? Detail)
+{
+    public string DisplayText => string.IsNullOrWhiteSpace(Detail)
+        ? $"{Label}: {AmountText}"
+        : $"{Label}: {AmountText} ({Detail})";
+}
+
+public sealed record MachineBlueprintListItem(
+    string MachineId,
+    string DisplayName,
+    int SizeX,
+    int SizeY,
+    int SizeZ,
+    int TotalBlockCount,
+    int MaterialKindCount,
+    int LinkedRecipeCount,
+    bool HasFactory)
+{
+    public string DimensionText => $"{SizeX}×{SizeY}×{SizeZ} · {TotalBlockCount} 方块";
+    public string MetaText => $"{MaterialKindCount} 种方块 · 关联 {LinkedRecipeCount} 条配方{(HasFactory ? " · 支持工厂并行" : string.Empty)}";
+}
+
+public sealed record MachineMaterialRow(string BlockId, string DisplayName, int Count, int Stacks, int Remainder)
+{
+    public string CountText => Stacks > 0
+        ? (Remainder > 0 ? $"{Count}（{Stacks} 组 + {Remainder}）" : $"{Count}（{Stacks} 组）")
+        : Count.ToString();
 }
 
 public sealed record RecipeSlotItem(string ItemOrTag, string DisplayName, int Count, string? ChanceText = null)
@@ -34,11 +75,21 @@ public sealed record RecipeCardItem(
     string CategoryDisplayName,
     string LayoutKind,
     bool IsGrid3x3,
+    bool IsInWorld,
+    string InWorldSummary,
     string SourceBadge,
     string MetaBadge,
+    ImageSource? IconImage,
+    bool HasMachineBlueprint,
+    string? MachineId,
+    IReadOnlyList<ResourceCostBadgeItem> ResourceCosts,
     IReadOnlyList<RecipeSlotItem> GridSlots,
     IReadOnlyList<RecipeSlotItem> Inputs,
-    IReadOnlyList<RecipeSlotItem> Outputs);
+    IReadOnlyList<RecipeSlotItem> Outputs)
+{
+    public bool HasIcon => IconImage is not null;
+    public bool HasResourceCosts => ResourceCosts.Count > 0;
+}
 
 public sealed record VillagerTradeRow(
     string ProfessionName,
@@ -150,6 +201,17 @@ public sealed partial class RecipeExplorerPageViewModel : Stage2AdditionPageView
     public ObservableCollection<CraftingStepRow> CraftingSteps { get; } = [];
     public ObservableCollection<DimensionCardItem> Dimensions { get; } = [];
     public ObservableCollection<OreGuideItem> OreGuides { get; } = [];
+    public ObservableCollection<MachineBlueprintListItem> MachineBlueprints { get; } = [];
+    public ObservableCollection<MachineMaterialRow> SelectedMachineMaterials { get; } = [];
+
+    [ObservableProperty]
+    private string _machineSearchQuery = string.Empty;
+
+    [ObservableProperty]
+    private string _selectedMachineTitle = string.Empty;
+
+    [ObservableProperty]
+    private string _selectedMachineId = string.Empty;
 
     [ObservableProperty]
     private int _selectedTabIndex;
@@ -187,7 +249,7 @@ public sealed partial class RecipeExplorerPageViewModel : Stage2AdditionPageView
     [RelayCommand]
     private void SelectTab(string tabIndexText)
     {
-        if (int.TryParse(tabIndexText, out var idx) && idx is >= 0 and <= 3)
+        if (int.TryParse(tabIndexText, out var idx) && idx is >= 0 and <= 4)
         {
             SelectedTabIndex = idx;
             if (idx == 1 && VillagerTrades.Count == 0 && IsReady)
@@ -197,6 +259,10 @@ public sealed partial class RecipeExplorerPageViewModel : Stage2AdditionPageView
             else if (idx == 3 && OreGuides.Count == 0 && IsReady)
             {
                 _ = LoadOreAndDimensionGuideAsync();
+            }
+            else if (idx == 4 && MachineBlueprints.Count == 0 && IsReady)
+            {
+                _ = LoadMachineBlueprintsAsync();
             }
         }
     }
@@ -284,6 +350,7 @@ public sealed partial class RecipeExplorerPageViewModel : Stage2AdditionPageView
             await SearchRecipesCoreAsync(string.Empty, "all").ConfigureAwait(true);
             await LoadOreAndDimensionGuideCoreAsync().ConfigureAwait(true);
             await LoadVillagerTradesCoreAsync().ConfigureAwait(true);
+            await LoadMachineBlueprintsCoreAsync().ConfigureAwait(true);
         }
         finally
         {
@@ -560,6 +627,126 @@ public sealed partial class RecipeExplorerPageViewModel : Stage2AdditionPageView
     }
 
     [RelayCommand]
+    private async Task LoadMachineBlueprintsAsync()
+    {
+        if (!IsReady)
+        {
+            Status = AvailabilityText;
+            return;
+        }
+
+        SelectedTabIndex = 4;
+        IsBusy = true;
+        try
+        {
+            await LoadMachineBlueprintsCoreAsync().ConfigureAwait(true);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task PreviewMachineStructureAsync(string? machineId)
+    {
+        if (!IsReady || string.IsNullOrWhiteSpace(machineId))
+        {
+            return;
+        }
+
+        SelectedTabIndex = 4;
+        IsBusy = true;
+        try
+        {
+            var res = await _featureService.ExecuteCommandAsync(
+                Id,
+                "machine.preview",
+                JsonSerializer.Serialize(new { machineId = machineId.Trim() })).ConfigureAwait(true);
+            if (!res.IsSuccess || string.IsNullOrWhiteSpace(res.Value))
+            {
+                Status = $"{res.Error?.Code}: {res.Error?.Message}";
+                return;
+            }
+
+            ResultSummary = res.Value;
+            SelectedMachineMaterials.Clear();
+            using var doc = JsonDocument.Parse(res.Value);
+            var root = doc.RootElement;
+            SelectedMachineId = root.GetProperty("machineId").GetString() ?? machineId;
+            SelectedMachineTitle = root.GetProperty("displayName").GetString() ?? machineId;
+
+            if (root.TryGetProperty("materials", out var mats) && mats.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var m in mats.EnumerateArray())
+                {
+                    SelectedMachineMaterials.Add(new MachineMaterialRow(
+                        m.GetProperty("blockId").GetString() ?? string.Empty,
+                        m.GetProperty("displayName").GetString() ?? string.Empty,
+                        m.GetProperty("count").GetInt32(),
+                        m.GetProperty("stacks").GetInt32(),
+                        m.GetProperty("remainder").GetInt32()));
+                }
+            }
+
+            if (root.TryGetProperty("nativeUiDocument", out var uiDoc))
+            {
+                var parsed = NativeUiValidator.Validate(uiDoc.GetRawText());
+                if (parsed.IsSuccess && parsed.Value is not null)
+                {
+                    NativeUi.ApplyDocument(Id, parsed.Value);
+                    HasNativeUiPreview = true;
+                }
+                else
+                {
+                    HasNativeUiPreview = false;
+                }
+            }
+
+            Status = $"已加载多方块结构 3D 预览：{SelectedMachineTitle}（共 {SelectedMachineMaterials.Count} 种建造方块）。";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ExportMachineNbtAsync(string? machineId)
+    {
+        var target = string.IsNullOrWhiteSpace(machineId) ? SelectedMachineId : machineId;
+        if (!IsReady || string.IsNullOrWhiteSpace(target))
+        {
+            Status = "请先选择一个模块化机器结构再导出 .nbt。";
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var res = await _featureService.ExecuteCommandAsync(
+                Id,
+                "machine.export-nbt",
+                JsonSerializer.Serialize(new { machineId = target.Trim() })).ConfigureAwait(true);
+            if (!res.IsSuccess || string.IsNullOrWhiteSpace(res.Value))
+            {
+                Status = $"{res.Error?.Code}: {res.Error?.Message}";
+                return;
+            }
+
+            using var doc = JsonDocument.Parse(res.Value);
+            var fileName = doc.RootElement.GetProperty("fileName").GetString();
+            var sizeBytes = doc.RootElement.GetProperty("sizeBytes").GetInt32();
+            var savedPath = doc.RootElement.GetProperty("savedRelativePath").GetString();
+            Status = $"已导出标准投影结构 {fileName}（{sizeBytes} 字节，位于 {savedPath}），可直接由投影预览扩展加载分层切片。";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
     private Task ShowBridgeSpecAsync() => ExecuteAdditionCommandAsync("bridge.spec", new { }, nativeUiPropertyName: null);
 
     private async Task<(string McVersion, string Loader)> ResolveSelectedInstanceMetadataAsync(string instanceId)
@@ -599,11 +786,21 @@ public sealed partial class RecipeExplorerPageViewModel : Stage2AdditionPageView
             {
                 var count = c.GetProperty("recipeCount").GetInt32();
                 total += count;
+                var catalyst = c.TryGetProperty("catalystItemId", out var catEl) && catEl.ValueKind == JsonValueKind.String ? catEl.GetString() : null;
+                ImageSource? icon = null;
+                if (c.TryGetProperty("iconDataUri", out var iconEl) && iconEl.ValueKind == JsonValueKind.String &&
+                    NativeUiMediaParser.TryDecodeDataImage(iconEl.GetString(), out var decodedCategoryIcon))
+                {
+                    icon = decodedCategoryIcon;
+                }
+
                 items.Add(new RecipeCategoryItem(
                     c.GetProperty("categoryId").GetString() ?? string.Empty,
                     c.GetProperty("displayName").GetString() ?? string.Empty,
                     c.GetProperty("layoutKind").GetString() ?? "machine",
-                    count));
+                    count,
+                    catalyst,
+                    icon));
             }
 
             Categories.Add(new RecipeCategoryItem("all", "全部配方", "all", total));
@@ -715,17 +912,88 @@ public sealed partial class RecipeExplorerPageViewModel : Stage2AdditionPageView
                 _ => "模组 JAR",
             };
 
+            ImageSource? iconImage = null;
+            if (r.TryGetProperty("iconDataUri", out var iconEl) && iconEl.ValueKind == JsonValueKind.String &&
+                NativeUiMediaParser.TryDecodeDataImage(iconEl.GetString(), out var decodedRecipeIcon))
+            {
+                iconImage = decodedRecipeIcon;
+            }
+
+            var inWorldSummary = string.Empty;
+            if (r.TryGetProperty("inWorld", out var iw) && iw.ValueKind == JsonValueKind.Object)
+            {
+                inWorldSummary = iw.TryGetProperty("summary", out var sEl) && sEl.ValueKind == JsonValueKind.String
+                    ? sEl.GetString() ?? string.Empty
+                    : string.Empty;
+            }
+
+            var costs = new List<ResourceCostBadgeItem>();
+            if (r.TryGetProperty("resourceCosts", out var rcArr) && rcArr.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var c in rcArr.EnumerateArray())
+                {
+                    var amount = c.TryGetProperty("amount", out var amEl) ? amEl.GetDouble() : 0;
+                    var unit = c.TryGetProperty("unit", out var uEl) && uEl.ValueKind == JsonValueKind.String ? uEl.GetString() ?? string.Empty : string.Empty;
+                    var detail = c.TryGetProperty("detail", out var dEl) && dEl.ValueKind == JsonValueKind.String ? dEl.GetString() : null;
+                    costs.Add(new ResourceCostBadgeItem(
+                        c.TryGetProperty("kind", out var kEl) ? kEl.GetString() ?? string.Empty : string.Empty,
+                        c.TryGetProperty("label", out var lEl) ? lEl.GetString() ?? string.Empty : string.Empty,
+                        string.IsNullOrWhiteSpace(unit) ? $"{amount:N0}" : $"{amount:N0} {unit}",
+                        detail));
+                }
+            }
+
+            var hasMachineBp = r.TryGetProperty("hasMachineBlueprint", out var hmb) && hmb.ValueKind == JsonValueKind.True;
+            var machineId = r.TryGetProperty("machineId", out var midEl) && midEl.ValueKind == JsonValueKind.String ? midEl.GetString() : null;
+
             RecipeCards.Add(new RecipeCardItem(
                 recipeId,
                 recipeType,
                 catName,
                 layoutKind,
                 IsGrid3x3: layoutKind == "grid3x3" && gridSlots.Count == 9,
+                IsInWorld: layoutKind == "in_world" || !string.IsNullOrWhiteSpace(inWorldSummary),
+                InWorldSummary: string.IsNullOrWhiteSpace(inWorldSummary) ? catName : inWorldSummary,
                 sourceBadge,
                 string.Join(" · ", metaParts),
+                iconImage,
+                hasMachineBp,
+                machineId,
+                costs,
                 gridSlots,
                 inputs,
                 outputs));
+        }
+    }
+
+    private async Task LoadMachineBlueprintsCoreAsync()
+    {
+        var res = await _featureService.ExecuteCommandAsync(
+            Id,
+            "machine.list",
+            JsonSerializer.Serialize(new { query = MachineSearchQuery.Trim(), limit = 200 })).ConfigureAwait(true);
+        if (!res.IsSuccess || string.IsNullOrWhiteSpace(res.Value))
+        {
+            return;
+        }
+
+        MachineBlueprints.Clear();
+        using var doc = JsonDocument.Parse(res.Value);
+        if (doc.RootElement.TryGetProperty("machines", out var arr) && arr.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var m in arr.EnumerateArray())
+            {
+                MachineBlueprints.Add(new MachineBlueprintListItem(
+                    m.GetProperty("machineId").GetString() ?? string.Empty,
+                    m.GetProperty("displayName").GetString() ?? string.Empty,
+                    m.GetProperty("sizeX").GetInt32(),
+                    m.GetProperty("sizeY").GetInt32(),
+                    m.GetProperty("sizeZ").GetInt32(),
+                    m.GetProperty("totalBlockCount").GetInt32(),
+                    m.GetProperty("materialKindCount").GetInt32(),
+                    m.GetProperty("linkedRecipeCount").GetInt32(),
+                    m.GetProperty("hasFactory").GetBoolean()));
+            }
         }
     }
 

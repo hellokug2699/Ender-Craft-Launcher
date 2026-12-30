@@ -2,6 +2,7 @@
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="clr-namespace:Ecl.App.Localization"
+             xmlns:views="clr-namespace:Ecl.App.Views"
              x:Name="RootView">
     <StackPanel>
         <!-- 状态与边界卡片 -->
@@ -145,6 +146,11 @@
                     CommandParameter="3"
                     Style="{StaticResource TonalButton}"
                     Margin="0,0,8,4" />
+            <Button Content="多方块机器 3D (MM)"
+                    Command="{Binding SelectTabCommand}"
+                    CommandParameter="4"
+                    Style="{StaticResource TonalButton}"
+                    Margin="0,0,8,4" />
         </WrapPanel>
 
         <!-- Tab 0: JEI 图形化配方与机器视图 -->
@@ -174,7 +180,7 @@
                     <Button Grid.Column="3" Content="查用途 (U)" Command="{Binding LookupUsesCommand}" Style="{StaticResource GhostButton}" Margin="6,0,0,0" />
                 </Grid>
 
-                <!-- 机器/分类筛选标签 -->
+                <!-- 机器/分类筛选标签（含 JEI 催化器真实贴图图标） -->
                 <ItemsControl ItemsSource="{Binding Categories}" Margin="0,10,0,4">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
@@ -183,13 +189,23 @@
                     </ItemsControl.ItemsPanel>
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
-                            <Button Content="{Binding BadgeText}"
-                                    Command="{Binding DataContext.SelectCategoryCommand, ElementName=RootView}"
+                            <Button Command="{Binding DataContext.SelectCategoryCommand, ElementName=RootView}"
                                     CommandParameter="{Binding CategoryId}"
+                                    ToolTip="{Binding ToolTipText}"
                                     Style="{StaticResource GhostButton}"
                                     FontSize="11"
                                     Padding="10,4"
-                                    Margin="0,0,6,6" />
+                                    Margin="0,0,6,6">
+                                <StackPanel Orientation="Horizontal">
+                                    <Image Source="{Binding IconImage}"
+                                           Width="16"
+                                           Height="16"
+                                           RenderOptions.BitmapScalingMode="NearestNeighbor"
+                                           Margin="0,0,6,0"
+                                           Visibility="{Binding HasIcon, Converter={StaticResource BoolToVisibility}}" />
+                                    <TextBlock Text="{Binding BadgeText}" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </Button>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
@@ -211,16 +227,43 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <StackPanel Orientation="Horizontal">
-                                            <TextBlock Text="{Binding CategoryDisplayName}" Style="{StaticResource EmphasisText}" FontSize="12" />
+                                            <Image Source="{Binding IconImage}"
+                                                   Width="18"
+                                                   Height="18"
+                                                   RenderOptions.BitmapScalingMode="NearestNeighbor"
+                                                   Margin="0,0,6,0"
+                                                   Visibility="{Binding HasIcon, Converter={StaticResource BoolToVisibility}}" />
+                                            <TextBlock Text="{Binding CategoryDisplayName}" Style="{StaticResource EmphasisText}" FontSize="12" VerticalAlignment="Center" />
                                             <TextBlock Text="{Binding RecipeId}" FontSize="11" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" Margin="8,0,0,0" VerticalAlignment="Center" />
                                         </StackPanel>
                                         <StackPanel Grid.Column="1" Orientation="Horizontal">
+                                            <Button Content="查看 3D 结构"
+                                                    Command="{Binding DataContext.PreviewMachineStructureCommand, ElementName=RootView}"
+                                                    CommandParameter="{Binding MachineId}"
+                                                    Style="{StaticResource TonalButton}"
+                                                    FontSize="11"
+                                                    Padding="8,2"
+                                                    Margin="0,0,8,0"
+                                                    Visibility="{Binding HasMachineBlueprint, Converter={StaticResource BoolToVisibility}}" />
                                             <TextBlock Text="{Binding MetaBadge}" FontSize="11" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
                                             <Border Background="{DynamicResource MdSecondaryContainerBrush}" CornerRadius="{StaticResource MdShapeFull}" Padding="8,2">
                                                 <TextBlock Text="{Binding SourceBadge}" FontSize="11" Foreground="{DynamicResource MdOnSecondaryContainerBrush}" />
                                             </Border>
                                         </StackPanel>
                                     </Grid>
+
+                                    <!-- 世界内交互/流体转化动作提示条 -->
+                                    <Border Background="{DynamicResource MdPrimaryContainerBrush}"
+                                            CornerRadius="{StaticResource MdShapeSmall}"
+                                            Padding="10,5"
+                                            Margin="0,0,0,8"
+                                            Visibility="{Binding IsInWorld, Converter={StaticResource BoolToVisibility}}">
+                                        <TextBlock Text="{Binding InWorldSummary}"
+                                                   FontSize="11"
+                                                   FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource MdOnPrimaryContainerBrush}"
+                                                   TextWrapping="Wrap" />
+                                    </Border>
 
                                     <Grid>
                                         <Grid.ColumnDefinitions>
@@ -313,6 +356,31 @@
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
                                     </Grid>
+
+                                    <!-- 扩展资源需求胶囊条（源质 Essentia / 魔力 Mana / 灵气 Aura / 血魔法 LP / RF 能量 / 流体 mB） -->
+                                    <ItemsControl ItemsSource="{Binding ResourceCosts}"
+                                                  Margin="0,8,0,0"
+                                                  Visibility="{Binding HasResourceCosts, Converter={StaticResource BoolToVisibility}}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <WrapPanel />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border Background="{DynamicResource MdSurfaceContainerHighBrush}"
+                                                        BorderBrush="{DynamicResource MdOutlineSubtleBrush}"
+                                                        BorderThickness="1"
+                                                        CornerRadius="{StaticResource MdShapeFull}"
+                                                        Padding="10,3"
+                                                        Margin="0,0,6,4">
+                                                    <TextBlock Text="{Binding DisplayText}"
+                                                               FontSize="11"
+                                                               Foreground="{DynamicResource MdOnSurfaceBrush}" />
+                                                </Border>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
                                 </StackPanel>
                             </Border>
                         </DataTemplate>
@@ -569,6 +637,102 @@
                                             <Border Width="{Binding BarRightWidth}" />
                                         </StackPanel>
                                     </Border>
+                                </Grid>
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
+        </Border>
+
+        <!-- Tab 4: 模块化机器（ModularMachinery）3D 结构预览与投影扩展 .nbt 导出 -->
+        <Border Margin="0,0,0,10">
+            <Border.Style>
+                <Style TargetType="Border" BasedOn="{StaticResource Card}">
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding SelectedTabIndex}" Value="4">
+                            <Setter Property="Visibility" Value="Visible" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <StackPanel>
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBox Text="{Binding MachineSearchQuery, UpdateSourceTrigger=PropertyChanged}" ToolTip="搜索 ModularMachinery 机器名或 ID（支持 GreedyCraft 2 与 Nova Engineering）" />
+                    <Button Grid.Column="1" Content="刷新机器列表" Command="{Binding LoadMachineBlueprintsCommand}" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" />
+                    <Button Grid.Column="2" Content="导出 .nbt 联动投影" Command="{Binding ExportMachineNbtCommand}" Style="{StaticResource TonalButton}" Margin="6,0,0,0" />
+                </Grid>
+
+                <!-- 3D 交互预览（复用支持 Vulkan / OpenGL / WPF 3D 切换的 NativeUiHostView） -->
+                <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                        BorderBrush="{DynamicResource MdOutlineSubtleBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{StaticResource MdShapeMedium}"
+                        Padding="10"
+                        Margin="0,0,0,10"
+                        Visibility="{Binding HasNativeUiPreview, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel>
+                        <TextBlock Text="{Binding SelectedMachineTitle}" Style="{StaticResource SectionText}" FontSize="13" Margin="0,0,0,6" />
+                        <views:NativeUiHostView DataContext="{Binding NativeUi}" />
+                        <TextBlock Text="建造方块材料清单" Style="{StaticResource EmphasisText}" FontSize="12" Margin="0,10,0,6" />
+                        <ItemsControl ItemsSource="{Binding SelectedMachineMaterials}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Grid Margin="0,0,0,3">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding DisplayName}" FontSize="11" />
+                                        <TextBlock Grid.Column="1" Text="{Binding CountText}" FontSize="11" Foreground="{DynamicResource MdPrimaryBrush}" FontWeight="SemiBold" />
+                                    </Grid>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+
+                <!-- 已扫描的多方块机器列表 -->
+                <ItemsControl ItemsSource="{Binding MachineBlueprints}">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                                    BorderBrush="{DynamicResource MdOutlineSubtleBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="{StaticResource MdShapeSmall}"
+                                    Padding="10,7"
+                                    Margin="0,0,0,6">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <StackPanel>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="{Binding DisplayName}" Style="{StaticResource EmphasisText}" FontSize="12" />
+                                            <TextBlock Text="{Binding DimensionText}" FontSize="11" Foreground="{DynamicResource MdPrimaryBrush}" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <TextBlock Text="{Binding MetaText}" FontSize="11" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" Margin="0,2,0,0" />
+                                    </StackPanel>
+                                    <Button Grid.Column="1"
+                                            Content="3D 预览"
+                                            Command="{Binding DataContext.PreviewMachineStructureCommand, ElementName=RootView}"
+                                            CommandParameter="{Binding MachineId}"
+                                            Style="{StaticResource TonalButton}"
+                                            Margin="8,0,0,0" />
+                                    <Button Grid.Column="2"
+                                            Content="导出 .nbt"
+                                            Command="{Binding DataContext.ExportMachineNbtCommand, ElementName=RootView}"
+                                            CommandParameter="{Binding MachineId}"
+                                            Style="{StaticResource GhostButton}"
+                                            Margin="6,0,0,0" />
                                 </Grid>
                             </Border>
                         </DataTemplate>

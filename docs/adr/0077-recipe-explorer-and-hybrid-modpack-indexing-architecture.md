@@ -72,3 +72,4 @@
 
 - 2026-12-30：确立 `ecl.recipe-explorer` 独立 Feature Addition 定位与 L3 混合配方索引架构，并完成核心模块、工具中心入口、注册清单与端到端测试，状态标记为 `Accepted` / `Implemented`。
 - 2026-12-30：补充全代际版本适配（1.7.10 Forge/NEI/MineTweaker3、1.12.2 Forge/Cleanroom/CraftTweaker/GroovyScript/JER/JED/CoFH/ModularMachinery、1.13–1.20.6 与 1.21+）、500+ 模组分批增量索引、JEI 3×3 图形化界面、村民交易与战利品表以及版本化矿物 Y 层峰值与维度（DIM 值）指引。
+- 2026-12-30：补充 JEI 分类催化器 PNG 图标提取（L1 JAR 纹理缓存 + L3 覆盖）、世界内流体/交互配方卡片（`in_world`）、统一扩展资源消耗展示（源质/魔力/灵气/LP/RF/流体/气体）以及 ModularMachinery 3D 多方块蓝图预览与 `.nbt` 投影联动（兼容 `ecl.schematic-preview`）。

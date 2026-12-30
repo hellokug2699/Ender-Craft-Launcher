@@ -77,6 +77,9 @@ public sealed class RecipeExplorerModule : IAdditionModule, IAdditionModuleComma
             "loot.search" => SearchLootTables(payload),
             "ore.guide" => QueryOreGuide(payload),
             "dimension.guide" => QueryDimensionGuide(payload),
+            "machine.list" => ListMachineBlueprints(payload),
+            "machine.preview" => PreviewMachineBlueprint(payload),
+            "machine.export-nbt" => await ExportMachineBlueprintNbtAsync(payload, context, cancellationToken).ConfigureAwait(false),
             "native-ui" => BuildNativeUiJson(),
             _ => throw new InvalidOperationException($"recipe_explorer.unknown_command: 未知的 Recipe Explorer 命令：{command}"),
         };
@@ -99,6 +102,8 @@ public sealed class RecipeExplorerModule : IAdditionModule, IAdditionModuleComma
         lootTableCount = _index.LootTables.Count,
         oreEntryCount = _index.Ores.Count,
         dimensionCount = _index.Dimensions.Count,
+        machineBlueprintCount = _index.Machines.Count,
+        catalystIconCount = _index.CategoryIcons.Count,
         scannedArchives = _index.ScannedArchives.Count,
         totalDiscoveredArchives = _index.DiscoveredArchives.Count,
         hasKubeJsScripts = _index.HasKubeJsScripts,
@@ -171,6 +176,7 @@ public sealed class RecipeExplorerModule : IAdditionModule, IAdditionModuleComma
                 await ScanJerWorldGenAsync(instanceId, state, context, cancellationToken).ConfigureAwait(false);
                 await ScanJedDimensionsAsync(instanceId, state, context, cancellationToken).ConfigureAwait(false);
                 await ScanModularMachineryRecipesAsync(instanceId, state, context, cancellationToken).ConfigureAwait(false);
+                await ScanModularMachineryBlueprintsAsync(instanceId, state, context, cancellationToken).ConfigureAwait(false);
             }
 
             InferWellKnownModDimensionsFromArchiveNames(state);
@@ -218,6 +224,8 @@ public sealed class RecipeExplorerModule : IAdditionModule, IAdditionModuleComma
             lootTableCount = state.LootTables.Count,
             oreEntryCount = state.Ores.Count,
             dimensionCount = state.Dimensions.Count,
+            machineBlueprintCount = state.Machines.Count,
+            catalystIconCount = state.CategoryIcons.Count,
             hasKubeJsScripts = state.HasKubeJsScripts,
             hasCraftTweakerScripts = state.HasCraftTweakerScripts,
             hasGroovyScripts = state.HasGroovyScripts,
@@ -353,12 +361,21 @@ public sealed class RecipeExplorerModule : IAdditionModule, IAdditionModuleComma
     {
         var categories = _index.Recipes.Values
             .GroupBy(r => r.RecipeType, StringComparer.OrdinalIgnoreCase)
-            .Select(g => new
+            .Select(g =>
             {
-                categoryId = g.Key,
-                displayName = ResolveCategoryDisplayName(g.Key),
-                layoutKind = ResolveCategoryLayoutKind(g.Key),
-                recipeCount = g.Count(),
+                var info = ResolveCategoryMetadata(g.Key);
+                var machineId = ExtractModularMachineId(g.Key);
+                return new
+                {
+                    categoryId = g.Key,
+                    displayName = info.DisplayName,
+                    layoutKind = info.LayoutKind,
+                    catalystItemId = info.CatalystItemId,
+                    iconDataUri = info.IconDataUri,
+                    hasStructureBlueprint = machineId is not null && _index.Machines.ContainsKey(machineId),
+                    machineId,
+                    recipeCount = g.Count(),
+                };
             })
             .OrderByDescending(c => c.recipeCount)
             .ThenBy(c => c.categoryId, StringComparer.Ordinal)
@@ -371,6 +388,10 @@ public sealed class RecipeExplorerModule : IAdditionModule, IAdditionModuleComma
                 categoryId = "ecl:villager_trading",
                 displayName = "村民交易",
                 layoutKind = "villager",
+                catalystItemId = "minecraft:emerald",
+                iconDataUri = (string?)null,
+                hasStructureBlueprint = false,
+                machineId = (string?)null,
                 recipeCount = _index.VillagerTrades.Count,
             });
         }
@@ -382,6 +403,10 @@ public sealed class RecipeExplorerModule : IAdditionModule, IAdditionModuleComma
                 categoryId = "ecl:loot_table",
                 displayName = "战利品 / 掉落表",
                 layoutKind = "loot",
+                catalystItemId = "minecraft:chest",
+                iconDataUri = (string?)null,
+                hasStructureBlueprint = false,
+                machineId = (string?)null,
                 recipeCount = _index.LootTables.Count,
             });
         }
@@ -394,6 +419,125 @@ public sealed class RecipeExplorerModule : IAdditionModule, IAdditionModuleComma
             categories,
         }, EclJson.Default);
     }
+
+    private string ListMachineBlueprints(string? payload)
+    {
+        var req = ParsePayload<SearchRequest>(payload);
+        var query = req.Query?.Trim() ?? string.Empty;
+        var limit = Math.Clamp(req.Limit <= 0 ? 100 : req.Limit, 1, 300);
+
+        var items = _index.Machines.Values
+            .Where(m => string.IsNullOrWhiteSpace(query) ||
+                        m.MachineId.Contains(query, StringComparison.OrdinalIgnoreCase) ||
+                        m.DisplayName.Contains(query, StringComparison.OrdinalIgnoreCase))
+            .OrderBy(m => m.DisplayName, StringComparer.OrdinalIgnoreCase)
+            .Take(limit)
+            .Select(m => new
+            {
+                m.MachineId,
+                m.DisplayName,
+                m.ColorHex,
+                m.HasFactory,
+                m.FactoryOnly,
+                m.SizeX,
+                m.SizeY,
+                m.SizeZ,
+                m.TotalBlockCount,
+                materialKindCount = m.Materials.Count,
+                linkedRecipeCount = _index.Recipes.Values.Count(r => string.Equals(r.RecipeType, $"modularmachinery:{m.MachineId}", StringComparison.OrdinalIgnoreCase)),
+                m.SourcePath,
+            })
+            .ToArray();
+
+        return JsonSerializer.Serialize(new
+        {
+            query,
+            totalMachines = _index.Machines.Count,
+            matchCount = items.Length,
+            machines = items,
+        }, EclJson.Default);
+    }
+
+    private string PreviewMachineBlueprint(string? payload)
+    {
+        var req = ParsePayload<MachineLookupRequest>(payload);
+        var machineId = ResolveMachineKey(req.MachineId);
+        if (string.IsNullOrWhiteSpace(machineId) || !_index.Machines.TryGetValue(machineId, out var bp))
+        {
+            throw new InvalidOperationException($"recipe_explorer.machine_not_found: 未找到模块化机器结构：{req.MachineId}。");
+        }
+
+        var nativeUi = ModularMachineBlueprintParser.BuildNativeUiVoxelDocument(bp);
+        return JsonSerializer.Serialize(new
+        {
+            bp.MachineId,
+            bp.DisplayName,
+            bp.ColorHex,
+            bp.HasFactory,
+            bp.FactoryOnly,
+            dimensions = new { x = bp.SizeX, y = bp.SizeY, z = bp.SizeZ },
+            bp.TotalBlockCount,
+            materials = bp.Materials,
+            nativeUiDocument = nativeUi,
+        }, EclJson.Default);
+    }
+
+    private async Task<string> ExportMachineBlueprintNbtAsync(
+        string? payload,
+        AdditionHostContext context,
+        CancellationToken cancellationToken)
+    {
+        var req = ParsePayload<MachineLookupRequest>(payload);
+        var machineId = ResolveMachineKey(req.MachineId);
+        if (string.IsNullOrWhiteSpace(machineId) || !_index.Machines.TryGetValue(machineId, out var bp))
+        {
+            throw new InvalidOperationException($"recipe_explorer.machine_not_found: 未找到模块化机器结构：{req.MachineId}。");
+        }
+
+        var nbtBytes = ModularMachineBlueprintParser.ExportVanillaStructureNbtBytes(bp);
+        var fileName = $"{SanitizeFileSegment(bp.MachineId)}.nbt";
+        var selfRelPath = $"schematics/{fileName}";
+        try
+        {
+            await context.WriteSelfDataAsync(selfRelPath, nbtBytes, cancellationToken).ConfigureAwait(false);
+        }
+        catch
+        {
+        }
+
+        return JsonSerializer.Serialize(new
+        {
+            bp.MachineId,
+            bp.DisplayName,
+            fileName,
+            format = "vanilla-structure-nbt-gzip",
+            sizeBytes = nbtBytes.Length,
+            dimensions = new { x = bp.SizeX, y = bp.SizeY, z = bp.SizeZ },
+            blockCount = bp.TotalBlockCount,
+            paletteCount = bp.Materials.Count,
+            savedRelativePath = selfRelPath,
+            nbtBase64 = Convert.ToBase64String(nbtBytes),
+            schematicPreviewCompatible = true,
+        }, EclJson.Default);
+    }
+
+    private static string? ResolveMachineKey(string? raw)
+    {
+        var s = raw?.Trim().ToLowerInvariant();
+        if (string.IsNullOrWhiteSpace(s))
+        {
+            return null;
+        }
+
+        return s.StartsWith("modularmachinery:", StringComparison.Ordinal)
+            ? s["modularmachinery:".Length..]
+            : s;
+    }
+
+    private static string? ExtractModularMachineId(string recipeType) =>
+        recipeType.StartsWith("modularmachinery:", StringComparison.OrdinalIgnoreCase)
+            ? recipeType["modularmachinery:".Length..].ToLowerInvariant()
+            : null;
 
     private string SearchRecipesAndItems(string? payload)
     {
@@ -986,6 +1130,7 @@ public sealed class RecipeExplorerModule : IAdditionModule, IAdditionModuleComma
 
         var relevantEntries = new List<string>();
         var constantsPaths = new List<string>();
+        var catalystTextures = new List<(string EntryPath, IReadOnlyList<string> Categories)>();
         using (var doc = JsonDocument.Parse(listing.PayloadJson))
         {
             foreach (var item in doc.RootElement.GetProperty("entries").EnumerateArray())
@@ -996,6 +1141,17 @@ public sealed class RecipeExplorerModule : IAdditionModule, IAdditionModuleComma
                 }
 
                 var rel = (item.GetProperty("relativePath").GetString() ?? string.Empty).Replace('\\', '/');
+                if (rel.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
+                {
+                    var matchedCats = CategoryCatalystCatalog.MatchCategoriesForTexturePath(rel);
+                    if (matchedCats.Count > 0)
+                    {
+                        catalystTextures.Add((rel, matchedCats));
+                    }
+
+                    continue;
+                }
+
                 if (rel.EndsWith("/recipes/_constants.json", StringComparison.OrdinalIgnoreCase))
                 {
                     constantsPaths.Add(rel);
@@ -1013,6 +1169,28 @@ public sealed class RecipeExplorerModule : IAdditionModule, IAdditionModuleComma
         }
 
         index.ScannedArchives.Add(archiveRelPath);
+
+        // 提取匹配的 JEI 分类催化器 PNG 图标（<=32KB，Base64 Data URI 缓存）
+        foreach (var (texPath, cats) in catalystTextures)
+        {
+            if (cats.All(c => index.CategoryIcons.ContainsKey(c)))
+            {
+                continue;
+            }
+
+            var texRead = await context.ExecuteArchiveOperationAsync(
+                new AdditionArchiveRequest("read", "instance", instanceId, archiveRelPath, texPath, 0, 32768),
+                cancellationToken).ConfigureAwait(false);
+            if (texRead.Success && texRead.Content is { Length: > 8 and <= 32768 } &&
+                texRead.Content[0] == 0x89 && texRead.Content[1] == 0x50)
+            {
+                var uri = "data:image/png;base64," + Convert.ToBase64String(texRead.Content);
+                foreach (var c in cats)
+                {
+                    index.CategoryIcons.TryAdd(c, uri);
+                }
+            }
+        }
 
         // 先加载 1.12.2 Forge _constants.json（用于解析 #CONSTANT 引用）
         var forgeConstants = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -1412,6 +1590,7 @@ public sealed class RecipeExplorerModule : IAdditionModule, IAdditionModuleComma
 
                 var inputs = new List<RecipeIngredient>();
                 var outputs = new List<RecipeOutput>();
+                var resourceCosts = new List<ResourceCostEntry>();
                 if (root.TryGetProperty("requirements", out var reqs) && reqs.ValueKind == JsonValueKind.Array)
                 {
                     foreach (var r in reqs.EnumerateArray())
@@ -1421,12 +1600,49 @@ public sealed class RecipeExplorerModule : IAdditionModule, IAdditionModuleComma
                             continue;
                         }
 
+                        var reqType = r.TryGetProperty("type", out var tEl) && tEl.ValueKind == JsonValueKind.String ? tEl.GetString() ?? string.Empty : string.Empty;
                         var io = r.TryGetProperty("io-type", out var ioEl) && ioEl.ValueKind == JsonValueKind.String ? ioEl.GetString() : "input";
+
+                        if (string.Equals(reqType, "energy", StringComparison.OrdinalIgnoreCase) &&
+                            r.TryGetProperty("energyPerTick", out var eptEl) && eptEl.TryGetDouble(out var ept))
+                        {
+                            var totalRf = ticks.HasValue ? ept * ticks.Value : ept;
+                            resourceCosts.Add(new ResourceCostEntry(
+                                "energy",
+                                "forge:energy",
+                                io == "output" ? "发电输出" : "能量消耗",
+                                totalRf,
+                                "RF",
+                                $"{ept:0.#} RF/t × {ticks ?? 1}t"));
+                            continue;
+                        }
+
+                        if (string.Equals(reqType, "fluid", StringComparison.OrdinalIgnoreCase) &&
+                            r.TryGetProperty("fluid", out var flEl) && flEl.ValueKind == JsonValueKind.String)
+                        {
+                            var fluidName = flEl.GetString()!.Trim().ToLowerInvariant();
+                            var amount = r.TryGetProperty("amount", out var faEl) && faEl.TryGetDouble(out var fa) ? fa : 1000;
+                            resourceCosts.Add(new ResourceCostEntry(
+                                "fluid",
+                                $"fluid:{fluidName}",
+                                $"{(io == "output" ? "产出流体" : "流体")} {fluidName}",
+                                amount,
+                                "mB"));
+                            continue;
+                        }
+
+                        if (string.Equals(reqType, "gas", StringComparison.OrdinalIgnoreCase) &&
+                            r.TryGetProperty("gas", out var gEl) && gEl.ValueKind == JsonValueKind.String)
+                        {
+                            var gasName = gEl.GetString()!.Trim().ToLowerInvariant();
+                            var amount = r.TryGetProperty("amount", out var gaEl) && gaEl.TryGetDouble(out var ga) ? ga : 1000;
+                            resourceCosts.Add(new ResourceCostEntry("gas", $"gas:{gasName}", $"气体 {gasName}", amount, "mB"));
+                            continue;
+                        }
+
                         var id = r.TryGetProperty("item", out var iEl) && iEl.ValueKind == JsonValueKind.String
                             ? NormalizeItemId(iEl.GetString())
-                            : r.TryGetProperty("fluid", out var fEl) && fEl.ValueKind == JsonValueKind.String
-                                ? $"fluid:{fEl.GetString()!.Trim().ToLowerInvariant()}"
-                                : null;
+                            : null;
                         if (string.IsNullOrWhiteSpace(id))
                         {
                             continue;
@@ -1458,11 +1674,49 @@ public sealed class RecipeExplorerModule : IAdditionModule, IAdditionModuleComma
                         null,
                         ticks,
                         "modularmachinery-config",
-                        entry.RelativePath);
+                        entry.RelativePath,
+                        ResourceCosts: resourceCosts.Count > 0 ? resourceCosts : null);
                 }
             }
             catch
             {
+            }
+        }
+    }
+
+    private static async Task ScanModularMachineryBlueprintsAsync(
+        string instanceId,
+        RecipeIndexState state,
+        AdditionHostContext context,
+        CancellationToken cancellationToken)
+    {
+        var listing = await context.ListInstanceDirectoryAsync(instanceId, "config/modularmachinery/machinery", 256, cancellationToken).ConfigureAwait(false);
+        if (!listing.Success)
+        {
+            return;
+        }
+
+        foreach (var entry in listing.Entries.Where(e => !e.IsDirectory && e.Name.EndsWith(".json", StringComparison.OrdinalIgnoreCase)).Take(256))
+        {
+            var bytes = await ReadInstanceFileBoundedStreamAsync(instanceId, entry.RelativePath, 1024 * 1024, context, cancellationToken).ConfigureAwait(false);
+            if (bytes is not { Length: > 0 })
+            {
+                continue;
+            }
+
+            var bp = ModularMachineBlueprintParser.TryParse(
+                bytes,
+                entry.RelativePath,
+                blockId =>
+                {
+                    var clean = StripMetadataSuffix(blockId);
+                    return state.ItemNames.TryGetValue(clean, out var n) && !string.IsNullOrWhiteSpace(n.ZhCn)
+                        ? n.ZhCn
+                        : blockId;
+                });
+            if (bp is not null)
+            {
+                state.Machines[bp.MachineId] = bp;
             }
         }
     }
@@ -1702,6 +1956,29 @@ public sealed class RecipeExplorerModule : IAdditionModule, IAdditionModuleComma
             }
         }
 
+        if (snapshot.Categories is { Count: > 0 })
+        {
+            foreach (var cat in snapshot.Categories)
+            {
+                if (string.IsNullOrWhiteSpace(cat.CategoryId))
+                {
+                    continue;
+                }
+
+                var cid = cat.CategoryId.Trim().ToLowerInvariant();
+                index.CategoryOverrides[cid] = new CategoryOverrideMetadata(
+                    cid,
+                    string.IsNullOrWhiteSpace(cat.CatalystItemId) ? cid : NormalizeItemId(cat.CatalystItemId),
+                    string.IsNullOrWhiteSpace(cat.DisplayName) ? cid : cat.DisplayName.Trim(),
+                    string.IsNullOrWhiteSpace(cat.LayoutKind) ? "machine" : cat.LayoutKind.Trim().ToLowerInvariant(),
+                    cat.IconDataUri);
+                if (!string.IsNullOrWhiteSpace(cat.IconDataUri))
+                {
+                    index.CategoryIcons[cid] = cat.IconDataUri;
+                }
+            }
+        }
+
         var addedRecipes = 0;
         if (snapshot.Recipes is { Count: > 0 })
         {
@@ -1716,6 +1993,26 @@ public sealed class RecipeExplorerModule : IAdditionModule, IAdditionModuleComma
                 var ns = ExtractNamespace(recipeId);
                 var inputs = (sr.Inputs ?? []).Select(i => new RecipeIngredient(NormalizeItemOrTag(i.ItemOrTag), Math.Max(1, i.Count), i.Slot)).ToList();
                 var outputs = (sr.Outputs ?? []).Select(o => new RecipeOutput(NormalizeItemId(o.ItemId), Math.Max(1, o.Count), o.Chance)).ToList();
+                var costs = sr.ResourceCosts is { Count: > 0 }
+                    ? sr.ResourceCosts.Select(c => new ResourceCostEntry(
+                        c.Kind ?? "custom",
+                        c.Id ?? string.Empty,
+                        string.IsNullOrWhiteSpace(c.Label) ? (c.Id ?? c.Kind ?? "资源") : c.Label,
+                        c.Amount,
+                        c.Unit ?? string.Empty,
+                        c.Detail)).ToList()
+                    : null;
+                InWorldCondition? inWorld = sr.InWorld is not null
+                    ? new InWorldCondition(
+                        sr.InWorld.ActionType ?? "fluid_drop",
+                        sr.InWorld.MediumId ?? "minecraft:water",
+                        string.IsNullOrWhiteSpace(sr.InWorld.MediumName) ? (sr.InWorld.MediumId ?? "水") : sr.InWorld.MediumName,
+                        sr.InWorld.ConsumesMedium,
+                        string.IsNullOrWhiteSpace(sr.InWorld.Summary)
+                            ? $"投入 {sr.InWorld.MediumName ?? sr.InWorld.MediumId ?? "流体"}{(sr.InWorld.ConsumesMedium ? "（消耗媒介）" : "（不消耗媒介）")}"
+                            : sr.InWorld.Summary)
+                    : null;
+
                 index.Recipes[recipeId] = new IndexedRecipe(
                     recipeId,
                     ns,
@@ -1726,7 +2023,9 @@ public sealed class RecipeExplorerModule : IAdditionModule, IAdditionModuleComma
                     sr.Experience,
                     sr.CookingTime,
                     "runtime-snapshot",
-                    sourceLabel);
+                    sourceLabel,
+                    ResourceCosts: costs,
+                    InWorld: inWorld);
                 addedRecipes++;
             }
         }
@@ -2691,7 +2990,12 @@ public sealed class RecipeExplorerModule : IAdditionModule, IAdditionModuleComma
 
     private object FormatRecipeView(IndexedRecipe recipe)
     {
-        var layoutKind = ResolveCategoryLayoutKind(recipe.RecipeType);
+        var meta = ResolveCategoryMetadata(recipe.RecipeType);
+        var layoutKind = recipe.InWorld is not null ? "in_world" : meta.LayoutKind;
+        var machineId = ExtractModularMachineId(recipe.RecipeType);
+        var hasBlueprint = machineId is not null && _index.Machines.ContainsKey(machineId);
+        var machineDisplay = hasBlueprint ? _index.Machines[machineId!].DisplayName : null;
+
         object?[]? gridSlots = null;
         if (layoutKind == "grid3x3" && recipe.Pattern is { Length: > 0 })
         {
@@ -2724,10 +3028,16 @@ public sealed class RecipeExplorerModule : IAdditionModule, IAdditionModuleComma
             recipe.RecipeId,
             recipe.Namespace,
             recipe.RecipeType,
-            categoryDisplayName = ResolveCategoryDisplayName(recipe.RecipeType),
+            categoryDisplayName = machineDisplay is not null ? $"模块化机械 · {machineDisplay}" : meta.DisplayName,
+            catalystItemId = meta.CatalystItemId,
+            iconDataUri = meta.IconDataUri,
             layoutKind,
             recipe.Pattern,
             gridSlots,
+            inWorld = recipe.InWorld,
+            resourceCosts = recipe.ResourceCosts,
+            hasMachineBlueprint = hasBlueprint,
+            machineId,
             recipe.Experience,
             recipe.CookingTime,
             recipe.SourceKind,
@@ -2752,28 +3062,26 @@ public sealed class RecipeExplorerModule : IAdditionModule, IAdditionModuleComma
         };
     }
 
-    private static string ResolveCategoryDisplayName(string recipeType) => recipeType.ToLowerInvariant() switch
+    private (string CatalystItemId, string DisplayName, string LayoutKind, string? IconDataUri) ResolveCategoryMetadata(string recipeType)
     {
-        "minecraft:crafting_shaped" or "forge:ore_shaped" => "工作台（有序合成）",
-        "minecraft:crafting_shapeless" or "forge:ore_shapeless" => "工作台（无序合成）",
-        "minecraft:smelting" => "熔炉烧炼",
-        "minecraft:blasting" => "高炉熔炼",
-        "minecraft:smoking" => "烟熏炉烹饪",
-        "minecraft:campfire_cooking" => "营火烹饪",
-        "minecraft:stonecutting" => "切石机",
-        "minecraft:smithing_transform" or "minecraft:smithing_trim" => "锻造台",
-        _ => recipeType,
-    };
+        var key = recipeType.Trim().ToLowerInvariant();
+        if (_index.CategoryOverrides.TryGetValue(key, out var ov))
+        {
+            var ovIcon = ov.IconDataUri ?? (_index.CategoryIcons.TryGetValue(key, out var ci) ? ci : null);
+            return (ov.CatalystItemId, ov.DisplayName, ov.LayoutKind, ovIcon);
+        }
 
-    private static string ResolveCategoryLayoutKind(string recipeType) => recipeType.ToLowerInvariant() switch
-    {
-        "minecraft:crafting_shaped" or "forge:ore_shaped" => "grid3x3",
-        "minecraft:crafting_shapeless" or "forge:ore_shapeless" => "shapeless",
-        "minecraft:smelting" or "minecraft:blasting" or "minecraft:smoking" or "minecraft:campfire_cooking" => "smelting",
-        "minecraft:stonecutting" => "stonecutting",
-        "minecraft:smithing_transform" or "minecraft:smithing_trim" => "smithing",
-        _ => "machine",
-    };
+        var spec = CategoryCatalystCatalog.Resolve(key);
+        var displayName = spec.CategoryPattern.EndsWith(':') && key.StartsWith("modularmachinery:", StringComparison.Ordinal)
+            ? (_index.Machines.TryGetValue(key["modularmachinery:".Length..], out var bp) ? $"模块化机械 · {bp.DisplayName}" : $"模块化机械 · {key["modularmachinery:".Length..]}")
+            : spec.DisplayName;
+        var icon = _index.CategoryIcons.TryGetValue(key, out var exactIcon)
+            ? exactIcon
+            : _index.CategoryIcons.TryGetValue(spec.CategoryPattern, out var patIcon)
+                ? patIcon
+                : null;
+        return (spec.CatalystItemId, displayName, spec.LayoutKind, icon);
+    }
 
     private static string FormatVillagerLevel(int level) => level switch
     {
@@ -3055,6 +3363,8 @@ public sealed class RecipeExplorerModule : IAdditionModule, IAdditionModuleComma
         string Note,
         string SourceKind);
 
+    private sealed record CategoryOverrideMetadata(string CategoryId, string CatalystItemId, string DisplayName, string LayoutKind, string? IconDataUri);
+
     private sealed record IndexedRecipe(
         string RecipeId,
         string Namespace,
@@ -3065,7 +3375,9 @@ public sealed class RecipeExplorerModule : IAdditionModule, IAdditionModuleComma
         double? Experience,
         int? CookingTime,
         string SourceKind,
-        string SourceOrigin);
+        string SourceOrigin,
+        List<ResourceCostEntry>? ResourceCosts = null,
+        InWorldCondition? InWorld = null);
 
     private sealed record CraftingStepSummary(string RecipeId, string RecipeType, string OutputItemId, string OutputDisplayName, long CraftsNeeded, long ProducedCount);
 
@@ -3102,6 +3414,9 @@ public sealed class RecipeExplorerModule : IAdditionModule, IAdditionModuleComma
         public Dictionary<string, IndexedLootTable> LootTables { get; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, DimensionEntry> Dimensions { get; } = new(StringComparer.OrdinalIgnoreCase);
         public Dictionary<string, OreDistributionEntry> Ores { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, ModularMachineBlueprint> Machines { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, string> CategoryIcons { get; } = new(StringComparer.OrdinalIgnoreCase);
+        public Dictionary<string, CategoryOverrideMetadata> CategoryOverrides { get; } = new(StringComparer.OrdinalIgnoreCase);
     }
 
     private sealed class RuntimeRecipeSnapshot
@@ -3112,10 +3427,20 @@ public sealed class RecipeExplorerModule : IAdditionModule, IAdditionModuleComma
         public List<string>? RemovedRecipeIds { get; set; }
         public Dictionary<string, LocalizedItemName>? ItemNames { get; set; }
         public Dictionary<string, List<string>>? Tags { get; set; }
+        public List<SnapshotCategoryEntry>? Categories { get; set; }
         public List<SnapshotRecipeEntry>? Recipes { get; set; }
         public List<SnapshotVillagerTradeEntry>? VillagerTrades { get; set; }
         public List<SnapshotDimensionEntry>? Dimensions { get; set; }
         public List<SnapshotOreEntry>? Ores { get; set; }
+    }
+
+    private sealed class SnapshotCategoryEntry
+    {
+        public string? CategoryId { get; set; }
+        public string? CatalystItemId { get; set; }
+        public string? DisplayName { get; set; }
+        public string? LayoutKind { get; set; }
+        public string? IconDataUri { get; set; }
     }
 
     private sealed class SnapshotRecipeEntry
@@ -3124,9 +3449,30 @@ public sealed class RecipeExplorerModule : IAdditionModule, IAdditionModuleComma
         public string? RecipeType { get; set; }
         public List<SnapshotIngredientEntry>? Inputs { get; set; }
         public List<SnapshotOutputEntry>? Outputs { get; set; }
+        public List<SnapshotResourceCostEntry>? ResourceCosts { get; set; }
+        public SnapshotInWorldCondition? InWorld { get; set; }
         public string[]? Pattern { get; set; }
         public double? Experience { get; set; }
         public int? CookingTime { get; set; }
+    }
+
+    private sealed class SnapshotResourceCostEntry
+    {
+        public string? Kind { get; set; }
+        public string? Id { get; set; }
+        public string? Label { get; set; }
+        public double Amount { get; set; }
+        public string? Unit { get; set; }
+        public string? Detail { get; set; }
+    }
+
+    private sealed class SnapshotInWorldCondition
+    {
+        public string? ActionType { get; set; }
+        public string? MediumId { get; set; }
+        public string? MediumName { get; set; }
+        public bool ConsumesMedium { get; set; }
+        public string? Summary { get; set; }
     }
 
     private sealed class SnapshotIngredientEntry
@@ -3234,5 +3580,10 @@ public sealed class RecipeExplorerModule : IAdditionModule, IAdditionModuleComma
     private sealed class DimensionGuideRequest
     {
         public string? Query { get; set; }
+    }
+
+    private sealed class MachineLookupRequest
+    {
+        public string? MachineId { get; set; }
     }
 }

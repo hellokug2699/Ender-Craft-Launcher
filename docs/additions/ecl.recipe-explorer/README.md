@@ -14,8 +14,10 @@ ECL Recipe Explorer 是独立于 `ecl.vanilla-toolkit` 的 JEI/EMI 风格全面�
 
 - **L1 离线静态扫描（`index.build`）**：有界解析 `client.jar`、`mods/*.jar`、`saves/*/datapacks/*.zip` 内的配方 JSON（兼容 1.13–1.20.6 `recipes/` 与 1.21+ `recipe/`）、物品 Tag 递归展开与 `zh_cn`/`en_us` 双语译名，并检测 KubeJS / CraftTweaker 脚本。
 - **L3 运行时快照桥接（`snapshot.import` / `bridge.spec`）**：遵循 Schema v1 自动合并 `.ecl/recipe-snapshot.json`，支持 `removedRecipeIds` 覆盖与动态模组配方精准同步。
-- **JEI 风格查询（`recipe.search` / `recipe.lookup` / `recipe.uses`）**：支持中英文名/ID/命名空间/类型检索、合成查询（R）与含 `#tag` 匹配的用途反查（U）。
+- **JEI 风格查询（`recipe.search` / `recipe.lookup` / `recipe.uses` / `recipe.categories`）**：支持中英文名/ID/命名空间/类型检索、催化器 PNG 图标提取、世界内流体交互布局（`in_world`）、源质/魔力/灵气/RF/流体扩展资源消耗条、合成查询（R）与含 `#tag` 匹配的用途反查（U）。
 - **EMI 风格递归合成树（`recipe.tree`）**：带环保护与深度上限的多层合成展开与基础原材料组数统计。
+- **村民交易、战利品表与矿物维度指引（`villager.trades` / `loot.search` / `ore.guide` / `dimension.guide`）**：支持版本化矿物 Y 层峰值、JER/CoFH 实测覆盖与维度 DIM 值速查。
+- **模块化机械 3D 结构与投影联动（`machine.list` / `machine.preview` / `machine.export-nbt`）**：解析 `config/modularmachinery/machinery/*.json` 并提供 Native UI `voxel3d` 3D 预览、材料统计及原版 Structure `.nbt` 导出（可直接接入 `ecl.schematic-preview`）。
 
 ## 架构边界
 

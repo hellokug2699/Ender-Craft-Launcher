@@ -14,6 +14,8 @@
 
   <ItemGroup>
     <Compile Include="..\..\..\..\src\ECL.Core\Json\EclJson.cs" Link="Compat\EclJson.cs" />
+    <Compile Include="..\..\..\..\src\ECL.World\Nbt\NbtTag.cs" Link="Domain\NbtTag.cs" />
+    <Compile Include="..\..\..\..\src\ECL.World\Nbt\NbtFile.cs" Link="Domain\NbtFile.cs" />
   </ItemGroup>
 
 </Project>
