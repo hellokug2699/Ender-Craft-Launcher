@@ -1,0 +1,72 @@
+{
+  "publishers": [
+    {
+      "publisherId": "mojang-studios",
+      "displayName": "Mojang Studios",
+      "aliases": ["mojang", "minecraft"],
+      "officialOrigins": [
+        "https://launchermeta.mojang.com",
+        "https://piston-meta.mojang.com",
+        "https://libraries.minecraft.net"
+      ],
+      "status": "VerifiedReference",
+      "verificationBasis": "Official Minecraft metadata and asset distribution endpoints.",
+      "revocationReason": null,
+      "falsePositiveNote": null,
+      "reviewedAtUtc": "2026-12-30T00:00:00Z"
+    },
+    {
+      "publisherId": "fabricmc",
+      "displayName": "FabricMC",
+      "aliases": ["fabric", "fabric-loader"],
+      "officialOrigins": [
+        "https://meta.fabricmc.net",
+        "https://maven.fabricmc.net"
+      ],
+      "status": "VerifiedReference",
+      "verificationBasis": "Official Fabric Loader and Fabric API Maven/Meta endpoints.",
+      "revocationReason": null,
+      "falsePositiveNote": null,
+      "reviewedAtUtc": "2026-12-30T00:00:00Z"
+    },
+    {
+      "publisherId": "neoforged",
+      "displayName": "NeoForged",
+      "aliases": ["neoforge"],
+      "officialOrigins": [
+        "https://maven.neoforged.net"
+      ],
+      "status": "VerifiedReference",
+      "verificationBasis": "Official NeoForge Maven repository.",
+      "revocationReason": null,
+      "falsePositiveNote": null,
+      "reviewedAtUtc": "2026-12-30T00:00:00Z"
+    },
+    {
+      "publisherId": "modrinth",
+      "displayName": "Modrinth (Rinth, Inc.)",
+      "aliases": ["rinth"],
+      "officialOrigins": [
+        "https://api.modrinth.com",
+        "https://cdn.modrinth.com",
+        "https://modrinth.com"
+      ],
+      "status": "VerifiedReference",
+      "verificationBasis": "Official Modrinth API and artifact CDN.",
+      "revocationReason": null,
+      "falsePositiveNote": "单个平台项目仍需按模组内容单独执行静态与安全扫描。",
+      "reviewedAtUtc": "2026-12-30T00:00:00Z"
+    },
+    {
+      "publisherId": "example-revoked-mirror",
+      "displayName": "Unverified Repack Mirror (Example Revoked Entry)",
+      "aliases": ["repack-mirror-sample"],
+      "officialOrigins": [],
+      "status": "Revoked",
+      "verificationBasis": "Baseline revocation test fixture demonstrating revoked publisher handling.",
+      "revocationReason": "存在二次打包且缺失上游哈希核验的已知风险示例条目。",
+      "falsePositiveNote": null,
+      "reviewedAtUtc": "2026-12-30T00:00:00Z"
+    }
+  ]
+}

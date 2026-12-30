@@ -578,6 +578,144 @@ $definitions = @(
             $bin = Join-Path (Split-Path $entry.Project -Parent) "bin\$Configuration\net10.0\ECL.PlayerWorkspace.dll"
             @(Read-PackageFile -SourcePath $bin -PackagePath "ECL.PlayerWorkspace.dll")
         }
+    },
+    @{
+        Id = "ecl.world-generation-analysis"
+        Version = "0.1.0"
+        Kind = "feature"
+        DataSchemaVersion = 0
+        Project = Join-Path $RepositoryRoot "additions\world-generation-analysis\src\ECL.WorldGenerationAnalysis\ECL.WorldGenerationAnalysis.csproj"
+        EntryAssembly = "ECL.WorldGenerationAnalysis.dll"
+        Capabilities = @(
+            [ordered]@{ id = "ecl.instance.metadata.read"; version = "1.0.0"; required = $false; purpose = "列出受管理实例以便选择目标世界读取种子与数据包。" },
+            [ordered]@{ id = "ecl.instance.files.list"; version = "1.0.0"; required = $false; purpose = "有界列举世界的 datapacks 与 region 目录以分析覆盖与已生成区块。" },
+            [ordered]@{ id = "ecl.instance.files.read"; version = "1.0.0"; required = $false; purpose = "只读世界 level.dat 以提取种子、版本与启用数据包信息。" },
+            [ordered]@{ id = "ecl.instance.files.stream.read"; version = "1.0.0"; required = $false; purpose = "分块只读 .mca Region 文件头以叠加对比已生成区块。" },
+            [ordered]@{ id = "ecl.additions.archive.read"; version = "1.0.0"; required = $false; purpose = "经宿主安全归档网关静态检查数据包 ZIP 中的 worldgen 定义。" },
+            [ordered]@{ id = "ecl.additions.self-data.read"; version = "1.0.0"; required = $false; purpose = "读取扩展保存的最近分析偏好。" },
+            [ordered]@{ id = "ecl.additions.self-data.write"; version = "1.0.0"; required = $false; purpose = "保存扩展最近分析的种子与版本偏好。" }
+        )
+        Files = {
+            param($entry)
+            $bin = Join-Path (Split-Path $entry.Project -Parent) "bin\$Configuration\net10.0\ECL.WorldGenerationAnalysis.dll"
+            @(Read-PackageFile -SourcePath $bin -PackagePath "ECL.WorldGenerationAnalysis.dll")
+        }
+    },
+    @{
+        Id = "ecl.ai-agent-runtime"
+        Version = "0.1.0"
+        Kind = "feature"
+        DataSchemaVersion = 0
+        Project = Join-Path $RepositoryRoot "additions\ai-agent-runtime\src\ECL.AiAgentRuntime\ECL.AiAgentRuntime.csproj"
+        EntryAssembly = "ECL.AiAgentRuntime.dll"
+        Capabilities = @(
+            [ordered]@{ id = "ecl.additions.self-data.read"; version = "1.0.0"; required = $true; purpose = "读取已保存的任务计划与检查点状态。" },
+            [ordered]@{ id = "ecl.additions.self-data.write"; version = "1.0.0"; required = $true; purpose = "持久化任务检查点与变更集审查记录。" },
+            [ordered]@{ id = "ecl.documents.edit"; version = "1.0.0"; required = $false; purpose = "经 Document Service 进行检查点修订冲突保护与草稿恢复。" },
+            [ordered]@{ id = "ecl.additions.temp-workspace.read"; version = "1.0.0"; required = $false; purpose = "读取隔离工作区中的任务草稿与差异产物。" },
+            [ordered]@{ id = "ecl.additions.temp-workspace.write"; version = "1.0.0"; required = $false; purpose = "在隔离工作区暂存待审查的变更草案。" },
+            [ordered]@{ id = "ecl.instance.metadata.read"; version = "1.0.0"; required = $false; purpose = "列出受管理实例以便校验任务目标范围。" },
+            [ordered]@{ id = "ecl.instance.files.read"; version = "1.0.0"; required = $false; purpose = "在生成写操作前读取目标文件并计算 SHA-256 基线。" },
+            [ordered]@{ id = "ecl.events.publish"; version = "1.0.0"; required = $false; purpose = "发布任务调度与变更集状态变更事件。" }
+        )
+        Files = {
+            param($entry)
+            $bin = Join-Path (Split-Path $entry.Project -Parent) "bin\$Configuration\net10.0\ECL.AiAgentRuntime.dll"
+            @(Read-PackageFile -SourcePath $bin -PackagePath "ECL.AiAgentRuntime.dll")
+        }
+    },
+    @{
+        Id = "ecl.ai"
+        Version = "0.1.0"
+        Kind = "feature"
+        DataSchemaVersion = 0
+        Project = Join-Path $RepositoryRoot "additions\ai\src\ECL.Ai\ECL.Ai.csproj"
+        EntryAssembly = "ECL.Ai.dll"
+        Capabilities = @(
+            [ordered]@{ id = "ecl.additions.self-data.read"; version = "1.0.0"; required = $true; purpose = "读取隔离对话历史、共享知识条目与推理后端配置（不含凭据）。" },
+            [ordered]@{ id = "ecl.additions.self-data.write"; version = "1.0.0"; required = $true; purpose = "保存与删除隔离对话记录及用户显式维护的共享知识。" },
+            [ordered]@{ id = "ecl.instance.metadata.read"; version = "1.0.0"; required = $false; purpose = "在诊断模式中读取受管理实例基础元数据。" },
+            [ordered]@{ id = "ecl.instance.log-session.read"; version = "1.0.0"; required = $false; purpose = "在诊断模式中按需读取用户选定的游戏日志会话内容。" },
+            [ordered]@{ id = "ecl.additions.data.read"; version = "1.0.0"; required = $false; purpose = "当可选诊断知识库已安装时读取其规则数据进行诊断增强。"; targets = @("ecl.diagnostic-knowledge-base") },
+            [ordered]@{ id = "ecl.network.http.request"; version = "1.0.0"; required = $false; purpose = "在用户显式开启受控联网搜索时访问声明的公开 Minecraft 资料站点。"; targets = @("https://zh.minecraft.wiki", "https://minecraft.wiki", "https://api.modrinth.com") },
+            [ordered]@{ id = "ecl.auth.proxy.request"; version = "1.0.0"; required = $false; purpose = "经 Core 受保护凭据代理访问用户自备的远程模型接口；密钥不暴露给扩展。" }
+        )
+        Files = {
+            param($entry)
+            $bin = Join-Path (Split-Path $entry.Project -Parent) "bin\$Configuration\net10.0\ECL.Ai.dll"
+            @(Read-PackageFile -SourcePath $bin -PackagePath "ECL.Ai.dll")
+        }
+    },
+    @{
+        Id = "ecl.multiplayer"
+        Version = "0.1.0"
+        Kind = "feature"
+        DataSchemaVersion = 0
+        Project = Join-Path $RepositoryRoot "additions\multiplayer\src\ECL.Multiplayer\ECL.Multiplayer.csproj"
+        EntryAssembly = "ECL.Multiplayer.dll"
+        Capabilities = @(
+            [ordered]@{ id = "ecl.additions.self-data.read"; version = "1.0.0"; required = $true; purpose = "读取私人联机会话元数据与适配器配置。" },
+            [ordered]@{ id = "ecl.additions.self-data.write"; version = "1.0.0"; required = $true; purpose = "保存私人会话快照与清理记录。" },
+            [ordered]@{ id = "ecl.instance.metadata.read"; version = "1.0.0"; required = $false; purpose = "读取目标实例的 Minecraft 版本与加载器信息用于联机环境核对。" },
+            [ordered]@{ id = "ecl.additions.data.read"; version = "1.0.0"; required = $false; purpose = "当发布者信任数据库已安装时读取只读来源与撤销参考记录。"; targets = @("ecl.publisher-trust-database") }
+        )
+        Files = {
+            param($entry)
+            $bin = Join-Path (Split-Path $entry.Project -Parent) "bin\$Configuration\net10.0\ECL.Multiplayer.dll"
+            @(Read-PackageFile -SourcePath $bin -PackagePath "ECL.Multiplayer.dll")
+        }
+    },
+    @{
+        Id = "ecl.shader-studio"
+        Version = "0.1.0"
+        Kind = "feature"
+        DataSchemaVersion = 0
+        Project = Join-Path $RepositoryRoot "additions\shader-studio\src\ECL.ShaderStudio\ECL.ShaderStudio.csproj"
+        EntryAssembly = "ECL.ShaderStudio.dll"
+        Capabilities = @(
+            [ordered]@{ id = "ecl.additions.archive.read"; version = "1.0.0"; required = $true; purpose = "经宿主安全归档网关浏览光影包 ZIP 与有界读取 GLSL 源码。" },
+            [ordered]@{ id = "ecl.instance.files.stream.read"; version = "1.0.0"; required = $false; purpose = "分块只读受管理实例中的光影包归档来源。" },
+            [ordered]@{ id = "ecl.instance.metadata.read"; version = "1.0.0"; required = $false; purpose = "列出受管理实例以便检查 shaderpacks 目录下的光影包。" },
+            [ordered]@{ id = "ecl.additions.self-data.read"; version = "1.0.0"; required = $false; purpose = "读取用户保存的官方场景与时间光照偏好。" },
+            [ordered]@{ id = "ecl.additions.self-data.write"; version = "1.0.0"; required = $false; purpose = "保存官方预览场景与相机基线偏好。" }
+        )
+        Files = {
+            param($entry)
+            $bin = Join-Path (Split-Path $entry.Project -Parent) "bin\$Configuration\net10.0\ECL.ShaderStudio.dll"
+            @(Read-PackageFile -SourcePath $bin -PackagePath "ECL.ShaderStudio.dll")
+        }
+    },
+    @{
+        Id = "ecl.publisher-trust-database"
+        Version = "1.0.0"
+        Kind = "data"
+        DataSchemaVersion = 1
+        Capabilities = @()
+        Files = {
+            Write-RepoDataFiles `
+                -SourceDirectory (Join-Path $RepositoryRoot "additions\publisher-trust-database\data") `
+                -PackagePrefix "data"
+        }
+    },
+    @{
+        Id = "ecl.browser"
+        Version = "0.1.0"
+        Kind = "feature"
+        DataSchemaVersion = 0
+        Project = Join-Path $RepositoryRoot "additions\browser\src\ECL.Browser\ECL.Browser.csproj"
+        EntryAssembly = "ECL.Browser.dll"
+        Capabilities = @(
+            [ordered]@{ id = "ecl.additions.self-data.read"; version = "1.0.0"; required = $true; purpose = "读取隔离 Profile、书签、站点权限与用户内容保护规则。" },
+            [ordered]@{ id = "ecl.additions.self-data.write"; version = "1.0.0"; required = $true; purpose = "保存持久化 Profile 元数据与用户自定义过滤规则；临时会话关闭自动清理。" },
+            [ordered]@{ id = "ecl.additions.temp-workspace.read"; version = "1.0.0"; required = $false; purpose = "读取隔离临时工作区中的下载暂存文件与本地拦截页缓存。" },
+            [ordered]@{ id = "ecl.additions.temp-workspace.write"; version = "1.0.0"; required = $false; purpose = "在隔离临时工作区暂存待安全扫描的下载文件。" },
+            [ordered]@{ id = "ecl.additions.file.export"; version = "1.0.0"; required = $false; purpose = "经宿主保存确认对话框将已下载文件导出到用户指定目录。" }
+        )
+        Files = {
+            param($entry)
+            $bin = Join-Path (Split-Path $entry.Project -Parent) "bin\$Configuration\net10.0\ECL.Browser.dll"
+            @(Read-PackageFile -SourcePath $bin -PackagePath "ECL.Browser.dll")
+        }
     }
 )
 

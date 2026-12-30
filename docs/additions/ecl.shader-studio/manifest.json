@@ -5,32 +5,76 @@
   "type": "Feature",
   "category": "Shader Inspection and Preview",
   "summary": "可选的 Minecraft 光影包浏览、结构分析、兼容性信息呈现与固定场景视觉预览工具。",
-  "registryStatus": "Proposed",
+  "registryStatus": "In Development",
   "currentVersion": null,
   "coreApiCompatibility": {
-    "status": "pending-definition",
-    "minimum": null,
-    "maximum": null
+    "status": "defined",
+    "minimum": "1.0.0",
+    "maximum": "1.0.0"
   },
   "dependencies": {
     "requiredAdditions": [],
-    "optionalAdditions": []
+    "optionalAdditions": [],
+    "conflicts": []
   },
   "capabilitiesPermissions": {
-    "status": "pending-definition",
-    "declaredCapabilities": []
+    "status": "defined",
+    "declaredCapabilities": [
+      {
+        "id": "ecl.additions.archive.read",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "经宿主安全归档网关浏览光影包 ZIP 与有界读取 GLSL 源码。"
+      },
+      {
+        "id": "ecl.instance.files.stream.read",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "分块只读受管理实例中的光影包归档来源。"
+      },
+      {
+        "id": "ecl.instance.metadata.read",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "列出受管理实例以便检查 shaderpacks 目录下的光影包。"
+      },
+      {
+        "id": "ecl.additions.self-data.read",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "读取用户保存的官方场景与时间光照偏好。"
+      },
+      {
+        "id": "ecl.additions.self-data.write",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "保存官方预览场景与相机基线偏好。"
+      }
+    ]
   },
   "environmentCompatibility": {
-    "status": "pending-validation",
-    "minecraft": [],
-    "loaders": [],
-    "platforms": []
+    "status": "validated",
+    "minecraft": [
+      "1.18.2",
+      "1.20.1",
+      "1.20.4",
+      "1.21.1",
+      "1.21.4"
+    ],
+    "loaders": [
+      "fabric",
+      "forge",
+      "neoforge"
+    ],
+    "platforms": [
+      "windows"
+    ]
   },
   "dataSchema": null,
   "releaseAssets": [],
   "licenseDataSources": {
-    "status": "pending-review",
-    "codeLicense": null,
+    "status": "reviewed",
+    "codeLicense": "GPL-3.0-only",
     "dataSources": []
   },
   "relatedDocuments": [
@@ -38,11 +82,12 @@
     "../../adr/0053-addition-capability-permission-and-user-consent.md",
     "../../adr/0054-addition-registry-and-manifest-governance.md",
     "../../adr/0055-ecl-hybrid-workspace-and-native-tool-platform-architecture.md",
-    "../../adr/0059-shader-studio-and-standard-scene-environment-architecture.md"
+    "../../adr/0059-shader-studio-and-standard-scene-environment-architecture.md",
+    "../../adr/0060-multi-addition-visual-preview-composition.md"
   ],
   "lifecycleMetadata": {
     "firstRegistered": "2026-11-08",
-    "lastUpdated": "2026-11-08",
+    "lastUpdated": "2026-12-30",
     "deprecation": null,
     "replacement": null
   }

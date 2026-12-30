@@ -3,7 +3,7 @@
 - Addition ID: `ecl.browser`
 - Type: `Feature`
 - Category: Browser & Web Protection
-- Registry Status: `Proposed`
+- Registry Status: `In Development`
 - Current Version: 尚未发布
 
 ## 概述

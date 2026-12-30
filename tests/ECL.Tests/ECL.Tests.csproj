@@ -41,6 +41,12 @@
     <ProjectReference Include="..\..\additions\music-player\src\ECL.MusicPlayer\ECL.MusicPlayer.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\additions\media-engine\src\ECL.MediaEngine\ECL.MediaEngine.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\..\additions\player-workspace\src\ECL.PlayerWorkspace\ECL.PlayerWorkspace.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\additions\world-generation-analysis\src\ECL.WorldGenerationAnalysis\ECL.WorldGenerationAnalysis.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\additions\ai-agent-runtime\src\ECL.AiAgentRuntime\ECL.AiAgentRuntime.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\additions\ai\src\ECL.Ai\ECL.Ai.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\additions\multiplayer\src\ECL.Multiplayer\ECL.Multiplayer.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\additions\shader-studio\src\ECL.ShaderStudio\ECL.ShaderStudio.csproj" ReferenceOutputAssembly="false" />
+    <ProjectReference Include="..\..\additions\browser\src\ECL.Browser\ECL.Browser.csproj" ReferenceOutputAssembly="false" />
     <ProjectReference Include="..\ECL.TestAddition\ECL.TestAddition.csproj" />
   </ItemGroup>
 
@@ -75,6 +81,12 @@
       <AdditionHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\..\additions\music-player\agent\build\ecl-audio-bridge-agent.jar" Condition="Exists('$(MSBuildThisFileDirectory)..\..\additions\music-player\agent\build\ecl-audio-bridge-agent.jar')" DestinationSubdirectory="additions" />
       <AdditionHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\..\additions\media-engine\src\ECL.MediaEngine\bin\$(Configuration)\net10.0\ECL.MediaEngine.dll" Condition="Exists('$(MSBuildThisFileDirectory)..\..\additions\media-engine\src\ECL.MediaEngine\bin\$(Configuration)\net10.0\ECL.MediaEngine.dll')" DestinationSubdirectory="additions" />
       <AdditionHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\..\additions\player-workspace\src\ECL.PlayerWorkspace\bin\$(Configuration)\net10.0\ECL.PlayerWorkspace.dll" Condition="Exists('$(MSBuildThisFileDirectory)..\..\additions\player-workspace\src\ECL.PlayerWorkspace\bin\$(Configuration)\net10.0\ECL.PlayerWorkspace.dll')" DestinationSubdirectory="additions" />
+      <AdditionHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\..\additions\world-generation-analysis\src\ECL.WorldGenerationAnalysis\bin\$(Configuration)\net10.0\ECL.WorldGenerationAnalysis.dll" Condition="Exists('$(MSBuildThisFileDirectory)..\..\additions\world-generation-analysis\src\ECL.WorldGenerationAnalysis\bin\$(Configuration)\net10.0\ECL.WorldGenerationAnalysis.dll')" DestinationSubdirectory="additions" />
+      <AdditionHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\..\additions\ai-agent-runtime\src\ECL.AiAgentRuntime\bin\$(Configuration)\net10.0\ECL.AiAgentRuntime.dll" Condition="Exists('$(MSBuildThisFileDirectory)..\..\additions\ai-agent-runtime\src\ECL.AiAgentRuntime\bin\$(Configuration)\net10.0\ECL.AiAgentRuntime.dll')" DestinationSubdirectory="additions" />
+      <AdditionHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\..\additions\ai\src\ECL.Ai\bin\$(Configuration)\net10.0\ECL.Ai.dll" Condition="Exists('$(MSBuildThisFileDirectory)..\..\additions\ai\src\ECL.Ai\bin\$(Configuration)\net10.0\ECL.Ai.dll')" DestinationSubdirectory="additions" />
+      <AdditionHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\..\additions\multiplayer\src\ECL.Multiplayer\bin\$(Configuration)\net10.0\ECL.Multiplayer.dll" Condition="Exists('$(MSBuildThisFileDirectory)..\..\additions\multiplayer\src\ECL.Multiplayer\bin\$(Configuration)\net10.0\ECL.Multiplayer.dll')" DestinationSubdirectory="additions" />
+      <AdditionHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\..\additions\shader-studio\src\ECL.ShaderStudio\bin\$(Configuration)\net10.0\ECL.ShaderStudio.dll" Condition="Exists('$(MSBuildThisFileDirectory)..\..\additions\shader-studio\src\ECL.ShaderStudio\bin\$(Configuration)\net10.0\ECL.ShaderStudio.dll')" DestinationSubdirectory="additions" />
+      <AdditionHostRuntimeFiles Include="$(MSBuildThisFileDirectory)..\..\additions\browser\src\ECL.Browser\bin\$(Configuration)\net10.0\ECL.Browser.dll" Condition="Exists('$(MSBuildThisFileDirectory)..\..\additions\browser\src\ECL.Browser\bin\$(Configuration)\net10.0\ECL.Browser.dll')" DestinationSubdirectory="additions" />
     </ItemGroup>
     <Copy SourceFiles="@(AdditionHostRuntimeFiles)"
           DestinationFolder="$(OutDir)"

@@ -3,7 +3,7 @@
 - Addition ID: `ecl.ai`
 - Type: `Feature`
 - Category: AI & Assistance
-- Registry Status: `Planned`
+- Registry Status: `In Development`
 - Current Version: 尚未发布
 
 ## 概述

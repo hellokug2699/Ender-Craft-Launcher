@@ -3,7 +3,7 @@
 - Addition ID: `ecl.world-generation-analysis`
 - Type: `Feature`
 - Category: World Analysis
-- Registry Status: `Planned`
+- Registry Status: `In Development`
 - Current Version: 尚未发布
 
 ## 概述

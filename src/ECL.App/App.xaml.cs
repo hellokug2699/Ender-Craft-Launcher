@@ -253,6 +253,13 @@ public partial class App : Application
             services.AddSingleton<MusicPlayerPageViewModel>();
             services.AddSingleton<MediaEnginePageViewModel>();
             services.AddSingleton<PlayerWorkspacePageViewModel>();
+            services.AddSingleton<WorldGenerationAnalysisPageViewModel>();
+            services.AddSingleton<AiAgentRuntimePageViewModel>();
+            services.AddSingleton<AiPageViewModel>();
+            services.AddSingleton<MultiplayerPageViewModel>();
+            services.AddSingleton<ShaderStudioPageViewModel>();
+            services.AddSingleton<PublisherTrustDatabasePageViewModel>();
+            services.AddSingleton<BrowserPageViewModel>();
             // 工具中心的原生条目只在 NativeToolsCenterCatalog 登记一次；工具内容仍是既有页面对象。
             services.AddSingleton<IToolsCenterCatalog, NativeToolsCenterCatalog>();
             services.AddSingleton<DiagnosticsViewModel>();

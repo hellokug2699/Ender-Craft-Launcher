@@ -3,7 +3,7 @@
 - Addition ID: `ecl.shader-studio`
 - Type: `Feature`
 - Category: Shader Inspection and Preview
-- Registry Status: `Proposed`
+- Registry Status: `In Development`
 - Current Version: 尚未发布
 
 ## 概述

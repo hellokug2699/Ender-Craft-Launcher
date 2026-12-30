@@ -3,7 +3,7 @@
 - Addition ID: `ecl.ai-agent-runtime`
 - Type: `Feature`
 - Category: AI & Assistance
-- Registry Status: `Proposed`
+- Registry Status: `In Development`
 - Current Version: 尚未发布
 
 ## 概述

@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "databaseVersion": "1.0.0",
+  "dataSource": "ECL Security Baseline (Maintainer-curated public origin and publisher reference list)",
+  "scope": "Minecraft mod/loader/shader official distribution origins, verified publisher identities, and revocation/false-positive advisories for ECL Security Center and Multiplayer.",
+  "updatedAtUtc": "2026-12-30T00:00:00Z",
+  "maintainerNote": "本地只读参考数据库，由 ECL 安全中心与联机模块按需读取；所有条目均附带核验依据、更新时间与撤销/误报说明。"
+}
