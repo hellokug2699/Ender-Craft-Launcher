@@ -60,6 +60,12 @@ public sealed class LaunchContext
     /// </summary>
     public string? JavaAgentArgument { get; set; }
 
+    /// <summary>
+    /// 额外的受控 Java Agent 参数（例如经 ADR 0067 授权并校验的 Minecraft Audio Bridge Agent）；
+    /// 与 <see cref="JavaAgentArgument"/> 彼此独立，允许第三方账户与 Audio Bridge 并存。
+    /// </summary>
+    public List<string> ExtraJavaAgentArguments { get; } = [];
+
     public LaunchCommand? Command { get; set; }
 
     public int? ProcessId { get; set; }

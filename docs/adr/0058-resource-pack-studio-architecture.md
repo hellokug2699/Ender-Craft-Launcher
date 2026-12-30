@@ -1,7 +1,7 @@
 # ADR 0058: Resource Pack Studio Architecture
 
 - Decision: Accepted
-- Implementation: Not Started
+- Implementation: Implemented
 - Date: 2026-11-07
 - Scope: Resource Pack Studio Addition 的产品与架构边界、资源发现与解析、状态变体预览、渲染资源管理、安全能力复用及兼容性
 - Related: [ADR 0032](0032-native-feature-interfaces-and-optional-additions.md)、[ADR 0043](0043-minecraft-threat-protection-and-security-analysis.md)、[ADR 0054](0054-addition-registry-and-manifest-governance.md)、[ADR 0055](0055-ecl-hybrid-workspace-and-native-tool-platform-architecture.md)、[ADR 0012](0012-modpack-archive-extraction-boundary.md)、[ADR 0060](0060-multi-addition-visual-preview-composition.md)
@@ -233,3 +233,4 @@ Resource Pack Studio 的专业解析、模型构建和渲染代码不得加载�
 
 
 - 2026-11-16：经维护者明确批准，Decision 由 Proposed 更新为 Accepted。该批准确认架构决策生效，不代表 Implementation 已完成；实施状态与既有验收证据保持不变。
+- 2026-12-30：ECL 0.9.4 完成 `ecl.resource-pack-studio` 扩展、工具中心入口与端到端测试，状态更新为 `Implemented`。

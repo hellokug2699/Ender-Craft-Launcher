@@ -37,7 +37,6 @@ public interface IHomeLaunchHost
     Task LaunchAsync(
         InstanceItemViewModel instance,
         InstanceOperationState state,
-        bool dryRun,
         IProgress<LaunchStepProgress>? progress);
 }
 
@@ -90,10 +89,9 @@ public sealed class InstancesLaunchHost(InstancesViewModel launcher) : IHomeLaun
     public Task LaunchAsync(
         InstanceItemViewModel instance,
         InstanceOperationState state,
-        bool dryRun,
         IProgress<LaunchStepProgress>? progress)
     {
         ArgumentNullException.ThrowIfNull(instance);
-        return _launcher.LaunchForAsync(instance, state, dryRun, progress);
+        return _launcher.LaunchForAsync(instance, state, dryRun: false, progress);
     }
 }

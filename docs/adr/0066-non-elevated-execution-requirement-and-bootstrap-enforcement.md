@@ -1,7 +1,7 @@
 # ADR 0066: Non-Elevated Execution Requirement and Bootstrap Enforcement
 
 - Decision: Accepted
-- Implementation: Not Started
+- Implementation: Verified
 - Date: 2026-11-08
 - Scope: ECL 在 Windows 上的非提权运行要求、Bootstrapper 最早期权限检查、主程序纵深防御与拒绝启动行为
 - Related: [ADR 0051：统一安装、更新与恢复架构](0051-unified-installation-update-and-recovery-architecture.md)、[ADR 0065: OAuth Login Session Termination and Authentication Safety](0065-oauth-login-session-termination-and-authentication-safety.md)
@@ -170,3 +170,4 @@ Installer、Bootstrapper、Uninstaller 及 ECL 官方辅助进程不得默认要
 
 
 - 2026-11-16：经维护者明确批准，Decision 由 Proposed 更新为 Accepted。该批准确认架构决策生效，不代表 Implementation 已完成；实施状态与既有验收证据保持不变。
+- 2026-12-30：Bootstrapper 非提权启动检查（`ProcessElevationGuard`）与 CI 真实提权令牌拒绝验证已通过，状态更新为 `Verified`。

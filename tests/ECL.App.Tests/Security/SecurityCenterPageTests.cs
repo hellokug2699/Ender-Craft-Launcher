@@ -341,14 +341,13 @@ public sealed class SecurityCenterPageTests
     public void TheSecurityViewsLoadUnderTheSharedTheme()
     {
         using var ui = new UiThread();
-        ui.Invoke(() =>
+        ui.Invoke(() => TestApplication.Run(() =>
         {
-            TestApplication.Ensure();
             _ = new Ecl.App.Controls.SecurityStatusCircle();
             _ = new Ecl.App.Views.SecurityView();
             _ = new Ecl.App.Views.SecurityCenterView();
             _ = new Ecl.App.Views.RuntimeStatusView();
-        });
+        }));
     }
 
     private static GameInstance Instance(string id, string name) => new()

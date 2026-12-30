@@ -26,4 +26,4 @@
 - 缺点：发布流程需要额外的秘密注入；需要严格的泄露处理与轮换流程。
 - 约束：不得把 Core 作为 submodule 或构建依赖；不得在 public 历史中出现秘密。
 
-详见 [repository-policy.md](../repository-policy.md)。
+详见 repository-policy.md。

@@ -67,7 +67,7 @@ These are CI execution dependencies, not redistributable ECL runtime components.
 - Files: `src/ECL.App/Fonts/HarmonyOS_Sans_SC_Regular.ttf`, `HarmonyOS_Sans_SC_Medium.ttf`, and `HarmonyOS_Sans_SC_Bold.ttf`.
 - License: **HarmonyOS Sans Fonts License Agreement** (Huawei's own agreement; not MIT, Apache-2.0, GPL, or an OSI-approved open-source license).
 - Original agreement: [src/ECL.App/Fonts/HarmonyOS_Sans_LICENSE.txt](src/ECL.App/Fonts/HarmonyOS_Sans_LICENSE.txt).
-- Provenance recorded by [docs/typography.md](docs/typography.md): the three font files were copied from the private Core repository's HarmonyOS Sans directory and are distributed unmodified.
+- Provenance: the three font files were copied from the private Core repository's HarmonyOS Sans directory and are distributed unmodified.
 
 The agreement expressly permits use, embedding, bundling, redistribution, and sale of unmodified font copies with software (excluding font software), subject to its conditions. It also requires a prominent notice in the software and retention of the copyright notice and agreement. It prohibits modifying the fonts and redistributing or selling them on a standalone basis. The agreement describes the grant as non-transferable and revocable.
 
@@ -97,10 +97,9 @@ The following items were inspected and are **not** to be listed as third-party c
 | ECL material | Classification | Reason |
 | --- | --- | --- |
 | `src/ECL.App/Themes/Brand.xaml` | ECL-authored visual work | The brand mark is expressed as original WPF vector geometry in the ECL repository. |
-| `src/ECL.App/ECL.ico` | ECL-generated visual asset | The repository history records it as a multi-size ICO rendered from the existing ECL vector brand mark; it is not an imported icon pack. |\n| `docs/images/typography/before-home.png` and `after-home.png` | ECL documentation screenshots | They depict ECL's own UI before/after the typography change; they are project-generated documentation captures, not third-party artwork. |
+| `src/ECL.App/ECL.ico` | ECL-generated visual asset | The repository history records it as a multi-size ICO rendered from the existing ECL vector brand mark; it is not an imported icon pack. |
 | ECL WPF controls, page layouts, transitions, and UI styling | ECL implementation | No third-party UI component/icon package is referenced by the current project files for these elements. |
 | `src/ECL.World/Semantic/nbt-semantics.json` | ECL-authored explanations over public format facts | The file explicitly identifies its explanatory text as project-authored and its source as Minecraft data-format facts. |
-| `docs/shader-support/rules.json` and `docs/schematic-support/rules.json` | ECL-authored compatibility rules | These are ECL rule records that cite upstream product documentation; they are not the upstream mods' source code or binary assets. |
 | `additions/vanilla-toolkit/data-template/samples/1.20.1/registry.json` | ECL-authored compact factual sample; provenance should be retained | The tracked file is a small curated set of identifiers/names, not a bundled Minecraft client, asset pack, or copied registry archive. Do not expand it by copying upstream datasets without a separate license review. |
 
 HMCL/PCL2 appear as capability or product references in architecture documentation. The inspected public source tree and project dependency manifests do not show imported HMCL/PCL2 source code, binaries, or assets. Similarly, no direct source/resource/package dependency on Prism Launcher, AdGuard, or FluentCleaner was found in this snapshot. Studying a product, independently implementing a feature, or using public protocol/format facts does not by itself make that product's software license apply to ECL. If protected source expression, icons, images, fonts, or other assets are copied or adapted, the specific material must be reviewed and declared separately.

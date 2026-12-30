@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Ecl.Additions</RootNamespace>
+    <AssemblyName>Ecl.Additions.Contracts</AssemblyName>
+    <Description>Dependency-free Additions contracts shared by the ECL host and the isolated Addition host process.</Description>
+  </PropertyGroup>
+
+</Project>

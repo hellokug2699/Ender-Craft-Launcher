@@ -33,6 +33,11 @@ public static class InstallerIntegrity
 {
     public const string ChecksumFileName = "installer-integrity.json";
 
+    private static readonly JsonSerializerOptions CaseInsensitiveJsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+    };
+
     public static async Task<InstallerIntegrityResult> InspectAsync(
         string mediaDirectory,
         string? executablePath = null,
@@ -124,7 +129,7 @@ public static class InstallerIntegrity
             using var stream = File.OpenRead(checksumPath);
             var record = await JsonSerializer.DeserializeAsync<InstallerChecksumRecord>(
                              stream,
-                             new JsonSerializerOptions { PropertyNameCaseInsensitive = true },
+                             CaseInsensitiveJsonOptions,
                              cancellationToken)
                          .ConfigureAwait(false);
             if (record is null || string.IsNullOrWhiteSpace(record.Sha256) || string.IsNullOrWhiteSpace(record.File))

@@ -134,8 +134,8 @@ public sealed class LogHostTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_root, "games"));
 
         var (executable, arguments) = OperatingSystem.IsWindows()
-            ? ("cmd.exe", (IReadOnlyList<string>)["/c", "ping -n 4 127.0.0.1 >nul & echo finished"])
-            : ("/bin/sh", (IReadOnlyList<string>)["-c", "sleep 2; echo finished"]);
+            ? ("cmd.exe", (IReadOnlyList<string>)["/c", "ping -n 6 127.0.0.1 >nul & echo finished"])
+            : ("/bin/sh", (IReadOnlyList<string>)["-c", "sleep 3; echo finished"]);
 
         var client = new NamedPipeLogHostClient(pipeName);
         await client.ConnectAsync();
@@ -149,7 +149,7 @@ public sealed class LogHostTests : IDisposable
 
         // 模拟 UI 退出：只断开控制连接，不通知 LogHost 结束会话。
         await client.DisposeAsync();
-        await Task.Delay(300);
+        await Task.Delay(150);
         Assert.Equal(GameSessionState.Running, _sessions.Get(session.SessionId)!.Manifest.State);
 
         var completed = await WaitForStateAsync(session.SessionId, GameSessionState.CaptureCompleted, TimeSpan.FromSeconds(20));
@@ -235,8 +235,8 @@ public sealed class LogHostTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_root, "games"));
 
         var (executable, arguments) = OperatingSystem.IsWindows()
-            ? ("cmd.exe", (IReadOnlyList<string>)["/c", "echo flush-me & ping -n 5 127.0.0.1 >nul"])
-            : ("/bin/sh", (IReadOnlyList<string>)["-c", "echo flush-me; sleep 4"]);
+            ? ("cmd.exe", (IReadOnlyList<string>)["/c", "echo flush-me & ping -n 12 127.0.0.1 >nul"])
+            : ("/bin/sh", (IReadOnlyList<string>)["-c", "echo flush-me; sleep 10"]);
 
         await using var client = new NamedPipeLogHostClient(pipeName);
         await client.ConnectAsync();
@@ -248,14 +248,30 @@ public sealed class LogHostTests : IDisposable
             arguments));
         Assert.True(started.Success, started.Error);
 
-        await Task.Delay(800);
-        await client.FlushAsync(session.SessionId);
+        // 高负载 CI 节点下 cmd.exe 冷启动可能超过固定等待时间；循环触发 Flush 直到输出落盘，
+        // 同时确认子进程仍处于 Running（证明确在进程退出前落盘）。
+        var content = string.Empty;
+        var deadline = DateTimeOffset.UtcNow + TimeSpan.FromSeconds(10);
+        while (DateTimeOffset.UtcNow < deadline)
+        {
+            await client.FlushAsync(session.SessionId);
+            if (File.Exists(session.StdoutPath))
+            {
+                using var stream = new FileStream(session.StdoutPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var reader = new StreamReader(stream);
+                content = await reader.ReadToEndAsync();
+                if (content.Contains("flush-me", StringComparison.Ordinal))
+                {
+                    break;
+                }
+            }
+
+            await Task.Delay(150);
+        }
 
         Assert.True(File.Exists(session.StdoutPath));
-        using var stream = new FileStream(session.StdoutPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-        using var reader = new StreamReader(stream);
-        var content = await reader.ReadToEndAsync();
         Assert.Contains("flush-me", content);
+        Assert.Equal(GameSessionState.Running, _sessions.Get(session.SessionId)!.Manifest.State);
 
         if (started.ProcessId is { } pid)
         {

@@ -3,7 +3,7 @@
 - Addition ID: `ecl.ai`
 - Type: `Feature`
 - Category: AI & Assistance
-- Registry Status: `Planned`
+- Registry Status: `In Development`
 - Current Version: 尚未发布
 
 ## 概述
@@ -69,7 +69,7 @@ ECL 不提供由 ECL 付费承担的公共 AI API。具体 Provider、模型能�
 
 - Required Additions：`ecl.ai-agent-runtime`（执行模型工具任务时必需；Harness 缺失时不得静默绕过安全执行层）。
 - Optional Additions：`ecl.diagnostic-engine`、`ecl.diagnostic-knowledge-base`。
-- Core API Compatibility：待定义。
+- Core API Compatibility：`1.0.0`–`1.0.0`（已在 `manifest.json` 定义）。
 - Capability / Permission：待实现评审与登记；本条目不授予任何权限。
 - 具体文件、网络、凭据和工具能力必须遵循 ADR 0053 及宿主运行时授权机制。
 
@@ -96,3 +96,4 @@ ECL 不提供由 ECL 付费承担的公共 AI API。具体 Provider、模型能�
 
 - 2026-11-08：依据 ADR 0061 建立 ECL AI 登记条目；状态为 Planned，尚无正式发布资产，不可安装。
 - 2026-11-08：依据 ADR 0062 增加 `ecl.ai-agent-runtime` 必需执行依赖；ECL AI 的产品入口与三种工作模式保持不变。
+- 2026-12-30：ECL 0.9.4 完成扩展源码实现、工具中心原生页面、Manifest 校验与端到端测试；状态保持 `In Development`，待正式发布资产上传与目录签名后升为 `Available`。

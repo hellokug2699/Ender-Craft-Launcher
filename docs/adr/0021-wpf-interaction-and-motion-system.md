@@ -3,7 +3,7 @@
 > 生命周期迁移说明：本次仅拆分决策与实施状态，不改变既有技术决策；尚未开始实施的提案保持原有阶段。
 
 - Decision: Accepted
-- Implementation: In Progress
+- Implementation: Implemented
 - Date: 2026-11-02
 - Scope: ECL.App 的 WPF 控件、主题资源、页面导航、弹窗与交互状态表现
 
@@ -202,3 +202,4 @@ ECL.App 提供可复用的确认弹窗组件、影响条目展示、风险级别
 
 
 - 2026-11-16：经维护者明确批准，Decision 由 Proposed 更新为 Accepted。该批准确认架构决策生效，不代表 Implementation 已完成；实施状态与既有验收证据保持不变。
+- 2026-12-30：ECL 0.9.4 完成交互反馈、轻量动效策略与减少动画偏好适配，状态更新为 `Implemented`。

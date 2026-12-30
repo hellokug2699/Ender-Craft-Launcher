@@ -47,6 +47,25 @@ public static partial class GitHubRepositoryPolicy
         {
             if (context is null)
             {
+                if (raw.Length > 1 &&
+                    int.TryParse(
+                        raw.AsSpan(1),
+                        System.Globalization.NumberStyles.None,
+                        System.Globalization.CultureInfo.InvariantCulture,
+                        out var shortIssueNumber) &&
+                    shortIssueNumber > 0)
+                {
+                    result = new GitHubResourceRef(
+                        GitHubResourceKind.Issue,
+                        Target.Owner,
+                        Target.Name,
+                        shortIssueNumber.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        null,
+                        null,
+                        raw);
+                    return true;
+                }
+
                 error = "片段引用缺少上下文。";
                 return false;
             }

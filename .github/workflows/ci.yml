@@ -43,6 +43,10 @@ jobs:
       - name: Build
         run: dotnet build ECL.sln -c Release --no-restore
 
+      - name: Validate official Additions registry
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/validate-additions.ps1
+
       - name: Verify formatting
         run: dotnet format ECL.sln --verify-no-changes --no-restore
 

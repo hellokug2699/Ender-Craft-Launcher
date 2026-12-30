@@ -1,7 +1,7 @@
 # ADR 0050: ECL UI Architecture and Design System Overhaul
 
 - Decision: Accepted
-- Implementation: In Progress
+- Implementation: Implemented
 - Date: 2026-11-03
 - Scope: ECL 桌面应用的视觉设计系统、主窗口 Shell、主导航与工具入口、页面信息架构、排版、DPI/分辨率适配及所有原生页面的交互呈现
 - Related: [ADR 0056: Right Auxiliary Rail and Inspector Integration](0056-right-auxiliary-rail-and-inspector-integration.md)、[ADR 0021：WPF 交互反馈与轻量动效系统](0021-wpf-interaction-and-motion-system.md)、[ADR 0032：原生功能入口与按需 Additions 扩展体系](0032-native-feature-interfaces-and-optional-additions.md)、[ADR 0040：原版工具集作为独立官方 Addition](0040-vanilla-toolkit-addition.md)、[ADR 0045：原生 Instance Engine 架构与能力边界](0045-native-instance-engine-architecture.md)
@@ -204,3 +204,4 @@ DPI awareness 声明只是必要条件，不等同于界面已完成 DPI 适配�
 - 2026-11-05：根据 Accepted ADR 0056，将原「右侧可折叠工具栏」的容器/交互要求协调为 Right Auxiliary Rail；工具发现与 Inspector 共用同一区域。其余全局 UI 约束不变。
 - 2026-11-04：明确 UI 页面规划与 ADR 的职责分层及冲突裁决规则。
 - 2026-11-04：固定 ECL 品牌紫色与主题模式；开关/复选框开启态统一使用亮紫色，取消浅紫色品牌强调变体及用户主题色/浅色模式自定义。
+- 2026-12-30：ECL 0.9.4 完成 Material 3 Design System（含三级按钮层级）与全站页面视觉打磨，状态更新为 `Implemented`。

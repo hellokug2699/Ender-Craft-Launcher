@@ -131,6 +131,21 @@ public sealed class NotificationHostViewModelTests
         Assert.Equal("task:bg", host.Items()[0].Id);
     }
 
+    [Fact]
+    public async Task DisposingFromABackgroundThreadClearsTheBoundCollectionOnTheUiThread()
+    {
+        using var host = new Host();
+        host.Publish("task:dispose", AppNotificationCategory.TaskCompleted, "关闭时需要清理");
+        host.Drain();
+        Assert.Single(host.Items());
+
+        // 真实退出时 Microsoft DI 的后台续体会调用 Dispose；CollectionView 不允许后台线程修改 Items。
+        await Task.Run(host.ViewModel.Dispose);
+        host.Drain();
+
+        Assert.Empty(host.Items());
+    }
+
     private sealed class Host : IDisposable
     {
         private static readonly ILocalizer Localizer =

@@ -1,5 +1,401 @@
 {
   "schemaVersion": 1,
   "coreApiVersion": "1.0.0",
-  "additions": []
+  "additions": [
+    {
+      "id": "ecl.vanilla-toolkit",
+      "type": "feature",
+      "name": "Vanilla Toolkit",
+      "description": "面向 Minecraft 原版规则的查询、计算、模拟与辅助工具集合.",
+      "version": "0.1.0",
+      "package": {
+        "url": "https://github.com/hellokug2699/Ender-Craft-Launcher/releases/download/additions-ecl.vanilla-toolkit-0.1.0/ecl.vanilla-toolkit-0.1.0.zip",
+        "size": 23571,
+        "sha256": "ead942f4810a91d677e86f42d4c9ffd9401525c72bc8f62ea9b2bbdafb72577e",
+        "releaseTag": "additions-ecl.vanilla-toolkit-0.1.0"
+      },
+      "coreApi": {
+        "min": "1.0.0",
+        "max": "1.0.0"
+      },
+      "dependencies": [],
+      "conflictsWith": [],
+      "dataSchemaVersion": null,
+      "platforms": [
+        "windows"
+      ],
+      "withdrawn": false,
+      "capabilities": [
+        {
+          "id": "ecl.additions.self-data.read",
+          "version": "1.0.0",
+          "required": false,
+          "purpose": "读取扩展自己保存的初始化与查询状态。"
+        },
+        {
+          "id": "ecl.additions.self-data.write",
+          "version": "1.0.0",
+          "required": true,
+          "purpose": "在扩展专属数据目录保存初始化标记与用户配置。"
+        }
+      ]
+    },
+    {
+      "id": "ecl.vanilla-toolkit-data",
+      "type": "data",
+      "name": "Vanilla Toolkit Data",
+      "description": "供 Vanilla Toolkit 使用的 Minecraft 原版版本化结构化数据包，与工具实现分离并可独立更新.",
+      "version": "1.0.0",
+      "package": {
+        "url": "https://github.com/hellokug2699/Ender-Craft-Launcher/releases/download/additions-ecl.vanilla-toolkit-data-1.0.0/ecl.vanilla-toolkit-data-1.0.0.zip",
+        "size": 2428,
+        "sha256": "b45c97b73fc416568bcf410265578a8534deb695dafe82b8181ae0f241801c79",
+        "releaseTag": "additions-ecl.vanilla-toolkit-data-1.0.0"
+      },
+      "coreApi": {
+        "min": "1.0.0",
+        "max": "1.0.0"
+      },
+      "dependencies": [],
+      "conflictsWith": [],
+      "dataSchemaVersion": 1,
+      "platforms": [
+        "windows"
+      ],
+      "withdrawn": false,
+      "capabilities": []
+    },
+    {
+      "id": "ecl.diagnostic-engine",
+      "type": "feature",
+      "name": "Minecraft Diagnostic Engine",
+      "description": "本地 Minecraft 诊断引擎，负责日志与崩溃报告解析、环境关联、证据组织、规则执行和诊断报告，包括 Crash Analysis 工作流.",
+      "version": "0.2.0",
+      "package": {
+        "url": "https://github.com/hellokug2699/Ender-Craft-Launcher/releases/download/additions-ecl.diagnostic-engine-0.2.0/ecl.diagnostic-engine-0.2.0.zip",
+        "size": 57032,
+        "sha256": "53c46fb372fd83e21e419ada7e98ec0094b33a9f65f40f39fe9f0a2d8d5cd776",
+        "releaseTag": "additions-ecl.diagnostic-engine-0.2.0"
+      },
+      "coreApi": {
+        "min": "1.0.0",
+        "max": "1.0.0"
+      },
+      "dependencies": [
+        {
+          "id": "ecl.diagnostic-knowledge-base",
+          "minVersion": "1.0.0",
+          "maxVersion": "1.0.0",
+          "optional": true
+        }
+      ],
+      "conflictsWith": [],
+      "dataSchemaVersion": null,
+      "platforms": [
+        "windows"
+      ],
+      "withdrawn": false,
+      "capabilities": [
+        {
+          "id": "ecl.instance.files.read",
+          "version": "1.0.0",
+          "required": true,
+          "purpose": "读取用户选定实例的日志与崩溃报告以执行本地诊断。"
+        },
+        {
+          "id": "ecl.instance.metadata.read",
+          "version": "1.0.0",
+          "required": false,
+          "purpose": "列出受管理实例以选择诊断目标。"
+        },
+        {
+          "id": "ecl.additions.data.read",
+          "version": "1.0.0",
+          "required": false,
+          "purpose": "在调用方未传入知识库时，经宿主受控 API 读取已安装的诊断知识库数据扩展。",
+          "targets": [
+            "ecl.diagnostic-knowledge-base"
+          ]
+        },
+        {
+          "id": "ecl.instance.log-session.read",
+          "version": "1.0.0",
+          "required": false,
+          "purpose": "读取用户选定的 ECL 游戏日志会话的会话专属日志、stdout/stderr、会话捕获的共享 latest.log（归属不确定）或会话证据（崩溃报告/JVM 致命错误日志）以执行本地诊断。"
+        }
+      ]
+    },
+    {
+      "id": "ecl.diagnostic-knowledge-base",
+      "type": "data",
+      "name": "Diagnostic Knowledge Base",
+      "description": "可独立版本化和更新的 Minecraft 诊断知识、故障模式、兼容信息与经过审核的解决方案数据.",
+      "version": "1.0.0",
+      "package": {
+        "url": "https://github.com/hellokug2699/Ender-Craft-Launcher/releases/download/additions-ecl.diagnostic-knowledge-base-1.0.0/ecl.diagnostic-knowledge-base-1.0.0.zip",
+        "size": 2890,
+        "sha256": "e06741b7918c5691a4d5806fea5aed88625f6dbf81c8ecbadca1cbc8c3682d74",
+        "releaseTag": "additions-ecl.diagnostic-knowledge-base-1.0.0"
+      },
+      "coreApi": {
+        "min": "1.0.0",
+        "max": "1.0.0"
+      },
+      "dependencies": [],
+      "conflictsWith": [],
+      "dataSchemaVersion": 1,
+      "platforms": [
+        "windows"
+      ],
+      "withdrawn": false,
+      "capabilities": []
+    },
+    {
+      "id": "ecl.performance-monitor",
+      "type": "feature",
+      "name": "Performance Monitor",
+      "description": "低开销、持续运行的 Minecraft 性能健康监控，记录进程、系统资源及可可靠获取的游戏侧指标.",
+      "version": "0.1.0",
+      "package": {
+        "url": "https://github.com/hellokug2699/Ender-Craft-Launcher/releases/download/additions-ecl.performance-monitor-0.1.0/ecl.performance-monitor-0.1.0.zip",
+        "size": 33880,
+        "sha256": "58df363b58a81c18071f97288ee80be1eca31bc5bd13b9650c2b57826dae4356",
+        "releaseTag": "additions-ecl.performance-monitor-0.1.0"
+      },
+      "coreApi": {
+        "min": "1.0.0",
+        "max": "1.0.0"
+      },
+      "dependencies": [],
+      "conflictsWith": [],
+      "dataSchemaVersion": null,
+      "platforms": [
+        "windows"
+      ],
+      "withdrawn": false,
+      "capabilities": [
+        {
+          "id": "ecl.additions.self-data.read",
+          "version": "1.0.0",
+          "required": false,
+          "purpose": "读取扩展保存的初始化状态。"
+        },
+        {
+          "id": "ecl.additions.self-data.write",
+          "version": "1.0.0",
+          "required": true,
+          "purpose": "在扩展专属数据目录保存初始化与监控状态。"
+        },
+        {
+          "id": "ecl.instance.files.read",
+          "version": "1.0.0",
+          "required": false,
+          "purpose": "读取实例内游戏侧 Tick telemetry 文件（.ecl/telemetry/tick.jsonl）。"
+        },
+        {
+          "id": "ecl.instance.metadata.read",
+          "version": "1.0.0",
+          "required": false,
+          "purpose": "列出受管理实例以选择监控目标。"
+        }
+      ]
+    },
+    {
+      "id": "ecl.performance-profiler",
+      "type": "feature",
+      "name": "Performance Profiler",
+      "description": "按需启动的高级 Minecraft 性能分析能力，通过可替换 Profiler backend 捕获采样、Tick、线程与调用树证据.",
+      "version": "0.1.0",
+      "package": {
+        "url": "https://github.com/hellokug2699/Ender-Craft-Launcher/releases/download/additions-ecl.performance-profiler-0.1.0/ecl.performance-profiler-0.1.0.zip",
+        "size": 40652,
+        "sha256": "c436d81efe87342dd42d14f8b4cc8559ea7a654e72edcfdfffad8aa508fe1a60",
+        "releaseTag": "additions-ecl.performance-profiler-0.1.0"
+      },
+      "coreApi": {
+        "min": "1.0.0",
+        "max": "1.0.0"
+      },
+      "dependencies": [
+        {
+          "id": "ecl.performance-monitor",
+          "minVersion": "0.1.0",
+          "maxVersion": "0.1.0",
+          "optional": true
+        }
+      ],
+      "conflictsWith": [],
+      "dataSchemaVersion": null,
+      "platforms": [
+        "windows"
+      ],
+      "withdrawn": false,
+      "capabilities": [
+        {
+          "id": "ecl.instance.files.read",
+          "version": "1.0.0",
+          "required": true,
+          "purpose": "读取用户选定实例内导入的 Profile 证据文件。"
+        },
+        {
+          "id": "ecl.instance.metadata.read",
+          "version": "1.0.0",
+          "required": false,
+          "purpose": "列出受管理实例以选择分析目标。"
+        },
+        {
+          "id": "ecl.instance.profiler.session",
+          "version": "1.0.0",
+          "required": false,
+          "purpose": "控制宿主受控的实时性能分析会话（启动、停止、读取归一化证据）。",
+          "targets": [
+            "jfr"
+          ]
+        }
+      ]
+    },
+    {
+      "id": "ecl.network-diagnostics",
+      "type": "feature",
+      "name": "Network Diagnostics",
+      "description": "本地优先的网络连通性、DNS、TCP、TLS、HTTP 与延迟诊断工具.",
+      "version": "0.1.0",
+      "package": {
+        "url": "https://github.com/hellokug2699/Ender-Craft-Launcher/releases/download/additions-ecl.network-diagnostics-0.1.0/ecl.network-diagnostics-0.1.0.zip",
+        "size": 19805,
+        "sha256": "e7aa6c5d5bfa1161c76a1e452c341e7c11b4c8cab59c5c9e920a2c9a2b9ce6b2",
+        "releaseTag": "additions-ecl.network-diagnostics-0.1.0"
+      },
+      "coreApi": {
+        "min": "1.0.0",
+        "max": "1.0.0"
+      },
+      "dependencies": [],
+      "conflictsWith": [],
+      "dataSchemaVersion": null,
+      "platforms": [
+        "windows"
+      ],
+      "withdrawn": false,
+      "capabilities": [
+        {
+          "id": "ecl.network.http.request",
+          "version": "1.0.0",
+          "required": true,
+          "purpose": "经宿主 HTTPS 网关探测清单声明的 Minecraft 生态来源。",
+          "targets": [
+            "https://launchermeta.mojang.com",
+            "https://api.modrinth.com",
+            "https://api.curseforge.com",
+            "https://zh.minecraft.wiki",
+            "https://www.mcmod.cn",
+            "https://api.github.com"
+          ]
+        },
+        {
+          "id": "ecl.additions.self-data.read",
+          "version": "1.0.0",
+          "required": false,
+          "purpose": "读取扩展自有的本地网络诊断历史。"
+        },
+        {
+          "id": "ecl.additions.self-data.write",
+          "version": "1.0.0",
+          "required": false,
+          "purpose": "保存和清除扩展自有的本地网络诊断历史。"
+        }
+      ]
+    },
+    {
+      "id": "ecl.nbt-explorer",
+      "type": "feature",
+      "name": "NBT Explorer",
+      "description": "Minecraft NBT 结构浏览、检索与受控编辑；复用 Native World Engine 的格式解析与安全写入能力。",
+      "version": "0.1.0",
+      "package": {
+        "url": "https://github.com/hellokug2699/Ender-Craft-Launcher/releases/download/additions-ecl.nbt-explorer-0.1.0/ecl.nbt-explorer-0.1.0.zip",
+        "size": 28860,
+        "sha256": "eab88c8f5359681a808a339f8160dd083d856e02ce1ee4d44dc0ee6a5bf5ec4c",
+        "releaseTag": "additions-ecl.nbt-explorer-0.1.0"
+      },
+      "coreApi": {
+        "min": "1.0.0",
+        "max": "1.0.0"
+      },
+      "dependencies": [],
+      "conflictsWith": [],
+      "dataSchemaVersion": null,
+      "platforms": [
+        "windows"
+      ],
+      "withdrawn": false,
+      "capabilities": [
+        {
+          "id": "ecl.instance.files.read",
+          "version": "1.0.0",
+          "required": true,
+          "purpose": "读取用户选定实例中的 NBT 文件用于浏览、检索与受控编辑。"
+        },
+        {
+          "id": "ecl.instance.files.write",
+          "version": "1.0.0",
+          "required": false,
+          "purpose": "在用户确认后经实例事务写回 NBT 修改，并校验读取时的文件哈希。"
+        },
+        {
+          "id": "ecl.instance.metadata.read",
+          "version": "1.0.0",
+          "required": false,
+          "purpose": "列出受管理实例以选择浏览目标。"
+        }
+      ]
+    },
+    {
+      "id": "ecl.github-project-center",
+      "type": "feature",
+      "name": "GitHub Project Center",
+      "description": "在 ECL 原生 UI 中查看指定项目仓库的 Releases、Issues、Pull Requests、Discussions 等协作信息，并提供受控反馈能力.",
+      "version": "0.1.0",
+      "package": {
+        "url": "https://github.com/hellokug2699/Ender-Craft-Launcher/releases/download/additions-ecl.github-project-center-0.1.0/ecl.github-project-center-0.1.0.zip",
+        "size": 33977,
+        "sha256": "051c92752b2ad945e4bf8ea7121e4ee2879a458780d2e01004480e9e3371598c",
+        "releaseTag": "additions-ecl.github-project-center-0.1.0"
+      },
+      "coreApi": {
+        "min": "1.0.0",
+        "max": "1.0.0"
+      },
+      "dependencies": [],
+      "conflictsWith": [],
+      "dataSchemaVersion": null,
+      "platforms": [
+        "windows"
+      ],
+      "withdrawn": false,
+      "capabilities": [
+        {
+          "id": "ecl.network.http.request",
+          "version": "1.0.0",
+          "required": true,
+          "purpose": "经宿主 HTTPS 网关只读访问固定 ECL 仓库的公开 GitHub API。",
+          "targets": [
+            "https://api.github.com"
+          ]
+        },
+        {
+          "id": "ecl.github.authorized.read",
+          "version": "1.0.0",
+          "required": false,
+          "purpose": "使用宿主受保护存储中的 GitHub App 用户令牌读取固定仓库的 Discussions 与当前授权账户摘要；令牌不返回给扩展。"
+        },
+        {
+          "id": "ecl.github.authorized.write",
+          "version": "1.0.0",
+          "required": false,
+          "purpose": "在用户明确确认后，由宿主使用 GitHub App 用户令牌在固定仓库创建 Issue、发表评论，并编辑或关闭用户有权操作的 Issue；令牌不返回给扩展。"
+        }
+      ]
+    }
+  ]
 }

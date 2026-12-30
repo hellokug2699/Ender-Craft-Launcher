@@ -1,0 +1,690 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using Ecl.Additions;
+using Ecl.Core;
+using Ecl.Core.Json;
+using Ecl.Deployment;
+using Ecl.World.Nbt;
+using Xunit;
+
+namespace Ecl.Tests.Additions;
+
+/// <summary>
+/// 阶段 3（P3 排名 18–24）端到端隔离运行时与数据扩展验证测试：
+/// 覆盖 World Generation Analysis、AI Agent Runtime、ECL AI、ECL Multiplayer、
+/// Shader Studio、Publisher Trust Database（Data Addition）与 ECL Browser 的真实隔离执行。
+/// </summary>
+public sealed class Stage3AdditionsEndToEndTests : IDisposable
+{
+    private readonly string _root = Path.Combine(Path.GetTempPath(), $"ecl-stage3-{Guid.NewGuid():N}");
+
+    public Stage3AdditionsEndToEndTests()
+    {
+        Directory.CreateDirectory(_root);
+    }
+
+    public void Dispose()
+    {
+        try
+        {
+            if (Directory.Exists(_root))
+            {
+                Directory.Delete(_root, recursive: true);
+            }
+        }
+        catch (IOException)
+        {
+        }
+    }
+
+    [Fact]
+    public async Task WorldGenerationAnalysisRunsSeedPredictionDatapackScanAndChunkOverlayInIsolation()
+    {
+        var instanceDir = Path.Combine(_root, "inst-worldgen");
+        var worldDir = Path.Combine(instanceDir, "saves", "DemoWorld");
+        Directory.CreateDirectory(Path.Combine(worldDir, "datapacks"));
+        Directory.CreateDirectory(Path.Combine(worldDir, "region"));
+
+        // 构造真实 level.dat（含 WorldGenSettings.seed、Version.Name 与 DataPacks.Enabled）
+        var enabledList = NbtTag.List("Enabled", NbtTagType.String);
+        enabledList.AddTo(NbtTag.Of(NbtTagType.String, string.Empty, "vanilla"));
+        enabledList.AddTo(NbtTag.Of(NbtTagType.String, string.Empty, "file/custom_biomes.zip"));
+
+        var dataTag = NbtTag.Compound("Data");
+        dataTag.Add("LevelName", NbtTagType.String, "DemoWorld");
+        dataTag.Add(NbtTag.Compound("Version").Add("Name", NbtTagType.String, "1.21.4"));
+        dataTag.Add(NbtTag.Compound("WorldGenSettings").Add("seed", NbtTagType.Long, 42424242L));
+        dataTag.Add(NbtTag.Compound("DataPacks").Add(enabledList));
+
+        var rootTag = NbtTag.Compound().Add(dataTag);
+        NbtFile.WriteFile(Path.Combine(worldDir, "level.dat"), rootTag, NbtCompression.Gzip);
+
+        // 构造含 worldgen 覆盖的数据包 ZIP
+        var dpZip = Path.Combine(worldDir, "datapacks", "custom_biomes.zip");
+        using (var archive = ZipFile.Open(dpZip, ZipArchiveMode.Create))
+        {
+            var e = archive.CreateEntry("data/custom/worldgen/biome/amber_forest.json");
+            using var w = new StreamWriter(e.Open(), Encoding.UTF8);
+            w.Write("{\"temperature\":0.7}");
+        }
+
+        // 构造含 1 个已生成区块 (0,0) 的 .mca Region 头
+        var regionBytes = new byte[8192];
+        regionBytes[2] = 2; // sectorOffset = 2
+        regionBytes[3] = 1; // sectorCount = 1
+        await File.WriteAllBytesAsync(Path.Combine(worldDir, "region", "r.0.0.mca"), regionBytes);
+
+        var gateways = new AdditionRuntimeGateways
+        {
+            Instances = new TestInstanceGateway("inst-wg", instanceDir),
+            Archive = new HostManagedArchiveGateway(),
+        };
+        await using var harness = CreateRuntimeHarness(gateways);
+        var id = harness.InstallFeature("ecl.world-generation-analysis", "ECL.WorldGenerationAnalysis.dll",
+        [
+            new(AdditionCapabilityCatalog.InstanceMetadataRead, "1.0.0", false, "meta"),
+            new(AdditionCapabilityCatalog.InstanceFilesList, "1.0.0", false, "list"),
+            new(AdditionCapabilityCatalog.InstanceFilesRead, "1.0.0", false, "read"),
+            new(AdditionCapabilityCatalog.InstanceFilesStreamRead, "1.0.0", false, "stream"),
+            new(AdditionCapabilityCatalog.ArchiveRead, "1.0.0", false, "archive"),
+            new(AdditionCapabilityCatalog.SelfDataRead, "1.0.0", false, "self-r"),
+            new(AdditionCapabilityCatalog.SelfDataWrite, "1.0.0", false, "self-w"),
+        ]);
+
+        var seedRes = await harness.ExecuteAsync(id, "seed.analyze", JsonSerializer.Serialize(new { seed = "ecl-test-seed", minecraftVersion = "1.21.4" }, EclJson.Default));
+        Assert.True(seedRes.IsSuccess, seedRes.Error?.Message);
+        using (var doc = JsonDocument.Parse(seedRes.Value!))
+        {
+            Assert.Equal("ExactSupport", doc.RootElement.GetProperty("analysis").GetProperty("supportStatus").GetString());
+            Assert.True(doc.RootElement.GetProperty("analysis").GetProperty("structures").GetArrayLength() > 0);
+            var uiValidation = NativeUiValidator.Validate(doc.RootElement.GetProperty("nativeUiDocument").GetRawText());
+            Assert.True(uiValidation.IsSuccess, uiValidation.Error?.Message);
+        }
+
+        // 未支持版本明确返回 Unsupported
+        var unsupported = await harness.ExecuteAsync(id, "seed.analyze", JsonSerializer.Serialize(new { seed = "123", minecraftVersion = "1.7.10-modded" }, EclJson.Default));
+        Assert.True(unsupported.IsSuccess);
+        Assert.Contains("Unsupported", unsupported.Value!, StringComparison.Ordinal);
+
+        // 从 level.dat 读取种子并检测自定义数据包降级
+        var worldRes = await harness.ExecuteAsync(id, "world.inspect-seed", JsonSerializer.Serialize(new { instanceId = "inst-wg", worldName = "DemoWorld" }, EclJson.Default));
+        Assert.True(worldRes.IsSuccess, worldRes.Error?.Message);
+        Assert.Contains("42424242", worldRes.Value!, StringComparison.Ordinal);
+        Assert.Contains("LimitedSupport", worldRes.Value!, StringComparison.Ordinal);
+
+        // 数据包静态扫描
+        var dpRes = await harness.ExecuteAsync(id, "datapack.analyze", JsonSerializer.Serialize(new { instanceId = "inst-wg", worldName = "DemoWorld" }, EclJson.Default));
+        Assert.True(dpRes.IsSuccess, dpRes.Error?.Message);
+        Assert.Contains("\"hasWorldGenOverrides\":true", dpRes.Value!, StringComparison.Ordinal);
+
+        // 与已生成区块叠加对比
+        var overlayRes = await harness.ExecuteAsync(id, "overlay.compare", JsonSerializer.Serialize(new { instanceId = "inst-wg", worldName = "DemoWorld", seed = "42424242", minecraftVersion = "1.21.4" }, EclJson.Default));
+        Assert.True(overlayRes.IsSuccess, overlayRes.Error?.Message);
+        Assert.Contains("\"generatedChunkCount\":1", overlayRes.Value!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AiAgentRuntimeEnforcesDagAcyclicityReadBeforeWriteBaselineConflictAndChangeSetReview()
+    {
+        await using var harness = CreateRuntimeHarness();
+        var id = harness.InstallFeature("ecl.ai-agent-runtime", "ECL.AiAgentRuntime.dll",
+        [
+            new(AdditionCapabilityCatalog.SelfDataRead, "1.0.0", true, "r"),
+            new(AdditionCapabilityCatalog.SelfDataWrite, "1.0.0", true, "w"),
+            new(AdditionCapabilityCatalog.EventsPublish, "1.0.0", false, "ev"),
+        ]);
+
+        // 1. 拒绝未登记工具
+        var badTool = await harness.ExecuteAsync(id, "plan.create", JsonSerializer.Serialize(new
+        {
+            goal = "test",
+            steps = new[] { new { id = "s1", toolId = "shell.exec_arbitrary", resourceKey = "x" } },
+        }, EclJson.Default));
+        Assert.False(badTool.IsSuccess);
+        Assert.Equal("agent_runtime.tool_unregistered", badTool.Error!.Code);
+
+        // 2. 拒绝循环依赖 DAG
+        var cyclic = await harness.ExecuteAsync(id, "plan.create", JsonSerializer.Serialize(new
+        {
+            goal = "cycle",
+            steps = new[]
+            {
+                new { id = "a", toolId = "instance.read_file", resourceKey = "options.txt", dependsOn = new[] { "b" } },
+                new { id = "b", toolId = "instance.read_file", resourceKey = "options.txt", dependsOn = new[] { "a" } },
+            },
+        }, EclJson.Default));
+        Assert.False(cyclic.IsSuccess);
+        Assert.Equal("agent_runtime.dag_cycle_detected", cyclic.Error!.Code);
+
+        // 3. 拒绝未先读取就写入（Read-Before-Write）
+        var writeOnlyPlan = await harness.ExecuteAsync(id, "plan.create", JsonSerializer.Serialize(new
+        {
+            goal = "write without read",
+            steps = new[] { new { id = "w1", toolId = "instance.propose_config_edit", resourceKey = "options.txt" } },
+        }, EclJson.Default));
+        Assert.True(writeOnlyPlan.IsSuccess, writeOnlyPlan.Error?.Message);
+        var writeOnlyPlanId = JsonDocument.Parse(writeOnlyPlan.Value!).RootElement.GetProperty("plan").GetProperty("planId").GetString()!;
+
+        var rbwFail = await harness.ExecuteAsync(id, "task.dispatch", JsonSerializer.Serialize(new { planId = writeOnlyPlanId, stepId = "w1" }, EclJson.Default));
+        Assert.False(rbwFail.IsSuccess);
+        Assert.Equal("agent_runtime.read_before_write_violation", rbwFail.Error!.Code);
+
+        // 4. 完整 Read -> Propose (PendingApproval) -> Approve -> Verified & Checkpoint Pause/Resume
+        var validPlanRes = await harness.ExecuteAsync(id, "plan.create", JsonSerializer.Serialize(new { goal = "update fov" }, EclJson.Default));
+        Assert.True(validPlanRes.IsSuccess, validPlanRes.Error?.Message);
+        var planId = JsonDocument.Parse(validPlanRes.Value!).RootElement.GetProperty("plan").GetProperty("planId").GetString()!;
+
+        var readStep = await harness.ExecuteAsync(id, "task.dispatch", JsonSerializer.Serialize(new { planId, stepId = "step-read", observedContent = "fov:0.5" }, EclJson.Default));
+        Assert.True(readStep.IsSuccess, readStep.Error?.Message);
+
+        // 基线指纹漂移必须报 Conflict
+        var conflictStep = await harness.ExecuteAsync(id, "task.dispatch", JsonSerializer.Serialize(new
+        {
+            planId,
+            stepId = "step-propose",
+            currentResourceSha256 = new string('f', 64),
+        }, EclJson.Default));
+        Assert.False(conflictStep.IsSuccess);
+        Assert.Equal("agent_runtime.baseline_conflict", conflictStep.Error!.Code);
+
+        // 重新建计划走正常审批流
+        var plan2Res = await harness.ExecuteAsync(id, "plan.create", JsonSerializer.Serialize(new { goal = "approve flow" }, EclJson.Default));
+        var plan2Id = JsonDocument.Parse(plan2Res.Value!).RootElement.GetProperty("plan").GetProperty("planId").GetString()!;
+        await harness.ExecuteAsync(id, "task.dispatch", JsonSerializer.Serialize(new { planId = plan2Id, stepId = "step-read", observedContent = "fov:0.5" }, EclJson.Default));
+        var proposeRes = await harness.ExecuteAsync(id, "task.dispatch", JsonSerializer.Serialize(new { planId = plan2Id, stepId = "step-propose", approved = false, beforeContent = "fov:0.5", afterContent = "fov:0.7" }, EclJson.Default));
+        Assert.True(proposeRes.IsSuccess, proposeRes.Error?.Message);
+        var csId = JsonDocument.Parse(proposeRes.Value!).RootElement.GetProperty("changeSet").GetProperty("changeSetId").GetString()!;
+
+        var approveRes = await harness.ExecuteAsync(id, "changeset.review", JsonSerializer.Serialize(new { changeSetId = csId, decision = "approve" }, EclJson.Default));
+        Assert.True(approveRes.IsSuccess, approveRes.Error?.Message);
+        Assert.Contains("\"status\":\"Verified\"", approveRes.Value!, StringComparison.Ordinal);
+
+        var pauseRes = await harness.ExecuteAsync(id, "checkpoint.manage", JsonSerializer.Serialize(new { planId = plan2Id, action = "inspect" }, EclJson.Default));
+        Assert.True(pauseRes.IsSuccess, pauseRes.Error?.Message);
+        Assert.Contains("checkpoints/", pauseRes.Value!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task EclAiSupportsThreeModesConversationIsolationSecretRejectionAndStandaloneDiagnostic()
+    {
+        await using var harness = CreateRuntimeHarness();
+        var id = harness.InstallFeature("ecl.ai", "ECL.Ai.dll",
+        [
+            new(AdditionCapabilityCatalog.SelfDataRead, "1.0.0", true, "r"),
+            new(AdditionCapabilityCatalog.SelfDataWrite, "1.0.0", true, "w"),
+            new(AdditionCapabilityCatalog.AdditionsDataRead, "1.0.0", false, "kb") { Targets = ["ecl.diagnostic-knowledge-base"] },
+        ]);
+
+        // 1. 拒绝明文 API Key 传入扩展配置
+        var secretReject = await harness.ExecuteAsync(id, "provider.configure", JsonSerializer.Serialize(new
+        {
+            providerId = "remote-test",
+            kind = "remote",
+            rawApiKey = "sk-should-be-rejected",
+        }, EclJson.Default));
+        Assert.False(secretReject.IsSuccess);
+        Assert.Equal("ai.secret_rejected", secretReject.Error!.Code);
+
+        // 2. 独立对话隔离 + 显式 Shared Knowledge + Request Inspector
+        var skRes = await harness.ExecuteAsync(id, "shared-knowledge.upsert", JsonSerializer.Serialize(new { title = "我的主机配置", content = "Java 21 + 8GB RAM" }, EclJson.Default));
+        Assert.True(skRes.IsSuccess, skRes.Error?.Message);
+
+        var inspectWithoutSk = await harness.ExecuteAsync(id, "request.inspect", JsonSerializer.Serialize(new { mode = "chat", prompt = "你好", includeSharedKnowledge = false }, EclJson.Default));
+        Assert.True(inspectWithoutSk.IsSuccess);
+        Assert.Contains("\"credentialsExposedToModel\":false", inspectWithoutSk.Value!, StringComparison.Ordinal);
+        Assert.Contains("\"includedSharedKnowledgeIds\":[]", inspectWithoutSk.Value!, StringComparison.Ordinal);
+
+        var inspectWithSk = await harness.ExecuteAsync(id, "request.inspect", JsonSerializer.Serialize(new { mode = "chat", prompt = "你好", includeSharedKnowledge = true }, EclJson.Default));
+        Assert.True(inspectWithSk.IsSuccess);
+        Assert.DoesNotContain("\"includedSharedKnowledgeIds\":[]", inspectWithSk.Value!, StringComparison.Ordinal);
+
+        // 3. Diagnostic 模式在不安装 ecl.diagnostic-knowledge-base 时可独立工作
+        var diagStandalone = await harness.ExecuteAsync(id, "chat.send", JsonSerializer.Serialize(new
+        {
+            mode = "diagnostic",
+            prompt = "java.lang.UnsupportedClassVersionError: compiled by class file version 65.0",
+        }, EclJson.Default));
+        Assert.True(diagStandalone.IsSuccess, diagStandalone.Error?.Message);
+        Assert.Contains("\"usedOptionalDiagnosticKnowledgeBase\":false", diagStandalone.Value!, StringComparison.Ordinal);
+        Assert.Contains("UnsupportedClassVersionError", diagStandalone.Value!, StringComparison.Ordinal);
+
+        // 4. 安装 ecl.diagnostic-knowledge-base 后自动增强诊断
+        harness.InstallDataAdditionFromRepo("ecl.diagnostic-knowledge-base", Path.Combine(FindRepoRoot(), "additions", "diagnostic-knowledge-base", "data"));
+        var diagEnriched = await harness.ExecuteAsync(id, "chat.send", JsonSerializer.Serialize(new
+        {
+            mode = "diagnostic",
+            prompt = "java.lang.OutOfMemoryError: Java heap space",
+        }, EclJson.Default));
+        Assert.True(diagEnriched.IsSuccess, diagEnriched.Error?.Message);
+        using var enrichedDoc = JsonDocument.Parse(diagEnriched.Value!);
+        Assert.True(enrichedDoc.RootElement.GetProperty("usedOptionalDiagnosticKnowledgeBase").GetBoolean());
+        Assert.Contains("JVM 内存不足", enrichedDoc.RootElement.GetProperty("reply").GetString() ?? string.Empty, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task MultiplayerEnforcesPrivateSessionsInvitesBoundsAndFiveClassModDiffWithTrustDatabase()
+    {
+        await using var harness = CreateRuntimeHarness();
+        harness.InstallDataAdditionFromRepo("ecl.publisher-trust-database", Path.Combine(FindRepoRoot(), "additions", "publisher-trust-database", "data"));
+        var id = harness.InstallFeature("ecl.multiplayer", "ECL.Multiplayer.dll",
+        [
+            new(AdditionCapabilityCatalog.SelfDataRead, "1.0.0", true, "r"),
+            new(AdditionCapabilityCatalog.SelfDataWrite, "1.0.0", true, "w"),
+            new(AdditionCapabilityCatalog.AdditionsDataRead, "1.0.0", false, "trust") { Targets = ["ecl.publisher-trust-database"] },
+        ]);
+
+        // 1. 私人会话创建、加入、版本校验、邀请撤销与关闭清理
+        var createRes = await harness.ExecuteAsync(id, "session.create", JsonSerializer.Serialize(new { instanceId = "host-1", minecraftVersion = "1.21.4", loader = "fabric" }, EclJson.Default));
+        Assert.True(createRes.IsSuccess, createRes.Error?.Message);
+        using var createdDoc = JsonDocument.Parse(createRes.Value!);
+        var sessionId = createdDoc.RootElement.GetProperty("session").GetProperty("sessionId").GetString()!;
+        var token = createdDoc.RootElement.GetProperty("invite").GetProperty("token").GetString()!;
+        Assert.StartsWith("eclmp_", token, StringComparison.Ordinal);
+
+        var wrongVer = await harness.ExecuteAsync(id, "session.join", JsonSerializer.Serialize(new { token, peerName = "Alice", clientMinecraftVersion = "1.20.1" }, EclJson.Default));
+        Assert.False(wrongVer.IsSuccess);
+        Assert.Equal("multiplayer.version_mismatch", wrongVer.Error!.Code);
+
+        var joinOk = await harness.ExecuteAsync(id, "session.join", JsonSerializer.Serialize(new { token, peerName = "Alice", clientMinecraftVersion = "1.21.4" }, EclJson.Default));
+        Assert.True(joinOk.IsSuccess, joinOk.Error?.Message);
+
+        var revoke = await harness.ExecuteAsync(id, "invite.revoke", JsonSerializer.Serialize(new { token }, EclJson.Default));
+        Assert.True(revoke.IsSuccess);
+
+        var joinAfterRevoke = await harness.ExecuteAsync(id, "session.join", JsonSerializer.Serialize(new { token, peerName = "Bob", clientMinecraftVersion = "1.21.4" }, EclJson.Default));
+        Assert.False(joinAfterRevoke.IsSuccess);
+        Assert.Equal("multiplayer.invite_revoked", joinAfterRevoke.Error!.Code);
+
+        // 2. 5 类模组差异分类 + Publisher Trust Database 撤销识别
+        var validSha = new string('a', 64);
+        var revokedSha = "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef";
+        var diffRes = await harness.ExecuteAsync(id, "mods.diff", JsonSerializer.Serialize(new
+        {
+            hostMods = new object[]
+            {
+                new { modId = "fabric-api", version = "0.110.0", sha256 = validSha, projectId = "P7dR8mSH", sourceOrigin = "https://cdn.modrinth.com" },
+                new { modId = "manual-mod", version = "1.0.0", projectId = "custom-proj" },
+                new { modId = "unknown-mod", version = "1.0.0" },
+                new { modId = "revoked-mod", version = "1.0.0", sha256 = revokedSha, projectId = "ecl-sample-revoked-mod", sourceOrigin = "https://cdn.modrinth.com" },
+                new { modId = "sodium", version = "0.6.5", sha256 = validSha },
+            },
+            localMods = new object[]
+            {
+                new { modId = "sodium", version = "0.6.0", sha256 = new string('b', 64) },
+                new { modId = "iris", version = "1.8.0", side = "client" },
+            },
+        }, EclJson.Default));
+        Assert.True(diffRes.IsSuccess, diffRes.Error?.Message);
+        using (var diffDoc = JsonDocument.Parse(diffRes.Value!))
+        {
+            Assert.True(diffDoc.RootElement.GetProperty("publisherTrustDatabaseAvailable").GetBoolean());
+            var summary = diffDoc.RootElement.GetProperty("summary");
+            Assert.Equal(1, summary.GetProperty("classA").GetInt32());
+            Assert.Equal(1, summary.GetProperty("classB").GetInt32());
+            Assert.Equal(2, summary.GetProperty("classC").GetInt32()); // unknown-mod + revoked-mod
+            Assert.Equal(1, summary.GetProperty("classD").GetInt32());
+            Assert.Equal(1, summary.GetProperty("classE").GetInt32());
+        }
+
+        // 3. 不可信对端恶意路径模组 ID 拒绝
+        var badModId = await harness.ExecuteAsync(id, "mods.diff", JsonSerializer.Serialize(new
+        {
+            hostMods = new[] { new { modId = "../escape", version = "1.0" } },
+        }, EclJson.Default));
+        Assert.False(badModId.IsSuccess);
+        Assert.Equal("multiplayer.manifest_entry_invalid", badModId.Error!.Code);
+
+        var close = await harness.ExecuteAsync(id, "session.close", JsonSerializer.Serialize(new { sessionId }, EclJson.Default));
+        Assert.True(close.IsSuccess);
+    }
+
+    [Fact]
+    public async Task ShaderStudioAnalyzesGlslCyclesListsFreeScenesRendersModel3dAndRejectsBCComposition()
+    {
+        var instanceDir = Path.Combine(_root, "inst-shader");
+        Directory.CreateDirectory(Path.Combine(instanceDir, "shaderpacks"));
+        var packZip = Path.Combine(instanceDir, "shaderpacks", "sample-shader.zip");
+        using (var archive = ZipFile.Open(packZip, ZipArchiveMode.Create))
+        {
+            using (var w = new StreamWriter(archive.CreateEntry("shaders/shaders.properties").Open()))
+            {
+                w.Write("shadow.enabled=true");
+            }
+
+            using (var w = new StreamWriter(archive.CreateEntry("shaders/gbuffers_terrain.fsh").Open()))
+            {
+                w.Write("#version 150\n#include \"a.glsl\"\nuniform float worldTime;\nvoid main(){ /* colortex0 */ }");
+            }
+
+            using (var w = new StreamWriter(archive.CreateEntry("shaders/a.glsl").Open()))
+            {
+                w.Write("#include \"b.glsl\"\n");
+            }
+
+            using (var w = new StreamWriter(archive.CreateEntry("shaders/b.glsl").Open()))
+            {
+                w.Write("#include \"a.glsl\"\n");
+            }
+        }
+
+        var gateways = new AdditionRuntimeGateways
+        {
+            Instances = new TestInstanceGateway("inst-sh", instanceDir),
+            Archive = new HostManagedArchiveGateway(),
+        };
+        await using var harness = CreateRuntimeHarness(gateways);
+        var id = harness.InstallFeature("ecl.shader-studio", "ECL.ShaderStudio.dll",
+        [
+            new(AdditionCapabilityCatalog.ArchiveRead, "1.0.0", true, "arch"),
+            new(AdditionCapabilityCatalog.InstanceFilesStreamRead, "1.0.0", false, "stream"),
+            new(AdditionCapabilityCatalog.InstanceMetadataRead, "1.0.0", false, "meta"),
+        ]);
+
+        var scenes = await harness.ExecuteAsync(id, "scenes.list");
+        Assert.True(scenes.IsSuccess);
+        Assert.Contains("\"allOfficialScenesFree\":true", scenes.Value!, StringComparison.Ordinal);
+        Assert.Contains("standard-natural", scenes.Value!, StringComparison.Ordinal);
+        Assert.Contains("biome-snowy-taiga", scenes.Value!, StringComparison.Ordinal);
+
+        var inspect = await harness.ExecuteAsync(id, "pack.inspect", JsonSerializer.Serialize(new
+        {
+            archiveScope = "instance",
+            instanceId = "inst-sh",
+            archiveRelativePath = "shaderpacks/sample-shader.zip",
+        }, EclJson.Default));
+        Assert.True(inspect.IsSuccess, inspect.Error?.Message);
+        using (var doc = JsonDocument.Parse(inspect.Value!))
+        {
+            var analysis = doc.RootElement.GetProperty("analysis");
+            Assert.True(analysis.GetProperty("includeCycles").GetArrayLength() >= 1);
+            Assert.Contains("gbuffers_terrain", analysis.GetProperty("passes").GetRawText(), StringComparison.Ordinal);
+            var uiValidation = NativeUiValidator.Validate(doc.RootElement.GetProperty("nativeUiDocument").GetRawText());
+            Assert.True(uiValidation.IsSuccess, uiValidation.Error?.Message);
+        }
+
+        // ADR 0060：允许 C / A+C / A+B+C，拒绝 B+C
+        Assert.True((await harness.ExecuteAsync(id, "composition.check", JsonSerializer.Serialize(new { mode = "A+B+C" }, EclJson.Default))).IsSuccess);
+        var bc = await harness.ExecuteAsync(id, "composition.check", JsonSerializer.Serialize(new { mode = "B+C" }, EclJson.Default));
+        Assert.False(bc.IsSuccess);
+        Assert.Equal("shader_studio.bc_unsupported", bc.Error!.Code);
+    }
+
+    [Fact]
+    public async Task PublisherTrustDatabaseReaderValidatesSchemaAndDetectsTampering()
+    {
+        var additionsRoot = Path.Combine(_root, "additions-trust");
+        var stateStore = new AdditionStateStore(Path.Combine(additionsRoot, "installed.json"));
+        var dataStore = new AdditionDataStore(stateStore);
+        var reader = new PublisherTrustDatabaseReader(dataStore);
+
+        // 未安装时优雅返回失败（不崩溃）
+        var missing = await reader.LoadAsync();
+        Assert.False(missing.IsSuccess);
+        Assert.Equal("additions.not_installed", missing.Error!.Code);
+
+        // 安装真实仓库数据包
+        InstallDataAddition(stateStore, additionsRoot, "ecl.publisher-trust-database", Path.Combine(FindRepoRoot(), "additions", "publisher-trust-database", "data"));
+        var loaded = await reader.LoadAsync();
+        Assert.True(loaded.IsSuccess, loaded.Error?.Message);
+        Assert.Equal(1, loaded.Value!.Metadata.SchemaVersion);
+        Assert.Equal("1.0.0", loaded.Value.Metadata.DatabaseVersion);
+
+        var mojang = PublisherTrustDatabaseReader.Lookup(loaded.Value, publisherId: "mojang");
+        Assert.Equal(PublisherTrustStatus.VerifiedReference, mojang.Status);
+
+        var revoked = PublisherTrustDatabaseReader.Lookup(loaded.Value, sha256: "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef");
+        Assert.Equal(PublisherTrustStatus.Revoked, revoked.Status);
+        Assert.False(string.IsNullOrWhiteSpace(revoked.AdvisoryOrRevocationNote));
+
+        // 篡改数据文件后 SHA-256 校验必须立即拦截
+        var manifestPath = Path.Combine(additionsRoot, "installed", "ecl.publisher-trust-database", "1.0.0", "data", "manifest.json");
+        await File.AppendAllTextAsync(manifestPath, " ");
+        var tampered = await reader.LoadAsync();
+        Assert.False(tampered.IsSuccess);
+        Assert.Equal("additions.data_size_mismatch", tampered.Error!.Code);
+    }
+
+    [Fact]
+    public async Task BrowserEnforcesFiveLayerProtectionRedirectChainXssSafeBlockPageProfilesAndM138SandboxGuard()
+    {
+        await using var harness = CreateRuntimeHarness();
+        var id = harness.InstallFeature("ecl.browser", "ECL.Browser.dll",
+        [
+            new(AdditionCapabilityCatalog.SelfDataRead, "1.0.0", true, "r"),
+            new(AdditionCapabilityCatalog.SelfDataWrite, "1.0.0", true, "w"),
+        ]);
+
+        // 1. 通用互联网地址正常放行（不设 Minecraft 站点白名单）
+        var normal = await harness.ExecuteAsync(id, "protection.evaluate", JsonSerializer.Serialize(new { url = "https://example.org/docs" }, EclJson.Default));
+        Assert.True(normal.IsSuccess, normal.Error?.Message);
+        Assert.Contains("\"allowed\":true", normal.Value!, StringComparison.Ordinal);
+
+        // 2. 逐跳重定向链拦截恶意落点 + XSS 安全拦截页
+        var redirectBlocked = await harness.ExecuteAsync(id, "protection.evaluate", JsonSerializer.Serialize(new
+        {
+            redirectChain = new[]
+            {
+                "https://example.org/go",
+                "https://phishing-mc-login.invalid/steal?x=<script>alert(1)</script>",
+            },
+        }, EclJson.Default));
+        Assert.True(redirectBlocked.IsSuccess, redirectBlocked.Error?.Message);
+        using (var doc = JsonDocument.Parse(redirectBlocked.Value!))
+        {
+            Assert.False(doc.RootElement.GetProperty("allowed").GetBoolean());
+            Assert.Equal(2, doc.RootElement.GetProperty("checkedHops").GetInt32());
+            var blocked = doc.RootElement.GetProperty("blockedAt");
+            Assert.Equal("MaliciousContent", blocked.GetProperty("layer").GetString());
+            var html = blocked.GetProperty("blockPageHtml").GetString()!;
+            Assert.DoesNotContain("<script>", html, StringComparison.OrdinalIgnoreCase);
+            Assert.Contains("&lt;script&gt;", html, StringComparison.Ordinal);
+        }
+
+        // 3. 运行时最低 Chromium M138+ 校验与禁止关闭沙箱
+        var noSandbox = await harness.ExecuteAsync(id, "runtime.check", JsonSerializer.Serialize(new
+        {
+            detectedChromiumMajor = 138,
+            chromiumFlags = new[] { "--no-sandbox" },
+        }, EclJson.Default));
+        Assert.False(noSandbox.IsSuccess);
+        Assert.Equal("browser.sandbox_disable_forbidden", noSandbox.Error!.Code);
+
+        var outdated = await harness.ExecuteAsync(id, "runtime.check", JsonSerializer.Serialize(new { detectedChromiumMajor = 130 }, EclJson.Default));
+        Assert.True(outdated.IsSuccess);
+        Assert.Contains("BlockedOutdatedRuntime", outdated.Value!, StringComparison.Ordinal);
+
+        // 4. 下载路径遍历拒绝 + 禁止自动执行
+        var badDownload = await harness.ExecuteAsync(id, "download.evaluate", JsonSerializer.Serialize(new { fileName = "..\\evil.exe" }, EclJson.Default));
+        Assert.False(badDownload.IsSuccess);
+        Assert.Equal("browser.download_path_unsafe", badDownload.Error!.Code);
+
+        var jarDownload = await harness.ExecuteAsync(id, "download.evaluate", JsonSerializer.Serialize(new { fileName = "sodium.jar" }, EclJson.Default));
+        Assert.True(jarDownload.IsSuccess);
+        Assert.Contains("\"autoExecutionBlocked\":true", jarDownload.Value!, StringComparison.Ordinal);
+        Assert.Contains("\"handoffToSecurityCenter\":true", jarDownload.Value!, StringComparison.Ordinal);
+
+        // 5. Profile 隔离创建与站点权限控制
+        var createProfile = await harness.ExecuteAsync(id, "profile.manage", JsonSerializer.Serialize(new { operation = "create", profileId = "work", displayName = "工作配置" }, EclJson.Default));
+        Assert.True(createProfile.IsSuccess);
+        Assert.Contains("\"activeProfileId\":\"work\"", createProfile.Value!, StringComparison.Ordinal);
+
+        var perm = await harness.ExecuteAsync(id, "permissions.set", JsonSerializer.Serialize(new { origin = "https://example.org", permission = "camera", decision = "deny" }, EclJson.Default));
+        Assert.True(perm.IsSuccess);
+        Assert.Contains("\"defaultPolicy\":\"deny\"", perm.Value!, StringComparison.Ordinal);
+    }
+
+    private RuntimeHarness CreateRuntimeHarness(AdditionRuntimeGateways? gateways = null) =>
+        new(Path.Combine(_root, "rt-" + Guid.NewGuid().ToString("N")[..6]), gateways);
+
+    private static void InstallDataAddition(AdditionStateStore stateStore, string additionsRoot, string id, string sourceDataDir)
+    {
+        var installDir = Path.Combine(additionsRoot, "installed", id, "1.0.0");
+        var targetDataDir = Path.Combine(installDir, "data");
+        Directory.CreateDirectory(targetDataDir);
+
+        var files = new List<InstalledAdditionFile>();
+        foreach (var src in Directory.EnumerateFiles(sourceDataDir, "*", SearchOption.AllDirectories))
+        {
+            var rel = Path.GetRelativePath(sourceDataDir, src).Replace('\\', '/');
+            var dst = Path.Combine(targetDataDir, rel.Replace('/', Path.DirectorySeparatorChar));
+            Directory.CreateDirectory(Path.GetDirectoryName(dst)!);
+            var bytes = File.ReadAllBytes(src);
+            File.WriteAllBytes(dst, bytes);
+            files.Add(new InstalledAdditionFile($"data/{rel}", bytes.Length, Convert.ToHexStringLower(SHA256.HashData(bytes))));
+        }
+
+        var load = stateStore.Load();
+        load.Document.Additions.RemoveAll(a => a.Id.Value == id);
+        load.Document.Additions.Add(new InstalledAddition(
+            AdditionId.Parse(id),
+            AdditionType.Data,
+            ReleaseVersion.Parse("1.0.0"),
+            installDir,
+            EntryAssembly: null,
+            Enabled: true,
+            DataSchemaVersion: 1,
+            files,
+            DateTimeOffset.UtcNow)
+        {
+            PublisherKeyId = "ecl-additions",
+        });
+        stateStore.Save(load.Document);
+    }
+
+    private static string FindRepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            if (File.Exists(Path.Combine(dir.FullName, "ECL.sln")))
+            {
+                return dir.FullName;
+            }
+
+            dir = dir.Parent;
+        }
+
+        throw new DirectoryNotFoundException("Could not locate repository root containing ECL.sln.");
+    }
+
+    private sealed class RuntimeHarness : IAsyncDisposable
+    {
+        private readonly ModuleAdditionFixture _fixture = new();
+        private readonly AdditionRuntimeGateways _gateways;
+        private AdditionRuntime? _runtime;
+
+        public RuntimeHarness(string root, AdditionRuntimeGateways? gateways)
+        {
+            _ = root;
+            var dataStore = new AdditionDataStore(_fixture.StateStore);
+            _gateways = gateways is null
+                ? new AdditionRuntimeGateways { Data = dataStore }
+                : gateways with { Data = gateways.Data ?? dataStore };
+        }
+
+        public AdditionId InstallFeature(string id, string assemblyFileName, AdditionCapabilityDeclaration[] capabilities)
+        {
+            var sourceDll = Path.Combine(AppContext.BaseDirectory, assemblyFileName);
+            if (!File.Exists(sourceDll))
+            {
+                sourceDll = Path.Combine(AppContext.BaseDirectory, "additions", assemblyFileName);
+            }
+
+            Assert.True(File.Exists(sourceDll), $"Missing compiled module DLL: {sourceDll}");
+            var (runtime, record) = _fixture
+                .InstallGrantAndActivateAsync(id, "0.1.0", sourceDll, capabilities, _gateways)
+                .GetAwaiter()
+                .GetResult();
+            _runtime = runtime;
+            return record.Id;
+        }
+
+        public void InstallDataAdditionFromRepo(string id, string sourceDataDir) =>
+            InstallDataAddition(_fixture.StateStore, _fixture.AdditionsRoot, id, sourceDataDir);
+
+        public Task<Result<string?>> ExecuteAsync(AdditionId id, string command, string? payload = null) =>
+            _runtime!.ExecuteAsync(id, command, payload);
+
+        public async ValueTask DisposeAsync()
+        {
+            if (_runtime is not null)
+            {
+                await _runtime.DisposeAsync();
+            }
+
+            _fixture.Dispose();
+        }
+    }
+
+    private sealed class TestInstanceGateway(string instanceId, string rootDir) : IAdditionInstanceGateway
+    {
+        public Task<Result<IReadOnlyList<AdditionInstanceSummary>>> ListAsync(CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result<IReadOnlyList<AdditionInstanceSummary>>.Ok([new(instanceId, "Stage3 Test Instance", "1.21.4", "Fabric", null)]));
+
+        public async Task<Result<byte[]>> ReadFileAsync(string id, string relativePath, CancellationToken cancellationToken = default)
+        {
+            var full = Path.Combine(rootDir, relativePath.Replace('/', Path.DirectorySeparatorChar));
+            return File.Exists(full)
+                ? Result<byte[]>.Ok(await File.ReadAllBytesAsync(full, cancellationToken))
+                : Result<byte[]>.Fail("files.not_found", "not found");
+        }
+
+        public async Task<Result<AdditionInstanceFileRange>> ReadFileRangeAsync(string id, string relativePath, long offset, int length, CancellationToken cancellationToken = default)
+        {
+            var full = Path.Combine(rootDir, relativePath.Replace('/', Path.DirectorySeparatorChar));
+            if (!File.Exists(full))
+            {
+                return Result<AdditionInstanceFileRange>.Fail("files.not_found", "not found");
+            }
+
+            var all = await File.ReadAllBytesAsync(full, cancellationToken);
+            var take = (int)Math.Min(length, Math.Max(0, all.Length - offset));
+            var buf = new byte[take];
+            Buffer.BlockCopy(all, (int)offset, buf, 0, take);
+            return Result<AdditionInstanceFileRange>.Ok(new AdditionInstanceFileRange(buf, all.Length, offset, File.GetLastWriteTimeUtc(full)));
+        }
+
+        public Task<Result<AdditionInstanceDirectoryListing>> ListDirectoryAsync(string id, string relativePath, int maxEntries, CancellationToken cancellationToken = default)
+        {
+            var dir = string.IsNullOrEmpty(relativePath)
+                ? rootDir
+                : Path.Combine(rootDir, relativePath.Replace('/', Path.DirectorySeparatorChar));
+            if (!Directory.Exists(dir))
+            {
+                return Task.FromResult(Result<AdditionInstanceDirectoryListing>.Fail("files.not_found", "dir not found"));
+            }
+
+            var entries = new List<AdditionInstanceDirectoryEntry>();
+            foreach (var entry in Directory.EnumerateFileSystemEntries(dir))
+            {
+                var isDir = Directory.Exists(entry);
+                var rel = Path.GetRelativePath(rootDir, entry).Replace('\\', '/');
+                entries.Add(new AdditionInstanceDirectoryEntry(
+                    Path.GetFileName(entry),
+                    rel,
+                    isDir,
+                    isDir ? null : new FileInfo(entry).Length,
+                    File.GetLastWriteTimeUtc(entry),
+                    isDir ? "directory" : "file",
+                    IsLink: false));
+            }
+
+            return Task.FromResult(Result<AdditionInstanceDirectoryListing>.Ok(new AdditionInstanceDirectoryListing(entries, false)));
+        }
+
+        public Task<Result> WriteFileAsync(string id, string relativePath, byte[] content, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result.Fail("additions.readonly_test", "readonly"));
+
+        public Task<Result<string>> ResolveFilePathAsync(string id, string relativePath, CancellationToken cancellationToken = default)
+        {
+            var full = Path.Combine(rootDir, relativePath.Replace('/', Path.DirectorySeparatorChar));
+            return Task.FromResult(File.Exists(full)
+                ? Result<string>.Ok(full)
+                : Result<string>.Fail("files.not_found", "not found"));
+        }
+    }
+}

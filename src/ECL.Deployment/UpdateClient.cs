@@ -288,7 +288,7 @@ public sealed class UpdateClient(HttpClient http, UpdateSignatureVerifier verifi
     private static HttpRequestMessage CreateRequest(Uri uri)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, uri);
-        request.Headers.UserAgent.Add(new ProductInfoHeaderValue("EnderCraftLauncher", "0.9.1"));
+        request.Headers.UserAgent.Add(new ProductInfoHeaderValue("EnderCraftLauncher", BuildInfo.Version));
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("*/*"));
         return request;
     }

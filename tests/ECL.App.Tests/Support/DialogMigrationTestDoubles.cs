@@ -345,6 +345,8 @@ internal sealed class FakeAccountService : IAccountService
     public Result<Account> ApplyResult { get; set; } =
         Result<Account>.Ok(Account("applied"));
 
+    public Result<Account> AddOfflineResult { get; set; } = Result<Account>.Ok(Account("offline"));
+
     public Task<IReadOnlyList<Account>> GetAccountsAsync(CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<Account>>(
             StoredAccounts.Count > 0
@@ -362,7 +364,11 @@ internal sealed class FakeAccountService : IAccountService
     public Task<Result<Account>> AddOfflineAsync(
         string name,
         bool makeDefault = false,
-        CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        CancellationToken cancellationToken = default)
+    {
+        Calls.Add($"offline:{name}:{makeDefault}");
+        return Task.FromResult(AddOfflineResult);
+    }
 
     public Task<Result<Account>> AddAsync(
         Account account,

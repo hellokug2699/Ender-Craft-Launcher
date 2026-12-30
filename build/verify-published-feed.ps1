@@ -26,7 +26,7 @@ if ([string]::IsNullOrWhiteSpace($WorkDirectory)) {
 if (Test-Path $WorkDirectory) { Remove-Item $WorkDirectory -Recurse -Force }
 New-Item -ItemType Directory -Force -Path $WorkDirectory | Out-Null
 
-$headers = @{ "User-Agent" = "EnderCraftLauncher/0.9.1 FeedVerifier" }
+$headers = @{ "User-Agent" = "EnderCraftLauncher/0.9.4 FeedVerifier" }
 $manifestPath = Join-Path $WorkDirectory "update-manifest.json"
 $signaturePath = Join-Path $WorkDirectory "update-manifest.sig"
 $packagePath = Join-Path $WorkDirectory "package.zip"
@@ -49,7 +49,7 @@ $handler.AllowAutoRedirect = $true
 $handler.MaxAutomaticRedirections = 5
 $client = [System.Net.Http.HttpClient]::new($handler)
 $client.Timeout = [TimeSpan]::FromMinutes(10)
-$client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "EnderCraftLauncher/0.9.1 FeedVerifier") | Out-Null
+$client.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", "EnderCraftLauncher/0.9.4 FeedVerifier") | Out-Null
 
 function Get-Bytes([Uri]$Uri, [string]$Destination) {
     $response = $client.GetAsync($Uri).GetAwaiter().GetResult()

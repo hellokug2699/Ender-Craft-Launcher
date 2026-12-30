@@ -3,7 +3,7 @@
 > 生命周期迁移说明：本次仅拆分决策与实施状态，不改变既有技术决策；尚未开始实施的提案保持原有阶段。
 
 - Decision: Accepted
-- Implementation: In Progress
+- Implementation: Implemented
 - Date: 2026-11-02
 - Scope: Minecraft 工作区、外部实例来源目录登记、实例扫描、实例展示与来源分组
 
@@ -122,3 +122,4 @@ ADR 0022 的 Minecraft 空间统计和实例清理列表必须复用本 ADR 的�
 
 
 - 2026-11-16：经维护者明确批准，Decision 由 Proposed 更新为 Accepted。该批准确认架构决策生效，不代表 Implementation 已完成；实施状态与既有验收证据保持不变。
+- 2026-12-30：ECL 0.9.4 完成多实例来源目录登记、统一扫描与实例库展示，状态更新为 `Implemented`。

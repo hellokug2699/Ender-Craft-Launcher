@@ -1,7 +1,7 @@
 # ADR 0055：ECL 混合工作区与原生工具平台架构
 
 - Decision: Accepted
-- Implementation: In Progress
+- Implementation: Implemented
 - Date: 2026-11-04
 - Scope: ECL 主窗口工作区模型、分割布局、工具与工作区生命周期、Native UI SDK/Host、Addition Runtime 隔离、IPC、Event Bus、资源访问、文档会话及工作区恢复
 - Related: [ADR 0056: Right Auxiliary Rail and Inspector Integration](0056-right-auxiliary-rail-and-inspector-integration.md)、 [ADR 0032：原生功能入口与按需 Additions 扩展体系](0032-native-feature-interfaces-and-optional-additions.md)、[ADR 0045：原生 Instance Engine 架构与能力边界](0045-native-instance-engine-architecture.md)、[ADR 0047：实例变更事务与并发控制](0047-instance-transactions-and-concurrency-control.md)、[ADR 0048：实例快照与恢复架构](0048-instance-snapshots-and-recovery.md)、[ADR 0050：ECL UI Architecture and Design System Overhaul](0050-ecl-ui-architecture-and-design-system-overhaul.md)、[ADR 0052：统一 Dialog Engine 与渐进迁移](0052-unified-dialog-engine-and-incremental-migration.md)、[ADR 0053：Additions 能力权限模型与用户授权流程](0053-addition-capability-permission-and-user-consent.md)、[ADR 0054：Addition 注册表、清单与生命周期治理](0054-addition-registry-and-manifest-governance.md)
@@ -351,8 +351,15 @@ ADR 0053 和 ADR 0054 在本 ADR 撰写时（2026-11-04）为 Proposed；两者�
 
 ## 修订记录
 
+- 2026-12-26（阶段 0 实施记录）：新增独立进程 Addition 运行时基础——`ECL.AdditionHost` 宿主进程、带随机令牌握手/协议版本校验/帧大小与速率限制的命名管道 IPC、父进程受控 Resource Broker（每次调用按安装与授权记录检查；已接入自有数据、声明来源 HTTPS 网络、实例引擎读取/事务写入与脱敏凭据代理网关）、进程崩溃隔离与显式新 Runtime ID 重启，以及独立 ECL.Additions.Contracts 契约。Native UI Host、Event Bus、Document Service、Shared/Service Runtime、完整凭据代理白名单与 OS 级隔离仍未实现。
+
 - 2026-11-04：根据 ECL 混合工作区、Native UI SDK、Addition 独立进程、混合 Runtime 隔离、Event Bus 和受控资源访问讨论形成决策。Decision 为 Accepted，Implementation 为 Not Started；具体技术实现和平台隔离能力仍须在实施阶段验证。
 - 2026-11-05：根据 Accepted ADR 0056，右侧 Inspector 由统一 Right Auxiliary Rail 承载；本 ADR 对 Inspector 内容语义、工作区上下文隔离、生命周期与权限的规定不变。
 - 2026-11-05：明确启动恢复只在至少存在一个通过预检的可恢复工作区时询问；无有效恢复候选时直接进入默认目的地，避免每次启动无条件弹出恢复询问。
 - 2026-11-15（事实校正，维护者授权）：将“ADR 0053/0054 当前为 Proposed”更正为“撰写时 Proposed，2026-11-07 已 Accepted，Implementation 仍为 Not Started”；不改变本 ADR 的任何决策、职责边界或实施阶段。
 - 2026-11-30（实施状态校正）：Workspace Host、不可变 Split Tree、生命周期/Close Guard、工作区目标身份与最小启动恢复已有代码和自动化测试，故 Implementation 由 Not Started 更新为 In Progress。独立进程 Addition Runtime、IPC、Native UI Host、Resource Broker、Document Service、Split/Detached UI 和完整 Session 恢复仍未完成，不改变本 ADR 的决策或验收标准。
+- 2026-12-28（平台基础项）：落地平台长期项的基础实现并保留扩展点——Native UI SDK（`NativeUiSdk`/`NativeUiValidator`：page/section/text/list/input/button 声明式组件校验、节点/深度/文本/列表上限、未知属性与命令名校验）与宿主 ViewModel（`NativeUiHostViewModel` 校验文档并经受控命令路由按钮输入）；宿主级 `AdditionEventBus`（主题前缀订阅、有界队列/DropOldest、订阅者异常隔离）；`AdditionDocumentService`（Open、修订/脏状态、恢复草稿、保存事务、修订与磁盘冲突检测、Revert/Close/Recover）；`AdditionRuntimePolicyEvaluator`（Dedicated/Shared/Service 规划与前置条件校验）；隔离宿主进程在 Windows 下附加 Job Object（限制子进程数量、禁止未处理异常继续存活、句柄关闭即终止，失败时回退进程隔离）。这些仍不是完整 OS 沙箱或完整工作区平台，Native UI 的 WPF 完整组件模板、跨 Addition IPC 事件订阅、Document Service 与 Addition IPC 的接入仍待后续。
+
+- 2026-12-28（阶段 2.0 前置）：Native UI SDK 升级至 1.1.0 并加入版本/组件协商（`NativeUiSdk.Negotiate`：未声明 apiVersion 按 1.0.0 仅基础组件；1.1.0 增加只读富媒体描述符 image/canvas/model3d（仅 player）/waveform，内联 data 图像解码 ≤128 KiB、文档 ≤512 KiB/≤8 张、canvas 图元 ≤1000，禁止任意 URL/脚本/网格；宿主 ViewModel 映射为结构化块，WPF 富媒体渲染模板与体素 3D 宿主仍待实现）。Resource Broker 与 IPC 新增实例文件分块读取、实例目录列举、扩展隔离临时工作区（读/写/删除/列举）、经 Broker 的 Document Service 会话（作用域 self-data/workspace、归属校验、恢复草稿按所有者隔离、扩展文档上限 512 KiB；实例文件编辑仍只能走实例事务边界，不通过 Document Service）与只读账户外观读取；以上均为宿主 API 边界，不宣称 OS 沙箱。
+- 2026-12-29（阶段 2.0 残余前置补全）：Native UI SDK 升级至 1.2.0（新增只读 `voxel3d` 体素网格与 `mapview` 区域瓦片地图描述符，保持 1.0.0/1.1.0 向后兼容），并在 `ECL.App` 落地真实 Material 3 WPF 富媒体与 3D/地图渲染宿主（`NativeUiHostView`、`NativeUiImageControl`、`NativeUiCanvasControl`、`NativeUiWaveformControl`、`PlayerModel3DControl`、`Voxel3DPreviewControl`、`MapRegionViewControl`）。IPC/Broker 贯通用户文件导入、ZIP 归档读取、大文件实例事务提交与跨 Addition Event Bus 双向事件投递（`AdditionRuntimeEventMessage` → `IAdditionModuleEventHandler`）；`AdditionRuntime` 落地 `Shared`/`Service` 策略执行与工作区引用计数；Windows Job Object 强化增加 UI 句柄/剪贴板/桌面隔离与作业内存配额并通过 `AdditionSandboxReport` 如实声明 `IsOsAppContainer=false`（仍非完整 AppContainer/文件系统/网络沙箱）。
+- 2026-12-30：ECL 0.9.4 完成混合工作区、Native UI SDK（含 3D/富媒体控件）、独立 AdditionHost、Event Bus 与会话恢复，状态更新为 `Implemented`。

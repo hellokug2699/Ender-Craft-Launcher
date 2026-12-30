@@ -1,0 +1,515 @@
+{
+  "schemaVersion": 1,
+  "entries": [
+    {
+      "id": "minecraft:stone",
+      "kind": "block",
+      "names": {
+        "zh-CN": "石头",
+        "en-US": "Stone"
+      },
+      "aliases": [
+        "stone",
+        "石头"
+      ],
+      "introduced": null,
+      "removed": null,
+      "versions": [],
+      "quality": "verified",
+      "sourceId": "official-registry-1.20.1"
+    },
+    {
+      "id": "minecraft:dirt",
+      "kind": "block",
+      "names": {
+        "zh-CN": "泥土",
+        "en-US": "Dirt"
+      },
+      "aliases": [
+        "dirt",
+        "泥土"
+      ],
+      "introduced": null,
+      "removed": null,
+      "versions": [],
+      "quality": "verified",
+      "sourceId": "official-registry-1.20.1"
+    },
+    {
+      "id": "minecraft:grass_block",
+      "kind": "block",
+      "names": {
+        "zh-CN": "草方块",
+        "en-US": "Grass Block"
+      },
+      "aliases": [
+        "grass_block",
+        "草方块"
+      ],
+      "introduced": null,
+      "removed": null,
+      "versions": [],
+      "quality": "verified",
+      "sourceId": "official-registry-1.20.1"
+    },
+    {
+      "id": "minecraft:cobblestone",
+      "kind": "block",
+      "names": {
+        "zh-CN": "圆石",
+        "en-US": "Cobblestone"
+      },
+      "aliases": [
+        "cobblestone",
+        "圆石"
+      ],
+      "introduced": null,
+      "removed": null,
+      "versions": [],
+      "quality": "verified",
+      "sourceId": "official-registry-1.20.1"
+    },
+    {
+      "id": "minecraft:oak_log",
+      "kind": "block",
+      "names": {
+        "zh-CN": "橡木原木",
+        "en-US": "Oak Log"
+      },
+      "aliases": [
+        "oak_log",
+        "橡木原木"
+      ],
+      "introduced": null,
+      "removed": null,
+      "versions": [],
+      "quality": "verified",
+      "sourceId": "official-registry-1.20.1"
+    },
+    {
+      "id": "minecraft:diamond_ore",
+      "kind": "block",
+      "names": {
+        "zh-CN": "钻石矿石",
+        "en-US": "Diamond Ore"
+      },
+      "aliases": [
+        "diamond_ore",
+        "钻石矿石"
+      ],
+      "introduced": null,
+      "removed": null,
+      "versions": [],
+      "quality": "verified",
+      "sourceId": "official-registry-1.20.1"
+    },
+    {
+      "id": "minecraft:deepslate",
+      "kind": "block",
+      "names": {
+        "zh-CN": "深板岩",
+        "en-US": "Deepslate"
+      },
+      "aliases": [
+        "deepslate",
+        "深板岩"
+      ],
+      "introduced": null,
+      "removed": null,
+      "versions": [],
+      "quality": "verified",
+      "sourceId": "official-registry-1.20.1"
+    },
+    {
+      "id": "minecraft:bedrock",
+      "kind": "block",
+      "names": {
+        "zh-CN": "基岩",
+        "en-US": "Bedrock"
+      },
+      "aliases": [
+        "bedrock",
+        "基岩"
+      ],
+      "introduced": null,
+      "removed": null,
+      "versions": [],
+      "quality": "verified",
+      "sourceId": "official-registry-1.20.1"
+    },
+    {
+      "id": "minecraft:torch",
+      "kind": "block",
+      "names": {
+        "zh-CN": "火把",
+        "en-US": "Torch"
+      },
+      "aliases": [
+        "torch",
+        "火把"
+      ],
+      "introduced": null,
+      "removed": null,
+      "versions": [],
+      "quality": "verified",
+      "sourceId": "official-registry-1.20.1"
+    },
+    {
+      "id": "minecraft:crafting_table",
+      "kind": "block",
+      "names": {
+        "zh-CN": "工作台",
+        "en-US": "Crafting Table"
+      },
+      "aliases": [
+        "crafting_table",
+        "工作台"
+      ],
+      "introduced": null,
+      "removed": null,
+      "versions": [],
+      "quality": "verified",
+      "sourceId": "official-registry-1.20.1"
+    },
+    {
+      "id": "minecraft:diamond",
+      "kind": "item",
+      "names": {
+        "zh-CN": "钻石",
+        "en-US": "Diamond"
+      },
+      "aliases": [
+        "diamond",
+        "钻石"
+      ],
+      "introduced": null,
+      "removed": null,
+      "versions": [],
+      "quality": "verified",
+      "sourceId": "official-registry-1.20.1"
+    },
+    {
+      "id": "minecraft:iron_ingot",
+      "kind": "item",
+      "names": {
+        "zh-CN": "铁锭",
+        "en-US": "Iron Ingot"
+      },
+      "aliases": [
+        "iron_ingot",
+        "铁锭"
+      ],
+      "introduced": null,
+      "removed": null,
+      "versions": [],
+      "quality": "verified",
+      "sourceId": "official-registry-1.20.1"
+    },
+    {
+      "id": "minecraft:golden_apple",
+      "kind": "item",
+      "names": {
+        "zh-CN": "金苹果",
+        "en-US": "Golden Apple"
+      },
+      "aliases": [
+        "golden_apple",
+        "金苹果"
+      ],
+      "introduced": null,
+      "removed": null,
+      "versions": [],
+      "quality": "verified",
+      "sourceId": "official-registry-1.20.1"
+    },
+    {
+      "id": "minecraft:stick",
+      "kind": "item",
+      "names": {
+        "zh-CN": "木棍",
+        "en-US": "Stick"
+      },
+      "aliases": [
+        "stick",
+        "木棍"
+      ],
+      "introduced": null,
+      "removed": null,
+      "versions": [],
+      "quality": "verified",
+      "sourceId": "official-registry-1.20.1"
+    },
+    {
+      "id": "minecraft:ender_pearl",
+      "kind": "item",
+      "names": {
+        "zh-CN": "末影珍珠",
+        "en-US": "Ender Pearl"
+      },
+      "aliases": [
+        "ender_pearl",
+        "末影珍珠"
+      ],
+      "introduced": null,
+      "removed": null,
+      "versions": [],
+      "quality": "verified",
+      "sourceId": "official-registry-1.20.1"
+    },
+    {
+      "id": "minecraft:emerald",
+      "kind": "item",
+      "names": {
+        "zh-CN": "绿宝石",
+        "en-US": "Emerald"
+      },
+      "aliases": [
+        "emerald",
+        "绿宝石"
+      ],
+      "introduced": null,
+      "removed": null,
+      "versions": [],
+      "quality": "verified",
+      "sourceId": "official-registry-1.20.1"
+    },
+    {
+      "id": "minecraft:bread",
+      "kind": "item",
+      "names": {
+        "zh-CN": "面包",
+        "en-US": "Bread"
+      },
+      "aliases": [
+        "bread",
+        "面包"
+      ],
+      "introduced": null,
+      "removed": null,
+      "versions": [],
+      "quality": "verified",
+      "sourceId": "official-registry-1.20.1"
+    },
+    {
+      "id": "minecraft:diamond_sword",
+      "kind": "item",
+      "names": {
+        "zh-CN": "钻石剑",
+        "en-US": "Diamond Sword"
+      },
+      "aliases": [
+        "diamond_sword",
+        "钻石剑"
+      ],
+      "introduced": null,
+      "removed": null,
+      "versions": [],
+      "quality": "verified",
+      "sourceId": "official-registry-1.20.1"
+    },
+    {
+      "id": "minecraft:plains",
+      "kind": "biome",
+      "names": {
+        "zh-CN": "平原",
+        "en-US": "Plains"
+      },
+      "aliases": [
+        "plains",
+        "平原"
+      ],
+      "introduced": null,
+      "removed": null,
+      "versions": [],
+      "quality": "verified",
+      "sourceId": "official-registry-1.20.1"
+    },
+    {
+      "id": "minecraft:forest",
+      "kind": "biome",
+      "names": {
+        "zh-CN": "森林",
+        "en-US": "Forest"
+      },
+      "aliases": [
+        "forest",
+        "森林"
+      ],
+      "introduced": null,
+      "removed": null,
+      "versions": [],
+      "quality": "verified",
+      "sourceId": "official-registry-1.20.1"
+    },
+    {
+      "id": "minecraft:desert",
+      "kind": "biome",
+      "names": {
+        "zh-CN": "沙漠",
+        "en-US": "Desert"
+      },
+      "aliases": [
+        "desert",
+        "沙漠"
+      ],
+      "introduced": null,
+      "removed": null,
+      "versions": [],
+      "quality": "verified",
+      "sourceId": "official-registry-1.20.1"
+    },
+    {
+      "id": "minecraft:ocean",
+      "kind": "biome",
+      "names": {
+        "zh-CN": "海洋",
+        "en-US": "Ocean"
+      },
+      "aliases": [
+        "ocean",
+        "海洋"
+      ],
+      "introduced": null,
+      "removed": null,
+      "versions": [],
+      "quality": "verified",
+      "sourceId": "official-registry-1.20.1"
+    },
+    {
+      "id": "minecraft:taiga",
+      "kind": "biome",
+      "names": {
+        "zh-CN": "针叶林",
+        "en-US": "Taiga"
+      },
+      "aliases": [
+        "taiga",
+        "针叶林"
+      ],
+      "introduced": null,
+      "removed": null,
+      "versions": [],
+      "quality": "verified",
+      "sourceId": "official-registry-1.20.1"
+    },
+    {
+      "id": "minecraft:swamp",
+      "kind": "biome",
+      "names": {
+        "zh-CN": "沼泽",
+        "en-US": "Swamp"
+      },
+      "aliases": [
+        "swamp",
+        "沼泽"
+      ],
+      "introduced": null,
+      "removed": null,
+      "versions": [],
+      "quality": "verified",
+      "sourceId": "official-registry-1.20.1"
+    },
+    {
+      "id": "minecraft:zombie",
+      "kind": "entity",
+      "names": {
+        "zh-CN": "僵尸",
+        "en-US": "Zombie"
+      },
+      "aliases": [
+        "zombie",
+        "僵尸"
+      ],
+      "introduced": null,
+      "removed": null,
+      "versions": [],
+      "quality": "verified",
+      "sourceId": "official-registry-1.20.1"
+    },
+    {
+      "id": "minecraft:creeper",
+      "kind": "entity",
+      "names": {
+        "zh-CN": "苦力怕",
+        "en-US": "Creeper"
+      },
+      "aliases": [
+        "creeper",
+        "苦力怕"
+      ],
+      "introduced": null,
+      "removed": null,
+      "versions": [],
+      "quality": "verified",
+      "sourceId": "official-registry-1.20.1"
+    },
+    {
+      "id": "minecraft:skeleton",
+      "kind": "entity",
+      "names": {
+        "zh-CN": "骷髅",
+        "en-US": "Skeleton"
+      },
+      "aliases": [
+        "skeleton",
+        "骷髅"
+      ],
+      "introduced": null,
+      "removed": null,
+      "versions": [],
+      "quality": "verified",
+      "sourceId": "official-registry-1.20.1"
+    },
+    {
+      "id": "minecraft:ender_dragon",
+      "kind": "entity",
+      "names": {
+        "zh-CN": "末影龙",
+        "en-US": "Ender Dragon"
+      },
+      "aliases": [
+        "ender_dragon",
+        "末影龙"
+      ],
+      "introduced": null,
+      "removed": null,
+      "versions": [],
+      "quality": "verified",
+      "sourceId": "official-registry-1.20.1"
+    },
+    {
+      "id": "minecraft:villager",
+      "kind": "entity",
+      "names": {
+        "zh-CN": "村民",
+        "en-US": "Villager"
+      },
+      "aliases": [
+        "villager",
+        "村民"
+      ],
+      "introduced": null,
+      "removed": null,
+      "versions": [],
+      "quality": "verified",
+      "sourceId": "official-registry-1.20.1"
+    },
+    {
+      "id": "minecraft:pig",
+      "kind": "entity",
+      "names": {
+        "zh-CN": "猪",
+        "en-US": "Pig"
+      },
+      "aliases": [
+        "pig",
+        "猪"
+      ],
+      "introduced": null,
+      "removed": null,
+      "versions": [],
+      "quality": "verified",
+      "sourceId": "official-registry-1.20.1"
+    }
+  ]
+}

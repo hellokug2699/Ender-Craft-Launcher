@@ -144,7 +144,12 @@
                     <StackPanel Orientation="Horizontal">
                         <Button Content="{loc:Loc Key=logs.refreshSessions}"
                                 Command="{Binding RefreshSessionsCommand}"
-                                Style="{StaticResource ToolbarButton}" />
+                                Style="{StaticResource GhostButton}" />
+                        <Button Content="{loc:Loc Key=logs.diagnose}"
+                                Command="{Binding DiagnoseSessionCommand}"
+                                IsEnabled="{Binding CanDiagnoseSession}"
+                                Style="{StaticResource TonalButton}"
+                                Margin="8,0,0,0" />
                         <Button Content="{Binding ExportText}"
                                 Command="{Binding ExportCommand}"
                                 Style="{StaticResource PrimaryButton}"
@@ -157,11 +162,11 @@
         <StackPanel Grid.Row="1">
             <!-- 目标会话不可用（logs.md §7.1）：保留说明，不静默改看其它会话。 -->
             <Border Margin="24,0,24,8"
-                    Padding="10,6"
+                    Padding="12,8"
                     CornerRadius="{StaticResource MdShapeMedium}"
                     Background="{DynamicResource MdWarningContainerBrush}"
                     BorderBrush="{DynamicResource MdOutlineWarningBrush}"
-                    BorderThickness="1"
+                    BorderThickness="3,1,1,1"
                     Visibility="{Binding HasTargetUnavailable, Converter={StaticResource BoolToVisibility}}">
                 <TextBlock Text="{Binding TargetUnavailableMessage}"
                            Foreground="{DynamicResource MdWarningBrush}"
@@ -171,11 +176,11 @@
 
             <!-- 实例快捷入口的筛选上下文（logs.md §7.2）。 -->
             <Border Margin="24,0,24,8"
-                    Padding="10,6"
+                    Padding="12,8"
                     CornerRadius="{StaticResource MdShapeMedium}"
                     Background="{DynamicResource MdPrimaryContainerBrush}"
                     BorderBrush="{DynamicResource MdOutlinePrimaryBrush}"
-                    BorderThickness="1"
+                    BorderThickness="3,1,1,1"
                     Visibility="{Binding HasInstanceFocus, Converter={StaticResource BoolToVisibility}}">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -287,13 +292,19 @@
                                                    FontSize="11"
                                                    TextTrimming="CharacterEllipsis"
                                                    ToolTip="{Binding Title}" />
-                                        <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                            <TextBlock Text="{Binding StateText}"
-                                                       FontSize="12"
-                                                       Foreground="{DynamicResource MdPrimaryHoverBrush}" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                                            <Border Background="{DynamicResource MdPrimaryContainerBrush}"
+                                                    CornerRadius="{StaticResource MdShapeFull}"
+                                                    Padding="7,1"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding StateText}"
+                                                           FontSize="11"
+                                                           Foreground="{DynamicResource MdOnPrimaryContainerBrush}" />
+                                            </Border>
                                             <TextBlock Text="{Binding PidText}"
                                                        FontSize="12"
                                                        Margin="8,0,0,0"
+                                                       VerticalAlignment="Center"
                                                        Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
                                         </StackPanel>
                                         <TextBlock Text="{Binding StartedText}"

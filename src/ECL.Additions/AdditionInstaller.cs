@@ -141,12 +141,13 @@ public sealed class AdditionInstaller(
 
     public async Task<Result<InstalledAddition>> InstallAsync(
         AdditionEntry entry,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? publisherKeyId = null)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            return await InstallCoreAsync(entry, cancellationToken).ConfigureAwait(false);
+            return await InstallCoreAsync(entry, cancellationToken, publisherKeyId).ConfigureAwait(false);
         }
         finally
         {
@@ -156,13 +157,15 @@ public sealed class AdditionInstaller(
 
     private async Task<Result<InstalledAddition>> InstallCoreAsync(
         AdditionEntry entry,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? publisherKeyId)
     {
-        if (entry.Withdrawn)
+        var lifecycle = AdditionLifecyclePolicy.Evaluate(entry);
+        if (!lifecycle.CanInstall)
         {
             return Result<InstalledAddition>.Fail(
                 "additions.entry_withdrawn",
-                $"扩展 {entry.Id.Value} 已停止分发。");
+                lifecycle.Message ?? $"扩展 {entry.Id.Value} 已停止分发。");
         }
 
         var acquired = await provider.AcquireAsync(entry, cancellationToken).ConfigureAwait(false);
@@ -211,7 +214,7 @@ public sealed class AdditionInstaller(
             }
 
             Directory.Move(staging, destination);
-            return CommitInstall(entry, manifest, destination);
+            return CommitInstall(entry, manifest, destination, publisherKeyId);
         }
         catch (OperationCanceledException)
         {
@@ -235,7 +238,8 @@ public sealed class AdditionInstaller(
     private Result<InstalledAddition> CommitInstall(
         AdditionEntry entry,
         AdditionPackageManifest manifest,
-        string destination)
+        string destination,
+        string? publisherKeyId)
     {
         var load = stateStore.Load();
         if (load.IsCorrupt)
@@ -253,7 +257,7 @@ public sealed class AdditionInstaller(
             entry.Type,
             entry.Version,
             destination,
-            manifest.EntryAssembly.Replace('\\', '/'),
+            manifest.EntryAssembly?.Replace('\\', '/'),
             Enabled: existing?.Enabled ?? true,
             entry.DataSchemaVersion,
             manifest.Files.Select(file => new InstalledAdditionFile(file.Path, file.Size, file.Sha256)).ToArray(),
@@ -265,6 +269,9 @@ public sealed class AdditionInstaller(
             Dependencies = entry.Dependencies.Where(dependency => !dependency.Optional).Select(dependency => dependency.Id).ToArray(),
             CoreApiMin = entry.CoreApi.Min,
             CoreApiMax = entry.CoreApi.Max,
+            PublisherKeyId = publisherKeyId,
+            PermissionsDigest = AdditionCapabilityCatalog.ComputePermissionsDigest(entry.Capabilities),
+            Capabilities = entry.Capabilities.ToArray(),
         };
 
         document.Additions.RemoveAll(item => item.Id == entry.Id);
@@ -431,7 +438,7 @@ public sealed class AdditionInstaller(
             {
                 Version = record.PreviousVersion,
                 Directory = previousDirectory,
-                EntryAssembly = manifest.Value!.EntryAssembly.Replace('\\', '/'),
+                EntryAssembly = manifest.Value!.EntryAssembly?.Replace('\\', '/'),
                 Files = manifest.Value.Files.Select(file => new InstalledAdditionFile(file.Path, file.Size, file.Sha256)).ToArray(),
                 PreviousVersion = record.Version,
                 InstalledAt = DateTimeOffset.UtcNow,
@@ -519,6 +526,34 @@ public sealed class AdditionInstaller(
                 "扩展包数据 schema 与目录声明不一致。");
         }
 
+        if (entry.Type == AdditionType.Data && manifest.DataSchemaVersion is null or <= 0)
+        {
+            return Result<AdditionPackageManifest>.Fail(
+                "additions.package_schema_mismatch",
+                "数据扩展包必须声明数据 schema 版本。");
+        }
+
+        if (entry.Type == AdditionType.Feature && manifest.DataSchemaVersion is not null)
+        {
+            return Result<AdditionPackageManifest>.Fail(
+                "additions.package_schema_mismatch",
+                "功能扩展包不得声明数据扩展的 schema 版本。");
+        }
+
+        if (entry.Type == AdditionType.Feature && manifest.EntryAssembly is null)
+        {
+            return Result<AdditionPackageManifest>.Fail(
+                "additions.package_entry_missing",
+                "功能扩展包必须提供入口程序集。");
+        }
+
+        if (!CapabilitiesEqual(entry.Capabilities, manifest.Capabilities))
+        {
+            return Result<AdditionPackageManifest>.Fail(
+                "additions.package_capability_mismatch",
+                "扩展包能力声明与目录条目不一致，拒绝安装。");
+        }
+
         var expected = new Dictionary<string, AdditionPackageFile>(StringComparer.OrdinalIgnoreCase);
         foreach (var file in manifest.Files)
         {
@@ -574,6 +609,34 @@ public sealed class AdditionInstaller(
 
         return Result<AdditionPackageManifest>.Ok(manifest);
     }
+
+    private static bool CapabilitiesEqual(
+        IReadOnlyList<AdditionCapabilityDeclaration> left,
+        IReadOnlyList<AdditionCapabilityDeclaration> right)
+    {
+        if (left.Count != right.Count)
+        {
+            return false;
+        }
+
+        for (var index = 0; index < left.Count; index++)
+        {
+            if (!string.Equals(left[index].Id, right[index].Id, StringComparison.Ordinal) ||
+                !string.Equals(left[index].Version, right[index].Version, StringComparison.Ordinal) ||
+                left[index].Required != right[index].Required ||
+                !TargetsEqual(left[index].Targets, right[index].Targets))
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static bool TargetsEqual(IReadOnlyList<string> left, IReadOnlyList<string> right) =>
+        left.Count == right.Count &&
+        left.OrderBy(item => item, StringComparer.OrdinalIgnoreCase)
+            .SequenceEqual(right.OrderBy(item => item, StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase);
 
     private void PruneOldVersions(AdditionId id, ReleaseVersion current, ReleaseVersion? previous)
     {

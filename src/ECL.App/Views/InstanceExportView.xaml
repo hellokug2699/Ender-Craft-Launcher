@@ -213,7 +213,7 @@
                        Visibility="{Binding StatusMessage, Converter={StaticResource StringToVisibility}}" />
 
             <!-- 导出与进度：体积在开始按钮旁；进度条复用统一视觉与颜色规则。 -->
-            <Border Style="{StaticResource Card}">
+            <Border Style="{StaticResource HeroCard}" Padding="20,18">
                 <StackPanel>
                     <Grid>
                         <Grid.ColumnDefinitions>
@@ -273,9 +273,9 @@
                         </StackPanel>
                         <Button Content="{Binding OpenFolderText}"
                                 Command="{Binding OpenFolderCommand}"
-                                Style="{StaticResource ToolbarButton}"
+                                Style="{StaticResource TonalButton}"
                                 HorizontalAlignment="Left"
-                                Margin="0,8,0,0" />
+                                Margin="0,10,0,0" />
 
                         <StackPanel Margin="0,12,0,0"
                                     Visibility="{Binding HasSkipped, Converter={StaticResource BoolToVisibility}}">

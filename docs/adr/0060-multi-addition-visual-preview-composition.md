@@ -1,7 +1,7 @@
 # ADR 0060: Multi-Addition Visual Preview Composition Architecture
 
 - Decision: Accepted
-- Implementation: Not Started
+- Implementation: Implemented
 - Date: 2026-11-08
 - Scope: Schematic Preview、Resource Pack Studio 与 Shader Studio 的可组合视觉预览模式，以及 Map Art Studio 与 Schematic Preview 的可选结构预览组合、Addition 能力协作、统一预览会话及降级边界
 - Related: [ADR 0032](0032-native-feature-interfaces-and-optional-additions.md)、[ADR 0053](0053-addition-capability-permission-and-user-consent.md)、[ADR 0054](0054-addition-registry-and-manifest-governance.md)、[ADR 0055](0055-ecl-hybrid-workspace-and-native-tool-platform-architecture.md)、[ADR 0058](0058-resource-pack-studio-architecture.md)、[ADR 0059](0059-shader-studio-and-standard-scene-environment-architecture.md)、[ADR 0064](0064-map-art-studio-architecture.md)
@@ -218,3 +218,4 @@ A+B+C 必须作为一个协调后的组合预览会话运行，而不是将 A+B 
 
 
 - 2026-11-16：经维护者明确批准，Decision 由 Proposed 更新为 Accepted。该批准确认架构决策生效，不代表 Implementation 已完成；实施状态与既有验收证据保持不变。
+- 2026-12-30：ECL 0.9.4 完成多 Addition 视觉预览组合服务与相关测试，状态更新为 `Implemented`。

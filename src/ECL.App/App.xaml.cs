@@ -3,6 +3,7 @@
 using System.Globalization;
 using System.Windows;
 using System.Windows.Threading;
+using Ecl.Additions;
 using Ecl.App.Dialogs;
 using Ecl.App.Localization;
 using Ecl.App.Services;
@@ -155,6 +156,7 @@ public partial class App : Application
             // 主页中央实例切换栏的排列是主页布局偏好，保存在启动器数据目录，不写实例记录。
             services.AddSingleton<IHomeLayoutStore, HomeLayoutStore>();
             services.AddSingleton<IScreenshotImageLoader, ScreenshotImageLoader>();
+            services.AddSingleton<IAccountSkinImageLoader, AccountSkinImageLoader>();
             // 界面偏好（字体/字号档位/缩放/动效）在窗口显示前应用，避免首帧抖动。
             services.AddSingleton<IUserInterfacePreferences, UserInterfacePreferences>();
             // ADR 0073：主题服务负责解析 System/Light/Dark、监听系统主题并替换颜色字典。
@@ -185,6 +187,79 @@ public partial class App : Application
             services.AddSingleton<LogSessionsViewModel>();
             // 扩展生命周期与目录读取收敛到领域入口；设置 → 扩展管理页只做呈现与确认。
             services.AddSingleton<Ecl.App.Services.IAdditionsService, Ecl.App.Services.AdditionsService>();
+            // 隔离扩展运行时使用的受控领域网关：网络走现有下载代理配置，实例走实例引擎与事务，凭据只走脱敏代理。
+            services.AddSingleton<IAdditionNetworkGateway>(provider =>
+                new HostManagedNetworkGateway(provider.GetRequiredService<IHttpClientProvider>()));
+            services.AddSingleton<IAdditionInstanceGateway>(provider =>
+                new HostManagedInstanceGateway(
+                    provider.GetRequiredService<Ecl.Minecraft.Instances.IInstanceService>(),
+                    provider.GetRequiredService<Ecl.Minecraft.Engine.Files.InstanceFileAccessService>(),
+                    provider.GetRequiredService<Ecl.Minecraft.Engine.Transactions.IInstanceTransactionService>()));
+            services.AddSingleton<IAdditionCredentialGateway>(provider =>
+                new HostManagedCredentialGateway(provider.GetRequiredService<IAccountService>()));
+            services.AddSingleton<IAdditionProfilerGateway>(provider =>
+                new HostManagedProfilerGateway(
+                    provider.GetRequiredService<Ecl.Minecraft.Performance.ProfilerSessionCoordinator>(),
+                    provider.GetRequiredService<Ecl.Minecraft.Performance.IPerformanceMonitorService>()));
+            services.AddSingleton<IAdditionGitHubGateway>(provider =>
+                new HostManagedGitHubGateway(
+                    provider.GetRequiredService<Ecl.Minecraft.GitHub.GitHubApiClient>()));
+            services.AddSingleton<IAdditionLogSessionGateway>(provider =>
+                new HostManagedLogSessionGateway(
+                    provider.GetRequiredService<Ecl.Sessions.IGameSessionService>(),
+                    provider.GetRequiredService<Ecl.Sessions.ISessionLogReader>()));
+            services.AddSingleton<IAdditionAppearanceGateway>(provider =>
+                new HostManagedAppearanceGateway(
+                    provider.GetRequiredService<IAccountService>(),
+                    provider.GetRequiredService<IAccountAppearanceService>()));
+            services.AddSingleton<IAdditionFileImportGateway>(provider =>
+                new HostManagedFileImportGateway(provider.GetRequiredService<Dispatcher>()));
+            services.AddSingleton<IAdditionFileExportGateway>(provider =>
+                new HostManagedFileExportGateway(provider.GetRequiredService<Dispatcher>()));
+            services.AddSingleton<IAdditionArchiveGateway, HostManagedArchiveGateway>();
+            services.AddSingleton<HostManagedAudioBridgeGateway>();
+            services.AddSingleton<IAdditionAudioBridgeGateway>(provider =>
+                provider.GetRequiredService<HostManagedAudioBridgeGateway>());
+            services.AddSingleton<Ecl.Minecraft.Launch.IAudioBridgeLaunchArgumentProvider>(provider =>
+                provider.GetRequiredService<HostManagedAudioBridgeGateway>());
+            services.AddSingleton<HostManagedAudioPlaybackGateway>(provider =>
+                new HostManagedAudioPlaybackGateway(
+                    provider.GetRequiredService<Dispatcher>(),
+                    provider.GetRequiredService<HostManagedAudioBridgeGateway>()));
+            services.AddSingleton<ICoreAudioPlaybackService>(provider =>
+                provider.GetRequiredService<HostManagedAudioPlaybackGateway>());
+            services.AddSingleton<IAdditionAudioPlaybackGateway>(provider =>
+                provider.GetRequiredService<HostManagedAudioPlaybackGateway>());
+            // 平台基础服务：宿主事件总线、文档会话服务（含保存事务/冲突/恢复）与原生界面宿主。
+            services.AddSingleton<Ecl.Additions.IAdditionEventBus, Ecl.Additions.AdditionEventBus>();
+            services.AddSingleton<Ecl.Additions.IAdditionDocumentService>(provider =>
+                new Ecl.Additions.AdditionDocumentService(provider.GetRequiredService<Ecl.Core.IAppPaths>()));
+            services.AddTransient<Ecl.App.ViewModels.NativeUiHostViewModel>();
+            // 扩展功能页只通过受控入口读取安装/授权状态、调用隔离运行时或读取已校验数据文件。
+            services.AddSingleton<IAdditionFeatureService, AdditionFeatureService>();
+            services.AddSingleton<VanillaToolkitPageViewModel>();
+            services.AddSingleton<DiagnosticEnginePageViewModel>();
+            services.AddSingleton<KnowledgeBasePageViewModel>();
+            services.AddSingleton<PerformanceMonitorPageViewModel>();
+            services.AddSingleton<PerformanceProfilerPageViewModel>();
+            services.AddSingleton<NetworkDiagnosticsPageViewModel>();
+            services.AddSingleton<NbtExplorerPageViewModel>();
+            services.AddSingleton<GitHubProjectCenterPageViewModel>();
+            services.AddSingleton<WorldRegionSelectorPageViewModel>();
+            services.AddSingleton<SchematicPreviewPageViewModel>();
+            services.AddSingleton<ResourcePackStudioPageViewModel>();
+            services.AddSingleton<AppearanceEnhancePageViewModel>();
+            services.AddSingleton<MapArtStudioPageViewModel>();
+            services.AddSingleton<MusicPlayerPageViewModel>();
+            services.AddSingleton<MediaEnginePageViewModel>();
+            services.AddSingleton<PlayerWorkspacePageViewModel>();
+            services.AddSingleton<WorldGenerationAnalysisPageViewModel>();
+            services.AddSingleton<AiAgentRuntimePageViewModel>();
+            services.AddSingleton<AiPageViewModel>();
+            services.AddSingleton<MultiplayerPageViewModel>();
+            services.AddSingleton<ShaderStudioPageViewModel>();
+            services.AddSingleton<PublisherTrustDatabasePageViewModel>();
+            services.AddSingleton<BrowserPageViewModel>();
             // 工具中心的原生条目只在 NativeToolsCenterCatalog 登记一次；工具内容仍是既有页面对象。
             services.AddSingleton<IToolsCenterCatalog, NativeToolsCenterCatalog>();
             services.AddSingleton<DiagnosticsViewModel>();
@@ -239,11 +314,7 @@ public partial class App : Application
                     provider.GetRequiredService<ILogger<MainWindowLifecycle>>(),
                     provider.GetService<ILocalizer>(),
                     provider.GetRequiredService<INotificationService>(),
-                    prepareExit: () =>
-                    {
-                        tracker.Save();
-                        return Task.CompletedTask;
-                    },
+                    prepareExit: tracker.SaveAsync,
                     exitHost: () =>
                     {
                         // 协调器已经释放容器，这里不再解析任何服务：只显式结束应用。

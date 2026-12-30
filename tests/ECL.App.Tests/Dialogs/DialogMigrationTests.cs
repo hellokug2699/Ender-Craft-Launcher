@@ -230,12 +230,11 @@ public sealed class DialogMigrationTests
     public void MigratedDialogContentLoadsUnderTheSharedTheme()
     {
         using var ui = new UiThread();
-        ui.Invoke(() =>
+        ui.Invoke(() => TestApplication.Run(() =>
         {
-            TestApplication.Ensure();
             _ = new Ecl.App.Dialogs.Views.VersionImportDialogView();
             _ = new Ecl.App.Dialogs.Views.AuthlibAccountDialogView();
-        });
+        }));
     }
 
     private static string SourcePath(string relativePath)

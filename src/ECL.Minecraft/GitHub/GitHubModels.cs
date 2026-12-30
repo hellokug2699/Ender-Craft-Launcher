@@ -75,7 +75,10 @@ public sealed record GitHubIssue(
     DateTimeOffset CreatedAt,
     DateTimeOffset UpdatedAt,
     string HtmlUrl,
-    bool IsPullRequest);
+    bool IsPullRequest,
+    string AuthorAssociation = "");
+
+public sealed record GitHubViewer(string Login);
 
 public sealed record GitHubComment(
     long Id,

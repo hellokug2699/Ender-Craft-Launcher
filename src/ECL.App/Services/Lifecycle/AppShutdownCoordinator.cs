@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 using System.Diagnostics;
+using System.Windows.Threading;
 using Ecl.Core.Runtime;
 using Ecl.Operations;
 using Microsoft.Extensions.Logging;
@@ -40,6 +41,7 @@ public sealed class AppShutdownCoordinator : IAppShutdownCoordinator
     private readonly IServiceProvider _services;
     private readonly ILogger<AppShutdownCoordinator> _logger;
     private readonly AppShutdownOptions _options;
+    private readonly Dispatcher? _dispatcher;
     private readonly object _gate = new();
     private Task? _shutdownTask;
 
@@ -55,6 +57,7 @@ public sealed class AppShutdownCoordinator : IAppShutdownCoordinator
         _services = services ?? throw new ArgumentNullException(nameof(services));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _options = options ?? new AppShutdownOptions();
+        _dispatcher = services.GetService(typeof(Dispatcher)) as Dispatcher;
 
         try
         {
@@ -108,18 +111,40 @@ public sealed class AppShutdownCoordinator : IAppShutdownCoordinator
 
         try
         {
-            if (_services is IAsyncDisposable asyncDisposable)
-            {
-                await asyncDisposable.DisposeAsync().ConfigureAwait(false);
-            }
-            else if (_services is IDisposable disposable)
-            {
-                disposable.Dispose();
-            }
+            await DisposeServicesAsync().ConfigureAwait(false);
         }
         catch (Exception exception)
         {
             _logger.LogError(exception, "释放服务容器失败。");
+        }
+    }
+
+    /// <summary>
+    /// 生命周期关闭使用 ConfigureAwait(false)，可能把续体切到线程池；但服务容器里包含绑定到
+    /// WPF CollectionView 的页面 ViewModel。整个容器必须在创建主窗口的 Dispatcher 上释放，
+    /// 否则真实退出会先释放通知宿主，再在日志页等集合上抛跨线程异常并中断剩余清理。
+    /// </summary>
+    private Task DisposeServicesAsync()
+    {
+        if (_dispatcher is null || _dispatcher.CheckAccess() ||
+            _dispatcher.HasShutdownStarted || _dispatcher.HasShutdownFinished)
+        {
+            return DisposeServicesOnCurrentThreadAsync();
+        }
+
+        var operation = _dispatcher.InvokeAsync(DisposeServicesOnCurrentThreadAsync);
+        return operation.Task.Unwrap();
+    }
+
+    private async Task DisposeServicesOnCurrentThreadAsync()
+    {
+        if (_services is IAsyncDisposable asyncDisposable)
+        {
+            await asyncDisposable.DisposeAsync().ConfigureAwait(true);
+        }
+        else if (_services is IDisposable disposable)
+        {
+            disposable.Dispose();
         }
     }
 

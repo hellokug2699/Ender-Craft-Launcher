@@ -230,7 +230,9 @@
         <Setter Property="Foreground" Value="{DynamicResource MdOnPrimaryBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource MdPrimaryBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="Padding" Value="18,8" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="Padding" Value="20,9" />
+        <Setter Property="MinHeight" Value="38" />
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="Button">
@@ -252,6 +254,43 @@
                         </Trigger>
                         <Trigger Property="IsKeyboardFocused" Value="True">
                             <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource MdOnSurfaceBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="Bd" Property="Opacity" Value="0.4" />
+                            <Setter Property="Cursor" Value="Arrow" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+    <!-- Material 3 Filled Tonal Button：用于次级主操作与卡片入口，比纯描边更有层次。 -->
+    <Style x:Key="TonalButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+        <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
+        <Setter Property="Foreground" Value="{DynamicResource MdOnPrimaryContainerBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource MdOutlinePrimaryBrush}" />
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="Button">
+                    <Border x:Name="Bd"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="1"
+                            CornerRadius="{DynamicResource MdShapeMedium}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True" TextElement.Foreground="{TemplateBinding Foreground}" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource MdPrimaryGlowBrush}" />
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource MdPrimaryBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource MdSurfaceContainerHighestBrush}" />
+                        </Trigger>
+                        <Trigger Property="IsKeyboardFocused" Value="True">
+                            <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource MdPrimaryBrush}" />
                         </Trigger>
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="Bd" Property="Opacity" Value="0.4" />
@@ -788,11 +827,15 @@
                     <Border x:Name="Bd" Background="Transparent" CornerRadius="{DynamicResource MdShapeMedium}" Padding="12,11">
                         <Grid>
                             <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="3" />
+                                <ColumnDefinition Width="4" />
                                 <ColumnDefinition Width="10" />
                                 <ColumnDefinition Width="*" />
                             </Grid.ColumnDefinitions>
-                            <Border x:Name="ActiveBar" Background="Transparent" CornerRadius="{DynamicResource MdShapeExtraSmall}" />
+                            <Border x:Name="ActiveBar"
+                                    Height="18"
+                                    VerticalAlignment="Center"
+                                    Background="Transparent"
+                                    CornerRadius="{DynamicResource MdShapeFull}" />
                             <ContentPresenter Grid.Column="2" VerticalAlignment="Center" />
                         </Grid>
                     </Border>
@@ -980,16 +1023,17 @@
 
     <Style x:Key="Card" TargetType="Border">
         <Setter Property="Background" Value="{DynamicResource MdSurfaceBrush}" />
-        <Setter Property="BorderBrush" Value="{DynamicResource MdOutlineVariantBrush}" />
+        <Setter Property="BorderBrush" Value="{DynamicResource MdOutlineSubtleBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{DynamicResource MdShapeLarge}" />
-        <Setter Property="Padding" Value="20" />
+        <Setter Property="Padding" Value="22,20" />
     </Style>
 
     <Style x:Key="HeroCard" TargetType="Border" BasedOn="{StaticResource Card}">
         <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
         <Setter Property="BorderBrush" Value="{DynamicResource MdOutlinePrimaryBrush}" />
-        <Setter Property="Padding" Value="24" />
+        <Setter Property="BorderThickness" Value="1.2" />
+        <Setter Property="Padding" Value="24,22" />
     </Style>
 
     <Style x:Key="Badge" TargetType="Border">

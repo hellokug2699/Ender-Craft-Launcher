@@ -7,7 +7,7 @@ using Ecl.Minecraft.Instances;
 namespace Ecl.Minecraft.Mods;
 
 /// <summary>
-/// 光影支持检测结果（Public <c>docs/shader-support/rules.json</c> 的 resultStates）。
+/// 光影支持检测结果状态。
 /// 只有 <see cref="Supported"/> 可以隐藏“缺少光影支持”的提示；其余状态必须如实呈现。
 /// </summary>
 public enum ShaderSupportState
@@ -32,7 +32,7 @@ public sealed record ShaderSupportResult(
 public interface IShaderSupportService
 {
     /// <summary>
-    /// 按 <c>docs/shader-support/</c> 规则检测当前实例是否具备已知的光影包支持。
+    /// 按内置光影兼容规则检测当前实例是否具备已知的光影包支持。
     /// 扫描失败返回错误，由页面显示失败状态，不降级为“支持”。
     /// </summary>
     Task<Result<ShaderSupportResult>> DetectAsync(
@@ -41,7 +41,7 @@ public interface IShaderSupportService
 }
 
 /// <summary>
-/// 光影支持检测（shaders.md §2、Public <c>docs/shader-support/README.md</c>）。
+/// 光影支持检测（按实例版本、加载器与模组元数据判定）。
 /// <para>
 /// 判断依据只有：实例的 Minecraft 版本与加载器、已启用模组的真实元数据（平台、
 /// <c>minecraft</c> 版本范围、必需依赖）、以及实例记录里的 OptiFine 构建。

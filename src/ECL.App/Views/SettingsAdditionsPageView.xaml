@@ -47,7 +47,7 @@
                     <ColumnDefinition Width="84" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="116" />
-                    <ColumnDefinition Width="92" />
+                    <ColumnDefinition Width="128" />
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="8,0">
@@ -83,7 +83,8 @@
                                FontSize="12"
                                TextTrimming="CharacterEllipsis"
                                ToolTip="{Binding IdText}"
-                               Margin="0,2,0,0" />
+                               Margin="0,2,0,0"
+                               Visibility="{Binding ShowIdSubtitle, Converter={StaticResource BoolToVisibility}}" />
                     <!-- 说明行三选一：依赖缺失 / Core API 不兼容 / 目录用途。只占一行，保证行高一致。 -->
                     <TextBlock Text="{Binding Description}"
                                Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
@@ -139,7 +140,7 @@
 
 
                 <!-- 操作列固定两行两列（启用/更新、回滚/移除），窄窗口下也不会被截断。 -->
-                <WrapPanel Grid.Column="3" Orientation="Horizontal" Width="92" VerticalAlignment="Center">
+                <WrapPanel Grid.Column="3" Orientation="Horizontal" Width="128" VerticalAlignment="Center">
                     <Button Content="{Binding ToggleText}"
                             Command="{Binding DataContext.ToggleEnabledCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
                             CommandParameter="{Binding}"
@@ -149,6 +150,11 @@
                             ToolTipService.ShowOnDisabled="True"
                             AutomationProperties.Name="{Binding ToggleText}"
                             AutomationProperties.HelpText="{Binding EnableBlockedReason}" />
+                    <Button Content="{loc:Loc Key=settings.page.additions.action.permissions}"
+                            Command="{Binding DataContext.ShowPermissionsCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                            CommandParameter="{Binding}"
+                            Style="{StaticResource AdditionRowToolButton}"
+                            AutomationProperties.Name="{loc:Loc Key=settings.page.additions.action.permissions}" />
                     <Button Content="{loc:Loc Key=settings.page.additions.action.update}"
                             Command="{Binding DataContext.PlanCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
                             CommandParameter="{Binding IdText}"
@@ -185,7 +191,7 @@
                     <ColumnDefinition Width="70" />
                     <ColumnDefinition Width="130" />
                     <ColumnDefinition Width="140" />
-                    <ColumnDefinition Width="92" />
+                    <ColumnDefinition Width="128" />
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="8,4">
@@ -268,7 +274,7 @@
             <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                 <Button Content="{Binding RefreshText}"
                         Command="{Binding RefreshCommand}"
-                        Style="{StaticResource GhostButton}"
+                        Style="{StaticResource TonalButton}"
                         AutomationProperties.Name="{Binding RefreshText}" />
                 <Button Content="{Binding CheckCatalogText}"
                         Command="{Binding CheckCatalogCommand}"
@@ -387,7 +393,7 @@
                                         <ColumnDefinition Width="84" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="116" />
-                                        <ColumnDefinition Width="92" />
+                                        <ColumnDefinition Width="128" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="{loc:Loc Key=settings.page.additions.installed.column.state}" Style="{StaticResource AdditionTableHeaderText}" Margin="8,0" />
                                     <TextBlock Grid.Column="1" Text="{loc:Loc Key=settings.page.additions.installed.column.name}" Style="{StaticResource AdditionTableHeaderText}" Margin="8,0" />
@@ -474,7 +480,7 @@
                                         <ColumnDefinition Width="70" />
                                         <ColumnDefinition Width="130" />
                                         <ColumnDefinition Width="140" />
-                                        <ColumnDefinition Width="92" />
+                                        <ColumnDefinition Width="128" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="{loc:Loc Key=settings.page.additions.catalog.column.name}" Style="{StaticResource AdditionTableHeaderText}" Margin="8,0" />
                                     <TextBlock Grid.Column="1" Text="{loc:Loc Key=settings.page.additions.catalog.column.version}" Style="{StaticResource AdditionTableHeaderText}" Margin="8,0" />
@@ -502,7 +508,8 @@
             </StackPanel>
 
             <!-- 安装计划预览（两阶段安装的第一步）：条目、大小、依赖、Core API 范围与警告。 -->
-            <Border Style="{StaticResource Card}"
+            <Border Style="{StaticResource HeroCard}"
+                    Padding="20,18"
                     Margin="0,18,0,0"
                     Visibility="{Binding HasPlan, Converter={StaticResource BoolToVisibility}}">
                 <StackPanel>
@@ -615,7 +622,6 @@
                        Margin="0,18,0,10" />
 
             <!-- 权限、沙箱、注册目录与发布者验证的固定边界。 -->
-            <ContentControl Content="{Binding Boundaries}" />
         </StackPanel>
     </ScrollViewer>
 </UserControl>

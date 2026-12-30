@@ -87,7 +87,6 @@ public sealed class ApplicationLifecycleCoordinator : IApplicationLifecycle, IDi
             }
 
             _state = ApplicationLifecycleState.Starting;
-            _stopwatch.Start();
         }
 
         RaiseStateChanged(ApplicationLifecycleState.Starting);
@@ -234,7 +233,8 @@ public sealed class ApplicationLifecycleCoordinator : IApplicationLifecycle, IDi
 
     private async Task<ShutdownReport> ShutdownCoreAsync(CancellationToken externalToken)
     {
-        _stopwatch.Start();
+        // 关闭预算和报告耗时只覆盖关闭过程；应用运行数小时后再退出仍应获得完整预算。
+        _stopwatch.Restart();
         var workReport = new List<BackgroundWorkOutcome>();
         var stepReport = new List<ShutdownStepOutcome>();
         var resourceReport = new List<ResourceDisposalOutcome>();

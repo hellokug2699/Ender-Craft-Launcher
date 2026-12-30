@@ -79,6 +79,8 @@ public sealed class InstalledAdditionRowViewModel(
 
     public string Name { get; } = name;
 
+    public bool ShowIdSubtitle => !string.Equals(Name, IdText, StringComparison.Ordinal);
+
     public string Description { get; } = description;
 
     public bool HasDescription => !string.IsNullOrEmpty(Description);

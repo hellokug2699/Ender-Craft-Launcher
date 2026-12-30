@@ -1,7 +1,7 @@
 # ADR 0053：Additions 能力权限模型与用户授权流程
 
 - Decision: Accepted
-- Implementation: Not Started
+- Implementation: Implemented
 - Date: 2026-11-04
 - Scope: Additions 权限声明、宿主能力授予、安装前用户知情授权、权限撤销与运行时访问控制
 - Related: [ADR 0024：用户授权的自签名代码证书信任](0024-user-authorized-self-signed-code-signing.md)、[ADR 0032：原生功能入口与按需 Additions 扩展体系](0032-native-feature-interfaces-and-optional-additions.md)、[ADR 0045：原生 Instance Engine 架构与能力边界](0045-native-instance-engine-architecture.md)、[ADR 0052：统一弹窗引擎与渐进迁移](0052-unified-dialog-engine-and-incremental-migration.md)
@@ -179,6 +179,17 @@ Instance 文件访问继续遵循 ADR 0045 和 Instance Engine 的所有权、�
 
 ## 修订记录
 
+- 2026-12-27（阶段 1 Profiler 实时后端）：能力目录新增 `ecl.instance.profiler.session`（targets 为 Profiler backend ID 白名单；仅允许启动/停止/查询宿主管理的实时采样会话并分块读取归一化证据，不接受任意 JVM 参数或进程操作）；Manifest Schema targets 描述与打包脚本同步更新。
+
+- 2026-12-27（阶段 1 后续记录）：能力目录新增 `ecl.additions.data.read`（targets 为 Data Addition ID 白名单，由宿主按安装清单校验后只读返回数据文件）；NBT Explorer 声明可选 `ecl.instance.files.write` 用于经实例事务的受控编辑；Manifest Schema targets 规则、打包脚本与自动化测试同步更新。
+
+- 2026-12-26（阶段 0 实施记录）：落地最小授权闭环——宿主能力目录覆盖扩展自身数据读写、声明来源的 HTTPS 网络请求、受管理实例元数据/文件读取/事务写入及脱敏凭据代理、Catalog/包 Manifest 能力声明（含网络目标来源）与一致性校验、逐项安装前授权弹窗与 5 秒阅读缓冲、绑定发布者/版本/权限摘要/目标来源的授权记录（`additions/grants.json`）、撤销/重新授权 UI，以及隔离运行时父进程 Broker 的每次调用授权检查。凭据代理当前仅实现脱敏账户摘要，原始令牌/凭据读取能力不存在；任意网络/实例越权路径、细粒度重新同意流程与 OS 级隔离仍未实现，Implementation 更新为 In Progress。
+
 - 2026-11-07：维护者确认批准本决策；Implementation 保持 Not Started，批准不代表实现完成。
 
 - 2026-11-04：首次提出 Additions 能力权限模型，定义安装前知情授权、能力分层、权限撤销及宿主运行时强制执行边界；Decision 保持 Proposed，等待评审。
+- 2026-12-28（平台基础项）：凭据代理白名单升级为显式操作注册表 `AdditionCredentialOperations.Supported`，新增并登记 `account.summary` 与 `account.list`；每个操作声明说明与参数接受规则，只返回显式脱敏字段（ID/名称/类型/UUID），任何令牌字段不进入结果，未登记操作一律 `additions.credential_operation_denied`。新增凭据白名单与脱敏测试；完整白名单仍按“逐项评审登记”方式扩展，未提供任何返回原始凭据的操作。\n- 2026-12-28（会话日志读取）：能力目录新增 `ecl.instance.log-session.read`（`Read`、可撤销、无 targets；按调用时的 `instanceId + sessionId` 归属、来源类型与会话目录边界校验）；宿主网关仅返回有界窗口、归属/隔离/截断元数据与警告，不返回文件路径。
+
+- 2026-12-28（阶段 2.0 前置契约）：能力目录新增 6 项最小权限能力，为阶段 2 首批准入试点提供受控契约——`ecl.instance.files.stream.read`（Read；按偏移/长度分块读取实例文件，单次 ≤256 KiB、单文件 ≤256 MiB，不返回路径）、`ecl.instance.files.list`（Read；有界列举实例目录 ≤2000 条并如实标注截断）、`ecl.additions.temp-workspace.read` / `ecl.additions.temp-workspace.write`（扩展专属隔离临时工作区 `additions/workspaces/<addition-id>/`；Read 与 Write|Create|Delete 分离；单次 ≤512 KiB、单文件 ≤16 MiB、总量 ≤64 MiB）、`ecl.documents.edit`（Write|Create；仅经 Broker 暴露 Document Service，作用域限 self-data/workspace，拒绝跨扩展会话与任意绝对路径，内容读取仍需作用域读能力）、`ecl.account.appearance.read`（Read；只读账户外观摘要与皮肤 PNG，复用 Core 外观服务，绝不返回令牌）。每次调用由 Broker 复核安装、授权、目标与限额，撤销立即拒绝；未新增任何接受实例外绝对路径、原始凭据或合并读写的能力。
+- 2026-12-29（阶段 2.0 残余前置补全）：能力目录新增 5 项最小权限能力——`ecl.additions.file.import`（Execute；宿主原生文件选择器读取并暂存到扩展工作区 `imports/`，不暴露宿主路径）、`ecl.additions.archive.read`（Read；受控 ZIP 列举与分块读取，强制校验 zip-slip、条目数、实际解压长度与压缩比）、`ecl.instance.files.transaction.write`（Write|Create|Delete；大文件先分块暂存到工作区再经 `IInstanceTransactionService` 校验来源哈希提交/删除，遵守并发锁与恢复边界）、`ecl.events.publish`（Execute；仅发布自身 `addition.<id>.*` 命名空间）与 `ecl.events.subscribe`（Read；`targets` 显式声明获批事件主题前缀）。凭据代理白名单新增脱敏操作 `account.capabilities`（按 ADR 0070 报告账户能力边界，永不输出令牌或认证地址）。
+- 2026-12-30：ECL 0.9.4 完成 Additions 权限声明、知情授权与宿主能力代理控制，状态更新为 `Implemented`。

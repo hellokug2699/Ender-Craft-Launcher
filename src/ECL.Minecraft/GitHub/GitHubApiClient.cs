@@ -365,6 +365,205 @@ public sealed class GitHubApiClient
         }
     }
 
+    public async Task<Result<GitHubViewer>> GetViewerAsync(CancellationToken cancellationToken = default)
+    {
+        var token = await _tokens.GetTokenAsync(cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return Result<GitHubViewer>.Fail("github.auth_required", "需要先连接 GitHub。");
+        }
+
+        var request = new HttpRequestMessage(HttpMethod.Get, BuildUri("user"));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccess)
+        {
+            return Result<GitHubViewer>.Fail(response.Error!);
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(response.Value!.Content);
+            var login = document.RootElement.TryGetProperty("login", out var loginElement) &&
+                        loginElement.ValueKind == JsonValueKind.String
+                ? loginElement.GetString()
+                : null;
+            return string.IsNullOrWhiteSpace(login)
+                ? Result<GitHubViewer>.Fail("github.invalid_response", "GitHub 用户信息响应缺少登录名。")
+                : Result<GitHubViewer>.Ok(new GitHubViewer(login));
+        }
+        catch (JsonException exception)
+        {
+            return Result<GitHubViewer>.Fail("github.invalid_response", "GitHub 用户信息响应无法解析。", exception.Message);
+        }
+    }
+
+    public async Task<Result<GitHubIssue>> UpdateIssueAsync(
+        int issueNumber,
+        string? title,
+        string? body,
+        CancellationToken cancellationToken = default)
+    {
+        if (issueNumber <= 0)
+        {
+            return Result<GitHubIssue>.Fail("github.invalid_issue", "Issue 编号不合法。");
+        }
+
+        if (title is null && body is null)
+        {
+            return Result<GitHubIssue>.Fail("github.invalid_submission", "至少需要提供要修改的标题或正文。");
+        }
+
+        if (title is not null && (string.IsNullOrWhiteSpace(title) || title.Length > MaxTitleLength))
+        {
+            return Result<GitHubIssue>.Fail("github.invalid_submission", $"标题需为 1-{MaxTitleLength} 个字符。");
+        }
+
+        if (body is not null && body.Length > MaxBodyLength)
+        {
+            return Result<GitHubIssue>.Fail("github.invalid_submission", $"正文超过 {MaxBodyLength} 个字符。");
+        }
+
+        var permission = await EnsureCanModifyIssueAsync(issueNumber, cancellationToken).ConfigureAwait(false);
+        if (!permission.IsSuccess)
+        {
+            return Result<GitHubIssue>.Fail(permission.Error!);
+        }
+
+        var token = await _tokens.GetTokenAsync(cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return Result<GitHubIssue>.Fail("github.auth_required", "编辑 Issue 需要先连接 GitHub。");
+        }
+
+        var payload = new Dictionary<string, object?>(StringComparer.Ordinal);
+        if (title is not null)
+        {
+            payload["title"] = title;
+        }
+
+        if (body is not null)
+        {
+            payload["body"] = body;
+        }
+
+        return await PatchIssueAsync(issueNumber, payload, token, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async Task<Result<GitHubIssue>> CloseIssueAsync(int issueNumber, CancellationToken cancellationToken = default)
+    {
+        if (issueNumber <= 0)
+        {
+            return Result<GitHubIssue>.Fail("github.invalid_issue", "Issue 编号不合法。");
+        }
+
+        var permission = await EnsureCanModifyIssueAsync(issueNumber, cancellationToken).ConfigureAwait(false);
+        if (!permission.IsSuccess)
+        {
+            return Result<GitHubIssue>.Fail(permission.Error!);
+        }
+
+        var token = await _tokens.GetTokenAsync(cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return Result<GitHubIssue>.Fail("github.auth_required", "关闭 Issue 需要先连接 GitHub。");
+        }
+
+        return await PatchIssueAsync(
+            issueNumber,
+            new Dictionary<string, object?>(StringComparer.Ordinal) { ["state"] = "closed" },
+            token,
+            cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<Result<GitHubIssue>> EnsureCanModifyIssueAsync(
+        int issueNumber,
+        CancellationToken cancellationToken)
+    {
+        var token = await _tokens.GetTokenAsync(cancellationToken).ConfigureAwait(false);
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return Result<GitHubIssue>.Fail("github.auth_required", "编辑或关闭 Issue 需要先连接 GitHub。");
+        }
+
+        var viewer = await GetViewerAsync(cancellationToken).ConfigureAwait(false);
+        if (!viewer.IsSuccess)
+        {
+            return Result<GitHubIssue>.Fail(viewer.Error!);
+        }
+
+        var request = new HttpRequestMessage(
+            HttpMethod.Get,
+            BuildUri($"repos/{GitHubRepositoryPolicy.Target.Slug}/issues/{issueNumber}"));
+        request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
+        var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccess)
+        {
+            return Result<GitHubIssue>.Fail(response.Error!);
+        }
+
+        GitHubIssue issue;
+        try
+        {
+            var dto = JsonSerializer.Deserialize<IssueDto>(response.Value!.Content, EclJson.Default);
+            if (dto is null)
+            {
+                return Result<GitHubIssue>.Fail("github.invalid_response", "Issue 响应为空。");
+            }
+
+            issue = dto.ToModel();
+        }
+        catch (JsonException exception)
+        {
+            return Result<GitHubIssue>.Fail("github.invalid_response", "Issue 响应无法解析。", exception.Message);
+        }
+
+        if (issue.IsPullRequest)
+        {
+            return Result<GitHubIssue>.Fail("github.invalid_target", "此操作只适用于普通 Issue，不能修改 Pull Request。");
+        }
+
+        var isAuthor = string.Equals(viewer.Value!.Login, issue.AuthorLogin, StringComparison.OrdinalIgnoreCase);
+        var association = issue.AuthorAssociation.ToUpperInvariant();
+        var isMaintainer = association is "OWNER" or "MEMBER" or "COLLABORATOR";
+        if (!isAuthor && !isMaintainer)
+        {
+            return Result<GitHubIssue>.Fail("github.forbidden", "只有 Issue 作者或仓库维护者可以编辑或关闭该 Issue。");
+        }
+
+        return Result<GitHubIssue>.Ok(issue);
+    }
+
+    private async Task<Result<GitHubIssue>> PatchIssueAsync(
+        int issueNumber,
+        Dictionary<string, object?> payload,
+        string token,
+        CancellationToken cancellationToken)
+    {
+        var request = BuildRequest(
+            HttpMethod.Patch,
+            $"repos/{GitHubRepositoryPolicy.Target.Slug}/issues/{issueNumber}",
+            payload,
+            token);
+        var response = await SendAsync(request, cancellationToken).ConfigureAwait(false);
+        if (!response.IsSuccess)
+        {
+            return Result<GitHubIssue>.Fail(response.Error!);
+        }
+
+        try
+        {
+            var issue = JsonSerializer.Deserialize<IssueDto>(response.Value!.Content, EclJson.Default);
+            return issue is null
+                ? Result<GitHubIssue>.Fail("github.invalid_response", "Issue 响应为空。")
+                : Result<GitHubIssue>.Ok(issue.ToModel());
+        }
+        catch (JsonException exception)
+        {
+            return Result<GitHubIssue>.Fail("github.invalid_response", "Issue 响应无法解析。", exception.Message);
+        }
+    }
+
     private async Task<Result<GitHubApiResult<T>>> GetJsonAsync<T>(
         Uri uri,
         string cacheKey,
@@ -617,7 +816,8 @@ public sealed class GitHubApiClient
         [property: JsonPropertyName("created_at")] DateTimeOffset CreatedAt,
         [property: JsonPropertyName("updated_at")] DateTimeOffset UpdatedAt,
         [property: JsonPropertyName("html_url")] string? HtmlUrl,
-        [property: JsonPropertyName("pull_request")] JsonElement? PullRequest)
+        [property: JsonPropertyName("pull_request")] JsonElement? PullRequest,
+        [property: JsonPropertyName("author_association")] string? AuthorAssociation)
     {
         public GitHubIssue ToModel() => new(
             Id,
@@ -629,7 +829,8 @@ public sealed class GitHubApiClient
             CreatedAt,
             UpdatedAt,
             HtmlUrl ?? string.Empty,
-            PullRequest is { ValueKind: not JsonValueKind.Null });
+            PullRequest is { ValueKind: not JsonValueKind.Null },
+            AuthorAssociation ?? string.Empty);
     }
 
     private sealed record CommentDto(

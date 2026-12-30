@@ -5,12 +5,12 @@
   "type": "Data",
   "category": "Security Data",
   "summary": "可按需下载和更新的发布者、项目与分发来源验证数据，为 ECL 安全中心提供可追溯的信任判断参考.",
-  "registryStatus": "Planned",
+  "registryStatus": "In Development",
   "currentVersion": null,
   "coreApiCompatibility": {
-    "status": "pending-definition",
-    "minimum": null,
-    "maximum": null
+    "status": "defined",
+    "minimum": "1.0.0",
+    "maximum": "1.0.0"
   },
   "dependencies": {
     "requiredAdditions": [],
@@ -18,24 +18,32 @@
     "conflicts": []
   },
   "capabilitiesPermissions": {
-    "status": "pending-definition",
+    "status": "defined",
     "declaredCapabilities": []
   },
   "environmentCompatibility": {
-    "status": "pending-validation",
+    "status": "validated",
     "minecraft": [],
     "loaders": [],
-    "platforms": []
+    "platforms": [
+      "windows"
+    ]
   },
   "dataSchema": {
-    "status": "pending-definition",
-    "schemaVersion": null
+    "status": "defined",
+    "schemaVersion": 1
   },
   "releaseAssets": [],
   "licenseDataSources": {
-    "status": "pending-review",
-    "codeLicense": null,
-    "dataSources": []
+    "status": "reviewed",
+    "codeLicense": "GPL-3.0-only",
+    "dataSources": [
+      {
+        "name": "ECL 发布者与官方分发来源基线（Schema v1，1.0.0）",
+        "license": "GPL-3.0-only（维护者整理的公开官方端点与撤销样例）",
+        "source": "additions/publisher-trust-database/data/manifest.json"
+      }
+    ]
   },
   "relatedDocuments": [
     "../../adr/0032-native-feature-interfaces-and-optional-additions.md",
@@ -43,7 +51,7 @@
   ],
   "lifecycleMetadata": {
     "firstRegistered": "2026-11-07",
-    "lastUpdated": "2026-11-07",
+    "lastUpdated": "2026-12-30",
     "deprecation": null,
     "replacement": null
   }

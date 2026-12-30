@@ -21,6 +21,7 @@ public static class AuthServiceCollectionExtensions
         services.AddSingleton<IMicrosoftLoginSessionService>(
             provider => provider.GetRequiredService<MicrosoftAuthenticationService>());
         services.AddSingleton<IAuthlibAuthenticationService, AuthlibAuthenticationService>();
+        services.AddSingleton<IAccountAppearanceService, AccountAppearanceService>();
         return services;
     }
 }

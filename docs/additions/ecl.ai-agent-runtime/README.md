@@ -3,7 +3,7 @@
 - Addition ID: `ecl.ai-agent-runtime`
 - Type: `Feature`
 - Category: AI & Assistance
-- Registry Status: `Proposed`
+- Registry Status: `In Development`
 - Current Version: 尚未发布
 
 ## 概述
@@ -112,14 +112,14 @@ Agent Runtime 必须让模型观察到工具执行和验证的真实结果，并
 - Required Additions：无（Agent Runtime 本身不要求 ECL AI 才能安装）。
 - Consumers：`ecl.ai` 将其作为执行模型工具任务的必需 Addition。
 - Optional Additions：无。
-- Core API Compatibility：待定义。
+- Core API Compatibility：`1.0.0`–`1.0.0`（已在 `manifest.json` 定义）。
 - Capability / Permission：遵循 ADR 0053；具体 Capability ID 和清单待实现评审，不在当前 Manifest 中虚构。
 - 与 ECL AI 的协作必须经过 Core 受控机制，不允许 Addition 间直接访问内部对象或任意 IPC。
 
 ## 兼容性与发布
 
 - AI Provider / Model Compatibility：按实际模型、Provider 和工具调用能力验证，不承诺所有模型均支持相同能力。
-- Core API Compatibility：待定义。
+- Core API Compatibility：`1.0.0`–`1.0.0`（已在 `manifest.json` 定义）。
 - Release Assets：暂无。
 - License / Data Sources：代码许可及可能使用的模型/工具数据来源须在发布前审核。
 
@@ -139,3 +139,4 @@ Agent Runtime 必须让模型观察到工具执行和验证的真实结果，并
 - 2026-11-08：同步 ADR 0062，补充读取先行、读取状态一致性和读取覆盖充分性要求，并明确按需扩展读取范围。
 - 2026-11-08：同步 ADR 0062，补充执行反馈、错误分类、自我修正循环、验证与诚实完成状态要求。
 - 2026-11-08：根据 ADR 0062 的扩展提案更名为 ECL AI Agent Runtime，增加 Target、Plan、Task Scheduler、Change Set/Changes Review 与 Checkpoint/恢复职责。
+- 2026-12-30：ECL 0.9.4 完成扩展源码实现、工具中心原生页面、Manifest 校验与端到端测试；状态保持 `In Development`，待正式发布资产上传与目录签名后升为 `Available`。

@@ -1,0 +1,50 @@
+{
+  "projects": [
+    {
+      "projectId": "P7dR8mSH",
+      "name": "Fabric API",
+      "publisherId": "fabricmc",
+      "platform": "modrinth",
+      "knownHashes": [],
+      "status": "VerifiedReference",
+      "verificationBasis": "Official FabricMC project on Modrinth.",
+      "advisoryNote": null,
+      "reviewedAtUtc": "2026-12-30T00:00:00Z"
+    },
+    {
+      "projectId": "AANobbMI",
+      "name": "Sodium",
+      "publisherId": "modrinth",
+      "platform": "modrinth",
+      "knownHashes": [],
+      "status": "CommunityReviewed",
+      "verificationBasis": "Widely audited open-source rendering optimization mod on Modrinth.",
+      "advisoryNote": null,
+      "reviewedAtUtc": "2026-12-30T00:00:00Z"
+    },
+    {
+      "projectId": "YL57xq9U",
+      "name": "Iris Shaders",
+      "publisherId": "modrinth",
+      "platform": "modrinth",
+      "knownHashes": [],
+      "status": "CommunityReviewed",
+      "verificationBasis": "Open-source Minecraft shader loader on Modrinth.",
+      "advisoryNote": null,
+      "reviewedAtUtc": "2026-12-30T00:00:00Z"
+    },
+    {
+      "projectId": "ecl-sample-revoked-mod",
+      "name": "Sample Revoked Mod Fixture",
+      "publisherId": "example-revoked-mirror",
+      "platform": "unknown",
+      "knownHashes": [
+        "deadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef"
+      ],
+      "status": "Revoked",
+      "verificationBasis": "Built-in revocation verification fixture.",
+      "advisoryNote": "该哈希已标记撤销，仅用于验证撤销拦截与风险提示链路。",
+      "reviewedAtUtc": "2026-12-30T00:00:00Z"
+    }
+  ]
+}

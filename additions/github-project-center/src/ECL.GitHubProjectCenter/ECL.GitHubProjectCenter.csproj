@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Ecl.GitHubProjectCenter</RootNamespace>
+    <AssemblyName>ECL.GitHubProjectCenter</AssemblyName>
+    <Description>Isolated repository-bounded GitHub project center addition module.</Description>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\src\ECL.Additions.Contracts\ECL.Additions.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\..\..\src\ECL.Core\Json\EclJson.cs" Link="Compat\EclJson.cs" />
+    <Compile Include="..\..\..\..\src\ECL.Minecraft\GitHub\GitHubModels.cs" Link="Domain\GitHubModels.cs" />
+    <Compile Include="..\..\..\..\src\ECL.Minecraft\GitHub\GitHubRepositoryPolicy.cs" Link="Domain\GitHubRepositoryPolicy.cs" />
+  </ItemGroup>
+
+</Project>

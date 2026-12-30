@@ -26,7 +26,7 @@
         <StackPanel>
             <TextBlock Text="NBT 浏览器（只读）" Style="{StaticResource TitleText}" FontSize="22" />
             <TextBlock x:Name="FilePathText" Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" FontSize="12" TextTrimming="CharacterEllipsis" Margin="0,5,0,0" />
-            <TextBlock Text="语义定义与安全编辑属于 NBT Explorer Addition；当前只展示原始标签、类型和值，不写回文件。"
+            <TextBlock Text="浏览原始 NBT 标签、类型和值。"
                        Foreground="{DynamicResource MdOnSurfaceVariantBrush}" FontSize="12" Margin="0,5,0,10" TextWrapping="Wrap" />
             <TextBlock Text="{Binding ErrorMessage}"
                        Foreground="{DynamicResource MdErrorBrush}" FontSize="11" Margin="0,0,0,8" TextWrapping="Wrap"

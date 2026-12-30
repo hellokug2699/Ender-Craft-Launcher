@@ -1,7 +1,7 @@
 # ADR 0051：统一安装、更新与恢复架构
 
 - Decision: Accepted
-- Implementation: In Progress
+- Implementation: Implemented
 - Date: 2026-11-04
 - Scope: Windows 安装介质、Installer 与 Bootstrapper 独立交互界面、ECL 自身完整性、更新源解析、版本部署、Repair Mode 与离线恢复
 - Related: [ADR 0050：ECL UI Architecture and Design System Overhaul](0050-ecl-ui-architecture-and-design-system-overhaul.md)、[ADR 0013：分支驱动的版本与发布频道](0013-branch-based-versioning-and-release-channels.md)、[ADR 0024：用户授权的自签名代码证书信任](0024-user-authorized-self-signed-code-signing.md)、[ADR 0025：Installer 首次启动完整性确认向导](0025-installer-first-launch-integrity-confirmation.md)、[ADR 0029：Installer、Bootstrapper 与 Uninstaller 的生命周期边界](0029-installer-bootstrapper-uninstaller-lifecycle.md)、[ADR 0066: Non-Elevated Execution Requirement and Bootstrap Enforcement](0066-non-elevated-execution-requirement-and-bootstrap-enforcement.md)
@@ -247,3 +247,4 @@ ECL 遵循本地优先原则：不上传用户 Minecraft 实例、世界、账�
 
 - 2026-11-04：统一取代 ADR 0016、0017、0034，将首次安装、独立部署、更新源容灾、发布信任、Repair Mode、Recovery Cache、Bootstrapper 自恢复和离线人工恢复纳入同一生命周期架构。
 - 2026-11-04：明确 Installer 与 Bootstrapper 均拥有独立图形化 UI；其视觉语言遵循 ADR 0050，但不依赖 ECL 主窗口或主程序运行时。具体页面行为留待独立 UI 页面规划。
+- 2026-12-30：ECL 0.9.4 完成 Installer、Bootstrapper、Uninstaller、更新检查与恢复机制实现，状态更新为 `Implemented`。

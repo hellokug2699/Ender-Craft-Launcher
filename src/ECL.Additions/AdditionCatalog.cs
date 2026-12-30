@@ -185,6 +185,29 @@ public static class AdditionCatalogParser
             conflicts.Add(conflictId);
         }
 
+        var capabilities = new List<AdditionCapabilityDeclaration>();
+        var seenCapabilities = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var capability in item.Capabilities ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(capability.Id) ||
+                !seenCapabilities.Add(capability.Id) ||
+                !ReleaseVersion.TryParse(capability.Version, out _))
+            {
+                return Result<AdditionEntry>.Fail(
+                    "additions.catalog_capability_invalid",
+                    $"扩展能力声明无效或重复：{id.Value}");
+            }
+
+            capabilities.Add(new AdditionCapabilityDeclaration(
+                capability.Id,
+                capability.Version!,
+                capability.Required,
+                capability.Purpose)
+            {
+                Targets = capability.Targets?.ToArray() ?? [],
+            });
+        }
+
         if (type == AdditionType.Data && item.DataSchemaVersion is null or <= 0)
         {
             return Result<AdditionEntry>.Fail(
@@ -211,7 +234,10 @@ public static class AdditionCatalogParser
             conflicts,
             item.DataSchemaVersion,
             platforms,
-            item.Withdrawn));
+            item.Withdrawn)
+        {
+            Capabilities = capabilities,
+        });
     }
 
     private static EntryDto ToDto(AdditionEntry entry) => new()
@@ -240,6 +266,14 @@ public static class AdditionCatalogParser
         DataSchemaVersion = entry.DataSchemaVersion,
         Platforms = entry.Platforms.ToList(),
         Withdrawn = entry.Withdrawn,
+        Capabilities = entry.Capabilities.Select(capability => new CapabilityDto
+        {
+            Id = capability.Id,
+            Version = capability.Version,
+            Required = capability.Required,
+            Purpose = capability.Purpose,
+            Targets = capability.Targets.Count == 0 ? null : capability.Targets.ToList(),
+        }).ToList(),
     };
 
     private static bool TryParseType(string? value, out AdditionType type)
@@ -295,6 +329,21 @@ public static class AdditionCatalogParser
         public List<string>? Platforms { get; init; }
 
         public bool Withdrawn { get; init; }
+
+        public List<CapabilityDto>? Capabilities { get; init; }
+    }
+
+    private sealed class CapabilityDto
+    {
+        public string? Id { get; init; }
+
+        public string? Version { get; init; }
+
+        public bool Required { get; init; }
+
+        public string? Purpose { get; init; }
+
+        public List<string>? Targets { get; init; }
     }
 
     private sealed class PackageDto
@@ -360,13 +409,22 @@ public static class AdditionPackageManifestParser
             dto.SchemaVersion != AdditionCatalogParser.CurrentSchemaVersion ||
             !AdditionId.TryParse(dto.Id, out var id) ||
             !ReleaseVersion.TryParse(dto.Version, out var version) ||
-            string.IsNullOrWhiteSpace(dto.EntryAssembly) ||
             dto.Files is null ||
             dto.Files.Count == 0)
         {
             return Result<AdditionPackageManifest>.Fail(
                 "additions.package_manifest_invalid",
                 "扩展包清单缺少必要字段或版本不受支持。");
+        }
+
+        var entryAssembly = string.IsNullOrWhiteSpace(dto.EntryAssembly)
+            ? null
+            : dto.EntryAssembly.Replace('\\', '/');
+        if (entryAssembly is null && dto.DataSchemaVersion is null or <= 0)
+        {
+            return Result<AdditionPackageManifest>.Fail(
+                "additions.package_manifest_invalid",
+                "扩展包清单缺少入口程序集，且未声明数据扩展的数据 schema 版本。");
         }
 
         var files = new List<AdditionPackageFile>();
@@ -386,9 +444,10 @@ public static class AdditionPackageManifestParser
             files.Add(new AdditionPackageFile(file.Path!, file.Size, file.Sha256!.ToLowerInvariant()));
         }
 
-        if (!files.Any(file => string.Equals(
+        if (entryAssembly is not null &&
+            !files.Any(file => string.Equals(
                 file.Path.Replace('\\', '/'),
-                dto.EntryAssembly.Replace('\\', '/'),
+                entryAssembly,
                 StringComparison.OrdinalIgnoreCase)))
         {
             return Result<AdditionPackageManifest>.Fail(
@@ -396,13 +455,39 @@ public static class AdditionPackageManifestParser
                 "入口程序集未列在包文件清单中。");
         }
 
+        var capabilities = new List<AdditionCapabilityDeclaration>();
+        var seenCapabilities = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var capability in dto.Capabilities ?? [])
+        {
+            if (string.IsNullOrWhiteSpace(capability.Id) ||
+                !seenCapabilities.Add(capability.Id) ||
+                !ReleaseVersion.TryParse(capability.Version, out _))
+            {
+                return Result<AdditionPackageManifest>.Fail(
+                    "additions.package_capability_invalid",
+                    $"扩展包能力声明无效或重复：{capability.Id}");
+            }
+
+            capabilities.Add(new AdditionCapabilityDeclaration(
+                capability.Id,
+                capability.Version!,
+                capability.Required,
+                capability.Purpose)
+            {
+                Targets = capability.Targets?.ToArray() ?? [],
+            });
+        }
+
         return Result<AdditionPackageManifest>.Ok(new AdditionPackageManifest(
             dto.SchemaVersion,
             id,
             version,
-            dto.EntryAssembly,
+            entryAssembly,
             files,
-            dto.DataSchemaVersion));
+            dto.DataSchemaVersion)
+        {
+            Capabilities = capabilities,
+        });
 
         static bool IsSha256(string? value) =>
             value is { Length: 64 } && value.All(character => Uri.IsHexDigit(character));
@@ -421,6 +506,8 @@ public static class AdditionPackageManifestParser
         public List<PackageFileDto>? Files { get; init; }
 
         public int? DataSchemaVersion { get; init; }
+
+        public List<CapabilityDto>? Capabilities { get; init; }
     }
 
     private sealed class PackageFileDto
@@ -431,6 +518,19 @@ public static class AdditionPackageManifestParser
 
         public string? Sha256 { get; init; }
     }
+
+    private sealed class CapabilityDto
+    {
+        public string? Id { get; init; }
+
+        public string? Version { get; init; }
+
+        public bool Required { get; init; }
+
+        public string? Purpose { get; init; }
+
+        public List<string>? Targets { get; init; }
+    }
 }
 
 /// <summary>官方目录的快照；缓存命中时明确标记可能不是最新状态（ADR 0032 §8）。</summary>
@@ -438,7 +538,11 @@ public sealed record AdditionCatalogSnapshot(
     AdditionCatalog Catalog,
     bool FromCache,
     DateTimeOffset? FetchedAtUtc,
-    IReadOnlyList<string> Warnings);
+    IReadOnlyList<string> Warnings)
+{
+    /// <summary>验证目录签名时使用的可信密钥 ID（发布者身份绑定来源）。</summary>
+    public string? PublisherKeyId { get; init; }
+}
 
 public sealed record AdditionCatalogPayload(string CatalogJson, string SignatureJson);
 

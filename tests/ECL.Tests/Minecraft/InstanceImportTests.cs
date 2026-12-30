@@ -137,7 +137,9 @@ public sealed class InstanceImportTests
     public async Task ImportedInstanceDowngradesFileMismatchToWarning()
     {
         using var environment = new TestEnvironment();
-        await using var provider = environment.CreateServices();
+        // 本用例只验证文件校验降级，不启动真实游戏或独立 LogHost；测试进程退出后不能遗留宿主进程。
+        await using var provider = environment.CreateServices(services =>
+            services.AddSingleton<IProcessLauncher>(new NoOpProcessLauncher()));
         var instances = provider.GetRequiredService<IInstanceService>();
         var accounts = provider.GetRequiredService<Ecl.Auth.IAccountService>();
         CreateVersion(environment.Paths.VersionsDirectory, "Shared", "net.minecraft.client.main.Main", isolated: false);
@@ -154,6 +156,16 @@ public sealed class InstanceImportTests
 
         var fileStep = Assert.Single(report.Steps, step => step.StepId == "files");
         Assert.Equal(LaunchStepStatus.Warning, fileStep.Status);
+    }
+
+    private sealed class NoOpProcessLauncher : IProcessLauncher
+    {
+        public int Start(
+            LaunchCommand command,
+            string workingDirectory,
+            bool showConsole,
+            string instanceId,
+            string? sessionId = null) => 4242;
     }
 
     [Fact]

@@ -10,17 +10,18 @@ public enum StorageGroup
     Backups,
 }
 
-/// <summary>清理风险提示的视觉等级；橙/红都使用页面统一的“谨慎清理”文案。</summary>
+/// <summary>清理建议的语义等级：推荐清理、谨慎清理与受保护（不可清理）。</summary>
 public enum StorageRiskLevel
 {
     None,
+    Recommended,
     Caution,
-    High,
+    Protected,
 }
 
 /// <summary>
-/// 页面上的清理分类。只有可安全重建的缓存、临时文件、日志、崩溃报告、截图、
-/// 服务器资源包缓存与存档文件夹进入本列表；模组、配置、资源包、光影包、数据包、
+/// 页面上的存储分类。日志、崩溃报告、可重建缓存、截图与服务器资源包缓存是受控清理目标；
+/// 存档只展示占用与打开目录，永不由普通清理删除。模组、配置、资源包、光影包、数据包、
 /// 投影、版本文件与基础运行文件只参与磁盘占用统计，不出现在清理列表里。
 /// 顺序即页面顺序。
 /// </summary>
@@ -55,9 +56,9 @@ public sealed record StorageCategorySpec(string Id, StorageGroup Group)
 }
 
 /// <summary>
-/// 一个可呈现在清理列表中的文件或文件夹。大小未知时不写 0；不在白名单中的项
+/// 一个可呈现在存储列表中的文件或文件夹。大小未知时不写 0；不在白名单中的项
 /// 仍可被列出，但 <see cref="CanClean"/> 为 false，执行层会再次拒绝删除。
-/// 存档以世界文件夹为单位列出（<see cref="IsDirectory"/>），不拆分到 .mca 文件。
+/// 存档以世界文件夹为单位只读列出（<see cref="IsDirectory"/>），用于展示与打开目录。
 /// </summary>
 public sealed record StorageFileEntry
 {

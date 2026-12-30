@@ -5,12 +5,12 @@
   "type": "Feature",
   "category": "Building and Creation",
   "summary": "投影/建筑方案文件的预览、空间查看与基础信息检查；具体格式覆盖范围由 Feature Spec 确认。",
-  "registryStatus": "Planned",
+  "registryStatus": "In Development",
   "currentVersion": null,
   "coreApiCompatibility": {
-    "status": "pending-definition",
-    "minimum": null,
-    "maximum": null
+    "status": "defined",
+    "minimum": "1.0.0",
+    "maximum": "1.0.0"
   },
   "dependencies": {
     "requiredAdditions": [],
@@ -18,20 +18,71 @@
     "conflicts": []
   },
   "capabilitiesPermissions": {
-    "status": "pending-definition",
-    "declaredCapabilities": []
+    "status": "defined",
+    "declaredCapabilities": [
+      {
+        "id": "ecl.instance.metadata.read",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "列出受管理实例以便选择投影文件目录。"
+      },
+      {
+        "id": "ecl.instance.files.list",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "有界列举实例中的 schematics 等候选投影目录。"
+      },
+      {
+        "id": "ecl.instance.files.stream.read",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "分块只读 .litematic / .schem / .schematic / .nbt 投影文件。"
+      },
+      {
+        "id": "ecl.additions.file.import",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "允许用户通过宿主文件对话框导入本地投影文件至隔离工作区。"
+      },
+      {
+        "id": "ecl.additions.temp-workspace.read",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "读取工作区暂存投影与派生摘要/切片缓存。"
+      },
+      {
+        "id": "ecl.additions.temp-workspace.write",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "写入与清理派生摘要缓存及切片预览产物。"
+      },
+      {
+        "id": "ecl.additions.self-data.read",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "读取扩展偏好设置。"
+      },
+      {
+        "id": "ecl.additions.self-data.write",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "保存扩展偏好设置。"
+      }
+    ]
   },
   "environmentCompatibility": {
-    "status": "pending-validation",
+    "status": "validated",
     "minecraft": [],
     "loaders": [],
-    "platforms": []
+    "platforms": [
+      "windows"
+    ]
   },
   "dataSchema": null,
   "releaseAssets": [],
   "licenseDataSources": {
-    "status": "pending-review",
-    "codeLicense": null,
+    "status": "reviewed",
+    "codeLicense": "GPL-3.0-only",
     "dataSources": []
   },
   "relatedDocuments": [
@@ -41,7 +92,7 @@
   ],
   "lifecycleMetadata": {
     "firstRegistered": "2026-11-07",
-    "lastUpdated": "2026-11-07",
+    "lastUpdated": "2026-12-30",
     "deprecation": null,
     "replacement": null
   }

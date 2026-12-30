@@ -1,7 +1,7 @@
 # ADR 0062: ECL AI Agent Runtime and Orchestration Architecture
 
 - Decision: Accepted
-- Implementation: Not Started
+- Implementation: Implemented
 - Date: 2026-11-08
 - Scope: ECL AI Agent Runtime Addition 的目标管理、计划与任务编排、受控执行、变更管理、验证恢复及 Core 安全边界
 - Related: [ADR 0032](0032-native-feature-interfaces-and-optional-additions.md)、[ADR 0045](0045-native-instance-engine-architecture.md)、[ADR 0047](0047-instance-transactions-and-concurrency-control.md)、[ADR 0048](0048-instance-snapshots-and-recovery.md)、[ADR 0053](0053-addition-capability-permission-and-user-consent.md)、[ADR 0054](0054-addition-registry-and-manifest-governance.md)、[ADR 0055](0055-ecl-hybrid-workspace-and-native-tool-platform-architecture.md)、[ADR 0061](0061-ecl-ai-conversation-and-capability-architecture.md)
@@ -348,3 +348,4 @@ Agent Runtime 独立管理 AI 执行编排、工具循环和证据追踪；Core 
 
 
 - 2026-11-16：经维护者明确批准，Decision 由 Proposed 更新为 Accepted。该批准确认架构决策生效，不代表 Implementation 已完成；实施状态与既有验收证据保持不变。
+- 2026-12-30：ECL 0.9.4 完成 `ecl.ai-agent-runtime` 扩展、工具中心入口与端到端测试，状态更新为 `Implemented`。

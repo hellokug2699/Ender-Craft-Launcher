@@ -3,6 +3,8 @@
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using Ecl.Configuration.Network;
+using Ecl.Configuration.Settings;
 using Ecl.Minecraft.Network;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
@@ -44,6 +46,88 @@ public sealed class NetworkDiagnosticsTests
         Assert.True(run.IsSuccess, run.Error?.ToString());
         Assert.Equal("proxy", run.Value!.Results[0].Path.Kind);
         Assert.Contains("代理", run.Value.Results[0].Path.DisplayName);
+    }
+
+    [Fact]
+    public async Task ManualProxySettingsSelectCurrentPathAndComparisonRunsBothPaths()
+    {
+        using var environment = new TestEnvironment();
+        using var provider = environment.CreateServices();
+        var settings = provider.GetRequiredService<ISettingsService>();
+        settings.TrySetRaw(ProxySettings.ModeKey, ProxySettings.ManualMode, null, out _);
+        settings.TrySetRaw(ProxySettings.ProtocolKey, "http", null, out _);
+        settings.TrySetRaw(ProxySettings.HostKey, "127.0.0.1", null, out _);
+        settings.TrySetRaw(ProxySettings.PortKey, "7890", null, out _);
+        var pathProvider = new SettingsNetworkPathProvider(settings);
+        var service = new NetworkDiagnosticsService(new FakeProbe(), environment.Paths, pathProvider: pathProvider);
+
+        var current = service.ResolveCurrentPath();
+        Assert.Equal("proxy", current.Kind);
+        Assert.Equal("代理 127.0.0.1", current.DisplayName);
+
+        var comparison = await service.CompareAsync(["mojang"]);
+        Assert.True(comparison.IsSuccess, comparison.Error?.ToString());
+        Assert.Equal("proxy", comparison.Value!.CurrentPath.Kind);
+        Assert.Equal("proxy", comparison.Value.Current.Results[0].Path.Kind);
+        Assert.Equal("direct", comparison.Value.Direct.Results[0].Path.Kind);
+        var pair = Assert.Single(comparison.Value.Targets);
+        Assert.Equal(10, pair.CurrentTotalMilliseconds);
+        Assert.Equal(10, pair.DirectTotalMilliseconds);
+
+        // 对比会分别保存当前路径与直连两次运行，并明确标注路径。
+        var history = await service.ListHistoryAsync();
+        Assert.True(history.IsSuccess);
+        Assert.Equal(2, history.Value!.Count);
+        Assert.Contains(history.Value, run => run.Path.Kind == "proxy");
+        Assert.Contains(history.Value, run => run.Path.IsDirect);
+    }
+
+    [Fact]
+    public async Task DirectCurrentPathDoesNotRunComparison()
+    {
+        using var environment = new TestEnvironment();
+        var service = new NetworkDiagnosticsService(new FakeProbe(), environment.Paths);
+        Assert.True(service.ResolveCurrentPath().IsDirect);
+
+        var comparison = await service.CompareAsync(["mojang"]);
+        Assert.False(comparison.IsSuccess);
+        Assert.Equal("network.compare_same_path", comparison.Error?.Code);
+    }
+
+    [Fact]
+    public void SystemProxyModeIsDistinctFromDirect()
+    {
+        using var environment = new TestEnvironment();
+        using var provider = environment.CreateServices();
+        var settings = provider.GetRequiredService<ISettingsService>();
+        settings.TrySetRaw(ProxySettings.ModeKey, ProxySettings.SystemMode, null, out _);
+
+        var path = new SettingsNetworkPathProvider(settings).ResolveCurrentPath();
+        Assert.Equal("system", path.Kind);
+        Assert.False(path.IsDirect);
+        Assert.Equal("系统代理", path.DisplayName);
+    }
+
+    [Fact]
+    public async Task InvalidManualProxyPathFailsWithoutFallingBackToDirect()
+    {
+        using var environment = new TestEnvironment();
+        using var provider = environment.CreateServices();
+        var settings = provider.GetRequiredService<ISettingsService>();
+        settings.TrySetRaw(ProxySettings.ModeKey, ProxySettings.ManualMode, null, out _);
+        settings.TrySetRaw(ProxySettings.HostKey, "bad host", null, out _);
+
+        var path = new SettingsNetworkPathProvider(settings).ResolveCurrentPath();
+        Assert.Equal("invalid", path.Kind);
+        Assert.False(string.IsNullOrWhiteSpace(path.Detail));
+
+        var result = await new HttpNetworkProbe().ProbeAsync(
+            new NetworkTarget("local", "Local", new Uri("https://example.com/"), "test"),
+            path,
+            new NetworkProbeOptions(TimeSpan.FromSeconds(1)));
+        Assert.False(result.ReachedApplication);
+        Assert.Contains(result.Stages, stage => stage.Stage == "proxy" && stage.Status == NetworkStageStatus.Failed);
+        Assert.DoesNotContain(result.Stages, stage => stage.Stage == "dns" || stage.Stage == "tcp");
     }
 
     [Fact]

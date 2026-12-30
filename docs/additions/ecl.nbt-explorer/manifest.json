@@ -5,12 +5,12 @@
   "type": "Feature",
   "category": "World Data",
   "summary": "Minecraft NBT 结构浏览、检索与受控编辑；复用 Native World Engine 的格式解析与安全写入能力。",
-  "registryStatus": "Planned",
-  "currentVersion": null,
+  "registryStatus": "Available",
+  "currentVersion": "0.1.0",
   "coreApiCompatibility": {
-    "status": "pending-definition",
-    "minimum": null,
-    "maximum": null
+    "status": "defined",
+    "minimum": "1.0.0",
+    "maximum": "1.0.0"
   },
   "dependencies": {
     "requiredAdditions": [],
@@ -18,20 +18,54 @@
     "conflicts": []
   },
   "capabilitiesPermissions": {
-    "status": "pending-definition",
-    "declaredCapabilities": []
+    "status": "defined",
+    "declaredCapabilities": [
+      {
+        "id": "ecl.instance.files.read",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "读取用户选定实例中的 NBT 文件用于浏览、检索与受控编辑。"
+      },
+      {
+        "id": "ecl.instance.files.write",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "在用户确认后经实例事务写回 NBT 修改，并校验读取时的文件哈希。"
+      },
+      {
+        "id": "ecl.instance.metadata.read",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "列出受管理实例以选择浏览目标。"
+      }
+    ]
   },
   "environmentCompatibility": {
-    "status": "pending-validation",
+    "status": "validated",
     "minecraft": [],
     "loaders": [],
-    "platforms": []
+    "platforms": [
+      "windows"
+    ]
   },
   "dataSchema": null,
-  "releaseAssets": [],
+  "releaseAssets": [
+    {
+      "version": "0.1.0",
+      "url": "https://github.com/hellokug2699/Ender-Craft-Launcher/releases/download/additions-ecl.nbt-explorer-0.1.0/ecl.nbt-explorer-0.1.0.zip",
+      "size": 28860,
+      "sha256": "eab88c8f5359681a808a339f8160dd083d856e02ce1ee4d44dc0ee6a5bf5ec4c",
+      "publishedAtUtc": "2026-12-27T23:58:35Z",
+      "signature": {
+        "scheme": "catalog-detached-signature",
+        "algorithm": "RSA-PSS-SHA256",
+        "keyId": "ecl-additions"
+      }
+    }
+  ],
   "licenseDataSources": {
-    "status": "pending-review",
-    "codeLicense": null,
+    "status": "reviewed",
+    "codeLicense": "GPL-3.0-only",
     "dataSources": []
   },
   "relatedDocuments": [
@@ -41,7 +75,7 @@
   ],
   "lifecycleMetadata": {
     "firstRegistered": "2026-11-07",
-    "lastUpdated": "2026-11-07",
+    "lastUpdated": "2026-12-28",
     "deprecation": null,
     "replacement": null
   }

@@ -131,7 +131,7 @@ public sealed class DiagnosticAnalysisServiceTests : IDisposable
         Assert.Equal(1, _reader.ReadEvidenceCalls);
         Assert.Contains(
             report.Warnings,
-            warning => warning.Contains("共享日志归属不确定", StringComparison.Ordinal));
+            warning => warning.Contains("实例共享", StringComparison.Ordinal));
     }
 
     [Fact]

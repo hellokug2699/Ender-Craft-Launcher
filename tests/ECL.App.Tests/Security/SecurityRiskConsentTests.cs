@@ -41,7 +41,8 @@ public sealed class SecurityRiskConsentTests
         Assert.Equal("取消", content.CancelText);
         Assert.Contains(@"mods\evil.jar", content.Message);
         Assert.Contains("可疑", content.Message);
-        Assert.Contains("不会把风险等级改为 Clean", content.Message);
+        Assert.Contains("接受只记录本次启动决定", content.Message);
+        Assert.DoesNotContain("Clean", content.Message, StringComparison.Ordinal);
         Assert.Contains("安全中心", content.Message);
     }
 

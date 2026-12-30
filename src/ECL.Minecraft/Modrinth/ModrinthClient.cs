@@ -64,7 +64,7 @@ public sealed class ModrinthClient : IModrinthClient, IDisposable
         if (!_http.DefaultRequestHeaders.UserAgent.Any())
         {
             _http.DefaultRequestHeaders.UserAgent.ParseAdd(
-                "EnderCraftLauncher/0.8 (+https://github.com/hellokug2699/Ender-Craft-Launcher)");
+                $"EnderCraftLauncher/{BuildInfo.Version} (+https://github.com/hellokug2699/Ender-Craft-Launcher)");
         }
 
         _logger = logger;

@@ -5,12 +5,12 @@
   "type": "Feature",
   "category": "Media Processing",
   "summary": "可选的通用媒体处理引擎，提供图片、音频、视频识别、转换、基础编辑、预览与可视化能力；编辑通过 Core 管理的临时工作区保护源文件。",
-  "registryStatus": "Proposed",
+  "registryStatus": "In Development",
   "currentVersion": null,
   "coreApiCompatibility": {
-    "status": "pending-definition",
-    "minimum": null,
-    "maximum": null
+    "status": "defined",
+    "minimum": "1.0.0",
+    "maximum": "1.0.0"
   },
   "dependencies": {
     "requiredAdditions": [],
@@ -18,23 +18,60 @@
     "conflicts": []
   },
   "capabilitiesPermissions": {
-    "status": "pending-definition",
-    "declaredCapabilities": []
+    "status": "defined",
+    "declaredCapabilities": [
+      {
+        "id": "ecl.additions.temp-workspace.read",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "读取隔离临时工作区中的媒体工作副本与未完成任务。"
+      },
+      {
+        "id": "ecl.additions.temp-workspace.write",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "在隔离临时工作区创建编辑产物与预览缓存，保护源文件不被直接改写。"
+      },
+      {
+        "id": "ecl.additions.file.import",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "允许用户通过宿主文件对话框导入本地媒体到工作区副本。"
+      },
+      {
+        "id": "ecl.additions.file.export",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "将工作区编辑成品导出为新文件，或在用户显式确认且通过指纹校验后安全替换源文件。"
+      }
+    ]
   },
   "environmentCompatibility": {
-    "status": "pending-validation",
+    "status": "validated",
     "formats": {
-      "image": [],
-      "audio": [],
-      "video": []
+      "image": [
+        "bmp",
+        "ppm",
+        "png"
+      ],
+      "audio": [
+        "wav"
+      ],
+      "video": [
+        "mp4",
+        "mkv",
+        "webm"
+      ]
     },
-    "platforms": []
+    "platforms": [
+      "windows"
+    ]
   },
   "dataSchema": null,
   "releaseAssets": [],
   "licenseDataSources": {
-    "status": "pending-review",
-    "codeLicense": null,
+    "status": "reviewed",
+    "codeLicense": "GPL-3.0-only",
     "dataSources": []
   },
   "relatedDocuments": [
@@ -50,7 +87,7 @@
   ],
   "lifecycleMetadata": {
     "firstRegistered": "2026-11-09",
-    "lastUpdated": "2026-11-09",
+    "lastUpdated": "2026-12-30",
     "deprecation": null,
     "replacement": null
   }

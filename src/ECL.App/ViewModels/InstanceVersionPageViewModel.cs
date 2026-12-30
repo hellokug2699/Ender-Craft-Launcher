@@ -50,6 +50,7 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
     private bool _initialized;
     private bool _suppressVersionReload;
     private int _componentGeneration;
+    private CancellationTokenSource? _componentCancellation;
     private int _gameSizeGeneration;
     private int _loaderSizeGeneration;
     private long? _gameDownloadSize;
@@ -100,12 +101,11 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
             localizer.Get("instances.versionType.aprilFools")));
         _selectedVersionType = VersionTypes[0];
 
-        // download-instance-versions.md §6：无、Forge、NeoForge、Fabric、Cleanroom。
+        // Cleanroom 只在选择 Minecraft 1.12.2 时可用；其余版本的加载器选项随版本重建。
         LoaderChoices.Add(new LoaderKindOption(LoaderKinds.Vanilla, localizer.Get("instances.loader.vanilla")));
         LoaderChoices.Add(new LoaderKindOption(LoaderKinds.Forge, localizer.Get("instances.loader.forge")));
         LoaderChoices.Add(new LoaderKindOption(LoaderKinds.NeoForge, localizer.Get("instances.loader.neoforge")));
         LoaderChoices.Add(new LoaderKindOption(LoaderKinds.Fabric, localizer.Get("instances.loader.fabric")));
-        LoaderChoices.Add(new LoaderKindOption(LoaderKinds.Cleanroom, localizer.Get("instances.loader.cleanroom")));
         _selectedLoader = LoaderChoices[0];
 
         GameItem = new DeploymentItemViewModel(
@@ -522,6 +522,8 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
                       string.Equals(version.Value, previous, StringComparison.Ordinal))
                   ?? GameVersions.FirstOrDefault();
 
+            RebuildLoaderChoices();
+
             VersionStatus = GameVersions.Count == 0
                 ? _localizer.Get("instances.version.empty")
                 : string.Empty;
@@ -546,36 +548,45 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
     private async Task ReloadComponentsAsync()
     {
         var generation = ++_componentGeneration;
-        ResetComponentChoices();
-        var loader = SelectedLoader?.Id ?? LoaderKinds.Vanilla;
-        var version = SelectedGameVersion?.Value;
+        var cancellation = new CancellationTokenSource();
+        var previousCancellation = _componentCancellation;
+        _componentCancellation = cancellation;
+        previousCancellation?.Cancel();
 
-        if (string.IsNullOrWhiteSpace(version))
-        {
-            ComponentStatus = _localizer.Get("instances.version.select");
-            return;
-        }
-
-        if (loader == LoaderKinds.Vanilla)
-        {
-            ComponentStatus = string.Empty;
-            return;
-        }
-
-        if (loader == LoaderKinds.Cleanroom &&
-            !string.Equals(version, "1.12.2", StringComparison.OrdinalIgnoreCase))
-        {
-            ComponentStatus = _localizer.Get("instances.loader.cleanroomOnly");
-            return;
-        }
-
-        IsLoadingComponents = true;
-        ComponentStatus = _localizer.Get("instances.components.loading");
+        // 新选择立即接管加载状态；旧请求即使稍后才结束，也不得关闭新请求的进度或恢复其选项。
+        IsLoadingComponents = false;
         try
         {
+            ResetComponentChoices();
+            var loader = SelectedLoader?.Id ?? LoaderKinds.Vanilla;
+            var version = SelectedGameVersion?.Value;
+
+            if (string.IsNullOrWhiteSpace(version))
+            {
+                ComponentStatus = _localizer.Get("instances.version.select");
+                return;
+            }
+
+            if (loader == LoaderKinds.Vanilla)
+            {
+                ComponentStatus = string.Empty;
+                return;
+            }
+
+            if (loader == LoaderKinds.Cleanroom && !SupportsCleanroom(version))
+            {
+                // 正常选择路径不会到达这里：Cleanroom 已从其它版本的选项中移除。
+                ComponentStatus = string.Empty;
+                return;
+            }
+
+            IsLoadingComponents = true;
+            ComponentStatus = _localizer.Get("instances.components.loading");
+            var token = cancellation.Token;
+
             if (loader == LoaderKinds.Fabric)
             {
-                var loaders = await _loaderCatalog.GetFabricLoadersAsync(version).ConfigureAwait(true);
+                var loaders = await _loaderCatalog.GetFabricLoadersAsync(version, token).ConfigureAwait(true);
                 if (!IsCurrent(generation))
                 {
                     return;
@@ -589,7 +600,7 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
 
                 FillLoaderVersions(loaders.Value!);
 
-                var apiVersions = await _loaderCatalog.GetFabricApiVersionsAsync(version).ConfigureAwait(true);
+                var apiVersions = await _loaderCatalog.GetFabricApiVersionsAsync(version, token).ConfigureAwait(true);
                 if (!IsCurrent(generation))
                 {
                     return;
@@ -623,8 +634,8 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
             if (loader is LoaderKinds.Forge or LoaderKinds.NeoForge)
             {
                 var loaders = loader == LoaderKinds.Forge
-                    ? await _loaderCatalog.GetForgeVersionsAsync(version).ConfigureAwait(true)
-                    : await _loaderCatalog.GetNeoForgeVersionsAsync(version).ConfigureAwait(true);
+                    ? await _loaderCatalog.GetForgeVersionsAsync(version, token).ConfigureAwait(true)
+                    : await _loaderCatalog.GetNeoForgeVersionsAsync(version, token).ConfigureAwait(true);
                 if (!IsCurrent(generation))
                 {
                     return;
@@ -640,7 +651,7 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
 
                 if (loader == LoaderKinds.Forge)
                 {
-                    var optiFine = await _loaderCatalog.GetOptiFineVersionsAsync(version).ConfigureAwait(true);
+                    var optiFine = await _loaderCatalog.GetOptiFineVersionsAsync(version, token).ConfigureAwait(true);
                     if (!IsCurrent(generation))
                     {
                         return;
@@ -661,7 +672,7 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
                 return;
             }
 
-            var cleanroom = await _loaderCatalog.GetCleanroomVersionsAsync(version).ConfigureAwait(true);
+            var cleanroom = await _loaderCatalog.GetCleanroomVersionsAsync(version, token).ConfigureAwait(true);
             if (!IsCurrent(generation))
             {
                 return;
@@ -675,7 +686,7 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
 
             FillLoaderVersions(cleanroom.Value!);
 
-            var cleanroomOptiFine = await _loaderCatalog.GetOptiFineVersionsAsync(version).ConfigureAwait(true);
+            var cleanroomOptiFine = await _loaderCatalog.GetOptiFineVersionsAsync(version, token).ConfigureAwait(true);
             if (!IsCurrent(generation))
             {
                 return;
@@ -692,6 +703,10 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
                 ? _localizer.Get("instances.loader.noVersions")
                 : string.Empty;
         }
+        catch (OperationCanceledException) when (cancellation.IsCancellationRequested)
+        {
+            // 新选择已经接替本次刷新，组件状态由新请求负责。
+        }
         catch (Exception exception)
         {
             if (IsCurrent(generation))
@@ -701,14 +716,56 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
         }
         finally
         {
+            cancellation.Dispose();
             if (IsCurrent(generation))
             {
+                if (ReferenceEquals(_componentCancellation, cancellation))
+                {
+                    _componentCancellation = null;
+                }
+
                 IsLoadingComponents = false;
             }
         }
     }
 
     private bool IsCurrent(int generation) => generation == _componentGeneration;
+
+    private static bool SupportsCleanroom(string? gameVersion) =>
+        string.Equals(gameVersion?.Trim(), "1.12.2", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// 按当前游戏版本重建加载器选项：Cleanroom 仅在 Minecraft 1.12.2 下提供，名称不再附带版本限制提示。
+    /// 已选加载器不再可用时回到原版；仍可用时保留原有选择。
+    /// </summary>
+    private void RebuildLoaderChoices()
+    {
+        var cleanroom = LoaderChoices.FirstOrDefault(choice =>
+            string.Equals(choice.Id, LoaderKinds.Cleanroom, StringComparison.Ordinal));
+        if (SupportsCleanroom(SelectedGameVersion?.Value))
+        {
+            if (cleanroom is null)
+            {
+                LoaderChoices.Add(new LoaderKindOption(
+                    LoaderKinds.Cleanroom,
+                    _localizer.Get("instances.loader.cleanroomShort")));
+            }
+        }
+        else if (cleanroom is not null)
+        {
+            LoaderChoices.Remove(cleanroom);
+        }
+
+        if (SelectedLoader is { } current && LoaderChoices.Contains(current))
+        {
+            return;
+        }
+
+        var keep = SelectedLoader?.Id;
+        SelectedLoader = LoaderChoices.FirstOrDefault(choice =>
+                               string.Equals(choice.Id, keep, StringComparison.Ordinal))
+                           ?? LoaderChoices[0];
+    }
 
     private void FillLoaderVersions(IReadOnlyList<LoaderVersionInfo> versions)
     {
@@ -1777,7 +1834,7 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
             return;
         }
 
-        if (loader == LoaderKinds.Cleanroom && !string.Equals(version, "1.12.2", StringComparison.OrdinalIgnoreCase))
+        if (loader == LoaderKinds.Cleanroom && !SupportsCleanroom(version))
         {
             StatusMessage = _localizer.Get("instances.loader.cleanroomOnly");
             return;
@@ -2033,6 +2090,8 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
         try
         {
             SelectedGameVersion = null;
+            RebuildLoaderChoices();
+            SelectedLoader = LoaderChoices[0];
         }
         finally
         {
@@ -2040,7 +2099,6 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
         }
 
         InstanceName = string.Empty;
-        SelectedLoader = LoaderChoices[0];
         ResetComponentChoices();
         ApplyNormalItemSelection();
         PendingSizeRefresh = RefreshDownloadSizesAsync();
@@ -2081,11 +2139,23 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
     partial void OnSelectedGameVersionChanged(VersionChoiceViewModel? value)
     {
         UpdateGameItem();
-        if (_initialized && !_suppressVersionReload)
+        if (!_initialized || _suppressVersionReload)
         {
-            PendingComponentRefresh = ReloadComponentsAsync();
-            PendingSizeRefresh = RefreshDownloadSizesAsync();
+            return;
         }
+
+        _suppressVersionReload = true;
+        try
+        {
+            RebuildLoaderChoices();
+        }
+        finally
+        {
+            _suppressVersionReload = false;
+        }
+
+        PendingComponentRefresh = ReloadComponentsAsync();
+        PendingSizeRefresh = RefreshDownloadSizesAsync();
     }
 
     partial void OnSelectedLoaderChanged(LoaderKindOption? value)
@@ -2094,7 +2164,7 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
         OnPropertyChanged(nameof(ShowOptiFine));
         OnPropertyChanged(nameof(ShowFabricApiRow));
         OnPropertyChanged(nameof(ShowOptiFineRow));
-        if (_initialized)
+        if (_initialized && !_suppressVersionReload)
         {
             PendingComponentRefresh = ReloadComponentsAsync();
             PendingSizeRefresh = RefreshLoaderSizeAsync();

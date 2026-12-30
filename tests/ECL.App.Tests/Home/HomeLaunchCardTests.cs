@@ -124,9 +124,8 @@ public sealed class HomeLaunchCardTests
         var stillLaunchingDuringHost = false;
         var totalDuringLaunch = 0.0;
 
-        host.OnLaunch = (item, _, dryRun, progress) =>
+        host.OnLaunch = (item, _, progress) =>
         {
-            Assert.False(dryRun);
             Assert.True(card.IsLaunching);
             progress!.Report(new LaunchStepProgress
             {
@@ -193,7 +192,7 @@ public sealed class HomeLaunchCardTests
         var card = CreateCard(ui, buffer, store, out var host, "validate");
         var visibleDuringLaunch = true;
 
-        host.OnLaunch = (item, _, _, _) =>
+        host.OnLaunch = (item, _, _) =>
         {
             visibleDuringLaunch = card.ShowErrorLogEntry;
             store.Seed(HomeTestData.Snapshot(item.Model.Id, LaunchAttemptState.Succeeded, "session-new"));
@@ -217,7 +216,7 @@ public sealed class HomeLaunchCardTests
         var paths = HomeTestData.CreatePaths();
         var store = new FakeLaunchStatusStore();
         var card = CreateCard(ui, buffer, store, out var host, "validate");
-        host.OnLaunch = (item, _, _, _) =>
+        host.OnLaunch = (item, _, _) =>
         {
             buffer.Write(LogLevel.Information, "启动步骤开始");
             buffer.Write(LogLevel.Error, "启动失败原因");
@@ -231,54 +230,6 @@ public sealed class HomeLaunchCardTests
         Assert.True(card.HasLogLines);
         Assert.Contains(card.LogLines, line => line.Message == "启动步骤开始" && line.Level == LogLevel.Information);
         Assert.Contains(card.LogLines, line => line.Message == "启动失败原因" && line.Level == LogLevel.Error);
-    }
-
-    [Fact]
-    public async Task PreviewUsesTheHostOperationStateAndDoesNotStartALaunch()
-    {
-        using var ui = new UiThread();
-        using var buffer = new TestAppLogBuffer();
-        var paths = HomeTestData.CreatePaths();
-        var store = new FakeLaunchStatusStore();
-        var card = CreateCard(ui, buffer, store, out var host, "validate");
-        InstanceOperationState? state = null;
-        host.OnLaunch = (_, operation, dryRun, _) =>
-        {
-            Assert.True(dryRun);
-            state = operation;
-            operation.LaunchCommandPreview = "java -Xmx2048M -jar client.jar";
-            return Task.CompletedTask;
-        };
-
-        ui.Invoke(() => card.Bind(HomeTestData.Instance("a", paths)));
-        ui.Invoke(() => card.PreviewCommand.ExecuteAsync(null).GetAwaiter().GetResult());
-
-        Assert.NotNull(state);
-        Assert.True(card.ShowPreview);
-        Assert.Equal("java -Xmx2048M -jar client.jar", card.PreviewText);
-        Assert.False(card.IsLaunching);
-        Assert.Null(store.Get("a"));
-    }
-
-    [Fact]
-    public async Task PreviewFailureExplainsInsteadOfSilentlyShowingNothing()
-    {
-        using var ui = new UiThread();
-        using var buffer = new TestAppLogBuffer();
-        var paths = HomeTestData.CreatePaths();
-        var store = new FakeLaunchStatusStore();
-        var card = CreateCard(ui, buffer, store, out var host, "validate");
-        host.OnLaunch = (_, operation, _, _) =>
-        {
-            operation.LaunchStatus = "未找到版本 1.21.1 的版本文件。";
-            return Task.CompletedTask;
-        };
-
-        ui.Invoke(() => card.Bind(HomeTestData.Instance("a", paths)));
-        ui.Invoke(() => card.PreviewCommand.ExecuteAsync(null).GetAwaiter().GetResult());
-
-        Assert.False(card.ShowPreview);
-        Assert.Contains("未找到版本", card.PreviewNote, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -296,7 +247,7 @@ public sealed class HomeLaunchCardTests
         var card = CreateCard(ui, buffer, store, settings, out var host, "validate");
         string? opened = null;
         ui.Invoke(() => card.OpenLogSession = sessionId => opened = sessionId);
-        host.OnLaunch = (item, _, _, _) =>
+        host.OnLaunch = (item, _, _) =>
         {
             store.Seed(HomeTestData.Snapshot(item.Model.Id, LaunchAttemptState.Failed, "session-9"));
             return Task.CompletedTask;
@@ -313,7 +264,7 @@ public sealed class HomeLaunchCardTests
         var secondCard = CreateCard(ui, secondBuffer, secondStore, out var secondHost, "validate");
         string? secondOpened = null;
         ui.Invoke(() => secondCard.OpenLogSession = sessionId => secondOpened = sessionId);
-        secondHost.OnLaunch = (item, _, _, _) =>
+        secondHost.OnLaunch = (item, _, _) =>
         {
             secondStore.Seed(HomeTestData.Snapshot(item.Model.Id, LaunchAttemptState.Failed, "session-10"));
             return Task.CompletedTask;

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Ecl.AiAgentRuntime</RootNamespace>
+    <AssemblyName>ECL.AiAgentRuntime</AssemblyName>
+    <Description>Isolated ECL AI Agent Runtime addition (ADR 0062): Target/Plan/TaskGraph DAG scheduler, controlled tool registry, Read-Before-Write &amp; baseline conflict checks, ChangeSet review, and Checkpoints.</Description>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\src\ECL.Additions.Contracts\ECL.Additions.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\..\..\src\ECL.Core\Json\EclJson.cs" Link="Compat\EclJson.cs" />
+  </ItemGroup>
+
+</Project>

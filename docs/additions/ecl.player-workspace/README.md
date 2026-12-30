@@ -3,7 +3,7 @@
 - Addition ID: `ecl.player-workspace`
 - Type: `Feature`
 - Category: Productivity & Organization
-- Registry Status: `Proposed`
+- Registry Status: `In Development`
 - Current Version: 尚未发布
 
 ## 概述
@@ -63,14 +63,14 @@ Player Workspace 以一个完整 Addition 提供连贯体验。表格、目标�
 
 - Required Additions：无。
 - Optional Additions：当前未声明。
-- Core API Compatibility：待定义。
+- Core API Compatibility：`1.0.0`–`1.0.0`（已在 `manifest.json` 定义）。
 - Capability / Permission：待实现评审与登记；本条目不授予任何权限。
 - 文件访问、导入导出、附件关联及跨 Addition 数据访问必须遵循 ADR 0053 和宿主资源访问机制。
 
 ## 兼容性与发布
 
 - Minecraft / Loader Compatibility：基本工作空间能力不要求 Minecraft 或 Loader 环境；专用格式适配按实际验证结果声明。
-- Platform Compatibility：待定义与验证。
+- Platform Compatibility：Windows（`manifest.json` 已标记 `validated`）。
 - Release Assets：暂无。
 - License / Data Sources：代码许可、导入格式规范及相关数据来源须在发布前审核。
 - Registry Status 为 Proposed；登记不代表已有可安装包或正式发布承诺。
@@ -87,3 +87,4 @@ Player Workspace 以一个完整 Addition 提供连贯体验。表格、目标�
 ## 修订记录
 
 - 2026-11-08：依据 ADR 0063 建立 ECL Player Workspace 登记条目；状态为 Proposed，尚无正式发布资产，不可安装。
+- 2026-12-30：ECL 0.9.4 完成扩展源码实现、工具中心原生页面、Manifest 校验与端到端测试；状态保持 `In Development`，待正式发布资产上传与目录签名后升为 `Available`。
