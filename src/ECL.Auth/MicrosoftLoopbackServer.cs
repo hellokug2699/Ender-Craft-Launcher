@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using Ecl.Core;
+using Ecl.Core.Auth;
 using Microsoft.Extensions.Logging;
 
 namespace Ecl.Auth;
@@ -138,25 +139,45 @@ internal sealed class HttpListenerLoopbackServer : IMicrosoftLoopbackServer
 
             var request = context.Request;
             var path = request.Url?.AbsolutePath ?? "/";
+            var loopbackHost = RedirectUri.Host;
             if (!string.Equals(request.HttpMethod, "GET", StringComparison.OrdinalIgnoreCase)
                 || !string.Equals(path, "/", StringComparison.Ordinal))
             {
                 // 浏览器会并行请求 favicon 等资源：这类探测必须被忽略，不能终止仍在等待的登录。
-                await WriteResponseAsync(context.Response, 404, "Not Found").ConfigureAwait(false);
+                await WriteResponseAsync(
+                    context.Response,
+                    new OAuthCallbackPageModel(
+                        OAuthCallbackProvider.Microsoft,
+                        OAuthCallbackStatus.NotFound,
+                        404,
+                        LoopbackHost: loopbackHost)).ConfigureAwait(false);
                 continue;
             }
 
             var query = ParseQuery(request.QueryString);
             if (!query.ContainsKey("code") && !query.ContainsKey("error"))
             {
-                await WriteResponseAsync(context.Response, 400, "缺少授权码。").ConfigureAwait(false);
+                await WriteResponseAsync(
+                    context.Response,
+                    new OAuthCallbackPageModel(
+                        OAuthCallbackProvider.Microsoft,
+                        OAuthCallbackStatus.InvalidRequest,
+                        400,
+                        LoopbackHost: loopbackHost)).ConfigureAwait(false);
                 continue;
             }
 
+            var hasError = query.TryGetValue("error", out var errorCode);
+            query.TryGetValue("error_description", out var errorDescription);
             await WriteResponseAsync(
                 context.Response,
-                200,
-                query.ContainsKey("error") ? "登录失败，请返回 ECL 查看错误。" : "登录完成，请返回 ECL。").ConfigureAwait(false);
+                new OAuthCallbackPageModel(
+                    OAuthCallbackProvider.Microsoft,
+                    hasError ? OAuthCallbackStatus.AuthError : OAuthCallbackStatus.Success,
+                    200,
+                    ErrorCode: hasError ? errorCode : null,
+                    ErrorDescription: hasError ? errorDescription : null,
+                    LoopbackHost: loopbackHost)).ConfigureAwait(false);
             return new MicrosoftCallback(request.HttpMethod, path, query);
         }
     }
@@ -225,14 +246,20 @@ internal sealed class HttpListenerLoopbackServer : IMicrosoftLoopbackServer
         return query;
     }
 
-    private static async Task WriteResponseAsync(HttpListenerResponse response, int statusCode, string message)
+    private static async Task WriteResponseAsync(HttpListenerResponse response, OAuthCallbackPageModel model)
     {
         try
         {
-            var bytes = Encoding.UTF8.GetBytes(
-                $"<!doctype html><meta charset=\"utf-8\"><title>ECL</title><p>{WebUtility.HtmlEncode(message)}</p>");
-            response.StatusCode = statusCode;
+            var html = OAuthCallbackPageRenderer.Render(model);
+            var bytes = Encoding.UTF8.GetBytes(html);
+            response.StatusCode = model.HttpStatusCode;
             response.ContentType = "text/html; charset=utf-8";
+            response.Headers["Cache-Control"] = "no-store, no-cache, must-revalidate";
+            response.Headers["Pragma"] = "no-cache";
+            response.Headers["Referrer-Policy"] = "no-referrer";
+            response.Headers["X-Content-Type-Options"] = "nosniff";
+            response.Headers["X-Frame-Options"] = "DENY";
+            response.Headers["Content-Security-Policy"] = OAuthCallbackPageRenderer.ContentSecurityPolicy;
             response.ContentLength64 = bytes.Length;
             await response.OutputStream.WriteAsync(bytes).ConfigureAwait(false);
         }

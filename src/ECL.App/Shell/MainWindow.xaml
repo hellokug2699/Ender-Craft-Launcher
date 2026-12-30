@@ -93,7 +93,12 @@
                     <StackPanel Grid.Column="1"
                                 Orientation="Horizontal"
                                 VerticalAlignment="Center"
-                                Margin="20,0,20,0">
+                                Margin="16,0,20,0">
+                        <Border Width="1"
+                                Height="16"
+                                Background="{DynamicResource MdOutlineSubtleBrush}"
+                                Margin="0,0,14,0"
+                                VerticalAlignment="Center" />
                         <TextBlock Text="{Binding HeaderTitle}"
                                    Style="{StaticResource EmphasisText}"
                                    FontSize="13"

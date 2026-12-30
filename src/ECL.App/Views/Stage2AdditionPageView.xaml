@@ -31,27 +31,43 @@
                            Margin="0,6,0,0" />
 
                 <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
-                        BorderBrush="{DynamicResource MdOutlineVariantBrush}"
+                        BorderBrush="{DynamicResource MdOutlineSubtleBrush}"
                         BorderThickness="1"
-                        CornerRadius="{StaticResource MdShapeSmall}"
-                        Padding="10,8"
-                        Margin="0,8,0,0">
-                    <TextBlock Text="{Binding BoundaryNotice}"
-                               FontSize="11"
-                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
-                               TextWrapping="Wrap" />
+                        CornerRadius="{StaticResource MdShapeMedium}"
+                        ClipToBounds="True"
+                        Margin="0,10,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="3" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Background="{DynamicResource MdPrimaryBrush}" />
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding BoundaryNotice}"
+                                   FontSize="12"
+                                   LineHeight="19"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                   TextWrapping="Wrap"
+                                   Padding="12,9" />
+                    </Grid>
                 </Border>
 
-                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                    <TextBlock Text="{Binding AvailabilityText}"
-                               FontSize="12"
-                               Style="{StaticResource EmphasisText}"
-                               VerticalAlignment="Center"
-                               TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                    <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                            BorderBrush="{DynamicResource MdOutlineSubtleBrush}"
+                            BorderThickness="1"
+                            CornerRadius="{StaticResource MdShapeFull}"
+                            Padding="12,5"
+                            VerticalAlignment="Center">
+                        <TextBlock Text="{Binding AvailabilityText}"
+                                   FontSize="12"
+                                   Style="{StaticResource EmphasisText}"
+                                   TextWrapping="Wrap" />
+                    </Border>
                     <Button Content="{loc:Loc Key=tools.additions.openManagement}"
                             Command="{Binding OpenManagementCommand}"
-                            Style="{StaticResource GhostButton}"
-                            Margin="12,0,0,0"
+                            Style="{StaticResource TonalButton}"
+                            Margin="10,0,0,0"
                             Visibility="{Binding ShowInstallHint, Converter={StaticResource BoolToVisibility}}" />
                     <Button Content="{loc:Loc Key=common.refresh}"
                             Command="{Binding RefreshStateCommand}"
@@ -241,8 +257,19 @@
                             <Button Content="{Binding Label}"
                                     Command="{Binding Command}"
                                     IsEnabled="{Binding DataContext.IsReady, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
-                                    Style="{StaticResource GhostButton}"
-                                    Margin="0,0,8,6" />
+                                    Margin="0,0,8,6">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsPrimary}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource MdOutlinePrimaryBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource MdOnPrimaryContainerBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
                         </DataTemplate>
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
