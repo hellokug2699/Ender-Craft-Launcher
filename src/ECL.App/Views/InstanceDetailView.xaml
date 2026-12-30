@@ -54,19 +54,26 @@
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
 
-                <StackPanel Margin="2,0,0,14">
-                    <TextBlock Text="{Binding InstanceName}"
-                               Style="{StaticResource EmphasisText}"
-                               FontSize="14"
-                               TextTrimming="CharacterEllipsis"
-                               ToolTip="{Binding InstanceName}" />
-                    <TextBlock Text="{Binding InstanceMeta}"
-                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
-                               FontSize="11"
-                               Margin="0,3,0,0"
-                               TextTrimming="CharacterEllipsis"
-                               ToolTip="{Binding InstanceMeta}" />
-                </StackPanel>
+                <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                        BorderBrush="{DynamicResource MdOutlineVariantBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{StaticResource MdShapeSmall}"
+                        Padding="10,9"
+                        Margin="0,0,0,12">
+                    <StackPanel>
+                        <TextBlock Text="{Binding InstanceName}"
+                                   Style="{StaticResource EmphasisText}"
+                                   FontSize="14"
+                                   TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding InstanceName}" />
+                        <TextBlock Text="{Binding InstanceMeta}"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                   FontSize="11"
+                                   Margin="0,3,0,0"
+                                   TextTrimming="CharacterEllipsis"
+                                   ToolTip="{Binding InstanceMeta}" />
+                    </StackPanel>
+                </Border>
 
                 <ListBox Grid.Row="1"
                          ItemsSource="{Binding Navigation.ItemsView}"

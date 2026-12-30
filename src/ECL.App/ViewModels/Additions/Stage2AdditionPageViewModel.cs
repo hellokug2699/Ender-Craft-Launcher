@@ -1,0 +1,1075 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+using System.Collections.ObjectModel;
+using System.Text.Json;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Ecl.Additions;
+using Ecl.App.Services;
+using Ecl.Core.Json;
+using Ecl.Core.Localization;
+using Ecl.Minecraft.Instances;
+using Ecl.Minecraft.Java;
+
+namespace Ecl.App.ViewModels;
+
+/// <summary>工具中心阶段 2 扩展页面的单个动作按钮描述。</summary>
+public sealed record Stage2PageAction(string Label, IRelayCommand Command, bool IsPrimary = false);
+
+/// <summary>ABA（Audio Bridge Agent）安装下拉选项，带自动推荐标记与字节码兼容性元数据。</summary>
+public sealed record AbaVariantOption(
+    AudioBridgeVariant Variant,
+    bool IsRecommended,
+    bool IsJavaCompatible,
+    string DisplayLabel,
+    string Reason)
+{
+    public override string ToString() => DisplayLabel;
+}
+
+/// <summary>
+/// 阶段 2 扩展原生入口页公共基类（ADR 0032 / 0053 / 0055）：
+/// 统一读取安装/启用/必需能力状态，未就绪时绝不激活隔离运行时并提供「打开扩展管理」入口；
+/// 就绪后通过 <see cref="IAdditionFeatureService"/> 调度隔离命令并将 Native UI v1.1/v1.2 文档渲染到真实 WPF 宿主。
+/// </summary>
+public abstract partial class Stage2AdditionPageViewModel : ObservableObject
+{
+    private readonly IAdditionFeatureService _additions;
+    private readonly IInstanceService? _instances;
+    private readonly ILocalizer _localizer;
+
+    protected Stage2AdditionPageViewModel(
+        AdditionId additionId,
+        string heading,
+        string subtitle,
+        string boundaryNotice,
+        IAdditionFeatureService additions,
+        ILocalizer localizer,
+        IInstanceService? instances = null)
+    {
+        AdditionId = additionId;
+        Heading = heading;
+        Subtitle = subtitle;
+        BoundaryNotice = boundaryNotice;
+        _additions = additions;
+        _localizer = localizer;
+        _instances = instances;
+        NativeUi = new NativeUiHostViewModel(additions, localizer);
+        _availabilityText = localizer.Get("tools.additions.status.loading");
+    }
+
+    public AdditionId AdditionId { get; }
+
+    public string Heading { get; }
+
+    public string Subtitle { get; }
+
+    public string BoundaryNotice { get; }
+
+    public NativeUiHostViewModel NativeUi { get; }
+
+    public ObservableCollection<InstanceChoice> Instances { get; } = [];
+
+    public ObservableCollection<Stage2PageAction> Actions { get; } = [];
+
+    public Action? OpenAdditionsManagement { get; set; }
+
+    public virtual bool UsesInstancePicker => _instances is not null;
+
+    public virtual bool ShowPrimaryInput => false;
+
+    public virtual string PrimaryInputLabel => string.Empty;
+
+    public virtual bool ShowSecondaryInput => false;
+
+    public virtual string SecondaryInputLabel => string.Empty;
+
+    public virtual bool ShowCoreAudioBar => false;
+
+    public virtual bool ShowAbaRecommendationPanel => false;
+
+    [ObservableProperty]
+    private InstanceChoice? _selectedInstance;
+
+    partial void OnSelectedInstanceChanged(InstanceChoice? value) => OnTargetInstanceChanged(value);
+
+    protected virtual void OnTargetInstanceChanged(InstanceChoice? value)
+    {
+    }
+
+    [ObservableProperty]
+    private string _primaryInput = string.Empty;
+
+    [ObservableProperty]
+    private string _secondaryInput = string.Empty;
+
+    [ObservableProperty]
+    private bool _isReady;
+
+    [ObservableProperty]
+    private bool _showInstallHint;
+
+    [ObservableProperty]
+    private bool _isBusy;
+
+    [ObservableProperty]
+    private string _availabilityText;
+
+    [ObservableProperty]
+    private string _versionText = string.Empty;
+
+    [ObservableProperty]
+    private string _status = string.Empty;
+
+    [ObservableProperty]
+    private string _resultSummary = string.Empty;
+
+    [ObservableProperty]
+    private bool _hasNativeUiPreview;
+
+    [ObservableProperty]
+    private string _coreAudioStatus = string.Empty;
+
+    public virtual async Task ActivateAsync()
+    {
+        if (UsesInstancePicker && _instances is not null)
+        {
+            var loaded = await AdditionPageAccess.LoadInstancesAsync(_instances).ConfigureAwait(true);
+            if (loaded.IsSuccess)
+            {
+                var currentId = SelectedInstance?.Id;
+                Instances.Clear();
+                foreach (var item in loaded.Value!)
+                {
+                    Instances.Add(item);
+                }
+
+                SelectedInstance = Instances.FirstOrDefault(i => i.Id == currentId) ?? Instances.FirstOrDefault();
+            }
+        }
+
+        await RefreshStateAsync().ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    protected async Task RefreshStateAsync()
+    {
+        var state = await AdditionPageAccess.GetStateAsync(_additions, AdditionId).ConfigureAwait(true);
+        if (!state.IsSuccess)
+        {
+            IsReady = false;
+            ShowInstallHint = true;
+            VersionText = string.Empty;
+            AvailabilityText = _localizer.Get("tools.additions.status.corrupt");
+            Status = state.Error!.Message;
+            return;
+        }
+
+        var value = state.Value!;
+        IsReady = value.IsReady;
+        ShowInstallHint = !value.IsReady;
+        VersionText = string.IsNullOrWhiteSpace(value.Version) ? string.Empty : $"v{value.Version}";
+        AvailabilityText = AdditionAvailabilityText.Describe(value, _localizer);
+        if (value.IsReady && string.IsNullOrWhiteSpace(Status))
+        {
+            Status = _localizer.Get("tools.stage2.readyHint");
+        }
+    }
+
+    [RelayCommand]
+    private void OpenManagement() => OpenAdditionsManagement?.Invoke();
+
+    [RelayCommand]
+    protected async Task LoadNativeUiAsync()
+    {
+        if (!IsReady)
+        {
+            Status = AvailabilityText;
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            await NativeUi.LoadAsync(AdditionId, "native-ui").ConfigureAwait(true);
+            HasNativeUiPreview = NativeUi.HasContent;
+            Status = NativeUi.Status;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    protected async Task<string?> ExecuteAdditionCommandAsync(
+        string command,
+        object? payloadObject = null,
+        string? nativeUiPropertyName = "nativeUiDocument")
+    {
+        if (!IsReady)
+        {
+            Status = AvailabilityText;
+            return null;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var payload = payloadObject is null ? null : JsonSerializer.Serialize(payloadObject, EclJson.Default);
+            var result = await _additions.ExecuteCommandAsync(AdditionId, command, payload).ConfigureAwait(true);
+            if (!result.IsSuccess)
+            {
+                Status = $"{result.Error!.Code}: {result.Error.Message}";
+                return null;
+            }
+
+            var raw = result.Value ?? string.Empty;
+            ResultSummary = FormatReadableJson(raw);
+            Status = _localizer.Get("additions.native_ui.actionCompleted", command);
+
+            if (!string.IsNullOrWhiteSpace(nativeUiPropertyName) && !string.IsNullOrWhiteSpace(raw))
+            {
+                TryLoadEmbeddedNativeUi(raw, nativeUiPropertyName);
+            }
+
+            return raw;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private void TryLoadEmbeddedNativeUi(string json, string propertyName)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind == JsonValueKind.Object &&
+                doc.RootElement.TryGetProperty(propertyName, out var uiNode) &&
+                uiNode.ValueKind == JsonValueKind.Object)
+            {
+                var validated = NativeUiValidator.Validate(uiNode.GetRawText());
+                if (validated.IsSuccess)
+                {
+                    NativeUi.ApplyDocument(AdditionId, validated.Value!);
+                    HasNativeUiPreview = NativeUi.HasContent;
+                }
+            }
+        }
+        catch (JsonException)
+        {
+        }
+    }
+
+    private static readonly JsonSerializerOptions PrettyJsonOptions = new() { WriteIndented = true };
+
+    private static string FormatReadableJson(string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return string.Empty;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(raw);
+            var pretty = JsonSerializer.Serialize(doc.RootElement, PrettyJsonOptions);
+            return pretty.Length <= 8000 ? pretty : pretty[..8000] + "\n…（已截断展示）";
+        }
+        catch (JsonException)
+        {
+            return raw.Length <= 8000 ? raw : raw[..8000] + "…";
+        }
+    }
+}
+
+public sealed partial class WorldRegionSelectorPageViewModel : Stage2AdditionPageViewModel
+{
+    public static readonly AdditionId Id = AdditionId.Parse("ecl.world-region-selector");
+
+    public WorldRegionSelectorPageViewModel(
+        IInstanceService instances,
+        IAdditionFeatureService additions,
+        ILocalizer localizer)
+        : base(
+            Id,
+            localizer.Get("tools.entry.world-region-selector.title"),
+            localizer.Get("tools.entry.world-region-selector.description"),
+            localizer.Get("tools.entry.world-region-selector.boundary"),
+            additions,
+            localizer,
+            instances)
+    {
+        PrimaryInput = "New World";
+        SecondaryInput = "overworld";
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.world.listWorlds"), ListWorldsCommand, true));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.world.scanRegions"), ScanRegionsCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.world.renderMap"), RenderMapCommand));
+    }
+
+    public override bool ShowPrimaryInput => true;
+
+    public override string PrimaryInputLabel => "世界目录名（saves/<world>）";
+
+    public override bool ShowSecondaryInput => true;
+
+    public override string SecondaryInputLabel => "维度（overworld / the_nether / the_end）";
+
+    [RelayCommand]
+    private async Task ListWorldsAsync()
+    {
+        if (SelectedInstance is null)
+        {
+            Status = "请先选择一个受管理实例。";
+            return;
+        }
+
+        await ExecuteAdditionCommandAsync("worlds.list", new { instanceId = SelectedInstance.Id }, null).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task ScanRegionsAsync()
+    {
+        if (SelectedInstance is null)
+        {
+            Status = "请先选择一个受管理实例。";
+            return;
+        }
+
+        await ExecuteAdditionCommandAsync(
+            "regions.scan",
+            new { instanceId = SelectedInstance.Id, worldId = PrimaryInput, dimensionKey = SecondaryInput },
+            null).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task RenderMapAsync()
+    {
+        if (SelectedInstance is null)
+        {
+            Status = "请先选择一个受管理实例。";
+            return;
+        }
+
+        await ExecuteAdditionCommandAsync(
+            "preview.render",
+            new { instanceId = SelectedInstance.Id, worldId = PrimaryInput, dimensionKey = SecondaryInput }).ConfigureAwait(true);
+    }
+}
+
+public sealed partial class SchematicPreviewPageViewModel : Stage2AdditionPageViewModel
+{
+    public static readonly AdditionId Id = AdditionId.Parse("ecl.schematic-preview");
+    private string? _lastDocumentId;
+
+    public SchematicPreviewPageViewModel(
+        IInstanceService instances,
+        IAdditionFeatureService additions,
+        ILocalizer localizer)
+        : base(
+            Id,
+            localizer.Get("tools.entry.schematic-preview.title"),
+            localizer.Get("tools.entry.schematic-preview.description"),
+            localizer.Get("tools.entry.schematic-preview.boundary"),
+            additions,
+            localizer,
+            instances)
+    {
+        PrimaryInput = "schematics";
+        SecondaryInput = "0";
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.schematic.discover"), DiscoverCommand, true));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.schematic.inspect"), InspectCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.schematic.importLocal"), ImportLocalCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.schematic.voxel3d"), RenderVoxel3DCommand));
+    }
+
+    public override bool ShowPrimaryInput => true;
+
+    public override string PrimaryInputLabel => "实例相对路径（目录或 .litematic/.schem/.schematic/.nbt）";
+
+    public override bool ShowSecondaryInput => true;
+
+    public override string SecondaryInputLabel => "Y 切片层索引（0 基）";
+
+    [RelayCommand]
+    private async Task DiscoverAsync()
+    {
+        if (SelectedInstance is null)
+        {
+            Status = "请先选择一个受管理实例。";
+            return;
+        }
+
+        await ExecuteAdditionCommandAsync(
+            "discover",
+            new { instanceId = SelectedInstance.Id, relativeDirectory = PrimaryInput },
+            null).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task InspectAsync()
+    {
+        if (SelectedInstance is null)
+        {
+            Status = "请先选择一个受管理实例。";
+            return;
+        }
+
+        var raw = await ExecuteAdditionCommandAsync(
+            "inspect",
+            new { instanceId = SelectedInstance.Id, relativePath = PrimaryInput, sourceScope = "instance" },
+            null).ConfigureAwait(true);
+        if (!string.IsNullOrWhiteSpace(raw))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(raw);
+                if (doc.RootElement.TryGetProperty("documentId", out var did))
+                {
+                    _lastDocumentId = did.GetString();
+                }
+            }
+            catch (JsonException)
+            {
+            }
+        }
+    }
+
+    [RelayCommand]
+    private async Task ImportLocalAsync() =>
+        await ExecuteAdditionCommandAsync("import-local", null, null).ConfigureAwait(true);
+
+    [RelayCommand]
+    private async Task RenderVoxel3DAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_lastDocumentId))
+        {
+            Status = "请先执行「检查结构」加载投影文件。";
+            return;
+        }
+
+        await ExecuteAdditionCommandAsync("voxel3d", new { documentId = _lastDocumentId }).ConfigureAwait(true);
+    }
+}
+
+public sealed partial class ResourcePackStudioPageViewModel : Stage2AdditionPageViewModel
+{
+    public static readonly AdditionId Id = AdditionId.Parse("ecl.resource-pack-studio");
+
+    public ResourcePackStudioPageViewModel(
+        IInstanceService instances,
+        IAdditionFeatureService additions,
+        ILocalizer localizer)
+        : base(
+            Id,
+            localizer.Get("tools.entry.resource-pack-studio.title"),
+            localizer.Get("tools.entry.resource-pack-studio.description"),
+            localizer.Get("tools.entry.resource-pack-studio.boundary"),
+            additions,
+            localizer,
+            instances)
+    {
+        PrimaryInput = "resourcepacks/pack.zip";
+        SecondaryInput = "assets/minecraft/blockstates/redstone_wire.json";
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.rp.open"), OpenPackCommand, true));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.rp.import"), ImportPackCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.rp.blockstate"), InspectBlockStateCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.rp.diagnose"), DiagnosePackCommand));
+    }
+
+    public override bool ShowPrimaryInput => true;
+
+    public override string PrimaryInputLabel => "资源包 ZIP 相对路径（实例内或工作区 imports/）";
+
+    public override bool ShowSecondaryInput => true;
+
+    public override string SecondaryInputLabel => "包内条目路径（材质/模型/blockstates）";
+
+    [RelayCommand]
+    private async Task ImportPackAsync() =>
+        await ExecuteAdditionCommandAsync("pack.import", null, null).ConfigureAwait(true);
+
+    [RelayCommand]
+    private async Task OpenPackAsync() =>
+        await ExecuteAdditionCommandAsync(
+            "pack.open",
+            new { sourceScope = PrimaryInput.StartsWith("imports/", StringComparison.OrdinalIgnoreCase) ? "workspace" : "instance", instanceId = SelectedInstance?.Id, relativePath = PrimaryInput },
+            null).ConfigureAwait(true);
+
+    [RelayCommand]
+    private async Task InspectBlockStateAsync() =>
+        await ExecuteAdditionCommandAsync(
+            "pack.inspect-blockstate",
+            new { sourceScope = PrimaryInput.StartsWith("imports/", StringComparison.OrdinalIgnoreCase) ? "workspace" : "instance", instanceId = SelectedInstance?.Id, relativePath = PrimaryInput, entryPath = SecondaryInput },
+            null).ConfigureAwait(true);
+
+    [RelayCommand]
+    private async Task DiagnosePackAsync() =>
+        await ExecuteAdditionCommandAsync(
+            "pack.diagnostics",
+            new { sourceScope = PrimaryInput.StartsWith("imports/", StringComparison.OrdinalIgnoreCase) ? "workspace" : "instance", instanceId = SelectedInstance?.Id, relativePath = PrimaryInput },
+            null).ConfigureAwait(true);
+}
+
+public sealed partial class AppearanceEnhancePageViewModel : Stage2AdditionPageViewModel
+{
+    public static readonly AdditionId Id = AdditionId.Parse("ecl.appearance-enhance");
+
+    public AppearanceEnhancePageViewModel(
+        IAdditionFeatureService additions,
+        ILocalizer localizer)
+        : base(
+            Id,
+            localizer.Get("tools.entry.appearance-enhance.title"),
+            localizer.Get("tools.entry.appearance-enhance.description"),
+            localizer.Get("tools.entry.appearance-enhance.boundary"),
+            additions,
+            localizer)
+    {
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.appearance.read"), ReadAppearanceCommand, true));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.appearance.listWardrobe"), ListWardrobeCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.appearance.importSkin"), ImportSkinCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.appearance.recover"), RecoverDraftsCommand));
+    }
+
+    [RelayCommand]
+    private async Task ReadAppearanceAsync() =>
+        await ExecuteAdditionCommandAsync("appearance.read", new { accountId = (string?)null }).ConfigureAwait(true);
+
+    [RelayCommand]
+    private async Task ListWardrobeAsync() =>
+        await ExecuteAdditionCommandAsync("wardrobe.list", new { }, null).ConfigureAwait(true);
+
+    [RelayCommand]
+    private async Task ImportSkinAsync() =>
+        await ExecuteAdditionCommandAsync("wardrobe.import", new { }, null).ConfigureAwait(true);
+
+    [RelayCommand]
+    private async Task RecoverDraftsAsync() =>
+        await ExecuteAdditionCommandAsync("wardrobe.recover", null, null).ConfigureAwait(true);
+}
+
+public sealed partial class MapArtStudioPageViewModel : Stage2AdditionPageViewModel
+{
+    public static readonly AdditionId Id = AdditionId.Parse("ecl.map-art-studio");
+
+    public MapArtStudioPageViewModel(
+        IAdditionFeatureService additions,
+        ILocalizer localizer)
+        : base(
+            Id,
+            localizer.Get("tools.entry.map-art-studio.title"),
+            localizer.Get("tools.entry.map-art-studio.description"),
+            localizer.Get("tools.entry.map-art-studio.boundary"),
+            additions,
+            localizer)
+    {
+        PrimaryInput = "2x2";
+        SecondaryInput = "adaptive";
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.mapart.render"), CreateAndRenderCommand, true));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.mapart.importImage"), ImportImageCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.mapart.analyzeSizes"), AnalyzeSizesCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.mapart.materials"), AnalyzeMaterialsCommand));
+    }
+
+    public override bool ShowPrimaryInput => true;
+
+    public override string PrimaryInputLabel => "地图拼接网格（例如 1x1、2x2、3x2）";
+
+    public override bool ShowSecondaryInput => true;
+
+    public override string SecondaryInputLabel => "颜色映射策略（direct / dithered / adaptive）";
+
+    [RelayCommand]
+    private async Task CreateAndRenderAsync()
+    {
+        var (cols, rows) = ParseGrid(PrimaryInput);
+        await ExecuteAdditionCommandAsync(
+            "canvas.create",
+            new { name = "Map Art Canvas", mapColumns = cols, mapRows = rows, zoomLevel = 0, mappingMode = SecondaryInput, staircased3D = false },
+            null).ConfigureAwait(true);
+        await ExecuteAdditionCommandAsync("render.map", null).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task ImportImageAsync()
+    {
+        var (cols, rows) = ParseGrid(PrimaryInput);
+        await ExecuteAdditionCommandAsync(
+            "import.image",
+            new { mapColumns = cols, mapRows = rows, mappingMode = SecondaryInput },
+            null).ConfigureAwait(true);
+        await ExecuteAdditionCommandAsync("render.map", null).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task AnalyzeSizesAsync() =>
+        await ExecuteAdditionCommandAsync("analyze.sizes", new { mappingMode = SecondaryInput, zoomLevel = 0 }, null).ConfigureAwait(true);
+
+    [RelayCommand]
+    private async Task AnalyzeMaterialsAsync() =>
+        await ExecuteAdditionCommandAsync("materials.analyze", null, null).ConfigureAwait(true);
+
+    private static (int Cols, int Rows) ParseGrid(string raw)
+    {
+        var parts = (raw ?? "1x1").ToLowerInvariant().Split('x', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length == 2 && int.TryParse(parts[0], out var c) && int.TryParse(parts[1], out var r))
+        {
+            return (Math.Clamp(c, 1, 8), Math.Clamp(r, 1, 8));
+        }
+
+        return (1, 1);
+    }
+}
+
+public sealed partial class MusicPlayerPageViewModel : Stage2AdditionPageViewModel
+{
+    public static readonly AdditionId Id = AdditionId.Parse("ecl.music-player");
+    private readonly IInstanceService _instanceService;
+    private readonly ICoreAudioPlaybackService _audio;
+    private readonly IJavaSelectionService? _javaSelection;
+    private readonly Dictionary<string, GameInstance> _instanceMap = new(StringComparer.Ordinal);
+    private IReadOnlyList<AudioBridgeVariant> _abaCatalog = AudioBridgeRecommendationEngine.BuiltInVariants;
+    private AudioBridgeRecommendation? _currentRecommendation;
+    private bool _syncingAbaPreview;
+
+    public MusicPlayerPageViewModel(
+        IInstanceService instances,
+        IAdditionFeatureService additions,
+        ICoreAudioPlaybackService audio,
+        ILocalizer localizer,
+        IJavaSelectionService? javaSelection = null)
+        : base(
+            Id,
+            localizer.Get("tools.entry.music-player.title"),
+            localizer.Get("tools.entry.music-player.description"),
+            localizer.Get("tools.entry.music-player.boundary"),
+            additions,
+            localizer,
+            instances)
+    {
+        _instanceService = instances;
+        _audio = audio;
+        _javaSelection = javaSelection;
+        _audio.StateChanged += (_, snapshot) => UpdateCoreAudioText(snapshot);
+        UpdateCoreAudioText(_audio.GetSnapshot());
+
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.music.import"), ImportTrackCommand, true));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.music.library"), ListLibraryCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.music.bridgeStatus"), BridgeStatusCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.music.waveform"), LoadNativeUiCommand));
+
+        ApplyRecommendationForParameters("1.21.4", "fabric", null, null, "预览配置（尚无已选实例）");
+    }
+
+    public override bool ShowCoreAudioBar => true;
+
+    public override bool ShowAbaRecommendationPanel => true;
+
+    public IReadOnlyList<string> AvailableLoaders { get; } = ["vanilla", "fabric", "forge", "neoforge", "cleanroom"];
+
+    public ObservableCollection<AbaVariantOption> AbaVariants { get; } = [];
+
+    [ObservableProperty]
+    private AbaVariantOption? _selectedAbaVariant;
+
+    [ObservableProperty]
+    private string _abaPreviewGameVersion = "1.21.4";
+
+    [ObservableProperty]
+    private string _abaPreviewLoader = "fabric";
+
+    [ObservableProperty]
+    private string _abaTargetSummary = string.Empty;
+
+    [ObservableProperty]
+    private string _abaRecommendedHeadline = string.Empty;
+
+    [ObservableProperty]
+    private string _abaRecommendedReason = string.Empty;
+
+    [ObservableProperty]
+    private string _abaAdapterProfileSummary = string.Empty;
+
+    [ObservableProperty]
+    private string _abaWarningSummary = string.Empty;
+
+    [ObservableProperty]
+    private bool _canQuickPause;
+
+    [ObservableProperty]
+    private bool _canQuickResume;
+
+    [ObservableProperty]
+    private bool _canQuickStop;
+
+    public override async Task ActivateAsync()
+    {
+        await ReloadInstanceMetadataAsync().ConfigureAwait(true);
+        await base.ActivateAsync().ConfigureAwait(true);
+        await RefreshAbaRecommendationAsync().ConfigureAwait(true);
+    }
+
+    protected override void OnTargetInstanceChanged(InstanceChoice? value)
+    {
+        _ = RefreshAbaRecommendationAsync();
+    }
+
+    partial void OnAbaPreviewGameVersionChanged(string value)
+    {
+        if (!_syncingAbaPreview)
+        {
+            ApplyRecommendationForParameters(value, AbaPreviewLoader, null, null, "按指定版本与加载器推荐");
+        }
+    }
+
+    partial void OnAbaPreviewLoaderChanged(string value)
+    {
+        if (!_syncingAbaPreview)
+        {
+            ApplyRecommendationForParameters(AbaPreviewGameVersion, value, null, null, "按指定版本与加载器推荐");
+        }
+    }
+
+    [RelayCommand]
+    private async Task RefreshAbaRecommendationAsync()
+    {
+        await ReloadInstanceMetadataAsync().ConfigureAwait(true);
+
+        if (IsReady)
+        {
+            var catalogRaw = await ExecuteAdditionCommandAsync("aba.catalog", null, null).ConfigureAwait(true);
+            if (!string.IsNullOrWhiteSpace(catalogRaw))
+            {
+                try
+                {
+                    var doc = JsonSerializer.Deserialize<AudioBridgeCatalogDocument>(catalogRaw, EclJson.Default);
+                    if (doc?.Variants is { Count: > 0 })
+                    {
+                        _abaCatalog = doc.Variants;
+                    }
+                }
+                catch (JsonException)
+                {
+                }
+            }
+        }
+
+        if (SelectedInstance is { } choice && _instanceMap.TryGetValue(choice.Id, out var instance))
+        {
+            int? detectedJava = null;
+            if (_javaSelection is not null)
+            {
+                try
+                {
+                    var resolved = await _javaSelection.ResolveAsync(instance, null).ConfigureAwait(true);
+                    detectedJava = resolved.Runtime?.Version?.Major;
+                }
+                catch (Exception)
+                {
+                    detectedJava = null;
+                }
+            }
+
+            _syncingAbaPreview = true;
+            try
+            {
+                AbaPreviewGameVersion = instance.GameVersion;
+                AbaPreviewLoader = AudioBridgeRecommendationEngine.NormalizeLoader(instance.Loader);
+            }
+            finally
+            {
+                _syncingAbaPreview = false;
+            }
+
+            ApplyRecommendationForParameters(
+                instance.GameVersion,
+                instance.Loader,
+                instance.LoaderVersion,
+                detectedJava,
+                $"目标实例：{instance.Name}");
+        }
+        else
+        {
+            ApplyRecommendationForParameters(
+                AbaPreviewGameVersion,
+                AbaPreviewLoader,
+                null,
+                null,
+                "按 Minecraft 版本与加载器预览推荐");
+        }
+    }
+
+    [RelayCommand]
+    private async Task InstallRecommendedAbaAsync()
+    {
+        if (!IsReady)
+        {
+            Status = AvailabilityText;
+            return;
+        }
+
+        if (SelectedInstance is null)
+        {
+            Status = "请先选择一个受管理实例，再为其安装/启用 Audio Bridge Agent。";
+            return;
+        }
+
+        var chosen = SelectedAbaVariant ?? AbaVariants.FirstOrDefault(v => v.IsRecommended);
+        if (chosen is null)
+        {
+            Status = "未找到可用的 ABA 变体，请先刷新推荐。";
+            return;
+        }
+
+        if (!chosen.IsJavaCompatible)
+        {
+            Status = $"所选 ABA 变体「{chosen.Variant.VariantId}」需要 Java {chosen.Variant.MinJavaMajor}+，与当前实例 Java 运行时不兼容，已阻止安装。";
+            return;
+        }
+
+        var rec = _currentRecommendation;
+        await ExecuteAdditionCommandAsync(
+            "bridge.configure",
+            new
+            {
+                instanceId = SelectedInstance.Id,
+                variantId = chosen.Variant.VariantId,
+                gameVersion = rec?.GameVersion ?? AbaPreviewGameVersion,
+                loader = rec?.Loader ?? AbaPreviewLoader,
+                adapterProfile = rec?.AdapterProfile.ProfileId,
+                minJavaMajor = chosen.Variant.MinJavaMajor,
+            },
+            null).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task ReleaseAbaAsync()
+    {
+        if (SelectedInstance is null)
+        {
+            Status = "请先选择一个受管理实例。";
+            return;
+        }
+
+        await ExecuteAdditionCommandAsync("bridge.release", new { instanceId = SelectedInstance.Id }, null).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task QuickPauseAsync()
+    {
+        var res = await _audio.QuickPauseAsync().ConfigureAwait(true);
+        if (res.IsSuccess)
+        {
+            UpdateCoreAudioText(res.Value!);
+        }
+    }
+
+    [RelayCommand]
+    private async Task QuickResumeAsync()
+    {
+        var res = await _audio.QuickResumeAsync().ConfigureAwait(true);
+        if (res.IsSuccess)
+        {
+            UpdateCoreAudioText(res.Value!);
+        }
+        else
+        {
+            Status = res.Error!.Message;
+        }
+    }
+
+    [RelayCommand]
+    private async Task QuickStopAsync()
+    {
+        var res = await _audio.QuickStopAsync().ConfigureAwait(true);
+        if (res.IsSuccess)
+        {
+            UpdateCoreAudioText(res.Value!);
+        }
+    }
+
+    [RelayCommand]
+    private async Task ImportTrackAsync() =>
+        await ExecuteAdditionCommandAsync("library.import", new { }, null).ConfigureAwait(true);
+
+    [RelayCommand]
+    private async Task ListLibraryAsync() =>
+        await ExecuteAdditionCommandAsync("library.list", null, null).ConfigureAwait(true);
+
+    [RelayCommand]
+    private async Task BridgeStatusAsync() =>
+        await ExecuteAdditionCommandAsync("bridge.status", new { instanceId = SelectedInstance?.Id }, null).ConfigureAwait(true);
+
+    private async Task ReloadInstanceMetadataAsync()
+    {
+        try
+        {
+            var list = await _instanceService.GetInstancesAsync().ConfigureAwait(true);
+            _instanceMap.Clear();
+            foreach (var item in list)
+            {
+                _instanceMap[item.Id] = item;
+            }
+        }
+        catch (Exception)
+        {
+        }
+    }
+
+    private void ApplyRecommendationForParameters(
+        string gameVersion,
+        string loader,
+        string? loaderVersion,
+        int? detectedJavaMajor,
+        string sourceLabel)
+    {
+        var rec = AudioBridgeRecommendationEngine.Recommend(
+            gameVersion,
+            loader,
+            loaderVersion,
+            detectedJavaMajor,
+            _abaCatalog);
+        _currentRecommendation = rec;
+
+        var loaderDisplay = AudioBridgeRecommendationEngine.FormatLoaderName(rec.Loader);
+        var javaText = rec.EffectiveJavaMajor is { } java ? $"Java {java}" : "Java 8+";
+        AbaTargetSummary = $"{sourceLabel} · Minecraft {rec.GameVersion} · {loaderDisplay} · 目标运行时 {javaText}";
+        AbaRecommendedHeadline = rec.RecommendedVariant is not null
+            ? $"自动推荐：{rec.RecommendedVariant.DisplayName}（v{rec.RecommendedVariant.Version} · 字节码 Java {rec.RecommendedVariant.BytecodeJavaMajor}+）"
+            : "当前 Java 版本低于 ABA 最低要求（Java 8+），将仅使用本地播放";
+        AbaRecommendedReason = rec.Reason;
+        AbaAdapterProfileSummary = $"适配档案：{rec.AdapterProfile.ProfileId} · 映射：{rec.AdapterProfile.MappingNamespace} · 音量接口：{rec.AdapterProfile.VolumeApiKind} · 类加载：{rec.AdapterProfile.ClassLoaderStrategy}";
+        AbaWarningSummary = rec.Warnings.Count > 0 ? string.Join(" ", rec.Warnings) : string.Empty;
+
+        AbaVariants.Clear();
+        AbaVariantOption? recommendedOption = null;
+        foreach (var candidate in rec.Candidates)
+        {
+            var prefix = candidate.IsRecommended
+                ? "[推荐] "
+                : !candidate.IsJavaCompatible
+                    ? "[Java不兼容] "
+                    : string.Empty;
+            var option = new AbaVariantOption(
+                candidate.Variant,
+                candidate.IsRecommended,
+                candidate.IsJavaCompatible,
+                $"{prefix}{candidate.Variant.DisplayName}",
+                candidate.Reason);
+            AbaVariants.Add(option);
+            if (candidate.IsRecommended)
+            {
+                recommendedOption = option;
+            }
+        }
+
+        SelectedAbaVariant = recommendedOption ?? AbaVariants.FirstOrDefault();
+    }
+
+    private void UpdateCoreAudioText(CoreAudioPlaybackSnapshot snapshot)
+    {
+        var stateLabel = snapshot.State switch
+        {
+            "playing" => "播放中",
+            "paused" => "已暂停",
+            _ => "已停止",
+        };
+        CoreAudioStatus = $"音频状态：{stateLabel} · 曲目：{snapshot.TrackTitle ?? "无"} · 音量：{(int)Math.Round(snapshot.Volume * 100)}%";
+        CanQuickPause = string.Equals(snapshot.State, "playing", StringComparison.OrdinalIgnoreCase);
+        CanQuickResume = string.Equals(snapshot.State, "paused", StringComparison.OrdinalIgnoreCase);
+        CanQuickStop = CanQuickPause || CanQuickResume;
+    }
+}
+
+public sealed partial class MediaEnginePageViewModel : Stage2AdditionPageViewModel
+{
+    public static readonly AdditionId Id = AdditionId.Parse("ecl.media-engine");
+
+    public MediaEnginePageViewModel(
+        IAdditionFeatureService additions,
+        ILocalizer localizer)
+        : base(
+            Id,
+            localizer.Get("tools.entry.media-engine.title"),
+            localizer.Get("tools.entry.media-engine.description"),
+            localizer.Get("tools.entry.media-engine.boundary"),
+            additions,
+            localizer)
+    {
+        PrimaryInput = "imports/sample.wav";
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.media.capabilities"), ListCapabilitiesCommand, true));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.media.import"), ImportMediaCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.media.probe"), ProbeMediaCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.media.recover"), ListRecoverableCommand));
+    }
+
+    public override bool ShowPrimaryInput => true;
+
+    public override string PrimaryInputLabel => "工作区副本相对路径（imports/... 或 jobs/...）";
+
+    [RelayCommand]
+    private async Task ListCapabilitiesAsync() =>
+        await ExecuteAdditionCommandAsync("capabilities.list", null, null).ConfigureAwait(true);
+
+    [RelayCommand]
+    private async Task ImportMediaAsync() =>
+        await ExecuteAdditionCommandAsync("workspace.import", new { }, null).ConfigureAwait(true);
+
+    [RelayCommand]
+    private async Task ProbeMediaAsync() =>
+        await ExecuteAdditionCommandAsync("media.probe", new { workspaceRelativePath = PrimaryInput }, null).ConfigureAwait(true);
+
+    [RelayCommand]
+    private async Task ListRecoverableAsync() =>
+        await ExecuteAdditionCommandAsync("workspace.recover", null, null).ConfigureAwait(true);
+}
+
+public sealed partial class PlayerWorkspacePageViewModel : Stage2AdditionPageViewModel
+{
+    public static readonly AdditionId Id = AdditionId.Parse("ecl.player-workspace");
+
+    public PlayerWorkspacePageViewModel(
+        IAdditionFeatureService additions,
+        ILocalizer localizer)
+        : base(
+            Id,
+            localizer.Get("tools.entry.player-workspace.title"),
+            localizer.Get("tools.entry.player-workspace.description"),
+            localizer.Get("tools.entry.player-workspace.boundary"),
+            additions,
+            localizer)
+    {
+        PrimaryInput = "个人计划";
+        SecondaryInput = "待办记录";
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.pw.summary"), LoadSummaryCommand, true));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.pw.addProject"), AddProjectCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.pw.addNote"), AddNoteCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.pw.backup"), ExportBackupCommand));
+    }
+
+    public override bool ShowPrimaryInput => true;
+
+    public override string PrimaryInputLabel => "项目 / 分组名称（不限 Minecraft 用途）";
+
+    public override bool ShowSecondaryInput => true;
+
+    public override string SecondaryInputLabel => "笔记 / 任务标题";
+
+    [RelayCommand]
+    private async Task LoadSummaryAsync() =>
+        await ExecuteAdditionCommandAsync("workspace.summary", null, null).ConfigureAwait(true);
+
+    [RelayCommand]
+    private async Task AddProjectAsync() =>
+        await ExecuteAdditionCommandAsync("project.upsert", new { name = PrimaryInput, description = "本地玩家工作空间项目" }, null).ConfigureAwait(true);
+
+    [RelayCommand]
+    private async Task AddNoteAsync() =>
+        await ExecuteAdditionCommandAsync("note.upsert", new { title = SecondaryInput, body = PrimaryInput }, null).ConfigureAwait(true);
+
+    [RelayCommand]
+    private async Task ExportBackupAsync() =>
+        await ExecuteAdditionCommandAsync("backup.export", null, null).ConfigureAwait(true);
+}

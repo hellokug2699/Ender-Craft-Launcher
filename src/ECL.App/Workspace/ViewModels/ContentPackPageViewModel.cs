@@ -167,7 +167,7 @@ public sealed class ContentPackRowViewModel : ObservableObject
 /// 不进入待应用更改（页面在表格下方说明这一点）。
 /// </para>
 /// </summary>
-public sealed partial class ContentPackPageViewModel : ObservableObject, IDisposable
+public sealed partial class ContentPackPageViewModel : ObservableObject, IDisposable, IWorkspaceDirtySource
 {
     private readonly string _instanceId;
     private readonly ContentPackKind _kind;
@@ -238,6 +238,13 @@ public sealed partial class ContentPackPageViewModel : ObservableObject, IDispos
 
     [ObservableProperty]
     private bool _hasPendingChanges;
+
+    public bool HasUnsavedChanges => HasPendingChanges;
+
+    public event EventHandler? UnsavedChangesChanged;
+
+    partial void OnHasPendingChangesChanged(bool value) =>
+        UnsavedChangesChanged?.Invoke(this, EventArgs.Empty);
 
     public bool CanApply => HasPendingChanges && !IsBusy;
 

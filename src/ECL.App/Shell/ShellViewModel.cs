@@ -117,6 +117,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _logger = logger;
         _runningGames = runningGames;
         _workspaces = workspaces;
+        _workspaces.LayoutChanged += OnHostLayoutChanged;
         _workspaceService = workspaceService;
         _paths = paths;
         _dialogs = dialogs;
@@ -163,6 +164,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _home.Launch.OpenLogSession = OpenLogSession;
         // logs.md §7.2：实例工作区快捷入口打开同一个 Logs Workspace 并按实例筛选。
         _logs.InspectorSelectionChanged += OnLogsInspectorSelectionChanged;
+        // 日志工作区「用诊断引擎分析此会话」：只传实例与会话标识，不传日志正文。
+        _logs.OpenDiagnosis = (instanceId, sessionId) => _ = OpenDiagnosisForSessionAsync(instanceId, sessionId);
         // home.md §5.3：Multiplayer 卡片的管理入口进入设置 → 扩展管理。
         _home.OpenAdditionsManagement = OpenAdditionsManagement;
         // tools 目的地的扩展区域与管理入口进入设置 → 扩展管理，不自行导航或安装扩展。
@@ -349,17 +352,30 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             return;
         }
 
+        DetachWorkspaceDirtySource(tab.Id);
+        _detached.Remove(tab.Id);
         Workspaces.Remove(tab);
+        PublishWorkspacePresentation();
         OnPropertyChanged(nameof(HasWorkspaces));
 
         // 关闭即释放该工作区拥有的页面状态与订阅（ADR 0055 §4、迁移规划 §8.3）。
-        if (tab.Page is IDisposable disposablePage)
+        if (tab.TargetResource is not null && tab.Page is IDisposable disposablePage)
         {
             disposablePage.Dispose();
         }
 
-        // 宿主已经按标签顺序选出新的活动工作区；UI 只跟随它。
-        ActiveWorkspace = Workspaces.FirstOrDefault(candidate => candidate.Id == _workspaces.Active?.Id);
+        // 宿主不知道 Detached 归属：若它把分离工作区提升成了唯一可见布局，改选仍停靠的工作区；
+        // 没有停靠项时保留分离项活动，但让主窗口布局保持为空，避免页面同屏出现两次。
+        var hostActive = Workspaces.FirstOrDefault(candidate => candidate.Id == _workspaces.Active?.Id);
+        if (hostActive is not null && _detached.ContainsKey(hostActive.Id))
+        {
+            _workspaces.TrySetLayout(WorkspaceLayout.Empty);
+            ActiveWorkspace = Workspaces.FirstOrDefault(candidate => !_detached.ContainsKey(candidate.Id)) ?? hostActive;
+        }
+        else
+        {
+            ActiveWorkspace = hostActive;
+        }
     }
 
     private void CycleWorkspace(int delta)
@@ -388,7 +404,15 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
         var destination = NavigationItems.First(item =>
             string.Equals(item.Key, resolved, StringComparison.Ordinal));
-        SelectedNavigationItem = destination;
+        if (ReferenceEquals(SelectedNavigationItem, destination))
+        {
+            OpenDestination(destination);
+        }
+        else
+        {
+            SelectedNavigationItem = destination;
+        }
+
         return true;
     }
 
@@ -808,11 +832,46 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _logs.FocusInstance(instanceId, instanceName);
     }
 
+    private async Task OpenDiagnosisForSessionAsync(string? instanceId, string? sessionId)
+    {
+        if (string.IsNullOrWhiteSpace(instanceId) || string.IsNullOrWhiteSpace(sessionId))
+        {
+            return;
+        }
+
+        var tool = _tools.Tools.FirstOrDefault(item =>
+            string.Equals(item.Key, "diagnostic-engine-addition", StringComparison.Ordinal));
+        if (tool is null)
+        {
+            return;
+        }
+
+        ActivateDestination("tools");
+        try
+        {
+            await _tools.OpenToolCommand.ExecuteAsync(tool).ConfigureAwait(true);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "打开诊断引擎工具失败。");
+        }
+
+        if (tool.Content is DiagnosticEnginePageViewModel page)
+        {
+            page.FocusSession(instanceId, sessionId);
+        }
+    }
+
     /// <summary>设置 → 扩展管理（Multiplayer 卡片的可行管理入口）。</summary>
     private void OpenAdditionsManagement()
     {
-        _settings.Navigation.TryActivate(SettingsPageKeys.Additions);
+        // 先进入设置目的地（其激活会把设置重置到默认“常规”），再切到扩展管理；
+        // 反向顺序会被 ActivateDestination 的默认重置覆盖，导致落在常规页。
         ActivateDestination("settings");
+        if (!_settings.Navigation.TryActivate(SettingsPageKeys.Additions))
+        {
+            _logger.LogWarning("无法激活设置页：{PageKey}", SettingsPageKeys.Additions);
+        }
     }
 
     /// <summary>
@@ -862,6 +921,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
         var tab = new WorkspaceTabViewModel(entry, page, toolDisplayName);
         Workspaces.Add(tab);
+        AttachWorkspaceDirtySource(tab);
         OnPropertyChanged(nameof(HasWorkspaces));
         ActiveWorkspace = tab;
         if (target == WorkspaceTarget.Destination)
@@ -908,7 +968,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         }
 
         value.SyncFromEntry();
-        _workspaces.Activate(value.Id);
+        ActivateWorkspacePresentation(value);
 
         // 选择层属于页面上下文：切换工作区必须先清空，避免把上一工作区的选中对象显示到新工作区。
         Inspector.ClearSelection();
@@ -964,11 +1024,13 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        DisposeWorkspaceDirtySources();
         _runningGames?.Dispose();
         _logs.InspectorSelectionChanged -= OnLogsInspectorSelectionChanged;
         _workspaceService.Changed -= OnWorkspaceServiceChanged;
         _instances.PropertyChanged -= OnInstancesPropertyChanged;
         _workspaceChanges.Dispose();
+        _workspaces.LayoutChanged -= OnHostLayoutChanged;
     }
 
     /// <summary>

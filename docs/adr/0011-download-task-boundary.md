@@ -6,7 +6,7 @@
 - Implementation: N/A
 - Date: Unknown
 - Scope: 下载任务生命周期、应用层任务协调与 WPF 下载页面
-- Superseded by: `ECL.Operations` 统一任务模型（实现说明见 [operations.md](../operations.md)）
+- Superseded by: `ECL.Operations` 统一任务模型（实现说明见 operations.md）
 
 ## 背景
 
@@ -24,7 +24,7 @@
 - 暂停、取消和重试通过 `IOperationControl` 转交给任务提供者。
 - 安装、Java、整合包、备份等业务逐步迁移到统一模型，不再另建下载专属任务中心。
 
-当前实际实现与限制以 [operations.md](../operations.md) 为准。
+当前实际实现与限制以 operations.md 为准。
 
 ## 非目标
 

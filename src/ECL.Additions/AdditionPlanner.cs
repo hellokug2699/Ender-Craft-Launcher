@@ -115,6 +115,12 @@ public sealed class AdditionPlanner
                     $"扩展 {entry.Id.Value} 不支持当前平台 {platform}。");
             }
 
+            var capabilities = AdditionCapabilityCatalog.ResolveDeclarations(entry.Capabilities);
+            if (!capabilities.IsSuccess)
+            {
+                return Invalid(capabilities.Error!.Code, capabilities.Error.Message);
+            }
+
             foreach (var conflict in entry.ConflictsWith)
             {
                 if (installedById.ContainsKey(conflict) || selected.ContainsKey(conflict))

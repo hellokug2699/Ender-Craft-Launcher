@@ -46,7 +46,7 @@ public interface ISchematicSupportService
 }
 
 /// <summary>
-/// 投影支持检测（Public <c>docs/schematic-support/README.md</c>）。
+/// 投影支持检测（按实例版本、加载器与模组元数据判定）。
 /// <para>
 /// 依据只有：实例的 Minecraft 版本与加载器、已启用模组的真实文件元数据（平台、
 /// <c>minecraft</c> 版本范围、必需依赖）。不按文件名猜测组件，不把“扩展名可识别”

@@ -1,7 +1,7 @@
 # ADR 0064: Map Art Studio Architecture
 
 - Decision: Accepted
-- Implementation: Not Started
+- Implementation: Implemented
 - Date: 2026-11-08
 - Scope: Map Art Studio Addition、地图画画布、单张与多地图拼接、图片与地图数据导入、地图颜色映射、材料规划及可选投影预览组合
 - Related: [ADR 0032](0032-native-feature-interfaces-and-optional-additions.md)、[ADR 0053](0053-addition-capability-permission-and-user-consent.md)、[ADR 0054](0054-addition-registry-and-manifest-governance.md)、[ADR 0055](0055-ecl-hybrid-workspace-and-native-tool-platform-architecture.md)、[ADR 0060](0060-multi-addition-visual-preview-composition.md)、[ADR 0063](0063-ecl-player-workspace-architecture.md)
@@ -203,3 +203,4 @@ Map Art Studio 与 Schematic Preview 是独立 Addition：
 
 
 - 2026-11-16：经维护者明确批准，Decision 由 Proposed 更新为 Accepted。该批准确认架构决策生效，不代表 Implementation 已完成；实施状态与既有验收证据保持不变。
+- 2026-12-30：ECL 0.9.4 完成 `ecl.map-art-studio` 扩展、工具中心入口与端到端测试，状态更新为 `Implemented`。

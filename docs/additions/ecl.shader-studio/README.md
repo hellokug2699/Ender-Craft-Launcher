@@ -3,7 +3,7 @@
 - Addition ID: `ecl.shader-studio`
 - Type: `Feature`
 - Category: Shader Inspection and Preview
-- Registry Status: `Proposed`
+- Registry Status: `In Development`
 - Current Version: 尚未发布
 
 ## 概述
@@ -49,7 +49,7 @@ Shader Studio 是 ECL 的可选光影包浏览、结构分析、兼容性信息�
 
 ## 兼容性与发布
 
-- Core API Compatibility：待定义
+- Core API Compatibility：`1.0.0`–`1.0.0`（已在 `manifest.json` 定义）
 - Shader Loader / Minecraft Compatibility：待验证
 - Graphics API / GPU Compatibility：待验证
 - Release Assets：暂无
@@ -68,3 +68,4 @@ Shader Studio 是 ECL 的可选光影包浏览、结构分析、兼容性信息�
 ## 修订记录
 
 - 2026-11-08：建立 Proposed 登记候选；场景与渲染架构尚待评审，无正式发布资产。
+- 2026-12-30：ECL 0.9.4 完成扩展源码实现、工具中心原生页面、Manifest 校验与端到端测试；状态保持 `In Development`，待正式发布资产上传与目录签名后升为 `Available`。

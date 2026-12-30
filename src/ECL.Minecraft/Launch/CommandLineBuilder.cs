@@ -69,6 +69,15 @@ public static class CommandLineBuilder
             arguments.Add(context.JavaAgentArgument);
         }
 
+        // 受控附加 Java Agent（例如用户已授权并选定目标实例的 Audio Bridge Agent，ADR 0067）。
+        foreach (var extraAgent in context.ExtraJavaAgentArguments)
+        {
+            if (!string.IsNullOrWhiteSpace(extraAgent))
+            {
+                arguments.Add(extraAgent);
+            }
+        }
+
         arguments.Add("-cp");
         arguments.Add(classpath);
         arguments.Add(context.Version?.MainClass ?? "net.minecraft.client.main.Main");

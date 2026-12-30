@@ -26,7 +26,7 @@
                 <Button Content="{loc:Loc Key=common.apply}"
                         Command="{Binding CommitCommand}"
                         IsEnabled="{Binding IsDirty}"
-                        Style="{StaticResource GhostButton}" />
+                        Style="{StaticResource TonalButton}" />
                 <Button Content="{loc:Loc Key=common.revert}"
                         Command="{Binding RevertCommand}"
                         IsEnabled="{Binding IsDirty}"

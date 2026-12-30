@@ -1,0 +1,112 @@
+{
+    "schemaVersion":  1,
+    "agentVersion":  "0.2.0",
+    "variants":  [
+                     {
+                         "variantId":  "aba-legacy-java8",
+                         "displayName":  "Audio Bridge Agent (Java 8 · 经典版 1.7.10–1.16.5)",
+                         "version":  "0.2.0",
+                         "relativePath":  "agent/ecl-audio-bridge-agent-java8.jar",
+                         "sha256":  "c244082eff3a8be5f7d67fd27a6d668c100b0c1a16d8de6a554419662fa20aa0",
+                         "sizeBytes":  14984,
+                         "bytecodeJavaMajor":  8,
+                         "minJavaMajor":  8,
+                         "maxJavaMajor":  26,
+                         "minecraftRange":  "1.7.10–1.16.5",
+                         "supportedLoaders":  [
+                                                  "vanilla",
+                                                  "forge",
+                                                  "fabric"
+                                              ],
+                         "volumeApiFamily":  "legacy-float",
+                         "jpmsModuleSupport":  false,
+                         "notes":  "原生 Java 8 字节码（classfile v52），适配 Minecraft 1.7.10–1.16.5（Vanilla / Forge LaunchWrapper \u0026 ModLauncher / Fabric 1.14–1.16.5）的 GameSettings/Options float 音量接口。"
+                     },
+                     {
+                         "variantId":  "aba-modern-java17",
+                         "displayName":  "Audio Bridge Agent (Java 17 · 过渡与现代版 1.17–1.20.4)",
+                         "version":  "0.2.0",
+                         "relativePath":  "agent/ecl-audio-bridge-agent-java17.jar",
+                         "sha256":  "1eab0840eb731a97bbcd5571c291b13625d1c7f06bb353b8dbfadf27be49205c",
+                         "sizeBytes":  15871,
+                         "bytecodeJavaMajor":  17,
+                         "minJavaMajor":  17,
+                         "maxJavaMajor":  26,
+                         "minecraftRange":  "1.17–1.20.4",
+                         "supportedLoaders":  [
+                                                  "vanilla",
+                                                  "fabric",
+                                                  "forge",
+                                                  "neoforge"
+                                              ],
+                         "volumeApiFamily":  "hybrid-1.17-1.20",
+                         "jpmsModuleSupport":  true,
+                         "notes":  "原生 Java 17 字节码（classfile v61）+ JPMS redefineModule，同时兼容 1.17–1.18.2 float 接口与 1.19–1.20.4 OptionInstance\u003cDouble\u003e（Fabric Intermediary / Forge SRG / NeoForge Mojang）。"
+                     },
+                     {
+                         "variantId":  "aba-modern-java21",
+                         "displayName":  "Audio Bridge Agent (Java 21 · 现代版 1.20.5–1.21.x \u0026 Cleanroom)",
+                         "version":  "0.2.0",
+                         "relativePath":  "agent/ecl-audio-bridge-agent-java21.jar",
+                         "sha256":  "de83b6e4c703b69d839d7608616748933b92bfe7485553eb4109ba4cc051c802",
+                         "sizeBytes":  15898,
+                         "bytecodeJavaMajor":  21,
+                         "minJavaMajor":  21,
+                         "maxJavaMajor":  26,
+                         "minecraftRange":  "1.20.5–1.21.11 / Cleanroom 1.12.2",
+                         "supportedLoaders":  [
+                                                  "vanilla",
+                                                  "fabric",
+                                                  "forge",
+                                                  "neoforge",
+                                                  "cleanroom"
+                                              ],
+                         "volumeApiFamily":  "option-instance-double-and-cleanroom",
+                         "jpmsModuleSupport":  true,
+                         "notes":  "原生 Java 21 字节码（classfile v65）+ JPMS redefineModule，适配 Minecraft 1.20.5–1.21.x（Vanilla / Fabric / Forge / NeoForge）及运行在 Java 21+ 的 Cleanroom 1.12.2。"
+                     },
+                     {
+                         "variantId":  "aba-next-java25",
+                         "displayName":  "Audio Bridge Agent (Java 25 · 新一代非混淆版 26.1+)",
+                         "version":  "0.2.0",
+                         "relativePath":  "agent/ecl-audio-bridge-agent-java25.jar",
+                         "sha256":  "5434d89681ceae770bcc0d1eecca555772ed2d1d579f393be4cbf69392bc15d7",
+                         "sizeBytes":  15988,
+                         "bytecodeJavaMajor":  25,
+                         "minJavaMajor":  25,
+                         "maxJavaMajor":  26,
+                         "minecraftRange":  "26.1+",
+                         "supportedLoaders":  [
+                                                  "vanilla",
+                                                  "fabric",
+                                                  "neoforge",
+                                                  "forge"
+                                              ],
+                         "volumeApiFamily":  "unobfuscated-26+",
+                         "jpmsModuleSupport":  true,
+                         "notes":  "原生 Java 25 字节码（classfile v69）+ JPMS redefineModule，针对 Minecraft 26.1+（Java 25+ 官方非混淆 Mojang 映射）的 OptionInstance\u003cDouble\u003e 与 SoundManager 音量接口优化。"
+                     },
+                     {
+                         "variantId":  "aba-universal-mr",
+                         "displayName":  "Audio Bridge Agent (Universal Multi-Release · Java 8–26 兜底版)",
+                         "version":  "0.2.0",
+                         "relativePath":  "agent/ecl-audio-bridge-agent.jar",
+                         "sha256":  "0dd7a7ee288d4f364dfc3f2d694c574c44a6c608c192b8e8da8f6d253b22b342",
+                         "sizeBytes":  16780,
+                         "bytecodeJavaMajor":  8,
+                         "minJavaMajor":  8,
+                         "maxJavaMajor":  26,
+                         "minecraftRange":  "1.7.10–26.1+ (Fallback)",
+                         "supportedLoaders":  [
+                                                  "vanilla",
+                                                  "forge",
+                                                  "fabric",
+                                                  "neoforge",
+                                                  "cleanroom"
+                                              ],
+                         "volumeApiFamily":  "universal-multi-release",
+                         "jpmsModuleSupport":  true,
+                         "notes":  "Java 8 基线 + META-INF/versions/17 Multi-Release JAR，用于未知版本或自定义 Java 运行时的兼容兜底。"
+                     }
+                 ]
+}

@@ -132,7 +132,7 @@ internal sealed class FakeLaunchHost : IHomeLaunchHost
     public event PropertyChangedEventHandler? PropertyChanged;
 
     /// <summary>测试用启动动作；由测试决定进度事件、日志与写入的状态快照。</summary>
-    public Func<InstanceItemViewModel, InstanceOperationState, bool, IProgress<LaunchStepProgress>?, Task>? OnLaunch
+    public Func<InstanceItemViewModel, InstanceOperationState, IProgress<LaunchStepProgress>?, Task>? OnLaunch
     {
         get;
         set;
@@ -141,9 +141,8 @@ internal sealed class FakeLaunchHost : IHomeLaunchHost
     public Task LaunchAsync(
         InstanceItemViewModel instance,
         InstanceOperationState state,
-        bool dryRun,
         IProgress<LaunchStepProgress>? progress) =>
-        OnLaunch?.Invoke(instance, state, dryRun, progress) ?? Task.CompletedTask;
+        OnLaunch?.Invoke(instance, state, progress) ?? Task.CompletedTask;
 
     public void RaiseBusyChanged() =>
         PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(IsBusy)));

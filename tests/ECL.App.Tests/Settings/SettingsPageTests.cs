@@ -347,62 +347,33 @@ public sealed class SettingsPageTests
     }
 
     [Fact]
-    public void EveryImplementedPageDeclaresItsCapabilityGapsInsteadOfFakeControls()
+    public void SettingsPagesRenderOnlyRealControlsWithoutBoundaryOrGapLists()
     {
         using var host = new SettingsHost();
 
-        // 常规页的 5 条“尚未接入”缺口已由 F-12 的真实接线消除：这里必须没有缺口分组。
         Assert.Empty(GeneralPage(host).Sections.OfType<SettingsUnavailableSectionViewModel>());
-
         var downloads = OptionsPage(host, SettingsPageKeys.Downloads);
-        var gaps = downloads.Sections.OfType<SettingsUnavailableSectionViewModel>().ToArray();
-        Assert.NotEmpty(gaps);
-        Assert.All(
-            gaps.SelectMany(gap => gap.Items),
-            item =>
-            {
-                Assert.False(string.IsNullOrWhiteSpace(item.Title));
-                Assert.False(string.IsNullOrWhiteSpace(item.Reason));
-            });
-
-        // 游戏与启动是专用页面：内存策略/窗口联合校验已真实接入，
-        // 规格明确不提供的启动能力以「固定边界」分组说明。
-        var game = GamePage(host);
-        Assert.NotEmpty(game.Boundaries.Items);
-        Assert.All(
-            game.Boundaries.Items,
-            item =>
-            {
-                Assert.False(string.IsNullOrWhiteSpace(item.Title));
-                Assert.False(string.IsNullOrWhiteSpace(item.Reason));
-            });
-
-        // 界面偏好不是通用元数据页：字体/字号/缩放/动效已真实接入，
-        // 规格明确不提供的能力（主题色、逐控件字号、字体导入等）以“固定边界”分组说明。
-        var interfacePage = Assert.IsType<SettingsInterfacePageViewModel>(
-            host.ViewModel.Navigation.Find(SettingsPageKeys.Interface)!.Page);
-        Assert.NotEmpty(interfacePage.Boundaries.Items);
-        Assert.All(
-            interfacePage.Boundaries.Items,
-            item =>
-            {
-                Assert.False(string.IsNullOrWhiteSpace(item.Title));
-                Assert.False(string.IsNullOrWhiteSpace(item.Reason));
-            });
-
+        Assert.Empty(downloads.Sections.OfType<SettingsUnavailableSectionViewModel>());
         var network = Assert.IsType<SettingsNetworkPageViewModel>(
             host.ViewModel.Navigation.Find(SettingsPageKeys.Network)!.Page);
-        Assert.NotEmpty(network.Boundaries.Items);
-        Assert.All(
-            network.Boundaries.Items,
-            item =>
-            {
-                Assert.False(string.IsNullOrWhiteSpace(item.Title));
-                Assert.False(string.IsNullOrWhiteSpace(item.Reason));
-            });
         Assert.Equal(
             ["network.proxyMode", "network.proxyProtocol", "network.proxyHost", "network.proxyPort"],
             network.SearchEntries.Select(entry => entry.OptionKey));
+
+        foreach (var view in new[]
+                 {
+                     "SettingsInterfacePageView.xaml",
+                     "SettingsGameLaunchPageView.xaml",
+                     "SettingsNetworkPageView.xaml",
+                     "SettingsStoragePageView.xaml",
+                     "SettingsAdditionsPageView.xaml",
+                 })
+        {
+            Assert.DoesNotContain(
+                "Content=\"{Binding Boundaries}\"",
+                ReadSource($"src/ECL.App/Views/{view}"),
+                StringComparison.Ordinal);
+        }
     }
 
     [Fact]
@@ -453,6 +424,20 @@ public sealed class SettingsPageTests
     private static SettingsGameLaunchPageViewModel GamePage(SettingsHost host) =>
         Assert.IsType<SettingsGameLaunchPageViewModel>(
             host.ViewModel.Navigation.Find(SettingsPageKeys.GameLaunch)!.Page);
+
+    private static string ReadSource(string relativePath)
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "ECL.sln")))
+        {
+            directory = directory.Parent;
+        }
+
+        Assert.NotNull(directory);
+        return File.ReadAllText(Path.Combine(
+            directory!.FullName,
+            relativePath.Replace('/', Path.DirectorySeparatorChar)));
+    }
 
     private sealed class SettingsHost : IDisposable
     {

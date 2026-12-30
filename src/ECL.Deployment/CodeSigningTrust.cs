@@ -28,6 +28,11 @@ public sealed class CodeSigningTrustService(string? trustDirectory = null)
 {
     public const string TrustFileName = "code-signing-trust.json";
 
+    private static readonly JsonSerializerOptions CaseInsensitiveJsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+    };
+
     private readonly string _directory = trustDirectory ?? AppContext.BaseDirectory;
 
     public Result<CodeSigningTrustInfo> Inspect()
@@ -43,7 +48,7 @@ public sealed class CodeSigningTrustService(string? trustDirectory = null)
             using var stream = File.OpenRead(trustPath);
             var document = JsonSerializer.Deserialize<CodeSigningTrustDocument>(
                 stream,
-                new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                CaseInsensitiveJsonOptions);
             if (document is null ||
                 string.IsNullOrWhiteSpace(document.Certificate) ||
                 string.IsNullOrWhiteSpace(document.Sha256Fingerprint))

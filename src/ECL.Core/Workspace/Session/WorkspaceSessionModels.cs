@@ -6,7 +6,24 @@ namespace Ecl.Core.Workspace.Session;
 /// 一个可恢复的工作区条目。字段全部可空，因为会话快照会跨版本存活：
 /// 旧版本写入的快照可能只记录了实例，没有工具或具体目的地。
 /// </summary>
-public sealed record WorkspaceSessionEntry(string? ToolId, string? InstanceId, string? Destination);
+public sealed record WorkspaceSessionEntry(string? ToolId, string? InstanceId, string? Destination)
+{
+    public string? InstancePage { get; init; }
+
+    public bool IsDetached { get; init; }
+
+    public WorkspaceWindowPlacement? Placement { get; init; }
+}
+
+public sealed record WorkspaceWindowPlacement(int Left, int Top, int Width, int Height);
+
+/// <summary>Split nodes reference snapshot entry indexes, never ephemeral workspace IDs.</summary>
+public sealed record WorkspaceSessionLayoutNode(
+    int? TabIndex,
+    WorkspaceSplitOrientation? Orientation = null,
+    double Ratio = WorkspaceSplitNode.DefaultRatio,
+    WorkspaceSessionLayoutNode? First = null,
+    WorkspaceSessionLayoutNode? Second = null);
 
 /// <summary>
 /// 工作区会话快照（F-12 最小切片）。它只描述“上次打开了什么”，
@@ -21,6 +38,8 @@ public sealed record WorkspaceSessionSnapshot(
 {
     /// <summary>当前写入的 schema 版本。不兼容的旧值不会被猜测性解释。</summary>
     public const int CurrentSchemaVersion = 1;
+
+    public WorkspaceSessionLayoutNode? Layout { get; init; }
 }
 
 /// <summary>

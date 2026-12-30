@@ -140,16 +140,6 @@ public sealed partial class HomeLaunchCardViewModel : ObservableObject, IDisposa
     private string _launchBlockedReason = string.Empty;
 
     [ObservableProperty]
-    private bool _showPreview;
-
-    [ObservableProperty]
-    private string _previewText = string.Empty;
-
-    /// <summary>预览失败时的真实原因（例如缺少版本文件或 Java）；不能静默什么都不显示。</summary>
-    [ObservableProperty]
-    private string _previewNote = string.Empty;
-
-    [ObservableProperty]
     private bool _hasLogLines;
 
     [ObservableProperty]
@@ -160,8 +150,6 @@ public sealed partial class HomeLaunchCardViewModel : ObservableObject, IDisposa
     public string NormalModeText => _localizer.Get("home.launch.mode.normal");
 
     public string AdvancedModeText => _localizer.Get("home.launch.mode.advanced");
-
-    public string PreviewButtonText => _localizer.Get("home.launch.preview");
 
     public string LaunchButtonText => _localizer.Get("home.launch.play");
 
@@ -189,8 +177,6 @@ public sealed partial class HomeLaunchCardViewModel : ObservableObject, IDisposa
             InstanceMeta = string.Empty;
             InstancePath = string.Empty;
             LastPlayedText = string.Empty;
-            PreviewText = string.Empty;
-            ShowPreview = false;
             Steps.Clear();
             ApplySnapshot(null);
             UpdateLaunchAvailability();
@@ -202,11 +188,6 @@ public sealed partial class HomeLaunchCardViewModel : ObservableObject, IDisposa
         InstanceMeta = BuildMeta(instance);
         InstancePath = instance.PathText;
         LastPlayedText = instance.LastPlayedText;
-
-        var preview = GetOperation(instance.Model.Id);
-        PreviewText = preview.LaunchCommandPreview;
-        ShowPreview = !string.IsNullOrWhiteSpace(PreviewText);
-        PreviewNote = string.Empty;
 
         ApplySnapshot(_statuses.Get(instance.Model.Id));
         UpdateLaunchAvailability();
@@ -257,7 +238,7 @@ public sealed partial class HomeLaunchCardViewModel : ObservableObject, IDisposa
         try
         {
             await _host
-                .LaunchAsync(item, operation, dryRun: false, new LaunchStepReporter(this))
+                .LaunchAsync(item, operation, new LaunchStepReporter(this))
                 .ConfigureAwait(true);
         }
         catch (Exception exception)
@@ -298,26 +279,6 @@ public sealed partial class HomeLaunchCardViewModel : ObservableObject, IDisposa
 
             UpdateLaunchAvailability();
         }
-    }
-
-    [RelayCommand]
-    private async Task PreviewAsync()
-    {
-        if (_instance is not { } item || _launchInFlight || _host.IsBusy)
-        {
-            UpdateLaunchAvailability();
-            return;
-        }
-
-        var operation = GetOperation(item.Model.Id);
-        await _host.LaunchAsync(item, operation, dryRun: true, progress: null).ConfigureAwait(true);
-
-        PreviewText = operation.LaunchCommandPreview;
-        ShowPreview = !string.IsNullOrWhiteSpace(PreviewText);
-        // Dry Run 失败时没有命令可显示：必须给出真实原因，不能静默无反应。
-        PreviewNote = ShowPreview || string.IsNullOrWhiteSpace(operation.LaunchStatus)
-            ? string.Empty
-            : _localizer.Get("home.launch.previewUnavailable", operation.LaunchStatus);
     }
 
     [RelayCommand]

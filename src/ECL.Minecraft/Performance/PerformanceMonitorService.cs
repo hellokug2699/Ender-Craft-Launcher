@@ -304,7 +304,8 @@ public sealed class PerformanceMonitorService : IPerformanceMonitorService, IDis
             monitor.Reason,
             monitor.LastSample,
             monitor.LogPath,
-            monitor.Warning);
+            monitor.Warning,
+            monitor.GameDirectory);
 
     private sealed class MonitoredInstance(
         string instanceId,

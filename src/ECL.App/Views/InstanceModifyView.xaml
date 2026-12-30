@@ -260,12 +260,12 @@
             <!-- 状态与计划：状态用文字 + 颜色双重表达，不只靠颜色。 -->
             <Border Style="{StaticResource Card}" Margin="0,0,0,14">
                 <StackPanel>
-                    <Border Padding="12,10" CornerRadius="{StaticResource MdShapeExtraSmall}">
+                    <Border Padding="14,11" CornerRadius="{StaticResource MdShapeSmall}">
                         <Border.Style>
                             <Style TargetType="Border">
                                 <Setter Property="Background" Value="{DynamicResource MdSurfaceContainerLowBrush}" />
                                 <Setter Property="BorderBrush" Value="{DynamicResource MdOutlineVariantBrush}" />
-                                <Setter Property="BorderThickness" Value="1" />
+                                <Setter Property="BorderThickness" Value="3,1,1,1" />
                                 <Style.Triggers>
                                     <DataTrigger Binding="{Binding PlanState}" Value="{x:Static wsvm:InstanceModifyPlanState.Executable}">
                                         <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
@@ -426,7 +426,7 @@
                         Margin="0,0,12,8" />
                 <Button Content="{loc:Loc Key=instance.modify.action.execute}"
                         Command="{Binding ExecuteCommand}"
-                        Style="{StaticResource GhostButton}"
+                        Style="{StaticResource TonalButton}"
                         MinWidth="132"
                         Margin="0,0,12,8" />
                 <Button Content="{loc:Loc Key=instance.modify.action.openDiagnostics}"

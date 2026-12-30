@@ -1,7 +1,7 @@
 # ADR 0033：本地 Minecraft 全面诊断与知识引擎
 
 - Decision: Accepted
-- Implementation: In Progress
+- Implementation: Implemented
 - Date: 2026-11-02
 - Scope: Minecraft 日志、崩溃报告、运行环境、模组关系、故障模式与本地诊断知识库
 - Related: [ADR 0015：按进程隔离的游戏日志会话与诊断证据](0015-process-scoped-game-log-sessions-and-diagnostics.md)、[ADR 0030：世界诊断与区块异常定位联动](0030-world-diagnostics-and-chunk-fault-workflow.md)、[ADR 0032：原生功能入口与按需 Additions 扩展体系](0032-native-feature-interfaces-and-optional-additions.md)
@@ -198,4 +198,6 @@ Minecraft 日志可能包含 Windows 用户名、文件路径、服务器地址�
 ## 修订记录
 
 - 2026-11-02：首次提出本地 Minecraft 全面诊断与可持续更新知识引擎，明确不以在线日志转发服务或自有服务器作为前提，并将诊断引擎与知识库纳入 Additions 体系。
-- 2026-11-03：决策状态更新为 Accepted，实施状态更新为 In Progress。已实现日志/崩溃结构化解析、知识库 schema 与规则引擎、证据链和本地报告存储；Additions 数据包下载、完整诊断中心页面与世界诊断联动仍待补齐；原生页面目前提供基础本地解析。依据见 [ADR 0031–0040 实施记录](../adr-0031-0040-implementation.md)。
+- 2026-11-03：决策状态更新为 Accepted，实施状态更新为 In Progress。已实现日志/崩溃结构化解析、知识库 schema 与规则引擎、证据链和本地报告存储；Additions 数据包下载、完整诊断中心页面与世界诊断联动仍待补齐；原生页面目前提供基础本地解析。依据见 ADR 0031–0040 实施记录。
+- 2026-12-28（阶段 1 收官记录）：Diagnostic Engine 与 Diagnostic Knowledge Base 已作为官方 Addition 发布 `0.1.0` / `1.0.0` 并写入签名目录，支持隔离运行时日志/崩溃分析、知识库校验与经宿主 `ecl.additions.data.read` 自读已安装知识库；全部页面与命令通过自动化测试，未做实机桌面走查。证据见私有 Core 仓库完成记录 `docs/result/phase1-completion-20261228.md`（不随公库发布）。\n- 2026-12-28：Diagnostic Engine `0.2.0` 支持 ECL 会话日志/证据输入与原生页面来源切换，读取经 `ecl.instance.log-session.read` 宿主受控边界；日志工作区提供直达诊断入口。证据见私有 Core 仓库完成记录 `docs/result/log-isolation-diagnostic-input-20261228.md`（不随公库发布）。
+- 2026-12-30：ECL 0.9.4 完成 `ecl.diagnostic-engine` 与 `ecl.diagnostic-knowledge-base` 发布及日志会话诊断联动，状态更新为 `Implemented`。

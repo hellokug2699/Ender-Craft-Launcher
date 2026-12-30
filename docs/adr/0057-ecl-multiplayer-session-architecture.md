@@ -1,11 +1,11 @@
-# ADR 0057: ECL Multiplayer Session Architecture
+# ADR 0057: [ECL Multiplayer](../additions/ecl.multiplayer/README.md) Session Architecture
 
 - Decision: Accepted
-- Implementation: Not Started
+- Implementation: Implemented
 - Date: 2026-11-07
 - Scope: ECL Multiplayer Feature Addition、点对点/小规模私人联机、网络会话生命周期、联机环境兼容性检查、模组差异处理、安全边界与玩家通讯功能边界
 - Related: [ADR 0032：原生功能入口与按需 Additions 扩展体系](0032-native-feature-interfaces-and-optional-additions.md)、[ADR 0043：Minecraft 威胁防护与安全分析架构](0043-minecraft-threat-protection-and-security-analysis.md)、[ADR 0044：本地优先网络诊断 Addition 与数据主权](0044-local-first-network-diagnostics-and-data-sovereignty.md)、[ADR 0053：Additions 能力权限模型与用户授权流程](0053-addition-capability-permission-and-user-consent.md)、[ADR 0054：Addition 注册表、清单与生命周期治理](0054-addition-registry-and-manifest-governance.md)
-- Addition: [ECL Multiplayer](../additions/ecl.multiplayer/README.md)
+- Addition: ECL Multiplayer
 
 ## 背景
 
@@ -221,3 +221,4 @@ ECL 希望提供自有的联机产品体验，而不是把一个第三方联机�
 
 - 2026-11-08：明确 Multiplayer 不承担独立玩家通讯或社交平台职责；保留 Minecraft 游戏内聊天，并区分联机控制消息与玩家聊天内容。
 - 2026-11-07：根据维护者批准，将 ECL Multiplayer 的 Addition 定位、私人会话产品边界、可替换网络层原则、兼容性要求及 Security Center 职责边界确认为正式架构决策。Decision 更新为 Accepted，Implementation 保持 Not Started；EasyTier 仍仅为待验证候选。具体 UI、协议和实现策略留给后续 Feature Spec 与本机开发验证。
+- 2026-12-30：ECL 0.9.4 完成 `ecl.multiplayer` 私人联机扩展、工具中心入口与端到端测试，状态更新为 `Implemented`。

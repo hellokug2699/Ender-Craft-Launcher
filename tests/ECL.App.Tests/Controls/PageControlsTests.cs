@@ -18,97 +18,75 @@ namespace Ecl.App.Tests.Controls;
 /// </summary>
 public sealed class PageControlsTests
 {
-    private static readonly object ApplicationGate = new();
-
     [Fact]
     public void HeaderComputesTitleAndVisibility()
     {
         using var ui = new UiThread();
-        ui.Invoke(() =>
+        ui.Invoke(() => TestApplication.Run(() =>
         {
-            lock (ApplicationGate)
-            {
-                EnsureApplication();
+            var header = new PageHeader { Title = "实例", Subtitle = "全部已发现实例" };
+            Assert.Equal("实例", header.Title);
+            Assert.Equal(Visibility.Visible, header.SubtitleVisibility);
+            Assert.Equal(Visibility.Collapsed, header.ActionsVisibility);
 
-                var header = new PageHeader { Title = "实例", Subtitle = "全部已发现实例" };
-                Assert.Equal("实例", header.Title);
-                Assert.Equal(Visibility.Visible, header.SubtitleVisibility);
-                Assert.Equal(Visibility.Collapsed, header.ActionsVisibility);
+            header.Actions = new object();
+            Assert.Equal(Visibility.Visible, header.ActionsVisibility);
 
-                header.Actions = new object();
-                Assert.Equal(Visibility.Visible, header.ActionsVisibility);
-
-                header.Subtitle = "   ";
-                Assert.Equal(Visibility.Collapsed, header.SubtitleVisibility);
-            }
-        });
+            header.Subtitle = "   ";
+            Assert.Equal(Visibility.Collapsed, header.SubtitleVisibility);
+        }));
     }
 
     [Fact]
     public void StateViewUsesLocalizedDefaultsAndOverrides()
     {
         using var ui = new UiThread();
-        ui.Invoke(() =>
+        ui.Invoke(() => TestApplication.Run(() =>
         {
-            lock (ApplicationGate)
-            {
-                EnsureApplication();
+            var state = new PageStateView { State = PageState.Unavailable };
+            Assert.Equal("当前不可用", state.StateLabel);
+            Assert.Equal("该能力当前不可用", state.DisplayTitle);
+            Assert.Equal(Visibility.Visible, state.DescriptionVisibility);
+            Assert.Equal(Visibility.Collapsed, state.ActionVisibility);
 
-                var state = new PageStateView { State = PageState.Unavailable };
-                Assert.Equal("当前不可用", state.StateLabel);
-                Assert.Equal("该能力当前不可用", state.DisplayTitle);
-                Assert.Equal(Visibility.Visible, state.DescriptionVisibility);
-                Assert.Equal(Visibility.Collapsed, state.ActionVisibility);
+            state.Description = "缺少 NBT Explorer Addition。";
+            Assert.Equal("缺少 NBT Explorer Addition。", state.DisplayDescription);
 
-                state.Description = "缺少 NBT Explorer Addition。";
-                Assert.Equal("缺少 NBT Explorer Addition。", state.DisplayDescription);
+            state.State = PageState.Loading;
+            Assert.Equal("加载中", state.StateLabel);
 
-                state.State = PageState.Loading;
-                Assert.Equal("加载中", state.StateLabel);
-
-                state.ActionContent = new object();
-                Assert.Equal(Visibility.Visible, state.ActionVisibility);
-            }
-        });
+            state.ActionContent = new object();
+            Assert.Equal(Visibility.Visible, state.ActionVisibility);
+        }));
     }
 
     [Fact]
     public void LoaderKindsResolveToDistinctThemeBrushes()
     {
         using var ui = new UiThread();
-        ui.Invoke(() =>
+        ui.Invoke(() => TestApplication.Run(() =>
         {
-            lock (ApplicationGate)
-            {
-                EnsureApplication();
+            var converter = new LoaderKindToBrushConverter();
+            var brushes = new[] { "forge", "neoforge", "fabric", "cleanroom", "unknown" }
+                .Select(kind => converter.Convert(kind, typeof(Brush), null, CultureInfo.InvariantCulture))
+                .Cast<Brush>()
+                .ToArray();
 
-                var converter = new LoaderKindToBrushConverter();
-                var brushes = new[] { "forge", "neoforge", "fabric", "cleanroom", "unknown" }
-                    .Select(kind => converter.Convert(kind, typeof(Brush), null, CultureInfo.InvariantCulture))
-                    .Cast<Brush>()
-                    .ToArray();
-
-                Assert.All(brushes, brush => Assert.NotSame(Brushes.Transparent, brush));
-                Assert.Equal(5, brushes.Distinct().Count());
-            }
-        });
+            Assert.All(brushes, brush => Assert.NotSame(Brushes.Transparent, brush));
+            Assert.Equal(5, brushes.Distinct().Count());
+        }));
     }
 
     [Fact]
     public void InstanceDirectoryDialogViewLoadsFromTheme()
     {
         using var ui = new UiThread();
-        ui.Invoke(() =>
+        ui.Invoke(() => TestApplication.Run(() =>
         {
-            lock (ApplicationGate)
-            {
-                EnsureApplication();
+            var view = new Ecl.App.Dialogs.Views.InstanceDirectoryDialogView();
 
-                var view = new Ecl.App.Dialogs.Views.InstanceDirectoryDialogView();
-
-                Assert.NotNull(view.Content);
-            }
-        });
+            Assert.NotNull(view.Content);
+        }));
     }
 
     [Fact]
@@ -118,45 +96,40 @@ public sealed class PageControlsTests
 
         using (var ui = new UiThread())
         {
-            ui.Invoke(() =>
+            ui.Invoke(() => TestApplication.Run(() =>
             {
-                lock (ApplicationGate)
+                // 弹窗打开会禁用整个 Shell。WPF 默认 ListBox 模板在禁用时改用
+                // SystemColors.ControlBrush（浅色），会让深色页面整块发白；
+                // 主题模板必须保持深色背景。
+                var host = new Grid
                 {
-                    EnsureApplication();
+                    Width = 200,
+                    Height = 100,
+                    Background = new SolidColorBrush(Color.FromRgb(0x17, 0x15, 0x1F)),
+                };
+                var list = new ListBox
+                {
+                    Width = 200,
+                    Height = 100,
+                    IsEnabled = false,
+                    ItemsSource = Array.Empty<string>(),
+                };
+                host.Children.Add(list);
+                host.Measure(new Size(200, 100));
+                host.Arrange(new Rect(0, 0, 200, 100));
+                host.UpdateLayout();
 
-                    // 弹窗打开会禁用整个 Shell。WPF 默认 ListBox 模板在禁用时改用
-                    // SystemColors.ControlBrush（浅色），会让深色页面整块发白；
-                    // 主题模板必须保持深色背景。
-                    var host = new Grid
-                    {
-                        Width = 200,
-                        Height = 100,
-                        Background = new SolidColorBrush(Color.FromRgb(0x17, 0x15, 0x1F)),
-                    };
-                    var list = new ListBox
-                    {
-                        Width = 200,
-                        Height = 100,
-                        IsEnabled = false,
-                        ItemsSource = Array.Empty<string>(),
-                    };
-                    host.Children.Add(list);
-                    host.Measure(new Size(200, 100));
-                    host.Arrange(new Rect(0, 0, 200, 100));
-                    host.UpdateLayout();
+                var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
+                    200,
+                    100,
+                    96,
+                    96,
+                    PixelFormats.Pbgra32);
+                bitmap.Render(host);
 
-                    var bitmap = new System.Windows.Media.Imaging.RenderTargetBitmap(
-                        200,
-                        100,
-                        96,
-                        96,
-                        PixelFormats.Pbgra32);
-                    bitmap.Render(host);
-
-                    pixel = new byte[4];
-                    bitmap.CopyPixels(new Int32Rect(20, 80, 1, 1), pixel, 4, 0);
-                }
-            });
+                pixel = new byte[4];
+                bitmap.CopyPixels(new Int32Rect(20, 80, 1, 1), pixel, 4, 0);
+            }));
         }
 
         Assert.Equal(0xFF, pixel[3]);
@@ -169,20 +142,15 @@ public sealed class PageControlsTests
     public void ModStatusBadgePanelArrangesOneTwoThreeAndFourIcons()
     {
         using var ui = new UiThread();
-        ui.Invoke(() =>
+        ui.Invoke(() => TestApplication.Run(() =>
         {
-            lock (ApplicationGate)
-            {
-                EnsureApplication();
-
-                Assert.Equal(new[] { new Vector(8, 8) }, Arrange(1));
-                Assert.Equal(new[] { new Vector(0, 8), new Vector(16, 8) }, Arrange(2));
-                Assert.Equal(new[] { new Vector(8, 0), new Vector(0, 16), new Vector(16, 16) }, Arrange(3));
-                Assert.Equal(
-                    new[] { new Vector(0, 0), new Vector(16, 0), new Vector(0, 16), new Vector(16, 16) },
-                    Arrange(4));
-            }
-        });
+            Assert.Equal(new[] { new Vector(8, 8) }, Arrange(1));
+            Assert.Equal(new[] { new Vector(0, 8), new Vector(16, 8) }, Arrange(2));
+            Assert.Equal(new[] { new Vector(8, 0), new Vector(0, 16), new Vector(16, 16) }, Arrange(3));
+            Assert.Equal(
+                new[] { new Vector(0, 0), new Vector(16, 0), new Vector(0, 16), new Vector(16, 16) },
+                Arrange(4));
+        }));
     }
 
     /// <summary>在 30×30 单元格内测量/排列 1–4 个 14px 图标，返回每个图标的相对偏移。</summary>
@@ -202,8 +170,6 @@ public sealed class PageControlsTests
             .Select(VisualTreeHelper.GetOffset)
             .ToArray();
     }
-
-    private static void EnsureApplication() => TestApplication.Ensure();
 }
 
 

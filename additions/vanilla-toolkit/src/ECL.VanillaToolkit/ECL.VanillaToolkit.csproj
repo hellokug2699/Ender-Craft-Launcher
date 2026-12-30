@@ -9,6 +9,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\..\..\src\ECL.Core\ECL.Core.csproj" />
+    <ProjectReference Include="..\..\..\..\src\ECL.Additions.Contracts\ECL.Additions.Contracts.csproj" />
   </ItemGroup>
 
 </Project>

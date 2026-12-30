@@ -1,7 +1,7 @@
 # ADR 0056: Right Auxiliary Rail and Inspector Integration
 
 - Decision: Accepted
-- Implementation: Not Started
+- Implementation: Implemented
 - Date: 2026-11-05
 - Scope: ECL 主窗口右侧辅助区域、工具入口可发现性、Inspector 上下文面板及其与中央 Workspace 的边界
 - Related: [ADR 0050: ECL UI Architecture and Design System Overhaul](0050-ecl-ui-architecture-and-design-system-overhaul.md)、[ADR 0055：ECL 混合工作区与原生工具平台架构](0055-ecl-hybrid-workspace-and-native-tool-platform-architecture.md)
@@ -128,3 +128,4 @@ Right Auxiliary Rail 的 Tools 模式是快速入口，不替代完整工具中�
 
 - 2026-11-05：首次提出 Right Auxiliary Rail，用于协调 ADR 0050 右侧工具栏与 ADR 0055 Inspector 两项既有决策。
 - 2026-11-05：维护者明确批准本决策。仅协调右侧区域的视觉容器与模式交互；ADR 0050/0055 的其他全局 UI、Workspace 生命周期、上下文和权限约束继续有效。Implementation 保持 Not Started，须经原型、键盘、DPI 与窄窗口验收后更新状态。
+- 2026-12-30：ECL 0.9.4 完成右侧辅助栏（`AuxiliaryRailViewModel`）及 Inspector/Tools 模式集成，状态更新为 `Implemented`。

@@ -181,6 +181,35 @@ public sealed class WorkspaceLayoutTests
         Assert.Equal(new[] { Id("a"), Id("b") }, adjusted.Workspaces);
     }
 
+    [Fact]
+    public void ReplaceSwapsOnlyTheTargetLeafAndPreservesSplitShapeAndRatio()
+    {
+        var original = WorkspaceLayout.Single(Id("a"))
+            .AddLeaf(Id("a"), Id("b"), WorkspaceSplitOrientation.Horizontal)
+            .AddLeaf(Id("a"), Id("c"), WorkspaceSplitOrientation.Vertical)
+            .WithRatio(Id("a"), 0.65);
+
+        var replaced = original.Replace(Id("c"), Id("d"));
+
+        var root = Assert.IsType<WorkspaceSplitNode>(replaced.Root);
+        var nested = Assert.IsType<WorkspaceSplitNode>(root.First);
+        Assert.Equal(new[] { Id("a"), Id("d"), Id("b") }, replaced.Workspaces);
+        Assert.Equal(WorkspaceSplitOrientation.Horizontal, root.Orientation);
+        Assert.Equal(0.65, root.Ratio, 3);
+        Assert.Equal(WorkspaceSplitOrientation.Vertical, nested.Orientation);
+        Assert.True(replaced.Validate().IsValid);
+    }
+
+    [Fact]
+    public void ReplaceRejectsMissingCurrentOrAlreadyVisibleReplacement()
+    {
+        var layout = WorkspaceLayout.Single(Id("a")).AddLeaf(Id("a"), Id("b"), WorkspaceSplitOrientation.Horizontal);
+
+        Assert.Same(layout, layout.Replace(Id("missing"), Id("c")));
+        Assert.Same(layout, layout.Replace(Id("a"), Id("b")));
+        Assert.Same(WorkspaceLayout.Empty, WorkspaceLayout.Empty.Replace(Id("a"), Id("b")));
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData(" ")]

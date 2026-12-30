@@ -22,6 +22,12 @@ public sealed record AuthServer
     /// <summary>用户填写或元数据提供的注册页面地址（可选）。</summary>
     public string? RegisterUrl { get; init; }
 
+    /// <summary>
+    /// 元数据声明的可信皮肤主机；null 表示旧记录未保存该字段，外观读取时需重新取得元数据。
+    /// 空集合表示服务器明确没有声明任何可信皮肤主机。
+    /// </summary>
+    public IReadOnlyList<string>? SkinDomains { get; init; }
+
     public DateTimeOffset AddedAt { get; init; } = DateTimeOffset.UtcNow;
 }
 

@@ -68,6 +68,32 @@ public sealed class LogSessionsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task DiagnoseSessionCommandInvokesHostCallbackWithSessionIdentifiers()
+    {
+        using var ui = new UiThread();
+        var session = CreateSession("alpha", "1.21.1");
+        File.WriteAllText(Path.Combine(session.DirectoryPath, "game.log"), "hello\n");
+        var vm = await ui.InvokeAsync(() => CreateViewModel());
+        ui.Invoke(() => vm.Activate());
+        await ui.InvokeAsync(() => vm.WaitForSourceLoadAsync()).Unwrap();
+
+        string? instanceId = null;
+        string? sessionId = null;
+        vm.OpenDiagnosis = (instance, id) =>
+        {
+            instanceId = instance;
+            sessionId = id;
+        };
+
+        Assert.True(vm.CanDiagnoseSession);
+        ui.Invoke(() => vm.DiagnoseSessionCommand.Execute(null));
+
+        Assert.Equal("alpha", instanceId);
+        Assert.Equal(session.SessionId, sessionId);
+        ui.Invoke(() => vm.Dispose());
+    }
+
+    [Fact]
     public async Task FocusUnknownSessionKeepsBannerAndDoesNotSelectAnother()
     {
         using var ui = new UiThread();
@@ -385,7 +411,7 @@ public sealed class LogSessionsPageTests : IDisposable
         await ui.InvokeAsync(() => vm.PollAsync()).Unwrap();
 
         Assert.True(vm.HasStallHint);
-        Assert.Contains("不能据此判定卡死", vm.StallHint);
+        Assert.Contains("加载、暂停或高负载", vm.StallHint);
 
         ui.Invoke(() =>
         {
@@ -400,7 +426,7 @@ public sealed class LogSessionsPageTests : IDisposable
         });
         await ui.InvokeAsync(() => vm.WaitForSourceLoadAsync()).Unwrap();
         await ui.InvokeAsync(() => vm.PollAsync()).Unwrap();
-        Assert.Contains("没有 stdout/stderr 采集", vm.StallHint);
+        Assert.Contains("控制台模式", vm.StallHint);
 
         ui.Invoke(() => vm.Dispose());
     }

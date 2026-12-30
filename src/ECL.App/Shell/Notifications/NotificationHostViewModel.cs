@@ -81,7 +81,27 @@ public sealed partial class NotificationHostViewModel : ObservableObject, IDispo
             item.CancelAutoDismiss();
         }
 
-        Items.Clear();
+        if (_dispatcher.CheckAccess())
+        {
+            Items.Clear();
+            return;
+        }
+
+        // 服务容器可能在异步关闭的后台续体上释放。Items 绑定到窗口 CollectionView，
+        // 必须回到所属 Dispatcher 清空；直接 Clear 会在真实退出时抛跨线程异常。
+        if (_dispatcher.HasShutdownStarted || _dispatcher.HasShutdownFinished)
+        {
+            return;
+        }
+
+        try
+        {
+            _dispatcher.Invoke(DispatcherPriority.Send, new Action(Items.Clear));
+        }
+        catch (Exception exception) when (exception is InvalidOperationException or OperationCanceledException)
+        {
+            // 检查后 Dispatcher 开始关停：界面已不存在，无需再清空视觉集合。
+        }
     }
 
     [RelayCommand]

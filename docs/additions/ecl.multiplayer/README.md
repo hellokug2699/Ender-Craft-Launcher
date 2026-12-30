@@ -3,7 +3,7 @@
 - Addition ID: `ecl.multiplayer`
 - Type: `Feature`
 - Category: Multiplayer
-- Registry Status: `Planned`
+- Registry Status: `In Development`
 - Current Version: 尚未发布
 
 ## 概述
@@ -39,7 +39,7 @@ ECL 自研的私人 Minecraft 联机体验与会话管理能力。目标是在 E
 
 ## 兼容性与发布
 
-- Core API Compatibility：待定义
+- Core API Compatibility：`1.0.0`–`1.0.0`（已在 `manifest.json` 定义）
 - Minecraft / Loader / Platform Compatibility：待验证
 - Release Assets：暂无
 - License / Data Sources：待审核
@@ -57,3 +57,4 @@ ECL 自研的私人 Minecraft 联机体验与会话管理能力。目标是在 E
 
 - 2026-11-08：补充玩家通讯与社交功能边界，明确 ECL Multiplayer 聚焦联机连接，不提供独立聊天或通话服务。
 - 2026-11-07：建立 Planned 登记；ADR 0057 为 Proposed，尚无实现、正式依赖或发布资产。
+- 2026-12-30：ECL 0.9.4 完成扩展源码实现、工具中心原生页面、Manifest 校验与端到端测试；状态保持 `In Development`，待正式发布资产上传与目录签名后升为 `Available`。

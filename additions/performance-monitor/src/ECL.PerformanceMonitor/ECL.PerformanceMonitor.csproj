@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Ecl.PerformanceMonitor</RootNamespace>
+    <AssemblyName>ECL.PerformanceMonitor</AssemblyName>
+    <Description>Isolated Minecraft Performance Monitor addition module.</Description>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\src\ECL.Additions.Contracts\ECL.Additions.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\..\..\src\ECL.Core\Result.cs" Link="Compat\Result.cs" />
+    <Compile Include="..\..\..\..\src\ECL.Core\Json\EclJson.cs" Link="Compat\EclJson.cs" />
+    <Compile Include="..\..\..\..\src\ECL.Minecraft\Engine\InstanceEngineModels.cs" Link="Domain\InstanceEngineModels.cs" />
+    <Compile Include="..\..\..\..\src\ECL.Minecraft\Performance\HangDetector.cs" Link="Domain\HangDetector.cs" />
+    <Compile Include="..\..\..\..\src\ECL.Minecraft\Performance\PerformanceModels.cs" Link="Domain\PerformanceModels.cs" />
+  </ItemGroup>
+
+</Project>

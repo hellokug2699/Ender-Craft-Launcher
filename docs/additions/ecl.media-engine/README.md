@@ -3,7 +3,7 @@
 - Addition ID: `ecl.media-engine`
 - Type: `Feature`
 - Category: Media Processing
-- Registry Status: `Proposed`
+- Registry Status: `In Development`
 - Current Version: 尚未发布
 
 ## 概述
@@ -14,7 +14,7 @@ ECL Media Engine 是独立、可选的通用媒体处理 Addition，为用户和
 
 Media Engine 自身负责媒体能力发现、编辑/转换任务协调、预览数据生成和处理后端治理；具体编解码能力由经过许可、安全和兼容性审查的后端提供。它不属于 ECL Core 的启动依赖，也不进入 Minecraft 普通启动链。
 
-本条目当前为 Proposed。登记不代表已经实现、通过格式兼容性验证或存在可下载资产。
+本条目当前处于 `In Development`：隔离扩展实现、Core 媒体工作区服务、工具中心原生入口、Manifest（Core API `1.0.0`）与端到端测试已完成，待发布资产上传与目录签名后升为 `Available`。
 
 ## 临时工作区与源文件保护
 
@@ -96,8 +96,8 @@ Media Engine 面向普通公开格式和已获得合法处理授权的媒体内�
 - Image / Audio / Video Format Compatibility：待后端原型和逐项验证。
 - Editing / Preview Compatibility：待原型和逐项验证。
 - Platform Compatibility：待验证。
-- Core API Compatibility：待定义。
-- Capabilities / Permissions：待定义。
+- Core API Compatibility：`1.0.0`–`1.0.0`（已在 `manifest.json` 定义）。
+- Capabilities / Permissions：已在 `manifest.json` 中按 ADR 0053 声明所需能力与用途。
 - Release Assets：暂无。
 - License and Codec Distribution Review：待审核。
 
@@ -114,3 +114,4 @@ Media Engine 面向普通公开格式和已获得合法处理授权的媒体内�
 
 - 2026-11-09：建立 Proposed 登记条目；明确普通图片/音频/视频格式处理、可替换后端、按需能力交付、许可证审查及平台保护措施绕过边界。无正式发布资产。
 - 2026-11-09：扩展为媒体编辑与预览能力，补充图片/音频/视频基础编辑、音频波形、视频播放预览、Core 管理的临时工作区、源文件保护及安全提交边界。Addition ID、类型和 Proposed 状态不变。
+- 2026-12-30：ECL 0.9.4 完成扩展源码实现、工具中心原生页面、Manifest 校验与端到端测试；状态保持 `In Development`，待正式发布资产上传与目录签名后升为 `Available`。

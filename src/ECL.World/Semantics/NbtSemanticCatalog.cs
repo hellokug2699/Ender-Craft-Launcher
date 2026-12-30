@@ -115,6 +115,15 @@ public sealed class NbtSemanticCatalog
 {
     public const string DefaultResourceName = "Ecl.World.Semantic.nbt-semantics.json";
 
+    private static readonly JsonSerializerOptions CatalogJsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    private static readonly Lazy<NbtSemanticCatalog> DefaultCatalog = new(LoadDefaultCore);
+
     private NbtSemanticCatalog(NbtSemanticCatalogDocument document)
     {
         Document = document;
@@ -129,14 +138,7 @@ public sealed class NbtSemanticCatalog
 
     public static NbtSemanticCatalog Load(Stream stream)
     {
-        var document = JsonSerializer.Deserialize<NbtSemanticCatalogDocument>(
-                           stream,
-                           new JsonSerializerOptions
-                           {
-                               PropertyNameCaseInsensitive = true,
-                               PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-                               Converters = { new JsonStringEnumConverter() },
-                           })
+        var document = JsonSerializer.Deserialize<NbtSemanticCatalogDocument>(stream, CatalogJsonOptions)
                        ?? throw new InvalidDataException("NBT 语义目录为空。");
         if (document.SchemaVersion > 1)
         {
@@ -152,7 +154,9 @@ public sealed class NbtSemanticCatalog
         return Load(stream);
     }
 
-    public static NbtSemanticCatalog LoadDefault()
+    public static NbtSemanticCatalog LoadDefault() => DefaultCatalog.Value;
+
+    private static NbtSemanticCatalog LoadDefaultCore()
     {
         using var stream = Assembly.GetExecutingAssembly().GetManifestResourceStream(DefaultResourceName)
                            ?? throw new InvalidOperationException("内嵌 NBT 语义目录缺失。");

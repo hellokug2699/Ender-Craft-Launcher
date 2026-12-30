@@ -72,6 +72,26 @@ public sealed class ApplicationLifecycleTests
     }
 
     [Fact]
+    public async Task ShutdownBudgetStartsAtShutdownEvenAfterAppRanLongerThanTotalBudget()
+    {
+        using var lifecycle = new ApplicationLifecycleCoordinator(FastOptions(defaultMs: 200, totalMs: 300));
+        lifecycle.BeginStart();
+        lifecycle.MarkRunning();
+        var handle = lifecycle.TrackWork(
+            new BackgroundWorkDescriptor("periodic", "tests", BackgroundWorkKind.Periodic),
+            async token => await Task.Delay(Timeout.InfiniteTimeSpan, token));
+
+        // 运行期远大于关闭总预算；预算必须从 Shutdown 开始时重新计时。
+        await Task.Delay(450);
+        var report = await lifecycle.ShutdownAsync();
+
+        await handle.Completion;
+        Assert.Equal(BackgroundWorkOutcomeState.Canceled, Assert.Single(report.Work).State);
+        Assert.True(report.IsClean);
+        Assert.True(report.Duration < TimeSpan.FromMilliseconds(300), $"报告的是关闭耗时而不是应用运行时长：{report.Duration}");
+    }
+
+    [Fact]
     public async Task WorkIgnoringCancellationIsReportedAsTimeoutAndShutdownStillCompletes()
     {
         using var lifecycle = new ApplicationLifecycleCoordinator(FastOptions(defaultMs: 150, totalMs: 600));

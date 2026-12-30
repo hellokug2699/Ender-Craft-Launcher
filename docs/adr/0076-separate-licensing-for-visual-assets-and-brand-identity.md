@@ -1,7 +1,7 @@
 # ADR 0076: Separate Licensing for Visual Assets and Brand Identity
 
 - Decision: Accepted
-- Implementation: In Progress
+- Implementation: Verified
 - Date: 2026-12-02
 - Scope: ECL 原创视觉作品的版权许可、第三方视觉素材及品牌身份边界
 - Related: [ADR 0075](0075-gpl-3-only-and-third-party-license-governance.md)
@@ -113,3 +113,4 @@ CC BY-SA 4.0 是版权许可，不是 ECL 商标或官方身份许可。
 ## 修订记录
 
 - 2026-12-02：根据维护者决定，新增 ECL 原创视觉作品独立授权政策，采用 CC BY-SA 4.0；明确不采用 NC 条款的原因、商业使用意图、第三方素材边界及品牌身份与版权许可的区别。资产清单和逐项权利核验仍需实施。
+- 2026-12-30：ECL 原创视觉资产 CC BY-SA 4.0 清单与 `check-visual-asset-inventory.ps1` 门禁已验证通过，状态更新为 `Verified`。

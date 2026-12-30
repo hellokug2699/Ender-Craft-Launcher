@@ -1,0 +1,311 @@
+<UserControl x:Class="Ecl.App.Views.Stage2AdditionPageView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:Ecl.App.Localization"
+             xmlns:views="clr-namespace:Ecl.App.Views">
+    <StackPanel>
+        <!-- 状态与边界卡片（ADR 0032：未安装/禁用/缺必需权限时如实提示，不激活运行时） -->
+        <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="{Binding Heading}"
+                               Style="{StaticResource SectionText}"
+                               TextWrapping="Wrap" />
+                    <TextBlock Grid.Column="1"
+                               Text="{Binding VersionText}"
+                               FontSize="12"
+                               Foreground="{DynamicResource MdPrimaryBrush}"
+                               VerticalAlignment="Center"
+                               Margin="10,0,0,0"
+                               Visibility="{Binding VersionText, Converter={StaticResource StringToVisibility}}" />
+                </Grid>
+
+                <TextBlock Text="{Binding Subtitle}"
+                           FontSize="12"
+                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                           TextWrapping="Wrap"
+                           Margin="0,6,0,0" />
+
+                <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                        BorderBrush="{DynamicResource MdOutlineSubtleBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{StaticResource MdShapeMedium}"
+                        ClipToBounds="True"
+                        Margin="0,10,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="3" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Background="{DynamicResource MdPrimaryBrush}" />
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding BoundaryNotice}"
+                                   FontSize="12"
+                                   LineHeight="19"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                   TextWrapping="Wrap"
+                                   Padding="12,9" />
+                    </Grid>
+                </Border>
+
+                <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                    <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                            BorderBrush="{DynamicResource MdOutlineSubtleBrush}"
+                            BorderThickness="1"
+                            CornerRadius="{StaticResource MdShapeFull}"
+                            Padding="12,5"
+                            VerticalAlignment="Center">
+                        <TextBlock Text="{Binding AvailabilityText}"
+                                   FontSize="12"
+                                   Style="{StaticResource EmphasisText}"
+                                   TextWrapping="Wrap" />
+                    </Border>
+                    <Button Content="{loc:Loc Key=tools.additions.openManagement}"
+                            Command="{Binding OpenManagementCommand}"
+                            Style="{StaticResource TonalButton}"
+                            Margin="10,0,0,0"
+                            Visibility="{Binding ShowInstallHint, Converter={StaticResource BoolToVisibility}}" />
+                    <Button Content="{loc:Loc Key=common.refresh}"
+                            Command="{Binding RefreshStateCommand}"
+                            Style="{StaticResource GhostButton}"
+                            Margin="8,0,0,0" />
+                    <ProgressBar Width="96"
+                                 Height="4"
+                                 Margin="10,0,0,0"
+                                 IsIndeterminate="True"
+                                 Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- 目标受管理实例选择（置顶于 ABA 推荐与操作卡片之前，保证先选实例再看推荐与执行操作） -->
+        <Border Style="{StaticResource Card}"
+                Margin="0,0,0,10"
+                Visibility="{Binding UsesInstancePicker, Converter={StaticResource BoolToVisibility}}">
+            <StackPanel>
+                <TextBlock Text="{loc:Loc Key=tools.stage2.instanceLabel}"
+                           FontSize="12"
+                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                <ComboBox ItemsSource="{Binding Instances}"
+                          SelectedItem="{Binding SelectedInstance}"
+                          DisplayMemberPath="DisplayName"
+                          MaxWidth="420"
+                          HorizontalAlignment="Left"
+                          Margin="0,4,0,0" />
+            </StackPanel>
+        </Border>
+
+        <!-- Core 音频快速控制栏（仅 ECL Music Player 显示，脱离扩展 UI 独立响应快速暂停） -->
+        <Border Style="{StaticResource Card}"
+                Margin="0,0,0,10"
+                Visibility="{Binding ShowCoreAudioBar, Converter={StaticResource BoolToVisibility}}">
+            <StackPanel>
+                <TextBlock Text="{Binding CoreAudioStatus}"
+                           FontSize="12"
+                           Style="{StaticResource EmphasisText}"
+                           TextWrapping="Wrap" />
+                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                    <Button Content="{loc:Loc Key=tools.stage2.music.quickPause}"
+                            Command="{Binding QuickPauseCommand}"
+                            IsEnabled="{Binding CanQuickPause}"
+                            Style="{StaticResource PrimaryButton}" />
+                    <Button Content="{loc:Loc Key=tools.stage2.music.quickResume}"
+                            Command="{Binding QuickResumeCommand}"
+                            IsEnabled="{Binding CanQuickResume}"
+                            Style="{StaticResource GhostButton}"
+                            Margin="8,0,0,0" />
+                    <Button Content="{loc:Loc Key=tools.stage2.music.quickStop}"
+                            Command="{Binding QuickStopCommand}"
+                            IsEnabled="{Binding CanQuickStop}"
+                            Style="{StaticResource GhostButton}"
+                            Margin="8,0,0,0" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- ABA 多 Java 版本与 Minecraft/加载器自动推荐与安装卡片（仅 ECL Music Player 显示） -->
+        <Border Style="{StaticResource Card}"
+                Margin="0,0,0,10"
+                Visibility="{Binding ShowAbaRecommendationPanel, Converter={StaticResource BoolToVisibility}}">
+            <StackPanel>
+                <TextBlock Text="{loc:Loc Key=tools.stage2.music.aba.heading}"
+                           Style="{StaticResource SectionText}"
+                           TextWrapping="Wrap" />
+                <TextBlock Text="{Binding AbaTargetSummary}"
+                           FontSize="12"
+                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                           TextWrapping="Wrap"
+                           Margin="0,4,0,0" />
+
+                <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                        BorderBrush="{DynamicResource MdOutlineVariantBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{StaticResource MdShapeSmall}"
+                        Padding="10,8"
+                        Margin="0,8,0,0">
+                    <StackPanel>
+                        <TextBlock Text="{Binding AbaRecommendedHeadline}"
+                                   FontSize="12"
+                                   Style="{StaticResource EmphasisText}"
+                                   Foreground="{DynamicResource MdPrimaryBrush}"
+                                   TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding AbaRecommendedReason}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource MdOnSurfaceBrush}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,4,0,0" />
+                        <TextBlock Text="{Binding AbaAdapterProfileSummary}"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,4,0,0" />
+                        <TextBlock Text="{Binding AbaWarningSummary}"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource MdErrorBrush}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,4,0,0"
+                                   Visibility="{Binding AbaWarningSummary, Converter={StaticResource StringToVisibility}}" />
+                    </StackPanel>
+                </Border>
+
+                <WrapPanel Orientation="Horizontal" Margin="0,10,0,0">
+                    <StackPanel Margin="0,0,12,6">
+                        <TextBlock Text="{loc:Loc Key=tools.stage2.music.aba.mcVersionLabel}"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                        <TextBox Text="{Binding AbaPreviewGameVersion, UpdateSourceTrigger=PropertyChanged}"
+                                 Width="130"
+                                 Margin="0,3,0,0" />
+                    </StackPanel>
+                    <StackPanel Margin="0,0,12,6">
+                        <TextBlock Text="{loc:Loc Key=tools.stage2.music.aba.loaderLabel}"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                        <ComboBox ItemsSource="{Binding AvailableLoaders}"
+                                  SelectedItem="{Binding AbaPreviewLoader}"
+                                  Width="130"
+                                  Margin="0,3,0,0" />
+                    </StackPanel>
+                    <StackPanel Margin="0,0,0,6">
+                        <TextBlock Text="{loc:Loc Key=tools.stage2.music.aba.variantLabel}"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                        <ComboBox ItemsSource="{Binding AbaVariants}"
+                                  SelectedItem="{Binding SelectedAbaVariant}"
+                                  DisplayMemberPath="DisplayLabel"
+                                  MinWidth="340"
+                                  MaxWidth="480"
+                                  Margin="0,3,0,0" />
+                    </StackPanel>
+                </WrapPanel>
+
+                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                    <Button Content="{loc:Loc Key=tools.stage2.music.aba.installAction}"
+                            Command="{Binding InstallRecommendedAbaCommand}"
+                            IsEnabled="{Binding IsReady}"
+                            Style="{StaticResource PrimaryButton}" />
+                    <Button Content="{loc:Loc Key=tools.stage2.music.aba.releaseAction}"
+                            Command="{Binding ReleaseAbaCommand}"
+                            IsEnabled="{Binding IsReady}"
+                            Style="{StaticResource GhostButton}"
+                            Margin="8,0,0,0" />
+                    <Button Content="{loc:Loc Key=tools.stage2.music.aba.refreshAction}"
+                            Command="{Binding RefreshAbaRecommendationCommand}"
+                            Style="{StaticResource GhostButton}"
+                            Margin="8,0,0,0" />
+                </StackPanel>
+            </StackPanel>
+        </Border>
+
+        <!-- 参数与操作卡片 -->
+        <Border Style="{StaticResource Card}" Margin="0,0,0,10">
+            <StackPanel>
+                <StackPanel Margin="0,0,0,8"
+                            Visibility="{Binding ShowPrimaryInput, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="{Binding PrimaryInputLabel}"
+                               FontSize="12"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                    <TextBox Text="{Binding PrimaryInput, UpdateSourceTrigger=PropertyChanged}"
+                             MaxWidth="520"
+                             HorizontalAlignment="Left"
+                             Margin="0,4,0,0" />
+                </StackPanel>
+
+                <StackPanel Margin="0,0,0,8"
+                            Visibility="{Binding ShowSecondaryInput, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="{Binding SecondaryInputLabel}"
+                               FontSize="12"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                    <TextBox Text="{Binding SecondaryInput, UpdateSourceTrigger=PropertyChanged}"
+                             MaxWidth="520"
+                             HorizontalAlignment="Left"
+                             Margin="0,4,0,0" />
+                </StackPanel>
+
+                <ItemsControl ItemsSource="{Binding Actions}" Margin="0,4,0,0">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <WrapPanel Orientation="Horizontal" />
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Content="{Binding Label}"
+                                    Command="{Binding Command}"
+                                    IsEnabled="{Binding DataContext.IsReady, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                                    Margin="0,0,8,6">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsPrimary}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource MdOutlinePrimaryBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource MdOnPrimaryContainerBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <TextBlock Text="{Binding Status}"
+                           FontSize="12"
+                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                           TextWrapping="Wrap"
+                           Margin="0,6,0,0"
+                           Visibility="{Binding Status, Converter={StaticResource StringToVisibility}}" />
+            </StackPanel>
+        </Border>
+
+        <!-- Native UI v1.1/v1.2 富媒体 / 3D / 体素 / 地图 / 波形实时视口 -->
+        <Border Style="{StaticResource Card}"
+                Margin="0,0,0,10"
+                Visibility="{Binding HasNativeUiPreview, Converter={StaticResource BoolToVisibility}}">
+            <views:NativeUiHostView DataContext="{Binding NativeUi}" />
+        </Border>
+
+        <!-- 结构化结果输出 -->
+        <Border Style="{StaticResource Card}"
+                Visibility="{Binding ResultSummary, Converter={StaticResource StringToVisibility}}">
+            <StackPanel>
+                <TextBlock Text="{loc:Loc Key=tools.stage2.resultHeading}"
+                           Style="{StaticResource SectionText}" />
+                <TextBox Text="{Binding ResultSummary, Mode=OneWay}"
+                         IsReadOnly="True"
+                         AcceptsReturn="True"
+                         TextWrapping="Wrap"
+                         FontFamily="Consolas"
+                         FontSize="12"
+                         MaxHeight="340"
+                         VerticalScrollBarVisibility="Auto"
+                         Margin="0,8,0,0" />
+            </StackPanel>
+        </Border>
+    </StackPanel>
+</UserControl>

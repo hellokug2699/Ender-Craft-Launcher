@@ -139,7 +139,10 @@ public sealed class AdditionCatalogService(
                 }
 
                 return Result<AdditionCatalogSnapshot>.Ok(
-                    new AdditionCatalogSnapshot(verified.Value!, FromCache: false, now, warnings));
+                    new AdditionCatalogSnapshot(verified.Value!.Catalog, FromCache: false, now, warnings)
+                    {
+                        PublisherKeyId = verified.Value.PublisherKeyId,
+                    });
             }
 
             warnings.Add($"远程目录验证失败：{verified.Error!.Message}");
@@ -177,15 +180,18 @@ public sealed class AdditionCatalogService(
 
         warnings.Add("使用本地缓存的扩展目录；它可能不是最新状态。");
         return Result<AdditionCatalogSnapshot>.Ok(
-            new AdditionCatalogSnapshot(cachedVerified.Value!, FromCache: true, cached.FetchedAtUtc, warnings));
+            new AdditionCatalogSnapshot(cachedVerified.Value!.Catalog, FromCache: true, cached.FetchedAtUtc, warnings)
+            {
+                PublisherKeyId = cachedVerified.Value.PublisherKeyId,
+            });
     }
 
-    private Result<AdditionCatalog> Verify(AdditionCatalogPayload payload)
+    private Result<VerifiedCatalog> Verify(AdditionCatalogPayload payload)
     {
         var catalog = AdditionCatalogParser.Parse(payload.CatalogJson);
         if (!catalog.IsSuccess)
         {
-            return catalog;
+            return Result<VerifiedCatalog>.Fail(catalog.Error!);
         }
 
         var verifier = new UpdateSignatureVerifier(trustStore);
@@ -194,14 +200,39 @@ public sealed class AdditionCatalogService(
             Encoding.UTF8.GetBytes(payload.SignatureJson));
         if (!signature.IsSuccess)
         {
-            return Result<AdditionCatalog>.Fail(
+            return Result<VerifiedCatalog>.Fail(
                 "additions.catalog_signature_invalid",
                 "扩展目录签名验证失败，拒绝使用。",
                 signature.Error!.Message);
         }
 
-        return catalog;
+        var keyId = ReadKeyId(payload.SignatureJson);
+        if (string.IsNullOrWhiteSpace(keyId))
+        {
+            return Result<VerifiedCatalog>.Fail(
+                "additions.catalog_signature_invalid",
+                "扩展目录签名信封缺少 keyId。");
+        }
+
+        return Result<VerifiedCatalog>.Ok(new VerifiedCatalog(catalog.Value!, keyId));
     }
+
+    private static string? ReadKeyId(string signatureJson)
+    {
+        try
+        {
+            using var document = JsonDocument.Parse(signatureJson);
+            return document.RootElement.TryGetProperty("keyId", out var value) && value.ValueKind == JsonValueKind.String
+                ? value.GetString()
+                : null;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private sealed record VerifiedCatalog(AdditionCatalog Catalog, string PublisherKeyId);
 
     public static async Task<Result<UpdateTrustStore>> LoadTrustAsync(
         string path,

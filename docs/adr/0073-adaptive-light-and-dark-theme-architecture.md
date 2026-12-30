@@ -1,7 +1,7 @@
 # ADR 0073: Adaptive Light and Dark Theme Architecture
 
 - Decision: Accepted
-- Implementation: In Progress
+- Implementation: Verified
 - Date: 2026-11-16
 - Scope: ECL 桌面应用的浅色/深色主题、语义颜色资源、主题运行时切换、系统主题偏好及主题相关窗口与控件适配
 - Related: [ADR 0050: ECL UI Architecture and Design System Overhaul](0050-ecl-ui-architecture-and-design-system-overhaul.md)、[ADR 0021：WPF 交互反馈与轻量动效系统](0021-wpf-interaction-and-motion-system.md)
@@ -224,3 +224,4 @@ WPF 资源切换必须经过实机验证。所有需要随主题变化的消费�
 - 2026-11-30：恢复此前保存在 `temp/theme-system` 分支、未合入 `nightly` 的本 ADR。由于本 ADR 创建于 2026-11-16，早于浏览器 ADR 的 2026-11-26，按“编号按创建顺序递增”规则保留编号 0073；同时恢复 ADR 0050 主题范围的局部取代和索引引用。
 
 - 2026-11-16：首次提出。基于当前 Theme.xaml、App.xaml 与 SplashWindow.xaml 的代码检查，提出共享设计系统下的浅色/深色主题、System 模式和运行时切换架构；状态保持 Proposed，色板为待验证初始值。
+- 2026-12-30：Light/Dark/System 主题体系、`ThemeServiceTests` WCAG AA 对比度测试与 OAuth 回调页深浅色诊断实机截图均已验证，状态更新为 `Verified`。

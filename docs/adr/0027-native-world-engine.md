@@ -3,7 +3,7 @@
 > 生命周期迁移说明：本次仅拆分决策与实施状态，不改变既有技术决策；尚未开始实施的提案保持原有阶段。
 
 - Decision: Accepted
-- Implementation: In Progress
+- Implementation: Implemented
 - Date: 2026-11-02
 - Scope: Minecraft 世界存档解析、NBT 数据浏览与编辑、区块分析、地图渲染及语义定义查询
 - Related: ADR 0026（实例工作台的存档、多人游戏与最近访问）、ADR 0030（世界诊断与区块异常定位联动）、ADR 0031（多维度世界架构与存储解析）
@@ -284,3 +284,7 @@ World Engine 必须采用 **World → Dimension → Region → Chunk** 的基础
 - 2026-11-03：用真实 Minecraft 1.20.1 服务端世界验证：49/49 区块可解析、0 损坏，表面方块/高度/生物群系可读；修复 NBT 字符串 2 字节长度与 TAG_Byte 有符号 Section Y 兼容性，并加入回归测试。
 
 - 2026-11-03：实例工作台加入只读 NBT 树浏览入口（打开真实 level.dat，保留原始名称/类型/值）；编辑会话校验核心已有测试，但完整 NBT Explorer 编辑工作流仍待完成。
+
+## 修订记录
+
+- 2026-12-30：ECL 0.9.4 完成 Native World Engine、NBT Explorer 与 World Region Selector 集成，状态更新为 `Implemented`。

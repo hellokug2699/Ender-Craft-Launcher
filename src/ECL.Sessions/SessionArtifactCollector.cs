@@ -125,7 +125,7 @@ public sealed class SessionArtifactCollector
             latest,
             ArtifactOwnership.SharedOrAmbiguous,
             CopyArtifact(session, SessionArtifactKinds.GameLog, latest),
-            "共享 latest.log：可能由多个进程写入，不能视为本会话的完整日志。");
+            "共享 latest.log：可能包含其他启动会话写入的内容。");
     }
 
     private void CollectRotatedLogs(GameLogSession session, string gameDirectory)

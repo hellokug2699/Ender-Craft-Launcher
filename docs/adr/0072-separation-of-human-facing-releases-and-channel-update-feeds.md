@@ -1,7 +1,7 @@
 # ADR 0072: Separation of Human-Facing Releases and Channel Update Feeds
 
 - Decision: Accepted
-- Implementation: In Progress
+- Implementation: Implemented
 - Date: 2026-11-15
 - Scope: ECL Windows x64 / ARM64 官方 Release 页面、频道更新 Feed 与自动更新发布链路
 - Related: [ADR 0013: Branch-Based Versioning and Release Channels](0013-branch-based-versioning-and-release-channels.md)、[ADR 0051: Unified Installation, Update and Recovery Architecture](0051-unified-installation-update-and-recovery-architecture.md)、[ADR 0071: Self-Contained Installer Executable and Embedded Deployment Media](0071-self-contained-installer-and-embedded-deployment-media.md)
@@ -154,3 +154,4 @@ Pages 项目采用 Direct Upload 创建，禁止绑定 Git Integration；项目�
 - 2026-11-15：修正首次 Feed 迁移的频道前置假设：尚无正式 Release 的 `main` 可以保持无 Manifest/Signature 的未发布状态；只有明确确认 `main`/`stable` Release tag 不存在时才允许跳过，Release 查询错误或已有 Release 缺少签名资产仍必须失败。`dev` 与 `nightly` 仍要求有效历史签名 Feed。
 - 2026-11-15：补充 Package URL 的规范化校验规则与安全诊断要求：统一 SHA-256 大小写处理，拒绝非标准 URI 组成部分，并在校验失败时输出不含凭据的实际路径与预期模式，便于定位首次迁移中的 URL 不匹配，同时不放宽仓库、频道、架构或摘要白名单。
 - 2026-11-30：人工滚动 Release tag 迁移到独立命名模式 `release-<channel>`，机器专用 Package Release tag、频道 ID 和 Feed URL 不变；发布工作流同时跳过文档-only 推送，避免文档修订触发签名发布。
+- 2026-12-30：ECL 0.9.4 完成人工 Release 与三频道更新 Feed 发布及校验脚本，状态更新为 `Implemented`。

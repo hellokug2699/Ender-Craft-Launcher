@@ -274,7 +274,16 @@ public sealed partial class AboutViewModel : ObservableObject
                 UpdateStatusText = _localizer.Get(
                     "about.update.unavailable",
                     report.Message ?? report.ErrorCode ?? string.Empty);
-                UpdateDetailText = _localizer.Get("about.update.unavailableHint");
+                // 缺少本地公钥或本地配置问题时，不显示误导性的“无法连接更新服务，请稍后重试”。
+                var isLocalConfigFailure =
+                    (!string.IsNullOrWhiteSpace(report.ErrorCode) &&
+                     report.ErrorCode.Contains("key", StringComparison.OrdinalIgnoreCase)) ||
+                    (!string.IsNullOrWhiteSpace(report.Message) &&
+                     (report.Message.Contains("公钥", StringComparison.Ordinal) ||
+                      report.Message.Contains("public key", StringComparison.OrdinalIgnoreCase)));
+                UpdateDetailText = isLocalConfigFailure
+                    ? string.Empty
+                    : _localizer.Get("about.update.unavailableHint");
                 break;
             case UpdateCheckOutcome.UpToDate:
                 UpdateStatusText = _localizer.Get(
@@ -320,10 +329,10 @@ public sealed partial class AboutViewModel : ObservableObject
     {
         var raw = _settings.Get<string>(ChannelKey);
         var value = string.IsNullOrWhiteSpace(raw) ? "main" : raw;
-        ChannelText = _localizer.Get(
-            "about.channelValue",
-            ChannelDisplay(value),
-            value);
+        var display = ChannelDisplay(value);
+        ChannelText = string.Equals(display, value, StringComparison.OrdinalIgnoreCase)
+            ? display
+            : _localizer.Get("about.channelValue", display, value);
 
         // 用户在设置中关闭检查后，页面不再提供会失败的按钮，并显示关闭原因。
         var enabled = _settings.Get<bool>(CheckUpdatesKey);

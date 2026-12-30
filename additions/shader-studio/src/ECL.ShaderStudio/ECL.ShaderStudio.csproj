@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Ecl.ShaderStudio</RootNamespace>
+    <AssemblyName>ECL.ShaderStudio</AssemblyName>
+    <Description>Isolated Shader Studio addition (ADR 0059 &amp; 0060): safe shader pack browsing, bounded GLSL static analysis, unified official natural and biome scenes, deterministic lighting viewpoints, and preview composition contracts.</Description>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\src\ECL.Additions.Contracts\ECL.Additions.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="..\..\..\..\src\ECL.Core\Json\EclJson.cs" Link="Compat\EclJson.cs" />
+  </ItemGroup>
+
+</Project>

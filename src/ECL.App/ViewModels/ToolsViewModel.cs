@@ -40,14 +40,25 @@ public sealed partial class ToolsViewModel : ObservableObject
         _localizer = localizer;
         _logger = logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<ToolsViewModel>.Instance;
         Tools = catalog.GetTools();
+        var additionStatus = _localizer.Get("tools.entry.status.addition");
+        NativeTools = Tools.Where(t => !string.Equals(t.StatusText, additionStatus, StringComparison.Ordinal)).ToArray();
+        ExtensionTools = Tools.Where(t => string.Equals(t.StatusText, additionStatus, StringComparison.Ordinal)).ToArray();
         AdditionsStatus = _localizer.Get("tools.additions.status.loading");
     }
 
     /// <summary>打开设置中心「扩展管理」的入口；由 Shell 注入，页面不自行导航。</summary>
     public Action? OpenAdditionsManagement { get; set; }
 
-    /// <summary>本机可用的 ECL 原生工具；由实现处登记一次，页面不硬编码清单。</summary>
+    /// <summary>工具中心全部已登记条目（含内置与扩展工具）。</summary>
     public IReadOnlyList<ToolsCenterTool> Tools { get; }
+
+    /// <summary>随 ECL 内置提供的工具。</summary>
+    public IReadOnlyList<ToolsCenterTool> NativeTools { get; }
+
+    /// <summary>由可选官方扩展提供的工具入口。</summary>
+    public IReadOnlyList<ToolsCenterTool> ExtensionTools { get; }
+
+    public bool HasExtensionTools => ExtensionTools.Count > 0;
 
     /// <summary>本机真实安装的扩展记录；没有安装、状态损坏或读取失败都如实呈现。</summary>
     public ObservableCollection<AdditionToolRow> InstalledAdditions { get; } = [];
@@ -89,6 +100,11 @@ public sealed partial class ToolsViewModel : ObservableObject
         if (tool is null)
         {
             return;
+        }
+
+        if (tool.Content is Stage2AdditionPageViewModel stage2)
+        {
+            stage2.OpenAdditionsManagement = () => OpenAdditionsManagement?.Invoke();
         }
 
         SelectedTool = tool;

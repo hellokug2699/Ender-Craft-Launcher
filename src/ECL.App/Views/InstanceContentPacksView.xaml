@@ -170,7 +170,7 @@
                                 Margin="0,0,8,0" />
                         <Button Content="{Binding AddButtonText}"
                                 Command="{Binding AddPackCommand}"
-                                Style="{StaticResource ToolbarButton}"
+                                Style="{StaticResource TonalButton}"
                                 Margin="0,0,8,0" />
                         <Button Content="{Binding DownloadButtonText}"
                                 Command="{Binding DownloadPacksCommand}"

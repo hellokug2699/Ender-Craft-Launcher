@@ -210,10 +210,10 @@
                                Visibility="{Binding ShowsCustomFilters, Converter={StaticResource BoolToVisibility}}" />
 
                     <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
-                            BorderBrush="{DynamicResource MdOutlineVariantBrush}"
-                            BorderThickness="1"
+                            BorderBrush="{DynamicResource MdOutlinePrimaryBrush}"
+                            BorderThickness="3,1,1,1"
                             CornerRadius="{StaticResource MdShapeSmall}"
-                            Padding="12,10"
+                            Padding="14,10"
                             Margin="0,10,0,0"
                             Visibility="{Binding ShowsShaderSupport, Converter={StaticResource BoolToVisibility}}">
                         <TextBlock Text="{Binding ShaderSupportNote}"
@@ -330,8 +330,8 @@
                                                        Margin="6,0,0,0" />
                                         </StackPanel>
                                         <Border Background="{DynamicResource MdPrimaryContainerBrush}"
-                                                CornerRadius="{StaticResource MdShapeExtraSmall}"
-                                                Padding="8,3"
+                                                CornerRadius="{StaticResource MdShapeFull}"
+                                                Padding="9,3"
                                                 Margin="0,0,16,4">
                                             <TextBlock Text="{Binding SourceLabel}">
                                                 <TextBlock.Style>

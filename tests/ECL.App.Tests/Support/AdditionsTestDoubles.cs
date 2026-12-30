@@ -40,6 +40,18 @@ internal sealed class FakeAdditionsService : IAdditionsService
 
     public int ApplyCalls { get; private set; }
 
+    public AdditionConsentPrompt? ConsentPrompt { get; set; }
+
+    public List<AdditionCapabilityState> CapabilityStates { get; } = [];
+
+    public List<(AdditionId Id, string CapabilityId)> RevokedCapabilities { get; } = [];
+
+    public List<(AdditionId Id, string CapabilityId)> GrantedCapabilities { get; } = [];
+
+    public AdditionConsentDecision? LastDecision { get; private set; }
+
+    public EclError? ConsentPromptError { get; set; }
+
     public int UninstallCalls { get; private set; }
 
     public int RollbackCalls { get; private set; }
@@ -89,11 +101,40 @@ internal sealed class FakeAdditionsService : IAdditionsService
             "windows"));
     }
 
-    public Task<Result> ApplyPlanAsync(
+    public Task<Result<AdditionConsentPrompt>> CreateConsentPromptAsync(
         AdditionInstallPlan plan,
         CancellationToken cancellationToken = default)
     {
+        if (ConsentPromptError is { } error)
+        {
+            return Task.FromResult(Result<AdditionConsentPrompt>.Fail(error));
+        }
+
+        if (ConsentPrompt is not null)
+        {
+            return Task.FromResult(Result<AdditionConsentPrompt>.Ok(ConsentPrompt));
+        }
+
+        var installedIds = Installed.Select(record => record.Id).ToHashSet();
+        var entries = plan.All
+            .Select(item => new AdditionConsentPromptEntry(
+                item.Entry,
+                "ecl-test-publisher",
+                SignatureVerified: true,
+                IsUpdate: installedIds.Contains(item.Entry.Id),
+                RequiresAuthorization: false,
+                Capabilities: []))
+            .ToArray();
+        return Task.FromResult(Result<AdditionConsentPrompt>.Ok(new AdditionConsentPrompt(entries)));
+    }
+
+    public Task<Result> ApplyPlanAsync(
+        AdditionInstallPlan plan,
+        AdditionConsentDecision? decision = null,
+        CancellationToken cancellationToken = default)
+    {
         ApplyCalls++;
+        LastDecision = decision;
         if (ApplyError is { } error)
         {
             return Task.FromResult(Result.Fail(error));
@@ -103,6 +144,47 @@ internal sealed class FakeAdditionsService : IAdditionsService
         {
             Installed.RemoveAll(record => record.Id == item.Entry.Id);
             Installed.Add(InstalledRecord(item.Entry));
+        }
+
+        return Task.FromResult(Result.Ok());
+    }
+
+    public Task<Result<IReadOnlyList<AdditionCapabilityState>>> GetCapabilityStatesAsync(
+        AdditionId id,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result<IReadOnlyList<AdditionCapabilityState>>.Ok(CapabilityStates.ToArray()));
+
+    public Task<Result> RevokeCapabilityAsync(
+        AdditionId id,
+        string capabilityId,
+        CancellationToken cancellationToken = default)
+    {
+        RevokedCapabilities.Add((id, capabilityId));
+        for (var index = 0; index < CapabilityStates.Count; index++)
+        {
+            var state = CapabilityStates[index];
+            if (state.Definition.Id == capabilityId)
+            {
+                CapabilityStates[index] = state with { Granted = false, GrantedAtUtc = null };
+            }
+        }
+
+        return Task.FromResult(Result.Ok());
+    }
+
+    public Task<Result> GrantCapabilityAsync(
+        AdditionId id,
+        string capabilityId,
+        CancellationToken cancellationToken = default)
+    {
+        GrantedCapabilities.Add((id, capabilityId));
+        for (var index = 0; index < CapabilityStates.Count; index++)
+        {
+            var state = CapabilityStates[index];
+            if (state.Definition.Id == capabilityId)
+            {
+                CapabilityStates[index] = state with { Granted = true, GrantedAtUtc = DateTimeOffset.UtcNow };
+            }
         }
 
         return Task.FromResult(Result.Ok());

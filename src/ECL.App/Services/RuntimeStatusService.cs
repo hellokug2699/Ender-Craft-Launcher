@@ -277,13 +277,16 @@ public sealed class RuntimeStatusService : IRuntimeStatusService
     {
         if (string.IsNullOrWhiteSpace(addition.Directory))
         {
-            return addition.EntryAssembly;
+            return addition.EntryAssembly ?? addition.Files.FirstOrDefault()?.Path;
         }
 
-        var entry = Path.Combine(addition.Directory, addition.EntryAssembly);
-        if (!File.Exists(entry))
+        if (!string.IsNullOrWhiteSpace(addition.EntryAssembly))
         {
-            return addition.EntryAssembly;
+            var entry = Path.Combine(addition.Directory, addition.EntryAssembly);
+            if (!File.Exists(entry))
+            {
+                return addition.EntryAssembly;
+            }
         }
 
         foreach (var file in addition.Files)

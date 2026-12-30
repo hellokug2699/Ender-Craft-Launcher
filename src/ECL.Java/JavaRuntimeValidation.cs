@@ -232,11 +232,49 @@ public sealed record JavaVersionOutput(
 
     private static string? ReadProperty(string output, string name)
     {
-        var pattern = new Regex(
-            "^\\s*" + Regex.Escape(name) + "\\s*=\\s*(?<value>.+?)\\s*$",
-            RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        var match = pattern.Match(output);
-        return match.Success ? match.Groups["value"].Value.Trim() : null;
+        var remaining = output.AsSpan();
+        var key = name.AsSpan();
+        while (!remaining.IsEmpty)
+        {
+            var lineEnd = remaining.IndexOfAny('\r', '\n');
+            ReadOnlySpan<char> line;
+            if (lineEnd < 0)
+            {
+                line = remaining;
+                remaining = ReadOnlySpan<char>.Empty;
+            }
+            else
+            {
+                line = remaining[..lineEnd];
+                var next = lineEnd + 1;
+                if (next < remaining.Length && remaining[lineEnd] == '\r' && remaining[next] == '\n')
+                {
+                    next++;
+                }
+
+                remaining = remaining[next..];
+            }
+
+            var trimmed = line.Trim();
+            if (trimmed.Length <= key.Length || !trimmed.StartsWith(key, StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            var afterKey = trimmed[key.Length..].TrimStart();
+            if (afterKey.IsEmpty || afterKey[0] != '=')
+            {
+                continue;
+            }
+
+            var value = afterKey[1..].Trim();
+            if (!value.IsEmpty)
+            {
+                return value.ToString();
+            }
+        }
+
+        return null;
     }
 }
 

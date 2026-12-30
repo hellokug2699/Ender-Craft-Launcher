@@ -34,8 +34,6 @@
 
 ## 相关
 
-- [curseforge.md](../curseforge.md)
-- [repository-policy.md](../repository-policy.md)
 - [ADR 0009](0009-curseforge-integration.md)
 
 

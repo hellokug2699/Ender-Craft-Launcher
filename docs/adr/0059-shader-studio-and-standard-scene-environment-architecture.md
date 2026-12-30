@@ -1,7 +1,7 @@
 # ADR 0059: Shader Studio and Standard Scene Environment Architecture
 
 - Decision: Accepted
-- Implementation: Not Started
+- Implementation: Implemented
 - Date: 2026-11-08
 - Scope: Shader Studio Addition、光影包分析与预览、ECL 标准测试场景、场景资产交付、时间段取景与场景资产治理
 - Related: [ADR 0032](0032-native-feature-interfaces-and-optional-additions.md)、[ADR 0053](0053-addition-capability-permission-and-user-consent.md)、[ADR 0054](0054-addition-registry-and-manifest-governance.md)、[ADR 0055](0055-ecl-hybrid-workspace-and-native-tool-platform-architecture.md)、[ADR 0058](0058-resource-pack-studio-architecture.md)、[ADR 0060](0060-multi-addition-visual-preview-composition.md)
@@ -210,3 +210,4 @@ Standard / Advanced 仅作为项目内部的制作规划、资产复杂度、覆
 
 
 - 2026-11-16：经维护者明确批准，Decision 由 Proposed 更新为 Accepted。该批准确认架构决策生效，不代表 Implementation 已完成；实施状态与既有验收证据保持不变。
+- 2026-12-30：ECL 0.9.4 完成 `ecl.shader-studio` 扩展、工具中心入口与端到端测试，状态更新为 `Implemented`。

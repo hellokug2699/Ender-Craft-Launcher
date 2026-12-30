@@ -242,6 +242,43 @@ public sealed class WorkspaceHostTests
     }
 
     [Fact]
+    public void KeepLayoutAllowsActiveDetachedWorkspaceWithoutChangingVisibleSplit()
+    {
+        var (host, first, second) = CreateHostWithTwoWorkspaces();
+        var detached = host.Open(Descriptor("logs"));
+        host.MarkReady(detached.Id);
+        var split = WorkspaceLayout.Single(first.Id)
+            .AddLeaf(first.Id, second.Id, WorkspaceSplitOrientation.Horizontal);
+        Assert.True(host.TrySetLayout(split));
+
+        Assert.True(host.Activate(detached.Id, keepLayout: true));
+
+        Assert.Same(detached, host.Active);
+        Assert.Equal(new[] { first.Id, second.Id }, host.Layout.Workspaces);
+        Assert.True(host.Activate(first.Id, keepLayout: true));
+        Assert.Equal(new[] { first.Id, second.Id }, host.Layout.Workspaces);
+    }
+
+    [Fact]
+    public void ClosingActiveSplitLeafChoosesWorkspaceThatRemainsVisible()
+    {
+        var (host, first, second) = CreateHostWithTwoWorkspaces();
+        var outside = host.Open(Descriptor("logs"));
+        host.MarkReady(outside.Id);
+        var split = WorkspaceLayout.Single(first.Id)
+            .AddLeaf(first.Id, second.Id, WorkspaceSplitOrientation.Horizontal);
+        Assert.True(host.TrySetLayout(split));
+        Assert.True(host.Activate(second.Id, keepLayout: true));
+
+        var attempt = host.Close(second.Id);
+
+        Assert.True(attempt.Closed);
+        Assert.Same(first, host.Active);
+        Assert.Equal(new[] { first.Id }, host.Layout.Workspaces);
+        Assert.Contains(outside, host.Workspaces);
+    }
+
+    [Fact]
     public void FindByTargetMatchesToolAndOptionalResource()
     {
         var (host, _, second) = CreateHostWithTwoWorkspaces();

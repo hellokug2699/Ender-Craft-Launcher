@@ -172,6 +172,7 @@ public sealed class AuthServerService(
                 Url = normalized,
                 Name = metadata.Value!.ServerName,
                 RegisterUrl = requestedRegisterUrl ?? NormalizeRegisterUrl(metadata.Value.RegisterUrl),
+                SkinDomains = metadata.Value.SkinDomains,
                 AddedAt = DateTimeOffset.UtcNow,
             };
 
@@ -233,6 +234,7 @@ public sealed class AuthServerService(
 
         var normalized = current.Url;
         var name = current.Name;
+        var skinDomains = current.SkinDomains;
         var urlChanged = false;
 
         if (!string.IsNullOrWhiteSpace(url))
@@ -268,6 +270,7 @@ public sealed class AuthServerService(
                 }
 
                 name = metadata.Value!.ServerName;
+                skinDomains = metadata.Value.SkinDomains;
             }
         }
 
@@ -308,6 +311,7 @@ public sealed class AuthServerService(
                 Url = normalized,
                 Name = name,
                 RegisterUrl = NormalizeRegisterUrl(registerUrl),
+                SkinDomains = skinDomains,
             };
 
             Replace(document, updated);

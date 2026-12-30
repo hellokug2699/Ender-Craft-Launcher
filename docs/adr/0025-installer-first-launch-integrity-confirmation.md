@@ -118,7 +118,5 @@ ECL-ZeroTrust 是 ECL 项目内部的有限安全模型，不是对 GitHub、Win
 ## 相关
 
 - [ADR 0024：用户授权的自签名代码证书信任](0024-user-authorized-self-signed-code-signing.md)
-- [deployment.md](../deployment.md)
-- [repository-policy.md](../repository-policy.md)
 
 - 2026-11-02：实施状态更新为 Implemented：安装器加入 SHA-256 核对向导、官方摘要 sidecar、静默安装显式风险参数；尚未用正式 Release 资产完成人工核对验收。
