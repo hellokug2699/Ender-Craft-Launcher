@@ -133,12 +133,14 @@ public static class VersionRuleEvaluator
             var other => other,
         };
 
+    private static readonly string CurrentOsVersionString = Environment.OSVersion.Version.ToString();
+
     private static bool OsVersionMatches(string pattern)
     {
         try
         {
             return Regex.IsMatch(
-                Environment.OSVersion.Version.ToString(),
+                CurrentOsVersionString,
                 pattern,
                 RegexOptions.CultureInvariant,
                 TimeSpan.FromSeconds(1));

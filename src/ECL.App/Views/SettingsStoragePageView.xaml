@@ -78,9 +78,9 @@
                 <!-- 有进行中的下载/安装任务时不复制文件，避免得到不一致的工作区副本。 -->
                 <Border Background="{DynamicResource MdWarningContainerBrush}"
                         BorderBrush="{DynamicResource MdOutlineWarningBrush}"
-                        BorderThickness="1"
+                        BorderThickness="3,1,1,1"
                         CornerRadius="{StaticResource MdShapeMedium}"
-                        Padding="12"
+                        Padding="14,12"
                         Margin="0,0,0,12"
                         Visibility="{Binding HasActiveOperations, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Text="{Binding ActiveOperationsText}"
@@ -177,9 +177,9 @@
                         <!-- 未完成迁移的恢复：只处理领域记录里真实存在的阶段。 -->
                         <Border Background="{DynamicResource MdWarningContainerBrush}"
                                 BorderBrush="{DynamicResource MdOutlineWarningBrush}"
-                                BorderThickness="1"
+                                BorderThickness="3,1,1,1"
                                 CornerRadius="{StaticResource MdShapeMedium}"
-                                Padding="12"
+                                Padding="14,12"
                                 Margin="0,10,0,0"
                                 Visibility="{Binding HasRecovery, Converter={StaticResource BoolToVisibility}}">
                             <StackPanel>
@@ -256,7 +256,7 @@
                                 <Button Content="{Binding CheckText}"
                                         Command="{Binding CheckCommand}"
                                         IsEnabled="{Binding CanCheck}"
-                                        Style="{StaticResource GhostButton}" />
+                                        Style="{StaticResource TonalButton}" />
                                 <Button Content="{Binding StartText}"
                                         Command="{Binding StartCommand}"
                                         IsEnabled="{Binding CanStart}"
@@ -468,7 +468,7 @@
                             <Button Content="{Binding ManageText}"
                                     Command="{Binding OpenStorageCenterCommand}"
                                     IsEnabled="{Binding CanOpenStorage}"
-                                    Style="{StaticResource GhostButton}" />
+                                    Style="{StaticResource TonalButton}" />
                         </StackPanel>
                     </StackPanel>
                 </Border>

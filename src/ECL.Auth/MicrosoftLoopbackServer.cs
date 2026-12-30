@@ -2,7 +2,6 @@
 
 using System.Net;
 using System.Net.Sockets;
-using System.Text;
 using Ecl.Core;
 using Ecl.Core.Auth;
 using Microsoft.Extensions.Logging;
@@ -250,18 +249,7 @@ internal sealed class HttpListenerLoopbackServer : IMicrosoftLoopbackServer
     {
         try
         {
-            var html = OAuthCallbackPageRenderer.Render(model);
-            var bytes = Encoding.UTF8.GetBytes(html);
-            response.StatusCode = model.HttpStatusCode;
-            response.ContentType = "text/html; charset=utf-8";
-            response.Headers["Cache-Control"] = "no-store, no-cache, must-revalidate";
-            response.Headers["Pragma"] = "no-cache";
-            response.Headers["Referrer-Policy"] = "no-referrer";
-            response.Headers["X-Content-Type-Options"] = "nosniff";
-            response.Headers["X-Frame-Options"] = "DENY";
-            response.Headers["Content-Security-Policy"] = OAuthCallbackPageRenderer.ContentSecurityPolicy;
-            response.ContentLength64 = bytes.Length;
-            await response.OutputStream.WriteAsync(bytes).ConfigureAwait(false);
+            await OAuthCallbackPageRenderer.WriteLoopbackResponseAsync(response, model).ConfigureAwait(false);
         }
         catch (Exception)
         {

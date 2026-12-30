@@ -140,7 +140,7 @@
                         AutomationProperties.Name="{loc:Loc Key=java.page.add}" />
                 <Button Content="{loc:Loc Key=java.page.validateSelected}"
                         Command="{Binding ValidateSelectedCommand}"
-                        Style="{StaticResource GhostButton}"
+                        Style="{StaticResource TonalButton}"
                         Margin="8,0,0,0"
                         AutomationProperties.Name="{loc:Loc Key=java.page.validateSelected}" />
             </StackPanel>

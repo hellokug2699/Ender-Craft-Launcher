@@ -78,7 +78,7 @@
                                     IsEnabled="{Binding Operations.CanOperate}" />
                             <Button Content="{loc:Loc Key=instance.detail.worlds}"
                                     Command="{Binding Operations.OpenWorldWorkbenchCommand}"
-                                    Style="{StaticResource GhostButton}"
+                                    Style="{StaticResource TonalButton}"
                                     Margin="0,0,8,8"
                                     IsEnabled="{Binding Operations.CanOperate}" />
                             <Button Content="{loc:Loc Key=instances.healthCheck}"
@@ -386,7 +386,7 @@
                     <Button Grid.Column="1"
                             Content="{loc:Loc Key=instance.storage.manage}"
                             Command="{Binding Storage.ManageStorageCommand}"
-                            Style="{StaticResource GhostButton}"
+                            Style="{StaticResource TonalButton}"
                             VerticalAlignment="Center"
                             Margin="16,0,0,0" />
                 </Grid>

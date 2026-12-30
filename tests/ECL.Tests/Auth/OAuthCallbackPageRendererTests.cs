@@ -31,6 +31,8 @@ public sealed class OAuthCallbackPageRendererTests
         Assert.Contains("#F5F4F8", html, StringComparison.Ordinal);
         Assert.Contains("#A87EFF", html, StringComparison.Ordinal);
         Assert.Contains("#7046B8", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("不会在页面中展示", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("不加载任何外部", html, StringComparison.Ordinal);
     }
 
     [Fact]

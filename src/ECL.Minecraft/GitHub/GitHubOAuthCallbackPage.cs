@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 using System.Net;
-using System.Text;
 using Ecl.Core.Auth;
 
 namespace Ecl.Minecraft.GitHub;
@@ -43,32 +42,20 @@ public static class GitHubOAuthCallbackPage
             LoopbackHost: loopbackHost,
             TimestampUtc: timestampUtc));
 
-    public static async Task WriteLoopbackResponseAsync(
+    public static Task WriteLoopbackResponseAsync(
         HttpListenerResponse response,
         OAuthCallbackStatus status,
         int httpStatusCode,
         string? errorCode = null,
         string? errorDescription = null,
-        string loopbackHost = "localhost")
-    {
-        ArgumentNullException.ThrowIfNull(response);
-        var model = new OAuthCallbackPageModel(
-            OAuthCallbackProvider.GitHub,
-            status,
-            httpStatusCode,
-            ErrorCode: errorCode,
-            ErrorDescription: errorDescription,
-            LoopbackHost: loopbackHost);
-        var bytes = Encoding.UTF8.GetBytes(OAuthCallbackPageRenderer.Render(model));
-        response.StatusCode = httpStatusCode;
-        response.ContentType = "text/html; charset=utf-8";
-        response.Headers["Cache-Control"] = "no-store, no-cache, must-revalidate";
-        response.Headers["Pragma"] = "no-cache";
-        response.Headers["Referrer-Policy"] = "no-referrer";
-        response.Headers["X-Content-Type-Options"] = "nosniff";
-        response.Headers["X-Frame-Options"] = "DENY";
-        response.Headers["Content-Security-Policy"] = OAuthCallbackPageRenderer.ContentSecurityPolicy;
-        response.ContentLength64 = bytes.Length;
-        await response.OutputStream.WriteAsync(bytes).ConfigureAwait(false);
-    }
+        string loopbackHost = "localhost") =>
+        OAuthCallbackPageRenderer.WriteLoopbackResponseAsync(
+            response,
+            new OAuthCallbackPageModel(
+                OAuthCallbackProvider.GitHub,
+                status,
+                httpStatusCode,
+                ErrorCode: errorCode,
+                ErrorDescription: errorDescription,
+                LoopbackHost: loopbackHost));
 }

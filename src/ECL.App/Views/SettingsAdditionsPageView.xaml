@@ -274,7 +274,7 @@
             <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                 <Button Content="{Binding RefreshText}"
                         Command="{Binding RefreshCommand}"
-                        Style="{StaticResource GhostButton}"
+                        Style="{StaticResource TonalButton}"
                         AutomationProperties.Name="{Binding RefreshText}" />
                 <Button Content="{Binding CheckCatalogText}"
                         Command="{Binding CheckCatalogCommand}"
@@ -508,7 +508,8 @@
             </StackPanel>
 
             <!-- 安装计划预览（两阶段安装的第一步）：条目、大小、依赖、Core API 范围与警告。 -->
-            <Border Style="{StaticResource Card}"
+            <Border Style="{StaticResource HeroCard}"
+                    Padding="20,18"
                     Margin="0,18,0,0"
                     Visibility="{Binding HasPlan, Converter={StaticResource BoolToVisibility}}">
                 <StackPanel>

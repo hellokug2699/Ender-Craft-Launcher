@@ -381,6 +381,12 @@ public sealed partial class PublisherTrustDatabasePageViewModel : Stage2Addition
         }
     }
 
+    private static readonly JsonSerializerOptions PrettyCamelJsonOptions = new()
+    {
+        WriteIndented = true,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    };
+
     [RelayCommand]
     private async Task LookupEntryAsync()
     {
@@ -403,7 +409,7 @@ public sealed partial class PublisherTrustDatabasePageViewModel : Stage2Addition
 
             var q = PrimaryInput.Trim();
             var match = PublisherTrustDatabaseReader.Lookup(loaded.Value, sha256: q, projectId: q, publisherId: q, origin: q);
-            ResultSummary = JsonSerializer.Serialize(match, new JsonSerializerOptions { WriteIndented = true, PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+            ResultSummary = JsonSerializer.Serialize(match, PrettyCamelJsonOptions);
             Status = $"查询完成：状态 {match.Status}（匹配方式：{match.MatchKind}）。";
         }
         finally

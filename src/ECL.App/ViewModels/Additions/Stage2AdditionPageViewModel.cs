@@ -262,6 +262,8 @@ public abstract partial class Stage2AdditionPageViewModel : ObservableObject
         }
     }
 
+    private static readonly JsonSerializerOptions PrettyJsonOptions = new() { WriteIndented = true };
+
     private static string FormatReadableJson(string raw)
     {
         if (string.IsNullOrWhiteSpace(raw))
@@ -272,7 +274,7 @@ public abstract partial class Stage2AdditionPageViewModel : ObservableObject
         try
         {
             using var doc = JsonDocument.Parse(raw);
-            var pretty = JsonSerializer.Serialize(doc.RootElement, new JsonSerializerOptions { WriteIndented = true });
+            var pretty = JsonSerializer.Serialize(doc.RootElement, PrettyJsonOptions);
             return pretty.Length <= 8000 ? pretty : pretty[..8000] + "\n…（已截断展示）";
         }
         catch (JsonException)

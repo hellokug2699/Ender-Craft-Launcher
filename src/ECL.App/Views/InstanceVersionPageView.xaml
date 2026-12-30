@@ -47,7 +47,7 @@
                             <Button Grid.Column="1"
                                     Content="{Binding RefreshVersionsText}"
                                     Command="{Binding RefreshVersionsCommand}"
-                                    Style="{StaticResource GhostButton}"
+                                    Style="{StaticResource TonalButton}"
                                     Margin="8,0,0,0" />
                         </Grid>
                     </StackPanel>
@@ -455,7 +455,7 @@
                     <Button Grid.Column="2"
                             Content="{Binding ModpackPreviewText}"
                             Command="{Binding OpenModpackPreviewCommand}"
-                            Style="{StaticResource GhostButton}" />
+                            Style="{StaticResource TonalButton}" />
                 </Grid>
                 <TextBlock Text="{Binding ModpackComponentsNote}"
                            Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
@@ -546,7 +546,7 @@
         </Border>
 
         <!-- ==================== 部署进度与操作 ==================== -->
-        <Border Style="{StaticResource Card}" Margin="0,16,0,0">
+        <Border Style="{StaticResource HeroCard}" Padding="20,18" Margin="0,16,0,0">
             <StackPanel>
                 <Grid>
                     <Grid.ColumnDefinitions>

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+using System.Buffers;
 using System.Globalization;
+using System.Net;
 using System.Text;
 
 namespace Ecl.Core.Auth;
@@ -43,6 +45,28 @@ public static class OAuthCallbackPageRenderer
 {
     public const string ContentSecurityPolicy =
         "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+
+    private static readonly SearchValues<char> HtmlEscapeChars = SearchValues.Create("&<>\"'");
+
+    public static async Task WriteLoopbackResponseAsync(
+        HttpListenerResponse response,
+        OAuthCallbackPageModel model)
+    {
+        ArgumentNullException.ThrowIfNull(response);
+        ArgumentNullException.ThrowIfNull(model);
+
+        var bytes = Encoding.UTF8.GetBytes(Render(model));
+        response.StatusCode = model.HttpStatusCode;
+        response.ContentType = "text/html; charset=utf-8";
+        response.Headers["Cache-Control"] = "no-store, no-cache, must-revalidate";
+        response.Headers["Pragma"] = "no-cache";
+        response.Headers["Referrer-Policy"] = "no-referrer";
+        response.Headers["X-Content-Type-Options"] = "nosniff";
+        response.Headers["X-Frame-Options"] = "DENY";
+        response.Headers["Content-Security-Policy"] = ContentSecurityPolicy;
+        response.ContentLength64 = bytes.Length;
+        await response.OutputStream.WriteAsync(bytes).ConfigureAwait(false);
+    }
 
     public static string Render(OAuthCallbackPageModel model)
     {
@@ -382,24 +406,12 @@ public static class OAuthCallbackPageRenderer
       color: var(--text-secondary);
     }
 
-    .security-note {
-      margin-top: 20px;
-      padding: 12px 14px;
-      border-radius: 14px;
-      background: var(--surface-alt);
-      border: 1px solid var(--border-soft);
-      border-left: 3px solid var(--accent);
-      font-size: 12px;
-      line-height: 1.6;
-      color: var(--text-secondary);
-    }
-
     .actions {
       display: flex;
       align-items: center;
       gap: 10px;
       flex-wrap: wrap;
-      margin-top: 22px;
+      margin-top: 24px;
     }
 
     .btn {
@@ -548,15 +560,11 @@ public static class OAuthCallbackPageRenderer
         </div>
       </div>
 
-      <div class="security-note">
-        本页面由本机回环服务（<code>{{safeHost}}</code>）直接生成，不加载任何外部脚本或远程资源；授权凭据仅保留在 ECL 进程与受保护存储中，不会在页面中展示。
-      </div>
-
       <div class="actions">
         <button type="button" class="btn btn-primary" id="closeBtn">关闭此页面</button>
         <button type="button" class="btn btn-tonal" id="toggleDiagBtn">查看诊断信息</button>
       </div>
-      <p class="close-hint" id="closeHint">浏览器限制了脚本自动关闭标签页，请直接手动关闭此页面并返回 ECL。</p>
+      <p class="close-hint" id="closeHint">可直接关闭此浏览器标签页并返回 ECL。</p>
 
       <details class="diagnostics" id="diagDetails">
         <summary>
@@ -593,7 +601,7 @@ public static class OAuthCallbackPageRenderer
       </details>
     </section>
 
-    <footer class="footer">Ender Craft Launcher · Local Loopback OAuth Callback · Zero External Assets</footer>
+    <footer class="footer">Ender Craft Launcher</footer>
   </main>
 
   <script>
@@ -724,9 +732,17 @@ public static class OAuthCallbackPageRenderer
             return string.Empty;
         }
 
-        var sb = new StringBuilder(value.Length + 16);
-        foreach (var ch in value)
+        var firstEscape = value.AsSpan().IndexOfAny(HtmlEscapeChars);
+        if (firstEscape < 0)
         {
+            return value;
+        }
+
+        var sb = new StringBuilder(value.Length + 16);
+        sb.Append(value, 0, firstEscape);
+        for (var i = firstEscape; i < value.Length; i++)
+        {
+            var ch = value[i];
             switch (ch)
             {
                 case '&': sb.Append("&amp;"); break;
