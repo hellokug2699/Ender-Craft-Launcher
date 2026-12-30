@@ -32,8 +32,6 @@ nightly  ──持续开发──>  dev  ──集成验证与验收──>  mai
 | `dev` | 集成验证与候选基线，用于确认跨模块协作、回归和 CI。 |
 | `main` | 正式稳定基线，优先保持可用性与发布质量。 |
 
-分支的详细规则、合并策略和文档约定见 [分支与合并策略](docs/branches.md)。
-
 ## 获取与构建
 
 ```powershell
@@ -64,27 +62,8 @@ dotnet run --project src/ECL.Cli -- launch <实例ID> --dry-run
 
 ## 文档
 
-- [架构总览](docs/architecture.md)
-- [配置系统](docs/configuration.md)
-- [认证说明](docs/authentication.md)
-- [Java 管理](docs/java.md)
-- [加载器与组件](docs/loaders.md)
-- [Mod、整合包与资源包](docs/mods.md)
-- [光影支持规则库](docs/shader-support/README.md)
-- [CurseForge 集成](docs/curseforge.md)
-- [Modrinth 集成](docs/modrinth.md)
-- [崩溃分析与诊断包](docs/diagnostics.md)
-- [游戏日志会话与诊断导出](docs/sessions.md)
-- [代码签名信任](docs/code-signing.md)
-- [数据处理说明](docs/data-handling.md)
-- [启动流水线](docs/launch-pipeline.md)
-- [仓库与保密策略](docs/repository-policy.md)
-- [开发路线图](docs/roadmap.md)
 - [架构决策记录（ADR）](docs/adr)
-- [Additions 官方扩展注册目录（提案草案）](docs/additions/README.md)
-- [ADR 0031–0040 实施记录](docs/adr-0031-0040-implementation.md)
-- [ADR 0041–0049 实施记录](docs/adr-0041-0049-implementation.md)
-- [ADR 0001–0040 完成度扫描](docs/adr-0001-0040-completion-audit.md)
+- [第三方许可证清单](THIRD-PARTY-LICENSES.md)
 
 ## 仓库与安全
 

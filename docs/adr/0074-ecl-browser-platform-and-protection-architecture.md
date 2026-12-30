@@ -4,7 +4,7 @@
 - Implementation: Not Started
 - Date: 2026-11-26
 - Scope: ECL Browser 产品定位、浏览器运行时边界、用户会话与配置隔离、网络内容过滤、恶意网站防护、下载安全、浏览器更新及宿主进程隔离
-- Related: [ADR 0032：原生功能入口与按需 Additions 扩展体系](0032-native-feature-interfaces-and-optional-additions.md)、[ADR 0033：本地 Minecraft 全面诊断与知识引擎](0033-local-minecraft-diagnostic-and-knowledge-engine.md)、[ADR 0043：Minecraft 威胁防护与安全分析架构](0043-minecraft-threat-protection-and-security-analysis.md)、[ADR 0053：Additions 能力权限模型与用户授权流程](0053-addition-capability-permission-and-user-consent.md)、[ADR 0055：ECL 混合工作区与原生工具平台架构](0055-ecl-hybrid-workspace-and-native-tool-platform-architecture.md)、[ECL Browser Addition 登记](../additions/ecl.browser/README.md)
+- Related: [ADR 0032：原生功能入口与按需 Additions 扩展体系](0032-native-feature-interfaces-and-optional-additions.md)、[ADR 0033：本地 Minecraft 全面诊断与知识引擎](0033-local-minecraft-diagnostic-and-knowledge-engine.md)、[ADR 0043：Minecraft 威胁防护与安全分析架构](0043-minecraft-threat-protection-and-security-analysis.md)、[ADR 0053：Additions 能力权限模型与用户授权流程](0053-addition-capability-permission-and-user-consent.md)、[ADR 0055：ECL 混合工作区与原生工具平台架构](0055-ecl-hybrid-workspace-and-native-tool-platform-architecture.md)、ECL Browser Addition 登记
 - Supersedes: [ADR 0036: Embedded Browser for Minecraft Knowledge Access](0036-embedded-browser-for-minecraft-knowledge.md)
 
 ## 背景
@@ -35,7 +35,7 @@ ECL Browser 是 ECL 管理的通用网页浏览器能力，而不是只访问指
 
 浏览器不得以“安全”为由恢复 ADR 0036 的固定站点白名单。正常互联网访问是产品目标；安全控制应主要约束网页对本机资源、浏览器会话、下载、权限和宿主能力的访问。
 
-ECL Browser 已按 ADR 0054 登记为官方 Feature Addition `ecl.browser`，登记状态为 `Proposed`，详见 [Addition Registry](../additions/ecl.browser/README.md)。该登记不代表实现、运行时选型、权限清单或发布资产已经完成；Addition Registry 状态与本 ADR 的 Decision / Implementation 状态分别管理。Browser Protection 属于 Browser 的内部能力，不单独登记为 Feature Addition；未来只有在威胁情报数据具备独立分发和生命周期时，才重新评估 Data Addition 拆分。
+ECL Browser 已按 ADR 0054 登记为官方 Feature Addition `ecl.browser`，登记状态为 `Proposed`，详见 Addition Registry。该登记不代表实现、运行时选型、权限清单或发布资产已经完成；Addition Registry 状态与本 ADR 的 Decision / Implementation 状态分别管理。Browser Protection 属于 Browser 的内部能力，不单独登记为 Feature Addition；未来只有在威胁情报数据具备独立分发和生命周期时，才重新评估 Data Addition 拆分。
 
 ### 2. 浏览器运行时必须保留 Chromium 安全边界
 

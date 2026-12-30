@@ -208,9 +208,6 @@ ECL 可以在用户主动进入多人游戏管理页面、手动刷新或明确�
 ## 相关
 
 - [ADR 0015：按进程隔离的游戏日志会话与诊断](0015-process-scoped-game-log-sessions-and-diagnostics.md)
-- [游戏日志会话与诊断导出](../sessions.md)
-- [崩溃分析与诊断包](../diagnostics.md)
-- [Java 管理](../java.md)
 
 - 2026-11-02：实施状态更新为 Implemented：实例工作台加入存档、服务器、最近访问与诊断入口；地图、服务器与备份链路已有自动化测试，但未用真实 Minecraft 世界完成全量实机验收。
 

@@ -7,7 +7,7 @@
 - Date: 2026-11-02
 - Scope: Minecraft 世界种子分析、群系定位、结构预测与生成地图
 - Related: ADR 0026（实例工作台的存档、多人游戏与最近访问）、ADR 0027（原生 C# 世界分析与编辑引擎）
-- Additions: [World Generation Analysis](../additions/ecl.world-generation-analysis/README.md)
+- Additions: World Generation Analysis
 
 ## 背景
 

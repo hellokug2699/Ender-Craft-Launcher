@@ -37,6 +37,4 @@ v0.6 的 CurseForge 整合包导入只解压 overrides，远程 `files[]` 因缺
 
 ## 相关
 
-- [curseforge.md](../curseforge.md)
-- [repository-policy.md](../repository-policy.md)
 - [ADR 0003](0003-public-private-repository-split.md)

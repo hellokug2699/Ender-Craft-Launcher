@@ -5,7 +5,7 @@
 - Date: 2026-11-07
 - Scope: ECL Multiplayer Feature Addition、点对点/小规模私人联机、网络会话生命周期、联机环境兼容性检查、模组差异处理、安全边界与玩家通讯功能边界
 - Related: [ADR 0032：原生功能入口与按需 Additions 扩展体系](0032-native-feature-interfaces-and-optional-additions.md)、[ADR 0043：Minecraft 威胁防护与安全分析架构](0043-minecraft-threat-protection-and-security-analysis.md)、[ADR 0044：本地优先网络诊断 Addition 与数据主权](0044-local-first-network-diagnostics-and-data-sovereignty.md)、[ADR 0053：Additions 能力权限模型与用户授权流程](0053-addition-capability-permission-and-user-consent.md)、[ADR 0054：Addition 注册表、清单与生命周期治理](0054-addition-registry-and-manifest-governance.md)
-- Addition: [ECL Multiplayer](../additions/ecl.multiplayer/README.md)
+- Addition: ECL Multiplayer
 
 ## 背景
 

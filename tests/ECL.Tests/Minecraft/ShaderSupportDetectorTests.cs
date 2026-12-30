@@ -7,7 +7,7 @@ using Xunit;
 namespace Ecl.Tests.Minecraft;
 
 /// <summary>
-/// 光影支持检测（shaders.md §2、Public docs/shader-support/rules.json）：
+/// 光影支持检测测试：
 /// 只看实例版本/加载器与已启用模组的真实元数据；未知一律返回 unknown，不猜测支持。
 /// </summary>
 public sealed class ShaderSupportDetectorTests

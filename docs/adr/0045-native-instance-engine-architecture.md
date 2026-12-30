@@ -145,4 +145,4 @@ Engine 输出的资源状态不应只有单一布尔值。扫描结果应区分�
 ## 修订记录
 
 - 2026-11-03：建立原生 Instance Engine 架构提案，明确 Core 原生职责、Addition 调用边界、数据归属及分阶段优先级。
-- 2026-11-03：维护者指示实施后进入 `Accepted + In Progress`。已落地 Identity、File Access、Inventory、Transaction、Snapshot/Recovery 的独立 API 与共享实现，P0/P1 基础能力可用；依赖/影响分析、健康档案、迁移/克隆 UI 与“所有既有写入路径统一经过 Engine”的迁移仍在推进，故未标记为 `Implemented`。证据见 [ADR 0041–0049 实施记录](../adr-0041-0049-implementation.md)。
+- 2026-11-03：维护者指示实施后进入 `Accepted + In Progress`。已落地 Identity、File Access、Inventory、Transaction、Snapshot/Recovery 的独立 API 与共享实现，P0/P1 基础能力可用；依赖/影响分析、健康档案、迁移/克隆 UI 与“所有既有写入路径统一经过 Engine”的迁移仍在推进，故未标记为 `Implemented`。证据见 ADR 0041–0049 实施记录。

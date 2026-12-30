@@ -8,6 +8,7 @@ publish/
 .vs/
 .idea/
 .vscode/
+.workbuddy/
 
 # Test / coverage
 TestResults/
@@ -24,6 +25,8 @@ portable.flag
 !additions/vanilla-toolkit-data/data/**
 !additions/diagnostic-knowledge-base/data/
 !additions/diagnostic-knowledge-base/data/**
+!additions/publisher-trust-database/data/
+!additions/publisher-trust-database/data/**
 
 # Secrets — these live in the private Core repository, never here
 *.pfx
