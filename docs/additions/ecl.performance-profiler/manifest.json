@@ -1,0 +1,86 @@
+{
+  "manifestSchemaVersion": "1.0.0",
+  "additionId": "ecl.performance-profiler",
+  "name": "Performance Profiler",
+  "type": "Feature",
+  "category": "Performance",
+  "summary": "按需启动的高级 Minecraft 性能分析能力，通过可替换 Profiler backend 捕获采样、Tick、线程与调用树证据.",
+  "registryStatus": "Available",
+  "currentVersion": "0.1.0",
+  "coreApiCompatibility": {
+    "status": "defined",
+    "minimum": "1.0.0",
+    "maximum": "1.0.0"
+  },
+  "dependencies": {
+    "requiredAdditions": [],
+    "optionalAdditions": [
+      "ecl.performance-monitor"
+    ],
+    "conflicts": []
+  },
+  "capabilitiesPermissions": {
+    "status": "defined",
+    "declaredCapabilities": [
+      {
+        "id": "ecl.instance.files.read",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "读取用户选定实例内导入的 Profile 证据文件。"
+      },
+      {
+        "id": "ecl.instance.metadata.read",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "列出受管理实例以选择分析目标。"
+      },
+      {
+        "id": "ecl.instance.profiler.session",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "控制宿主受控的实时性能分析会话（启动、停止、读取归一化证据）。",
+        "targets": [
+          "jfr"
+        ]
+      }
+    ]
+  },
+  "environmentCompatibility": {
+    "status": "validated",
+    "minecraft": [],
+    "loaders": [],
+    "platforms": [
+      "windows"
+    ]
+  },
+  "dataSchema": null,
+  "releaseAssets": [
+    {
+      "version": "0.1.0",
+      "url": "https://github.com/hellokug2699/Ender-Craft-Launcher/releases/download/additions-ecl.performance-profiler-0.1.0/ecl.performance-profiler-0.1.0.zip",
+      "size": 40652,
+      "sha256": "c436d81efe87342dd42d14f8b4cc8559ea7a654e72edcfdfffad8aa508fe1a60",
+      "publishedAtUtc": "2026-12-27T23:58:23Z",
+      "signature": {
+        "scheme": "catalog-detached-signature",
+        "algorithm": "RSA-PSS-SHA256",
+        "keyId": "ecl-additions"
+      }
+    }
+  ],
+  "licenseDataSources": {
+    "status": "reviewed",
+    "codeLicense": "GPL-3.0-only",
+    "dataSources": []
+  },
+  "relatedDocuments": [
+    "../../adr/0041-minecraft-performance-monitoring-and-profiling-architecture.md",
+    "../../adr/0033-local-minecraft-diagnostic-and-knowledge-engine.md"
+  ],
+  "lifecycleMetadata": {
+    "firstRegistered": "2026-11-07",
+    "lastUpdated": "2026-12-28",
+    "deprecation": null,
+    "replacement": null
+  }
+}

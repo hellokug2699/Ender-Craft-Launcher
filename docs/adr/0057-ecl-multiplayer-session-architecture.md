@@ -1,4 +1,4 @@
-# ADR 0057: ECL Multiplayer Session Architecture
+# ADR 0057: [ECL Multiplayer](../additions/ecl.multiplayer/README.md) Session Architecture
 
 - Decision: Accepted
 - Implementation: Not Started

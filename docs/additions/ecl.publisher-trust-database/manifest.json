@@ -1,0 +1,58 @@
+{
+  "manifestSchemaVersion": "1.0.0",
+  "additionId": "ecl.publisher-trust-database",
+  "name": "Publisher Trust Database",
+  "type": "Data",
+  "category": "Security Data",
+  "summary": "可按需下载和更新的发布者、项目与分发来源验证数据，为 ECL 安全中心提供可追溯的信任判断参考.",
+  "registryStatus": "In Development",
+  "currentVersion": null,
+  "coreApiCompatibility": {
+    "status": "defined",
+    "minimum": "1.0.0",
+    "maximum": "1.0.0"
+  },
+  "dependencies": {
+    "requiredAdditions": [],
+    "optionalAdditions": [],
+    "conflicts": []
+  },
+  "capabilitiesPermissions": {
+    "status": "defined",
+    "declaredCapabilities": []
+  },
+  "environmentCompatibility": {
+    "status": "validated",
+    "minecraft": [],
+    "loaders": [],
+    "platforms": [
+      "windows"
+    ]
+  },
+  "dataSchema": {
+    "status": "defined",
+    "schemaVersion": 1
+  },
+  "releaseAssets": [],
+  "licenseDataSources": {
+    "status": "reviewed",
+    "codeLicense": "GPL-3.0-only",
+    "dataSources": [
+      {
+        "name": "ECL 发布者与官方分发来源基线（Schema v1，1.0.0）",
+        "license": "GPL-3.0-only（维护者整理的公开官方端点与撤销样例）",
+        "source": "additions/publisher-trust-database/data/manifest.json"
+      }
+    ]
+  },
+  "relatedDocuments": [
+    "../../adr/0032-native-feature-interfaces-and-optional-additions.md",
+    "../../adr/0043-minecraft-threat-protection-and-security-analysis.md"
+  ],
+  "lifecycleMetadata": {
+    "firstRegistered": "2026-11-07",
+    "lastUpdated": "2026-12-30",
+    "deprecation": null,
+    "replacement": null
+  }
+}

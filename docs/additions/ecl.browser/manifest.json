@@ -1,0 +1,84 @@
+{
+  "manifestSchemaVersion": "1.0.0",
+  "additionId": "ecl.browser",
+  "name": "ECL Browser",
+  "type": "Feature",
+  "category": "Browser & Web Protection",
+  "summary": "由 ECL 管理的通用网页浏览器，提供 Profile 隔离、宿主权限控制和本地优先内容保护；不以固定 Minecraft 站点白名单限制正常互联网访问。",
+  "registryStatus": "In Development",
+  "currentVersion": null,
+  "coreApiCompatibility": {
+    "status": "defined",
+    "minimum": "1.0.0",
+    "maximum": "1.0.0"
+  },
+  "dependencies": {
+    "requiredAdditions": [],
+    "optionalAdditions": [],
+    "conflicts": []
+  },
+  "capabilitiesPermissions": {
+    "status": "defined",
+    "declaredCapabilities": [
+      {
+        "id": "ecl.additions.self-data.read",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "读取隔离 Profile、书签、站点权限与用户内容保护规则。"
+      },
+      {
+        "id": "ecl.additions.self-data.write",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "保存持久化 Profile 元数据与用户自定义过滤规则；临时会话关闭自动清理。"
+      },
+      {
+        "id": "ecl.additions.temp-workspace.read",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "读取隔离临时工作区中的下载暂存文件与本地拦截页缓存。"
+      },
+      {
+        "id": "ecl.additions.temp-workspace.write",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "在隔离临时工作区暂存待安全扫描的下载文件。"
+      },
+      {
+        "id": "ecl.additions.file.export",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "经宿主保存确认对话框将已下载文件导出到用户指定目录。"
+      }
+    ]
+  },
+  "environmentCompatibility": {
+    "status": "validated",
+    "runtime": [
+      "Chromium M138+ / WebView2 Host Contract (sandbox required; ADR 0074 Proposed)"
+    ],
+    "platforms": [
+      "windows"
+    ]
+  },
+  "dataSchema": null,
+  "releaseAssets": [],
+  "licenseDataSources": {
+    "status": "reviewed",
+    "codeLicense": "GPL-3.0-only",
+    "dataSources": []
+  },
+  "relatedDocuments": [
+    "../../adr/0074-ecl-browser-platform-and-protection-architecture.md",
+    "../../adr/0032-native-feature-interfaces-and-optional-additions.md",
+    "../../adr/0053-addition-capability-permission-and-user-consent.md",
+    "../../adr/0054-addition-registry-and-manifest-governance.md",
+    "../../adr/0043-minecraft-threat-protection-and-security-analysis.md"
+  ],
+  "lifecycleMetadata": {
+    "firstRegistered": "2026-11-26",
+    "lastUpdated": "2026-12-30",
+    "deprecation": null,
+    "replacement": null
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "manifestSchemaVersion": "1.0.0",
+  "additionId": "ecl.player-workspace",
+  "name": "ECL Player Workspace",
+  "type": "Feature",
+  "category": "Productivity & Organization",
+  "summary": "不限定用途的通用玩家工作空间，提供表格、目标与任务、项目资料组织及通用数据导入导出能力。",
+  "registryStatus": "In Development",
+  "currentVersion": null,
+  "coreApiCompatibility": {
+    "status": "defined",
+    "minimum": "1.0.0",
+    "maximum": "1.0.0"
+  },
+  "dependencies": {
+    "requiredAdditions": [],
+    "optionalAdditions": [],
+    "conflicts": []
+  },
+  "capabilitiesPermissions": {
+    "status": "defined",
+    "declaredCapabilities": [
+      {
+        "id": "ecl.additions.self-data.read",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "读取本地优先存储的玩家工作空间资料。"
+      },
+      {
+        "id": "ecl.additions.self-data.write",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "保存玩家项目、表格、目标、任务与笔记资料；卸载时不删除。"
+      },
+      {
+        "id": "ecl.documents.edit",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "通过 Document Service 修订冲突保护与草稿恢复保存 workspace-db.json。"
+      }
+    ]
+  },
+  "environmentCompatibility": {
+    "status": "validated",
+    "minecraft": [],
+    "loaders": [],
+    "platforms": [
+      "windows"
+    ]
+  },
+  "dataSchema": null,
+  "releaseAssets": [],
+  "licenseDataSources": {
+    "status": "reviewed",
+    "codeLicense": "GPL-3.0-only",
+    "dataSources": []
+  },
+  "relatedDocuments": [
+    "../../adr/0063-ecl-player-workspace-architecture.md",
+    "../../adr/0032-native-feature-interfaces-and-optional-additions.md",
+    "../../adr/0053-addition-capability-permission-and-user-consent.md",
+    "../../adr/0054-addition-registry-and-manifest-governance.md",
+    "../../adr/0055-ecl-hybrid-workspace-and-native-tool-platform-architecture.md"
+  ],
+  "lifecycleMetadata": {
+    "firstRegistered": "2026-11-08",
+    "lastUpdated": "2026-12-30",
+    "deprecation": null,
+    "replacement": null
+  }
+}

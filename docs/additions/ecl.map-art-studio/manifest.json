@@ -1,0 +1,93 @@
+{
+  "manifestSchemaVersion": "1.0.0",
+  "additionId": "ecl.map-art-studio",
+  "name": "Map Art Studio",
+  "type": "Feature",
+  "category": "Map Art Planning and Material Analysis",
+  "summary": "可选的 Minecraft 地图画规划工具，支持单张与多地图画布、图片/地图数据导入、颜色映射和材料分析。",
+  "registryStatus": "In Development",
+  "currentVersion": null,
+  "coreApiCompatibility": {
+    "status": "defined",
+    "minimum": "1.0.0",
+    "maximum": "1.0.0"
+  },
+  "dependencies": {
+    "requiredAdditions": [],
+    "optionalAdditions": [
+      "ecl.schematic-preview",
+      "ecl.player-workspace"
+    ],
+    "conflicts": []
+  },
+  "capabilitiesPermissions": {
+    "status": "defined",
+    "declaredCapabilities": [
+      {
+        "id": "ecl.additions.file.import",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "允许用户通过宿主文件对话框导入本地图片至隔离工作区。"
+      },
+      {
+        "id": "ecl.additions.temp-workspace.read",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "读取暂存至工作区的图片与中间画布缓存。"
+      },
+      {
+        "id": "ecl.additions.temp-workspace.write",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "在隔离工作区暂存导入图片与导出材料清单。"
+      },
+      {
+        "id": "ecl.instance.files.stream.read",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "只读受管理实例中的原生 map_*.dat 地图数据以还原像素与元数据。"
+      },
+      {
+        "id": "ecl.additions.self-data.read",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "读取地图画项目偏好。"
+      },
+      {
+        "id": "ecl.additions.self-data.write",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "保存地图画项目偏好。"
+      }
+    ]
+  },
+  "environmentCompatibility": {
+    "status": "validated",
+    "minecraft": [],
+    "loaders": [],
+    "platforms": [
+      "windows"
+    ]
+  },
+  "dataSchema": null,
+  "releaseAssets": [],
+  "licenseDataSources": {
+    "status": "reviewed",
+    "codeLicense": "GPL-3.0-only",
+    "dataSources": []
+  },
+  "relatedDocuments": [
+    "../../adr/0032-native-feature-interfaces-and-optional-additions.md",
+    "../../adr/0053-addition-capability-permission-and-user-consent.md",
+    "../../adr/0054-addition-registry-and-manifest-governance.md",
+    "../../adr/0055-ecl-hybrid-workspace-and-native-tool-platform-architecture.md",
+    "../../adr/0060-multi-addition-visual-preview-composition.md",
+    "../../adr/0064-map-art-studio-architecture.md"
+  ],
+  "lifecycleMetadata": {
+    "firstRegistered": "2026-11-08",
+    "lastUpdated": "2026-12-30",
+    "deprecation": null,
+    "replacement": null
+  }
+}

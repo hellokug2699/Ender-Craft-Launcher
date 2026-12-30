@@ -1,0 +1,107 @@
+{
+  "manifestSchemaVersion": "1.0.0",
+  "additionId": "ecl.ai",
+  "name": "ECL AI",
+  "type": "Feature",
+  "category": "AI & Assistance",
+  "summary": "统一 AI 功能扩展，提供通用 Chat、Minecraft Knowledge 和 Diagnostic 三种工作模式，支持可替换推理后端与受控联网搜索。",
+  "registryStatus": "In Development",
+  "currentVersion": null,
+  "coreApiCompatibility": {
+    "status": "defined",
+    "minimum": "1.0.0",
+    "maximum": "1.0.0"
+  },
+  "dependencies": {
+    "requiredAdditions": [
+      "ecl.ai-agent-runtime"
+    ],
+    "optionalAdditions": [
+      "ecl.diagnostic-engine",
+      "ecl.diagnostic-knowledge-base"
+    ],
+    "conflicts": []
+  },
+  "capabilitiesPermissions": {
+    "status": "defined",
+    "declaredCapabilities": [
+      {
+        "id": "ecl.additions.self-data.read",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "读取隔离对话历史、共享知识条目与推理后端配置（不含凭据）。"
+      },
+      {
+        "id": "ecl.additions.self-data.write",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "保存与删除隔离对话记录及用户显式维护的共享知识。"
+      },
+      {
+        "id": "ecl.instance.metadata.read",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "在诊断模式中读取受管理实例基础元数据。"
+      },
+      {
+        "id": "ecl.instance.log-session.read",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "在诊断模式中按需读取用户选定的游戏日志会话内容。"
+      },
+      {
+        "id": "ecl.additions.data.read",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "当可选诊断知识库已安装时读取其规则数据进行诊断增强。",
+        "targets": [
+          "ecl.diagnostic-knowledge-base"
+        ]
+      },
+      {
+        "id": "ecl.network.http.request",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "在用户显式开启受控联网搜索时访问声明的公开 Minecraft 资料站点。",
+        "targets": [
+          "https://zh.minecraft.wiki",
+          "https://minecraft.wiki",
+          "https://api.modrinth.com"
+        ]
+      },
+      {
+        "id": "ecl.auth.proxy.request",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "经 Core 受保护凭据代理访问用户自备的远程模型接口；密钥不暴露给扩展。"
+      }
+    ]
+  },
+  "environmentCompatibility": {
+    "status": "validated",
+    "minecraft": [],
+    "loaders": [],
+    "platforms": [
+      "windows"
+    ]
+  },
+  "dataSchema": null,
+  "releaseAssets": [],
+  "licenseDataSources": {
+    "status": "reviewed",
+    "codeLicense": "GPL-3.0-only",
+    "dataSources": []
+  },
+  "relatedDocuments": [
+    "../../adr/0061-ecl-ai-conversation-and-capability-architecture.md",
+    "../../adr/0062-ecl-ai-agent-runtime-and-orchestration-architecture.md",
+    "../../adr/0033-local-minecraft-diagnostic-and-knowledge-engine.md",
+    "../../adr/0032-native-feature-interfaces-and-optional-additions.md"
+  ],
+  "lifecycleMetadata": {
+    "firstRegistered": "2026-11-08",
+    "lastUpdated": "2026-12-30",
+    "deprecation": null,
+    "replacement": null
+  }
+}

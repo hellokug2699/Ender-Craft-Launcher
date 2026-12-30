@@ -63,6 +63,7 @@ dotnet run --project src/ECL.Cli -- launch <实例ID> --dry-run
 ## 文档
 
 - [架构决策记录（ADR）](docs/adr)
+- [Additions 官方扩展注册目录](docs/additions/README.md)
 - [第三方许可证清单](THIRD-PARTY-LICENSES.md)
 
 ## 仓库与安全

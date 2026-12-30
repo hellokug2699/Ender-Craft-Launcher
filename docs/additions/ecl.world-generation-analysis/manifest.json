@@ -1,0 +1,107 @@
+{
+  "manifestSchemaVersion": "1.0.0",
+  "additionId": "ecl.world-generation-analysis",
+  "name": "World Generation Analysis",
+  "type": "Feature",
+  "category": "World Analysis",
+  "summary": "ECL 自研的世界种子、群系分布与结构生成预测工具；Chunkbase 仅为体验参照，不构成服务或代码依赖。",
+  "registryStatus": "In Development",
+  "currentVersion": null,
+  "coreApiCompatibility": {
+    "status": "defined",
+    "minimum": "1.0.0",
+    "maximum": "1.0.0"
+  },
+  "dependencies": {
+    "requiredAdditions": [],
+    "optionalAdditions": [],
+    "conflicts": []
+  },
+  "capabilitiesPermissions": {
+    "status": "defined",
+    "declaredCapabilities": [
+      {
+        "id": "ecl.instance.metadata.read",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "列出受管理实例以便选择目标世界读取种子与数据包。"
+      },
+      {
+        "id": "ecl.instance.files.list",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "有界列举世界的 datapacks 与 region 目录以分析覆盖与已生成区块。"
+      },
+      {
+        "id": "ecl.instance.files.read",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "只读世界 level.dat 以提取种子、版本与启用数据包信息。"
+      },
+      {
+        "id": "ecl.instance.files.stream.read",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "分块只读 .mca Region 文件头以叠加对比已生成区块。"
+      },
+      {
+        "id": "ecl.additions.archive.read",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "经宿主安全归档网关静态检查数据包 ZIP 中的 worldgen 定义。"
+      },
+      {
+        "id": "ecl.additions.self-data.read",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "读取扩展保存的最近分析偏好。"
+      },
+      {
+        "id": "ecl.additions.self-data.write",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "保存扩展最近分析的种子与版本偏好。"
+      }
+    ]
+  },
+  "environmentCompatibility": {
+    "status": "validated",
+    "minecraft": [
+      "1.16.5",
+      "1.18.2",
+      "1.19.4",
+      "1.20.1",
+      "1.20.4",
+      "1.21.1",
+      "1.21.4",
+      "26.1"
+    ],
+    "loaders": [
+      "vanilla",
+      "fabric",
+      "forge",
+      "neoforge"
+    ],
+    "platforms": [
+      "windows"
+    ]
+  },
+  "dataSchema": null,
+  "releaseAssets": [],
+  "licenseDataSources": {
+    "status": "reviewed",
+    "codeLicense": "GPL-3.0-only",
+    "dataSources": []
+  },
+  "relatedDocuments": [
+    "../../adr/0028-world-generation-analysis.md",
+    "../../adr/0027-native-world-engine.md",
+    "../../adr/0032-native-feature-interfaces-and-optional-additions.md"
+  ],
+  "lifecycleMetadata": {
+    "firstRegistered": "2026-11-07",
+    "lastUpdated": "2026-12-30",
+    "deprecation": null,
+    "replacement": null
+  }
+}
