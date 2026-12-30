@@ -5,8 +5,8 @@
   "type": "Feature",
   "category": "Music and Audio",
   "summary": "可选的本地音乐播放器，通过 ECL Core 托管音频播放，并随附面向 Java 8 / 17 / 21 / 25 与全世代 Minecraft/加载器的多版本 Audio Bridge Java Agent（支持自动推荐）。",
-  "registryStatus": "In Development",
-  "currentVersion": null,
+  "registryStatus": "Available",
+  "currentVersion": "0.1.0",
   "coreApiCompatibility": {
     "status": "defined",
     "minimum": "1.0.0",
@@ -90,7 +90,20 @@
     ]
   },
   "dataSchema": null,
-  "releaseAssets": [],
+  "releaseAssets": [
+    {
+      "version": "0.1.0",
+      "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.music-player-0.1.0/ecl.music-player-0.1.0.zip",
+      "size": 102877,
+      "sha256": "db1f2a86dc057888616fa91298e1f673a479cb2447b9a9eacd9cfb08e2cf5697",
+      "publishedAtUtc": "2026-12-30T15:28:46Z",
+      "signature": {
+        "scheme": "catalog-detached-signature",
+        "algorithm": "RSA-PSS-SHA256",
+        "keyId": "ecl-additions"
+      }
+    }
+  ],
   "licenseDataSources": {
     "status": "reviewed",
     "codeLicense": "GPL-3.0-only",

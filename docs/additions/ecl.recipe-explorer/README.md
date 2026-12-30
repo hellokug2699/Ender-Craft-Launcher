@@ -3,8 +3,8 @@
 - Addition ID: `ecl.recipe-explorer`
 - Type: `Feature`
 - Category: Gameplay & Modpack Tools
-- Registry Status: `In Development`
-- Current Version: 尚未发布
+- Registry Status: `Available`
+- Current Version: `0.1.0`
 
 ## 概述
 

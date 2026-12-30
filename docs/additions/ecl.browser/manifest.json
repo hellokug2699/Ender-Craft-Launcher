@@ -5,8 +5,8 @@
   "type": "Feature",
   "category": "Browser & Web Protection",
   "summary": "由 ECL 管理的通用网页浏览器，提供 Profile 隔离、宿主权限控制和本地优先内容保护；不以固定 Minecraft 站点白名单限制正常互联网访问。",
-  "registryStatus": "In Development",
-  "currentVersion": null,
+  "registryStatus": "Available",
+  "currentVersion": "0.1.0",
   "coreApiCompatibility": {
     "status": "defined",
     "minimum": "1.0.0",
@@ -62,7 +62,20 @@
     ]
   },
   "dataSchema": null,
-  "releaseAssets": [],
+  "releaseAssets": [
+    {
+      "version": "0.1.0",
+      "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.browser-0.1.0/ecl.browser-0.1.0.zip",
+      "size": 48660,
+      "sha256": "76e74d9a3c037650087e902f0dce848e256a5ea1f2234b30a88ef6474364519a",
+      "publishedAtUtc": "2026-12-30T15:28:46Z",
+      "signature": {
+        "scheme": "catalog-detached-signature",
+        "algorithm": "RSA-PSS-SHA256",
+        "keyId": "ecl-additions"
+      }
+    }
+  ],
   "licenseDataSources": {
     "status": "reviewed",
     "codeLicense": "GPL-3.0-only",

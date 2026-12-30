@@ -5,8 +5,8 @@
   "type": "Feature",
   "category": "AI & Assistance",
   "summary": "为 ECL AI 提供 Target/Plan/Task 编排、受控执行、Changes 管理、验证恢复和 Core 权限集成。",
-  "registryStatus": "In Development",
-  "currentVersion": null,
+  "registryStatus": "Available",
+  "currentVersion": "0.1.0",
   "coreApiCompatibility": {
     "status": "defined",
     "minimum": "1.0.0",
@@ -79,7 +79,20 @@
     ]
   },
   "dataSchema": null,
-  "releaseAssets": [],
+  "releaseAssets": [
+    {
+      "version": "0.1.0",
+      "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.ai-agent-runtime-0.1.0/ecl.ai-agent-runtime-0.1.0.zip",
+      "size": 26955,
+      "sha256": "a4eb544be18f7777eb3ef8554b2436c70c0c6a1d7baf9156f625354b30729c5d",
+      "publishedAtUtc": "2026-12-30T15:28:46Z",
+      "signature": {
+        "scheme": "catalog-detached-signature",
+        "algorithm": "RSA-PSS-SHA256",
+        "keyId": "ecl-additions"
+      }
+    }
+  ],
   "licenseDataSources": {
     "status": "reviewed",
     "codeLicense": "GPL-3.0-only",

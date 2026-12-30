@@ -55,10 +55,10 @@
   "releaseAssets": [
     {
       "version": "0.1.0",
-      "url": "https://github.com/hellokug2699/Ender-Craft-Launcher/releases/download/additions-ecl.github-project-center-0.1.0/ecl.github-project-center-0.1.0.zip",
-      "size": 33977,
-      "sha256": "051c92752b2ad945e4bf8ea7121e4ee2879a458780d2e01004480e9e3371598c",
-      "publishedAtUtc": "2026-12-27T23:58:42Z",
+      "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.github-project-center-0.1.0/ecl.github-project-center-0.1.0.zip",
+      "size": 34014,
+      "sha256": "bc87b1a9e1ca25da529251836798a78c802e59feddc1841ddf7e173b0f3cda7e",
+      "publishedAtUtc": "2026-12-30T15:28:46Z",
       "signature": {
         "scheme": "catalog-detached-signature",
         "algorithm": "RSA-PSS-SHA256",
@@ -77,7 +77,7 @@
   ],
   "lifecycleMetadata": {
     "firstRegistered": "2026-11-07",
-    "lastUpdated": "2026-12-28",
+    "lastUpdated": "2026-12-30",
     "deprecation": null,
     "replacement": null
   }

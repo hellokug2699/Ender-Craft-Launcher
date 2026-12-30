@@ -5,8 +5,8 @@
   "type": "Feature",
   "category": "Map Art Planning and Material Analysis",
   "summary": "可选的 Minecraft 地图画规划工具，支持单张与多地图画布、图片/地图数据导入、颜色映射和材料分析。",
-  "registryStatus": "In Development",
-  "currentVersion": null,
+  "registryStatus": "Available",
+  "currentVersion": "0.1.0",
   "coreApiCompatibility": {
     "status": "defined",
     "minimum": "1.0.0",
@@ -70,7 +70,20 @@
     ]
   },
   "dataSchema": null,
-  "releaseAssets": [],
+  "releaseAssets": [
+    {
+      "version": "0.1.0",
+      "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.map-art-studio-0.1.0/ecl.map-art-studio-0.1.0.zip",
+      "size": 49293,
+      "sha256": "589399d754416163f51e3313ed96c6860174a8f0e6ffddb3240a8ae4dd897071",
+      "publishedAtUtc": "2026-12-30T15:28:46Z",
+      "signature": {
+        "scheme": "catalog-detached-signature",
+        "algorithm": "RSA-PSS-SHA256",
+        "keyId": "ecl-additions"
+      }
+    }
+  ],
   "licenseDataSources": {
     "status": "reviewed",
     "codeLicense": "GPL-3.0-only",

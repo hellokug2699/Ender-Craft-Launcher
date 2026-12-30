@@ -20,13 +20,6 @@ coverage/
 data/
 logs/
 portable.flag
-# Official Addition data packs are versioned repository data, not runtime caches.
-!additions/vanilla-toolkit-data/data/
-!additions/vanilla-toolkit-data/data/**
-!additions/diagnostic-knowledge-base/data/
-!additions/diagnostic-knowledge-base/data/**
-!additions/publisher-trust-database/data/
-!additions/publisher-trust-database/data/**
 
 # Secrets — these live in the private Core repository, never here
 *.pfx

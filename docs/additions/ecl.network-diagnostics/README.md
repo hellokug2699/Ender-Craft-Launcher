@@ -4,7 +4,7 @@
 - Type: `Feature`
 - Category: Connectivity
 - Registry Status: `Available`
-- Current Version: 0.1.0
+- Current Version: `0.1.0`
 
 ## 概述
 

@@ -58,10 +58,10 @@
   "releaseAssets": [
     {
       "version": "0.1.0",
-      "url": "https://github.com/hellokug2699/Ender-Craft-Launcher/releases/download/additions-ecl.performance-monitor-0.1.0/ecl.performance-monitor-0.1.0.zip",
-      "size": 33880,
-      "sha256": "58df363b58a81c18071f97288ee80be1eca31bc5bd13b9650c2b57826dae4356",
-      "publishedAtUtc": "2026-12-27T23:58:17Z",
+      "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.performance-monitor-0.1.0/ecl.performance-monitor-0.1.0.zip",
+      "size": 33864,
+      "sha256": "d28d787b015026b0f9aba403714987d09e36e9e7a4fb1ce6f5b6984671b1ce1c",
+      "publishedAtUtc": "2026-12-30T15:28:46Z",
       "signature": {
         "scheme": "catalog-detached-signature",
         "algorithm": "RSA-PSS-SHA256",
@@ -80,7 +80,7 @@
   ],
   "lifecycleMetadata": {
     "firstRegistered": "2026-11-07",
-    "lastUpdated": "2026-12-28",
+    "lastUpdated": "2026-12-30",
     "deprecation": null,
     "replacement": null
   }

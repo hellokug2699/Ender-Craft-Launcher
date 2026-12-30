@@ -27,9 +27,7 @@ ECL 以 Minecraft 实例工作区为核心，提供游戏与多加载器部署�
 
 ### 5. 原生工具中心与 Additions 扩展平台
 - **隔离运行与知情授权**：采用“原生入口 + 按需可选 Addition”架构，通过独立进程宿主 `ECL.AdditionHost`、Native UI SDK（含 3D 与富媒体控件）及基于能力声明的用户授权模型运行扩展。
-- **24 个官方登记 Additions**（详见 [Additions 注册目录](docs/additions/README.md)）：
-  - **已签发可安装（9 个 `Available`）**：`ecl.diagnostic-engine`、`ecl.diagnostic-knowledge-base`、`ecl.vanilla-toolkit`、`ecl.vanilla-toolkit-data`、`ecl.nbt-explorer`、`ecl.performance-monitor`、`ecl.performance-profiler`（含 JFR 实时采样）、`ecl.network-diagnostics`、`ecl.github-project-center`。
-  - **已完成实现与测试、待资产签发（15 个 `In Development`）**：`ecl.world-region-selector`、`ecl.world-generation-analysis`、`ecl.schematic-preview`、`ecl.appearance-enhance`、`ecl.music-player`、`ecl.media-engine`、`ecl.resource-pack-studio`、`ecl.shader-studio`、`ecl.player-workspace`、`ecl.map-art-studio`、`ecl.multiplayer`、`ecl.ai`、`ecl.ai-agent-runtime`、`ecl.publisher-trust-database`、`ecl.browser`。
+- **25 个官方 Additions（全部 `Available`）**：源码、构建与 Release 分发已独立托管至 [Ender-Craft-Launcher-Additions](https://github.com/hellokug2699/Ender-Craft-Launcher-Additions)，本仓库保留注册表清单（[Additions 注册目录](docs/additions/README.md)）与已签名目录镜像（`additions/catalog.json` / `catalog.json.sig`），用户可在 ECL 应用内直接发现、安装、更新与卸载全部 25 个官方扩展。
 
 ### 6. 存储清理、日志诊断与部署链路
 - **日志与诊断**：按游戏进程隔离日志会话，提供虚拟化阅读器、正则筛选、证据清单、崩溃分析与脱敏诊断导出。
@@ -40,14 +38,14 @@ ECL 以 Minecraft 实例工作区为核心，提供游戏与多加载器部署�
 
 ```text
 ├── src/                  # ECL Core、WPF 桌面端、CLI、认证、下载、世界引擎、部署与 AdditionHost
-├── additions/            # 24 个官方 Feature / Data Additions 源码与清单
+├── additions/            # 官方已签名 Additions 目录镜像（catalog.json / catalog.json.sig）；25 个扩展源码见独立仓库
 ├── tools/                # 校验工具（如 ECL.AdditionValidator）
 ├── tests/                # Core/领域单元测试（ECL.Tests）与 WPF/UI 测试（ECL.App.Tests）
 ├── docs/
-│   ├── adr/              # 正式架构决策记录（ADR 0001–0076）
+│   ├── adr/              # 正式架构决策记录（ADR 0001–0077）
 │   └── additions/        # 官方 Additions 注册目录、Manifest 与 Schema
 ├── build/                # 发布频道 Feed 生成与校验脚本
-└── scripts/              # 文档检查、扩展校验、ABA 构建、许可证与提交卫生检查脚本
+└── scripts/              # 文档检查、扩展校验、许可证与提交卫生检查脚本
 ```
 
 ## 分支工作流

@@ -24,4 +24,8 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="ECL.Additions.Tests" />
+  </ItemGroup>
+
 </Project>

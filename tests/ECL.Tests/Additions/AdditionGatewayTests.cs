@@ -422,7 +422,7 @@ public sealed class AdditionGatewayTests
                     Directory.Delete(Root, recursive: true);
                 }
             }
-            catch (IOException)
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
             }
         }
