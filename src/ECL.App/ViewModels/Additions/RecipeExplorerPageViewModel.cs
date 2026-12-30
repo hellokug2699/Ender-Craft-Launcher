@@ -1,0 +1,881 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+using System.Collections.ObjectModel;
+using System.Text.Json;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Ecl.Additions;
+using Ecl.App.Services;
+using Ecl.Core.Localization;
+using Ecl.Minecraft.Instances;
+
+namespace Ecl.App.ViewModels;
+
+public sealed record RecipeCategoryItem(string CategoryId, string DisplayName, string LayoutKind, int RecipeCount)
+{
+    public string BadgeText => $"{DisplayName} ({RecipeCount})";
+}
+
+public sealed record RecipeSlotItem(string ItemOrTag, string DisplayName, int Count, string? ChanceText = null)
+{
+    public bool IsEmpty => string.IsNullOrWhiteSpace(ItemOrTag);
+    public string ShortLabel => IsEmpty ? string.Empty : (DisplayName.Length > 10 ? DisplayName[..10] + "…" : DisplayName);
+    public string CountBadge => Count > 1 ? $"×{Count}" : string.Empty;
+    public string ToolTipText => IsEmpty
+        ? "空槽位"
+        : string.IsNullOrWhiteSpace(ChanceText)
+            ? $"{DisplayName}\n{ItemOrTag}\n点击查询合成（R）"
+            : $"{DisplayName}\n{ItemOrTag}\n概率：{ChanceText}\n点击查询合成（R）";
+}
+
+public sealed record RecipeCardItem(
+    string RecipeId,
+    string RecipeType,
+    string CategoryDisplayName,
+    string LayoutKind,
+    bool IsGrid3x3,
+    string SourceBadge,
+    string MetaBadge,
+    IReadOnlyList<RecipeSlotItem> GridSlots,
+    IReadOnlyList<RecipeSlotItem> Inputs,
+    IReadOnlyList<RecipeSlotItem> Outputs);
+
+public sealed record VillagerTradeRow(
+    string ProfessionName,
+    string LevelName,
+    string BuyPrimaryName,
+    string BuyPrimaryId,
+    int BuyPrimaryCount,
+    string? BuySecondaryName,
+    string? BuySecondaryId,
+    int BuySecondaryCount,
+    string SellItemName,
+    string SellItemId,
+    int SellCount,
+    string SourceBadge)
+{
+    public bool HasSecondaryBuy => !string.IsNullOrWhiteSpace(BuySecondaryName) && BuySecondaryCount > 0;
+}
+
+public sealed record LootTableRow(string TableId, string Category, string DropsSummary, string SourceKind);
+
+public sealed record RawMaterialRow(string ItemId, string DisplayName, long TotalCount, long Stacks, long Remainder)
+{
+    public string StackText => Stacks > 0
+        ? (Remainder > 0 ? $"{TotalCount}（{Stacks} 组 + {Remainder}）" : $"{TotalCount}（{Stacks} 组）")
+        : TotalCount.ToString();
+}
+
+public sealed record CraftingStepRow(int StepIndex, string RecipeType, string OutputDisplayName, long CraftsNeeded, long ProducedCount);
+
+public sealed record DimensionCardItem(
+    string DimensionId,
+    int? DimNumber,
+    string DimLabel,
+    string DisplayName,
+    int MinY,
+    int MaxY,
+    string SaveFolder,
+    int OreCount)
+{
+    public string YRangeText => $"Y {MinY} .. {MaxY}";
+    public string OreCountText => $"{OreCount} 种矿";
+}
+
+public sealed record OreGuideItem(
+    string OreId,
+    string DisplayName,
+    string DimensionId,
+    string DimBadge,
+    string DimensionName,
+    int MinY,
+    int MaxY,
+    int BestY,
+    string ShapeLabel,
+    int VeinSize,
+    string Note,
+    string SourceKind,
+    double BarLeftWidth,
+    double BarFillWidth,
+    double BarRightWidth)
+{
+    public string HeightSummary => $"Y {MinY}..{MaxY} · 最佳 Y={BestY}";
+    public string MetaSummary => $"{DimBadge} · {ShapeLabel} · 矿脉≈{VeinSize}";
+}
+
+/// <summary>Rank 25: ECL Recipe Explorer（ADR 0077）图形化 JEI/EMI + 矿物分布/维度 DIM 指引页面。</summary>
+public sealed partial class RecipeExplorerPageViewModel : Stage2AdditionPageViewModel
+{
+    public static readonly AdditionId Id = AdditionId.Parse("ecl.recipe-explorer");
+    private readonly IAdditionFeatureService _featureService;
+    private readonly IInstanceService _instanceService;
+
+    public RecipeExplorerPageViewModel(
+        IInstanceService instances,
+        IAdditionFeatureService additions,
+        ILocalizer localizer)
+        : base(
+            Id,
+            localizer.Get("tools.entry.recipe-explorer.title"),
+            localizer.Get("tools.entry.recipe-explorer.description"),
+            localizer.Get("tools.entry.recipe-explorer.boundary"),
+            additions,
+            localizer,
+            instances)
+    {
+        _featureService = additions;
+        _instanceService = instances;
+        PrimaryInput = "minecraft:crafting_table";
+        SecondaryInput = "4";
+
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.recipe.buildIndex"), BuildIndexCommand, true));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.recipe.search"), SearchRecipesCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.recipe.lookup"), LookupRecipesCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.recipe.uses"), LookupUsesCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.recipe.tree"), BuildCraftingTreeCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.recipe.oreGuide"), LoadOreAndDimensionGuideCommand));
+        Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.recipe.villagerTrades"), LoadVillagerTradesCommand));
+    }
+
+    public override bool ShowPrimaryInput => true;
+    public override string PrimaryInputLabel => "物品 ID 或中英文关键词（例如 minecraft:crafting_table / 工作台 / 钻石）";
+    public override bool ShowSecondaryInput => true;
+    public override string SecondaryInputLabel => "合成树目标数量（默认 4）";
+
+    public ObservableCollection<RecipeCategoryItem> Categories { get; } = [];
+    public ObservableCollection<RecipeCardItem> RecipeCards { get; } = [];
+    public ObservableCollection<VillagerTradeRow> VillagerTrades { get; } = [];
+    public ObservableCollection<LootTableRow> LootTables { get; } = [];
+    public ObservableCollection<RawMaterialRow> RawMaterials { get; } = [];
+    public ObservableCollection<CraftingStepRow> CraftingSteps { get; } = [];
+    public ObservableCollection<DimensionCardItem> Dimensions { get; } = [];
+    public ObservableCollection<OreGuideItem> OreGuides { get; } = [];
+
+    [ObservableProperty]
+    private int _selectedTabIndex;
+
+    [ObservableProperty]
+    private string _selectedCategoryId = "all";
+
+    [ObservableProperty]
+    private string _selectedDimensionFilter = "all";
+
+    [ObservableProperty]
+    private string _versionEraBadge = "等待索引";
+
+    [ObservableProperty]
+    private string _indexModeBadge = "未索引";
+
+    [ObservableProperty]
+    private string _indexProgressText = string.Empty;
+
+    [ObservableProperty]
+    private double _indexProgressPercent;
+
+    [ObservableProperty]
+    private bool _isIndexing;
+
+    [ObservableProperty]
+    private string _tweakerAdvisory = string.Empty;
+
+    [ObservableProperty]
+    private string _oreSearchQuery = string.Empty;
+
+    [ObservableProperty]
+    private string _tradeSearchQuery = string.Empty;
+
+    [RelayCommand]
+    private void SelectTab(string tabIndexText)
+    {
+        if (int.TryParse(tabIndexText, out var idx) && idx is >= 0 and <= 3)
+        {
+            SelectedTabIndex = idx;
+            if (idx == 1 && VillagerTrades.Count == 0 && IsReady)
+            {
+                _ = LoadVillagerTradesAsync();
+            }
+            else if (idx == 3 && OreGuides.Count == 0 && IsReady)
+            {
+                _ = LoadOreAndDimensionGuideAsync();
+            }
+        }
+    }
+
+    [RelayCommand]
+    private async Task BuildIndexAsync()
+    {
+        if (!IsReady)
+        {
+            Status = AvailabilityText;
+            return;
+        }
+
+        if (SelectedInstance is null)
+        {
+            Status = "请先选择受管理实例以建立配方与矿物索引。";
+            return;
+        }
+
+        var (mcVer, loader) = await ResolveSelectedInstanceMetadataAsync(SelectedInstance.Id).ConfigureAwait(true);
+
+        IsBusy = true;
+        IsIndexing = true;
+        IndexProgressPercent = 0;
+        TweakerAdvisory = string.Empty;
+
+        try
+        {
+            var offset = 0;
+            const int batchSize = 48;
+            var hasMore = true;
+            string? lastJson = null;
+
+            while (hasMore)
+            {
+                var payload = JsonSerializer.Serialize(new
+                {
+                    instanceId = SelectedInstance.Id,
+                    minecraftVersion = mcVer,
+                    loader,
+                    archiveOffset = offset,
+                    archiveBatchSize = batchSize,
+                });
+
+                var res = await _featureService.ExecuteCommandAsync(Id, "index.build", payload).ConfigureAwait(true);
+                if (!res.IsSuccess || string.IsNullOrWhiteSpace(res.Value))
+                {
+                    Status = $"{res.Error?.Code ?? "recipe_explorer.error"}: {res.Error?.Message ?? "索引失败"}";
+                    return;
+                }
+
+                lastJson = res.Value;
+                using var doc = JsonDocument.Parse(res.Value);
+                var root = doc.RootElement;
+                hasMore = root.TryGetProperty("hasMoreArchives", out var hm) && hm.GetBoolean();
+                offset = root.TryGetProperty("nextArchiveOffset", out var no) ? no.GetInt32() : offset + batchSize;
+                var total = root.TryGetProperty("totalArchiveCount", out var ta) ? Math.Max(1, ta.GetInt32()) : 1;
+                var scanned = root.TryGetProperty("scannedArchiveCount", out var sa) ? sa.GetInt32() : 0;
+                var recipes = root.TryGetProperty("recipeCount", out var rc) ? rc.GetInt32() : 0;
+                var ores = root.TryGetProperty("oreEntryCount", out var oc) ? oc.GetInt32() : 0;
+                var era = root.TryGetProperty("versionEra", out var ve) ? ve.GetString() ?? string.Empty : string.Empty;
+                var ver = root.TryGetProperty("minecraftVersion", out var mv) ? mv.GetString() ?? mcVer : mcVer;
+                var mode = root.TryGetProperty("indexMode", out var im) ? im.GetString() ?? string.Empty : string.Empty;
+
+                VersionEraBadge = $"{ver} · {era}";
+                IndexModeBadge = mode;
+                IndexProgressPercent = Math.Clamp(offset * 100.0 / total, 5, 100);
+                IndexProgressText = hasMore
+                    ? $"正在分批扫描模组 {Math.Min(offset, total)} / {total} · 已收录 {recipes} 条配方、{ores} 条矿物分布…"
+                    : $"索引完成：已扫描 {scanned}/{total} 个归档 · {recipes} 条配方 · {ores} 条矿物分布";
+
+                if (root.TryGetProperty("tweakerAdvisory", out var adv) && adv.ValueKind == JsonValueKind.String)
+                {
+                    TweakerAdvisory = adv.GetString() ?? string.Empty;
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(lastJson))
+            {
+                ResultSummary = lastJson;
+                Status = IndexProgressText;
+            }
+
+            await RefreshCategoriesAsync().ConfigureAwait(true);
+            await SearchRecipesCoreAsync(string.Empty, "all").ConfigureAwait(true);
+            await LoadOreAndDimensionGuideCoreAsync().ConfigureAwait(true);
+            await LoadVillagerTradesCoreAsync().ConfigureAwait(true);
+        }
+        finally
+        {
+            IsIndexing = false;
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task SelectCategoryAsync(string categoryId)
+    {
+        SelectedCategoryId = string.IsNullOrWhiteSpace(categoryId) ? "all" : categoryId;
+        if (SelectedCategoryId == "ecl:villager_trading")
+        {
+            SelectedTabIndex = 1;
+            await LoadVillagerTradesAsync().ConfigureAwait(true);
+            return;
+        }
+
+        if (SelectedCategoryId == "ecl:loot_table")
+        {
+            SelectedTabIndex = 1;
+            await SearchLootTablesAsync().ConfigureAwait(true);
+            return;
+        }
+
+        SelectedTabIndex = 0;
+        await SearchRecipesAsync().ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task SearchRecipesAsync()
+    {
+        if (!IsReady)
+        {
+            Status = AvailabilityText;
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            await SearchRecipesCoreAsync(PrimaryInput.Trim(), SelectedCategoryId).ConfigureAwait(true);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task LookupRecipesAsync()
+    {
+        if (!IsReady)
+        {
+            Status = AvailabilityText;
+            return;
+        }
+
+        SelectedTabIndex = 0;
+        IsBusy = true;
+        try
+        {
+            var res = await _featureService.ExecuteCommandAsync(
+                Id,
+                "recipe.lookup",
+                JsonSerializer.Serialize(new { itemId = PrimaryInput.Trim() })).ConfigureAwait(true);
+            if (!res.IsSuccess || string.IsNullOrWhiteSpace(res.Value))
+            {
+                Status = $"{res.Error?.Code}: {res.Error?.Message}";
+                return;
+            }
+
+            ResultSummary = res.Value;
+            PopulateRecipesFromJson(res.Value, "recipes");
+            Status = $"合成查询（R）：找到 {RecipeCards.Count} 条配方。";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task LookupUsesAsync()
+    {
+        if (!IsReady)
+        {
+            Status = AvailabilityText;
+            return;
+        }
+
+        SelectedTabIndex = 0;
+        IsBusy = true;
+        try
+        {
+            var res = await _featureService.ExecuteCommandAsync(
+                Id,
+                "recipe.uses",
+                JsonSerializer.Serialize(new { itemId = PrimaryInput.Trim() })).ConfigureAwait(true);
+            if (!res.IsSuccess || string.IsNullOrWhiteSpace(res.Value))
+            {
+                Status = $"{res.Error?.Code}: {res.Error?.Message}";
+                return;
+            }
+
+            ResultSummary = res.Value;
+            PopulateRecipesFromJson(res.Value, "uses");
+            Status = $"用途反查（U）：找到 {RecipeCards.Count} 条消耗该物品的配方。";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task InspectSlotRecipeAsync(string? itemOrTag)
+    {
+        if (string.IsNullOrWhiteSpace(itemOrTag))
+        {
+            return;
+        }
+
+        PrimaryInput = itemOrTag.TrimStart('#');
+        await LookupRecipesAsync().ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task InspectSlotUsesAsync(string? itemOrTag)
+    {
+        if (string.IsNullOrWhiteSpace(itemOrTag))
+        {
+            return;
+        }
+
+        PrimaryInput = itemOrTag.TrimStart('#');
+        await LookupUsesAsync().ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task BuildCraftingTreeAsync()
+    {
+        if (!IsReady)
+        {
+            Status = AvailabilityText;
+            return;
+        }
+
+        SelectedTabIndex = 2;
+        IsBusy = true;
+        try
+        {
+            var count = int.TryParse(SecondaryInput.Trim(), out var parsed) && parsed > 0 ? parsed : 1;
+            var res = await _featureService.ExecuteCommandAsync(
+                Id,
+                "recipe.tree",
+                JsonSerializer.Serialize(new { itemId = PrimaryInput.Trim(), count })).ConfigureAwait(true);
+            if (!res.IsSuccess || string.IsNullOrWhiteSpace(res.Value))
+            {
+                Status = $"{res.Error?.Code}: {res.Error?.Message}";
+                return;
+            }
+
+            ResultSummary = res.Value;
+            RawMaterials.Clear();
+            CraftingSteps.Clear();
+            using var doc = JsonDocument.Parse(res.Value);
+            var root = doc.RootElement;
+            if (root.TryGetProperty("rawMaterials", out var raws) && raws.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var r in raws.EnumerateArray())
+                {
+                    RawMaterials.Add(new RawMaterialRow(
+                        r.GetProperty("itemId").GetString() ?? string.Empty,
+                        r.GetProperty("displayName").GetString() ?? string.Empty,
+                        r.GetProperty("totalCount").GetInt64(),
+                        r.GetProperty("stacks").GetInt64(),
+                        r.GetProperty("remainder").GetInt64()));
+                }
+            }
+
+            if (root.TryGetProperty("craftingSteps", out var steps) && steps.ValueKind == JsonValueKind.Array)
+            {
+                var stepIdx = 1;
+                foreach (var s in steps.EnumerateArray())
+                {
+                    CraftingSteps.Add(new CraftingStepRow(
+                        stepIdx++,
+                        s.GetProperty("recipeType").GetString() ?? string.Empty,
+                        s.GetProperty("outputDisplayName").GetString() ?? string.Empty,
+                        s.GetProperty("craftsNeeded").GetInt64(),
+                        s.GetProperty("producedCount").GetInt64()));
+                }
+            }
+
+            Status = $"合成树计算完成：需 {RawMaterials.Count} 种基础原料，共 {CraftingSteps.Count} 步合成。";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task LoadVillagerTradesAsync()
+    {
+        if (!IsReady)
+        {
+            Status = AvailabilityText;
+            return;
+        }
+
+        SelectedTabIndex = 1;
+        IsBusy = true;
+        try
+        {
+            await LoadVillagerTradesCoreAsync().ConfigureAwait(true);
+            await SearchLootTablesCoreAsync().ConfigureAwait(true);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task SearchLootTablesAsync()
+    {
+        if (!IsReady)
+        {
+            Status = AvailabilityText;
+            return;
+        }
+
+        SelectedTabIndex = 1;
+        IsBusy = true;
+        try
+        {
+            await SearchLootTablesCoreAsync().ConfigureAwait(true);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task LoadOreAndDimensionGuideAsync()
+    {
+        if (!IsReady)
+        {
+            Status = AvailabilityText;
+            return;
+        }
+
+        SelectedTabIndex = 3;
+        IsBusy = true;
+        try
+        {
+            await LoadOreAndDimensionGuideCoreAsync().ConfigureAwait(true);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task FilterDimensionAsync(string? dimensionId)
+    {
+        SelectedDimensionFilter = string.IsNullOrWhiteSpace(dimensionId) ? "all" : dimensionId;
+        await LoadOreAndDimensionGuideAsync().ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private Task ShowBridgeSpecAsync() => ExecuteAdditionCommandAsync("bridge.spec", new { }, nativeUiPropertyName: null);
+
+    private async Task<(string McVersion, string Loader)> ResolveSelectedInstanceMetadataAsync(string instanceId)
+    {
+        try
+        {
+            var found = await _instanceService.GetAsync(instanceId).ConfigureAwait(true);
+            if (found is not null)
+            {
+                return (
+                    string.IsNullOrWhiteSpace(found.GameVersion) ? "1.21.4" : found.GameVersion,
+                    string.IsNullOrWhiteSpace(found.Loader) ? "vanilla" : found.Loader);
+            }
+        }
+        catch
+        {
+        }
+
+        return ("1.21.4", "vanilla");
+    }
+
+    private async Task RefreshCategoriesAsync()
+    {
+        var res = await _featureService.ExecuteCommandAsync(Id, "recipe.categories", "{}").ConfigureAwait(true);
+        if (!res.IsSuccess || string.IsNullOrWhiteSpace(res.Value))
+        {
+            return;
+        }
+
+        Categories.Clear();
+        using var doc = JsonDocument.Parse(res.Value);
+        if (doc.RootElement.TryGetProperty("categories", out var arr) && arr.ValueKind == JsonValueKind.Array)
+        {
+            var total = 0;
+            var items = new List<RecipeCategoryItem>();
+            foreach (var c in arr.EnumerateArray())
+            {
+                var count = c.GetProperty("recipeCount").GetInt32();
+                total += count;
+                items.Add(new RecipeCategoryItem(
+                    c.GetProperty("categoryId").GetString() ?? string.Empty,
+                    c.GetProperty("displayName").GetString() ?? string.Empty,
+                    c.GetProperty("layoutKind").GetString() ?? "machine",
+                    count));
+            }
+
+            Categories.Add(new RecipeCategoryItem("all", "全部配方", "all", total));
+            foreach (var item in items)
+            {
+                Categories.Add(item);
+            }
+        }
+    }
+
+    private async Task SearchRecipesCoreAsync(string query, string categoryId)
+    {
+        var res = await _featureService.ExecuteCommandAsync(
+            Id,
+            "recipe.search",
+            JsonSerializer.Serialize(new { query, recipeType = categoryId, limit = 50 })).ConfigureAwait(true);
+        if (!res.IsSuccess || string.IsNullOrWhiteSpace(res.Value))
+        {
+            Status = $"{res.Error?.Code}: {res.Error?.Message}";
+            return;
+        }
+
+        ResultSummary = res.Value;
+        PopulateRecipesFromJson(res.Value, "recipes");
+        Status = $"已加载 {RecipeCards.Count} 条匹配配方。";
+    }
+
+    private void PopulateRecipesFromJson(string json, string arrayPropertyName)
+    {
+        RecipeCards.Clear();
+        using var doc = JsonDocument.Parse(json);
+        if (!doc.RootElement.TryGetProperty(arrayPropertyName, out var arr) || arr.ValueKind != JsonValueKind.Array)
+        {
+            return;
+        }
+
+        foreach (var r in arr.EnumerateArray())
+        {
+            var recipeId = r.GetProperty("recipeId").GetString() ?? string.Empty;
+            var recipeType = r.GetProperty("recipeType").GetString() ?? string.Empty;
+            var catName = r.TryGetProperty("categoryDisplayName", out var cn) ? cn.GetString() ?? recipeType : recipeType;
+            var layoutKind = r.TryGetProperty("layoutKind", out var lk) ? lk.GetString() ?? "machine" : "machine";
+            var sourceKind = r.TryGetProperty("sourceKind", out var sk) ? sk.GetString() ?? string.Empty : string.Empty;
+
+            var gridSlots = new List<RecipeSlotItem>(9);
+            if (r.TryGetProperty("gridSlots", out var gs) && gs.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var cell in gs.EnumerateArray())
+                {
+                    if (cell.ValueKind == JsonValueKind.Object)
+                    {
+                        gridSlots.Add(new RecipeSlotItem(
+                            cell.GetProperty("itemOrTag").GetString() ?? string.Empty,
+                            cell.GetProperty("displayName").GetString() ?? string.Empty,
+                            cell.TryGetProperty("count", out var cnt) ? cnt.GetInt32() : 1));
+                    }
+                    else
+                    {
+                        gridSlots.Add(new RecipeSlotItem(string.Empty, string.Empty, 0));
+                    }
+                }
+            }
+
+            var inputs = new List<RecipeSlotItem>();
+            if (r.TryGetProperty("inputs", out var inArr) && inArr.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var i in inArr.EnumerateArray())
+                {
+                    inputs.Add(new RecipeSlotItem(
+                        i.GetProperty("itemOrTag").GetString() ?? string.Empty,
+                        i.GetProperty("displayName").GetString() ?? string.Empty,
+                        i.TryGetProperty("count", out var cnt) ? cnt.GetInt32() : 1));
+                }
+            }
+
+            var outputs = new List<RecipeSlotItem>();
+            if (r.TryGetProperty("outputs", out var outArr) && outArr.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var o in outArr.EnumerateArray())
+                {
+                    string? chanceText = o.TryGetProperty("chance", out var ch) && ch.ValueKind == JsonValueKind.Number
+                        ? $"{ch.GetDouble():P0}"
+                        : null;
+                    outputs.Add(new RecipeSlotItem(
+                        o.GetProperty("itemId").GetString() ?? string.Empty,
+                        o.GetProperty("displayName").GetString() ?? string.Empty,
+                        o.TryGetProperty("count", out var cnt) ? cnt.GetInt32() : 1,
+                        chanceText));
+                }
+            }
+
+            var metaParts = new List<string>();
+            if (r.TryGetProperty("cookingTime", out var ct) && ct.ValueKind == JsonValueKind.Number)
+            {
+                metaParts.Add($"{ct.GetInt32()} ticks");
+            }
+
+            if (r.TryGetProperty("experience", out var xp) && xp.ValueKind == JsonValueKind.Number)
+            {
+                metaParts.Add($"{xp.GetDouble():0.##} XP");
+            }
+
+            var sourceBadge = sourceKind switch
+            {
+                "runtime-snapshot" => "L3 快照",
+                "modularmachinery-config" => "ModularMachinery",
+                "datapack" => "数据包",
+                "vanilla-jar" => "原版",
+                _ => "模组 JAR",
+            };
+
+            RecipeCards.Add(new RecipeCardItem(
+                recipeId,
+                recipeType,
+                catName,
+                layoutKind,
+                IsGrid3x3: layoutKind == "grid3x3" && gridSlots.Count == 9,
+                sourceBadge,
+                string.Join(" · ", metaParts),
+                gridSlots,
+                inputs,
+                outputs));
+        }
+    }
+
+    private async Task LoadVillagerTradesCoreAsync()
+    {
+        var res = await _featureService.ExecuteCommandAsync(
+            Id,
+            "villager.trades",
+            JsonSerializer.Serialize(new { query = TradeSearchQuery.Trim() })).ConfigureAwait(true);
+        if (!res.IsSuccess || string.IsNullOrWhiteSpace(res.Value))
+        {
+            return;
+        }
+
+        VillagerTrades.Clear();
+        using var doc = JsonDocument.Parse(res.Value);
+        if (doc.RootElement.TryGetProperty("trades", out var arr) && arr.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var t in arr.EnumerateArray())
+            {
+                VillagerTrades.Add(new VillagerTradeRow(
+                    t.GetProperty("professionName").GetString() ?? string.Empty,
+                    t.GetProperty("levelName").GetString() ?? string.Empty,
+                    t.GetProperty("buyPrimaryName").GetString() ?? string.Empty,
+                    t.GetProperty("buyPrimary").GetString() ?? string.Empty,
+                    t.GetProperty("buyPrimaryCount").GetInt32(),
+                    t.TryGetProperty("buySecondaryName", out var bs) && bs.ValueKind == JsonValueKind.String ? bs.GetString() : null,
+                    t.TryGetProperty("buySecondary", out var bsi) && bsi.ValueKind == JsonValueKind.String ? bsi.GetString() : null,
+                    t.TryGetProperty("buySecondaryCount", out var bsc) ? bsc.GetInt32() : 0,
+                    t.GetProperty("sellItemName").GetString() ?? string.Empty,
+                    t.GetProperty("sellItem").GetString() ?? string.Empty,
+                    t.GetProperty("sellCount").GetInt32(),
+                    t.GetProperty("sourceKind").GetString() == "runtime-snapshot" ? "L3 快照" : "原版基线"));
+            }
+        }
+    }
+
+    private async Task SearchLootTablesCoreAsync()
+    {
+        var res = await _featureService.ExecuteCommandAsync(
+            Id,
+            "loot.search",
+            JsonSerializer.Serialize(new { query = TradeSearchQuery.Trim(), limit = 40 })).ConfigureAwait(true);
+        if (!res.IsSuccess || string.IsNullOrWhiteSpace(res.Value))
+        {
+            return;
+        }
+
+        LootTables.Clear();
+        using var doc = JsonDocument.Parse(res.Value);
+        if (doc.RootElement.TryGetProperty("lootTables", out var arr) && arr.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var lt in arr.EnumerateArray())
+            {
+                var drops = new List<string>();
+                if (lt.TryGetProperty("drops", out var dArr) && dArr.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var d in dArr.EnumerateArray().Take(6))
+                    {
+                        drops.Add(d.GetProperty("displayName").GetString() ?? string.Empty);
+                    }
+                }
+
+                LootTables.Add(new LootTableRow(
+                    lt.GetProperty("tableId").GetString() ?? string.Empty,
+                    lt.GetProperty("category").GetString() ?? string.Empty,
+                    string.Join("、", drops),
+                    lt.GetProperty("sourceKind").GetString() ?? string.Empty));
+            }
+        }
+    }
+
+    private async Task LoadOreAndDimensionGuideCoreAsync()
+    {
+        var dimRes = await _featureService.ExecuteCommandAsync(Id, "dimension.guide", "{}").ConfigureAwait(true);
+        if (dimRes.IsSuccess && !string.IsNullOrWhiteSpace(dimRes.Value))
+        {
+            Dimensions.Clear();
+            using var dDoc = JsonDocument.Parse(dimRes.Value);
+            if (dDoc.RootElement.TryGetProperty("dimensions", out var arr) && arr.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var d in arr.EnumerateArray())
+                {
+                    int? dimNum = d.TryGetProperty("dimNumber", out var dn) && dn.ValueKind == JsonValueKind.Number ? dn.GetInt32() : null;
+                    Dimensions.Add(new DimensionCardItem(
+                        d.GetProperty("dimensionId").GetString() ?? string.Empty,
+                        dimNum,
+                        d.GetProperty("dimLabel").GetString() ?? "DIM",
+                        d.GetProperty("displayName").GetString() ?? string.Empty,
+                        d.GetProperty("minY").GetInt32(),
+                        d.GetProperty("maxY").GetInt32(),
+                        d.GetProperty("saveFolder").GetString() ?? string.Empty,
+                        d.GetProperty("oreCount").GetInt32()));
+                }
+            }
+        }
+
+        var oreRes = await _featureService.ExecuteCommandAsync(
+            Id,
+            "ore.guide",
+            JsonSerializer.Serialize(new
+            {
+                dimensionId = SelectedDimensionFilter,
+                query = OreSearchQuery.Trim(),
+            })).ConfigureAwait(true);
+        if (!oreRes.IsSuccess || string.IsNullOrWhiteSpace(oreRes.Value))
+        {
+            return;
+        }
+
+        OreGuides.Clear();
+        using var oDoc = JsonDocument.Parse(oreRes.Value);
+        if (oDoc.RootElement.TryGetProperty("ores", out var oArr) && oArr.ValueKind == JsonValueKind.Array)
+        {
+            const double chartMinY = -64.0;
+            const double chartSpanY = 384.0; // -64 .. 320
+            const double barTotalPx = 220.0;
+
+            foreach (var o in oArr.EnumerateArray())
+            {
+                var minY = o.GetProperty("minY").GetInt32();
+                var maxY = o.GetProperty("maxY").GetInt32();
+                var bestY = o.GetProperty("bestY").GetInt32();
+                var leftFrac = Math.Clamp((minY - chartMinY) / chartSpanY, 0, 1);
+                var rightFrac = Math.Clamp((maxY - chartMinY) / chartSpanY, leftFrac + 0.03, 1);
+                var leftPx = leftFrac * barTotalPx;
+                var fillPx = Math.Max(8, (rightFrac - leftFrac) * barTotalPx);
+                var rightPx = Math.Max(0, barTotalPx - leftPx - fillPx);
+
+                int? dimNum = o.TryGetProperty("dimNumber", out var dn) && dn.ValueKind == JsonValueKind.Number ? dn.GetInt32() : null;
+                var shape = o.GetProperty("distributionShape").GetString() ?? "uniform";
+                OreGuides.Add(new OreGuideItem(
+                    o.GetProperty("oreId").GetString() ?? string.Empty,
+                    o.GetProperty("displayName").GetString() ?? string.Empty,
+                    o.GetProperty("dimensionId").GetString() ?? string.Empty,
+                    dimNum.HasValue ? $"DIM {dimNum.Value}" : "Custom DIM",
+                    o.GetProperty("dimensionName").GetString() ?? string.Empty,
+                    minY,
+                    maxY,
+                    bestY,
+                    shape == "trapezoid" ? "三角峰值分布" : "均匀分布",
+                    o.GetProperty("veinSize").GetInt32(),
+                    o.GetProperty("note").GetString() ?? string.Empty,
+                    o.GetProperty("sourceKind").GetString() ?? string.Empty,
+                    leftPx,
+                    fillPx,
+                    rightPx));
+            }
+        }
+
+        Status = $"已加载 {Dimensions.Count} 个维度指引与 {OreGuides.Count} 条矿物分布记录。";
+    }
+}

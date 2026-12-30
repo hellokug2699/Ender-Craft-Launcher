@@ -53,6 +53,11 @@ public sealed class Stage3ToolsTests
 
                 var view = new Stage2AdditionPageView { DataContext = page };
                 Assert.NotNull(view);
+                if (page is RecipeExplorerPageViewModel)
+                {
+                    var recipeView = new RecipeExplorerView { DataContext = page };
+                    Assert.NotNull(recipeView);
+                }
             }
         }));
     }

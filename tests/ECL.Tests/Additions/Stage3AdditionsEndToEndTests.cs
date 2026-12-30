@@ -880,6 +880,190 @@ public sealed class Stage3AdditionsEndToEndTests : IDisposable
         Assert.Contains(".ecl/recipe-snapshot.json", bridgeSpec.Value!, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task RecipeExplorerHandlesLegacy112CleanroomAnd1710BatchedScanningJerJedCofhModularMachineryAndOres()
+    {
+        var instanceDir = Path.Combine(_root, "inst-greedy-112");
+        Directory.CreateDirectory(Path.Combine(instanceDir, "mods"));
+        Directory.CreateDirectory(Path.Combine(instanceDir, "scripts", "nested"));
+        Directory.CreateDirectory(Path.Combine(instanceDir, "groovy", "postInit"));
+        Directory.CreateDirectory(Path.Combine(instanceDir, "config", "cofh", "world"));
+        Directory.CreateDirectory(Path.Combine(instanceDir, "config", "jeresources"));
+        Directory.CreateDirectory(Path.Combine(instanceDir, "config", "justenoughdimensions"));
+        Directory.CreateDirectory(Path.Combine(instanceDir, "config", "modularmachinery", "recipes"));
+
+        await File.WriteAllTextAsync(Path.Combine(instanceDir, "scripts", "nested", "custom.zs"), "recipes.remove(<minecraft:crafting_table>);");
+        await File.WriteAllTextAsync(Path.Combine(instanceDir, "groovy", "postInit", "tweaks.groovy"), "// cleanroom groovy");
+
+        // 构造 3 个 1.12.2 风格模组 JAR（验证分批索引 batchSize=2、assets/*/recipes/、_constants.json、forge:ore_shaped、.lang、loot_tables 与暮色森林维度推断）
+        var mod1 = Path.Combine(instanceDir, "mods", "alpha-1.12.2.jar");
+        using (var archive = ZipFile.Open(mod1, ZipArchiveMode.Create))
+        {
+            using (var w = new StreamWriter(archive.CreateEntry("assets/alphamod/lang/zh_CN.lang").Open(), Encoding.UTF8))
+            {
+                w.Write("item.steel_ingot.name=钢锭\ntile.foundry.name=铸造炉\n");
+            }
+
+            using (var w = new StreamWriter(archive.CreateEntry("assets/alphamod/recipes/_constants.json").Open(), Encoding.UTF8))
+            {
+                w.Write("[{\"name\":\"PLANK\",\"ingredient\":{\"type\":\"forge:ore_dict\",\"ore\":\"plankWood\"}}]");
+            }
+
+            using (var w = new StreamWriter(archive.CreateEntry("assets/alphamod/recipes/foundry.json").Open(), Encoding.UTF8))
+            {
+                w.Write("{\"type\":\"forge:ore_shaped\",\"pattern\":[\"PPP\",\"P P\",\"PPP\"],\"key\":{\"P\":{\"item\":\"#PLANK\"}},\"result\":{\"item\":\"alphamod:foundry\",\"count\":1}}");
+            }
+
+            using (var w = new StreamWriter(archive.CreateEntry("assets/alphamod/loot_tables/entities/golem.json").Open(), Encoding.UTF8))
+            {
+                w.Write("{\"pools\":[{\"entries\":[{\"type\":\"item\",\"name\":\"alphamod:steel_ingot\",\"weight\":5}]}]}");
+            }
+        }
+
+        var mod2 = Path.Combine(instanceDir, "mods", "twilightforest-1.12.2.jar");
+        using (var archive = ZipFile.Open(mod2, ZipArchiveMode.Create))
+        {
+            using (var w = new StreamWriter(archive.CreateEntry("assets/twilightforest/lang/zh_cn.lang").Open(), Encoding.UTF8))
+            {
+                w.Write("item.ironwood.name=铁木锭\n");
+            }
+        }
+
+        var mod3 = Path.Combine(instanceDir, "mods", "beta-1.12.2.jar");
+        using (var archive = ZipFile.Open(mod3, ZipArchiveMode.Create))
+        {
+            using (var w = new StreamWriter(archive.CreateEntry("assets/betamod/recipes/plate.json").Open(), Encoding.UTF8))
+            {
+                w.Write("{\"type\":\"forge:ore_shapeless\",\"ingredients\":[{\"type\":\"forge:ore_dict\",\"ore\":\"ingotIron\"}],\"result\":{\"item\":\"betamod:iron_plate\",\"count\":2}}");
+            }
+        }
+
+        // 构造真实 CoFH World、JER world-gen.json、JED dimensions.json 与 ModularMachinery 配方
+        await File.WriteAllTextAsync(Path.Combine(instanceDir, "config", "cofh", "world", "04_greedycraft_ores.json"), """
+        {
+            "populate": {
+                "manganese": {
+                    "distribution": "uniform",
+                    "generator": { "block": [{ "name": "additions:manganese_ore", "weight": 100 }], "cluster-size": 4 },
+                    "min-height": 3,
+                    "max-height": 36,
+                    "dimension": { "restriction": "blacklist", "value": [-1, 1] }
+                }
+            }
+        }
+        """);
+
+        await File.WriteAllTextAsync(Path.Combine(instanceDir, "config", "jeresources", "world-gen.json"), """
+        [
+            { "block": "thermalfoundation:ore:6", "distrib": "5,0.0001;16,0.0042;28,0.0003;", "dim": "§f主世界" }
+        ]
+        """);
+
+        await File.WriteAllTextAsync(Path.Combine(instanceDir, "config", "justenoughdimensions", "dimensions.json"), """
+        { "dimensions": [ { "dim": 103, "dimensiontype": { "name": "order_island" } } ] }
+        """);
+
+        await File.WriteAllTextAsync(Path.Combine(instanceDir, "config", "modularmachinery", "recipes", "fallen_star.json"), """
+        {
+            "machine": "fallen_star",
+            "registryName": "fallen_star_diamond",
+            "recipeTime": 200,
+            "requirements": [
+                { "type": "item", "io-type": "input", "item": "minecraft:diamond_block" },
+                { "type": "item", "io-type": "output", "item": "alphamod:steel_ingot", "amount": 4 }
+            ]
+        }
+        """);
+
+        var gateways = new AdditionRuntimeGateways
+        {
+            Instances = new TestInstanceGateway("inst-gc2", instanceDir),
+            Archive = new HostManagedArchiveGateway(),
+        };
+        await using var harness = CreateRuntimeHarness(gateways);
+        var id = harness.InstallFeature("ecl.recipe-explorer", "ECL.RecipeExplorer.dll",
+        [
+            new(AdditionCapabilityCatalog.InstanceMetadataRead, "1.0.0", true, "meta"),
+            new(AdditionCapabilityCatalog.InstanceFilesList, "1.0.0", true, "list"),
+            new(AdditionCapabilityCatalog.InstanceFilesRead, "1.0.0", true, "read"),
+            new(AdditionCapabilityCatalog.InstanceFilesStreamRead, "1.0.0", true, "stream"),
+            new(AdditionCapabilityCatalog.ArchiveRead, "1.0.0", true, "archive"),
+            new(AdditionCapabilityCatalog.SelfDataRead, "1.0.0", false, "self-r"),
+            new(AdditionCapabilityCatalog.SelfDataWrite, "1.0.0", false, "self-w"),
+        ]);
+
+        // 1. 分批扫描（batchSize = 2，3 个 JAR 分两批完成）
+        var batch1 = await harness.ExecuteAsync(id, "index.build", JsonSerializer.Serialize(new
+        {
+            instanceId = "inst-gc2",
+            minecraftVersion = "1.12.2",
+            loader = "cleanroom",
+            archiveOffset = 0,
+            archiveBatchSize = 2,
+        }, EclJson.Default));
+        Assert.True(batch1.IsSuccess, batch1.Error?.Message);
+        Assert.Contains("\"versionEra\":\"Legacy112\"", batch1.Value!, StringComparison.Ordinal);
+        Assert.Contains("\"hasMoreArchives\":true", batch1.Value!, StringComparison.Ordinal);
+        Assert.Contains("\"hasCraftTweakerScripts\":true", batch1.Value!, StringComparison.Ordinal);
+        Assert.Contains("\"hasGroovyScripts\":true", batch1.Value!, StringComparison.Ordinal);
+
+        var batch2 = await harness.ExecuteAsync(id, "index.build", JsonSerializer.Serialize(new
+        {
+            instanceId = "inst-gc2",
+            minecraftVersion = "1.12.2",
+            loader = "cleanroom",
+            archiveOffset = 2,
+            archiveBatchSize = 2,
+        }, EclJson.Default));
+        Assert.True(batch2.IsSuccess, batch2.Error?.Message);
+        Assert.Contains("\"hasMoreArchives\":false", batch2.Value!, StringComparison.Ordinal);
+        Assert.Contains("\"recipeCount\":3", batch2.Value!, StringComparison.Ordinal); // foundry + plate + modularmachinery
+
+        // 2. 验证 JEI 3x3 格网、分类、村民交易与战利品表
+        var cats = await harness.ExecuteAsync(id, "recipe.categories");
+        Assert.True(cats.IsSuccess);
+        Assert.Contains("modularmachinery:fallen_star", cats.Value!, StringComparison.Ordinal);
+        Assert.Contains("ecl:villager_trading", cats.Value!, StringComparison.Ordinal);
+
+        var lookupFoundry = await harness.ExecuteAsync(id, "recipe.lookup", JsonSerializer.Serialize(new { itemId = "alphamod:foundry" }, EclJson.Default));
+        Assert.True(lookupFoundry.IsSuccess);
+        Assert.Contains("\"layoutKind\":\"grid3x3\"", lookupFoundry.Value!, StringComparison.Ordinal);
+        Assert.Contains("gridSlots", lookupFoundry.Value!, StringComparison.Ordinal);
+
+        var trades = await harness.ExecuteAsync(id, "villager.trades", JsonSerializer.Serialize(new { query = "图书管理员" }, EclJson.Default));
+        Assert.True(trades.IsSuccess);
+        Assert.Contains("minecraft:enchanted_book", trades.Value!, StringComparison.Ordinal);
+
+        var loot = await harness.ExecuteAsync(id, "loot.search", JsonSerializer.Serialize(new { query = "钢锭" }, EclJson.Default));
+        Assert.True(loot.IsSuccess);
+        Assert.Contains("alphamod:entities/golem", loot.Value!, StringComparison.Ordinal);
+
+        // 3. 验证维度 DIM 指引（含 DIM 0/-1/1、暮色森林 DIM 7、JED DIM 103）与 JER/CoFH 矿物峰值
+        var dims = await harness.ExecuteAsync(id, "dimension.guide");
+        Assert.True(dims.IsSuccess);
+        Assert.Contains("\"dimNumber\":7", dims.Value!, StringComparison.Ordinal);
+        Assert.Contains("\"dimNumber\":103", dims.Value!, StringComparison.Ordinal);
+
+        var ores = await harness.ExecuteAsync(id, "ore.guide", JsonSerializer.Serialize(new { dimNumber = 0 }, EclJson.Default));
+        Assert.True(ores.IsSuccess);
+        Assert.Contains("additions:manganese_ore", ores.Value!, StringComparison.Ordinal);
+        Assert.Contains("thermalfoundation:ore@6", ores.Value!, StringComparison.Ordinal);
+        Assert.Contains("\"bestY\":16", ores.Value!, StringComparison.Ordinal); // JER 实测峰值 Y=16
+        Assert.Contains("\"bestY\":11", ores.Value!, StringComparison.Ordinal); // 1.12.2 原版钻石 Y=11
+
+        // 4. 验证 1.7.10 老版本代际（Legacy1710）自动适配
+        var legacy1710 = await harness.ExecuteAsync(id, "index.build", JsonSerializer.Serialize(new
+        {
+            instanceId = "inst-gc2",
+            minecraftVersion = "1.7.10",
+            loader = "forge",
+            archiveOffset = 0,
+            archiveBatchSize = 10,
+        }, EclJson.Default));
+        Assert.True(legacy1710.IsSuccess, legacy1710.Error?.Message);
+        Assert.Contains("\"versionEra\":\"Legacy1710\"", legacy1710.Value!, StringComparison.Ordinal);
+    }
+
     private RuntimeHarness CreateRuntimeHarness(AdditionRuntimeGateways? gateways = null) =>
         new(Path.Combine(_root, "rt-" + Guid.NewGuid().ToString("N")[..6]), gateways);
 

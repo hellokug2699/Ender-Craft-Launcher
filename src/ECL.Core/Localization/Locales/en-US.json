@@ -3547,6 +3547,8 @@
   "tools.stage3.recipe.lookup": "Lookup Recipes (R)",
   "tools.stage3.recipe.uses": "Lookup Uses (U)",
   "tools.stage3.recipe.tree": "Calculate Crafting Tree & Materials",
+  "tools.stage3.recipe.oreGuide": "Ore Distribution & DIM Guide",
+  "tools.stage3.recipe.villagerTrades": "Villager Trades & Loot",
   "tools.stage3.recipe.bridgeSpec": "Inspect L3 Snapshot Protocol",
   "option.launcher.graphicsBackend.name": "3D Preview Graphics Backend",
   "option.launcher.graphicsBackend.desc": "Automatically selects the recommended graphics engine based on GPU capability (Vulkan for general 3D, OpenGL for shader preview) and disables unsupported backends.",

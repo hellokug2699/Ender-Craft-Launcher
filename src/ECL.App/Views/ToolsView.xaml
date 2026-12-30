@@ -171,7 +171,7 @@
             <views:Stage2AdditionPageView />
         </DataTemplate>
         <DataTemplate DataType="{x:Type vm:RecipeExplorerPageViewModel}">
-            <views:Stage2AdditionPageView />
+            <views:RecipeExplorerView />
         </DataTemplate>
 
         <!-- 工具内容仍由工具自己的 ViewModel 与既有视图标记承载；工具中心不复制领域逻辑。 -->

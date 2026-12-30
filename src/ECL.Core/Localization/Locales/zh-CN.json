@@ -3547,6 +3547,8 @@
   "tools.stage3.recipe.lookup": "查询合成配方（R）",
   "tools.stage3.recipe.uses": "反查物品用途（U）",
   "tools.stage3.recipe.tree": "计算递归合成树与原料",
+  "tools.stage3.recipe.oreGuide": "查看矿物分布与维度 DIM",
+  "tools.stage3.recipe.villagerTrades": "查看村民交易与战利品",
   "tools.stage3.recipe.bridgeSpec": "查看 L3 快照导出协议",
   "option.launcher.graphicsBackend.name": "3D 预览图形后端",
   "option.launcher.graphicsBackend.desc": "按显卡能力自动选择默认引擎（通用 3D 优先 Vulkan，光影分析优先 OpenGL），驱动不支持的引擎将自动禁用。",
