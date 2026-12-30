@@ -100,7 +100,19 @@ public sealed class LogSessionsResponsivenessTests : IDisposable
         }
 
         File.WriteAllText(Path.Combine(session.DirectoryPath, "game.log"), builder.ToString());
-        var vm = await ui.InvokeAsync(() => CreateViewModel());
+        var innerReader = new SessionLogReader();
+        var reader = new ThreadTrackingLogReader(innerReader)
+        {
+            OnReadLatest = async token =>
+            {
+                // 确保后台读取至少持续一个可观测窗口，避免高速 SSD 环境下在 3 次 15.6ms 计时器节拍前即完成。
+                await Task.Delay(120, token).ConfigureAwait(false);
+                return await innerReader
+                    .ReadLatestAsync(session, SessionLogSourceKind.GameLog, cancellationToken: token)
+                    .ConfigureAwait(false);
+            },
+        };
+        var vm = await ui.InvokeAsync(() => CreateViewModel(reader: reader));
         var timer = new DispatcherTimer(DispatcherPriority.Normal, ui.Dispatcher)
         {
             Interval = TimeSpan.FromMilliseconds(10),
