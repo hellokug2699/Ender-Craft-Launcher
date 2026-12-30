@@ -1,0 +1,152 @@
+<UserControl x:Class="Ecl.App.Views.InstanceDownloadDetailView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:loc="clr-namespace:Ecl.App.Localization"
+             xmlns:behaviors="clr-namespace:Ecl.App.Behaviors">
+    <!--
+        并发实例下载详细页：点击「下载任务」窗口中实例板块最右侧的朝右三角箭头后打开，
+        继承原有实例版本下载页的 5 项组件状态线、进度卡片与错误展示，并支持页内取消下载与完成后打开实例。
+    -->
+    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled"
+                  KeyboardNavigation.TabNavigation="Cycle"
+                  behaviors:WheelScroll.IsEnabled="True">
+        <StackPanel>
+            <!-- 实例摘要头卡 -->
+            <Border Style="{StaticResource HeroCard}" Padding="20,18" Margin="0,0,0,14">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Margin="0,0,14,0">
+                        <TextBlock Text="{Binding InstanceName}"
+                                   FontSize="20"
+                                   Style="{StaticResource TitleText}"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding SummaryLine}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                   Margin="0,4,0,0" />
+                        <TextBlock Text="{Binding ModpackName}"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                   Margin="0,2,0,0"
+                                   Visibility="{Binding IsModpackMode, Converter={StaticResource BoolToVisibility}}" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button Content="{loc:Loc Key=downloads.tasks.cancel}"
+                                Command="{Binding CancelDownloadCommand}"
+                                Style="{StaticResource DangerButton}"
+                                Visibility="{Binding CanCancel, Converter={StaticResource BoolToVisibility}}" />
+                        <Button Content="{loc:Loc Key=instances.openWorkspace}"
+                                Command="{Binding OpenInstanceWorkspaceCommand}"
+                                Style="{StaticResource PrimaryButton}"
+                                Visibility="{Binding CanOpenInstance, Converter={StaticResource BoolToVisibility}}" />
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- 继承原有实例下载页的各组件下载项状态线 -->
+            <Border Style="{StaticResource Card}" Padding="18" Margin="0,0,0,14">
+                <StackPanel>
+                    <TextBlock Text="{loc:Loc Key=downloads.tasks.detail.components}"
+                               Style="{StaticResource SectionText}"
+                               Margin="0,0,0,10" />
+
+                    <ItemsControl ItemsSource="{Binding DownloadItems}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <StackPanel Margin="0,0,0,12"
+                                            Visibility="{Binding IsIncluded, Converter={StaticResource BoolToVisibility}}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding Title}"
+                                                       FontSize="12"
+                                                       Style="{StaticResource EmphasisText}" />
+                                            <TextBlock Text="{Binding VersionText}"
+                                                       FontSize="11"
+                                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                                       Margin="10,0,0,0"
+                                                       VerticalAlignment="Center"
+                                                       Visibility="{Binding VersionText, Converter={StaticResource StringToVisibility}}" />
+                                        </StackPanel>
+                                        <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="{Binding SizeText}"
+                                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                                       FontSize="12"
+                                                       Margin="0,0,10,0"
+                                                       VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding StatusText}"
+                                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                                       FontSize="12"
+                                                       VerticalAlignment="Center"
+                                                       Visibility="{Binding ShowStatusText, Converter={StaticResource BoolToVisibility}}" />
+                                        </StackPanel>
+                                    </Grid>
+                                    <Border Height="2"
+                                            CornerRadius="{StaticResource MdShapeExtraSmall}"
+                                            Margin="0,6,0,0"
+                                            Background="{Binding Status, Converter={StaticResource DeploymentStatusBrush}}" />
+                                </StackPanel>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
+            <!-- 总进度与操作卡片（继承原有 InstanceVersionPageView 底部进度卡片） -->
+            <Border Style="{StaticResource HeroCard}" Padding="20,18">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding DeploymentStateText}"
+                                   Style="{StaticResource EmphasisText}"
+                                   FontSize="12" />
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding ProgressPercentText}"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                   FontSize="12"
+                                   Visibility="{Binding ProgressPercentText, Converter={StaticResource StringToVisibility}}" />
+                    </Grid>
+
+                    <ProgressBar Height="4"
+                                 Margin="0,8,0,0"
+                                 Minimum="0"
+                                 Maximum="100"
+                                 Value="{Binding ProgressValue}"
+                                 IsIndeterminate="{Binding ProgressIndeterminate}" />
+
+                    <TextBlock Text="{Binding ProgressText}"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                               FontSize="12"
+                               TextWrapping="Wrap"
+                               Margin="0,8,0,0"
+                               Visibility="{Binding ProgressText, Converter={StaticResource StringToVisibility}}" />
+
+                    <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                            BorderBrush="{DynamicResource MdErrorBrush}"
+                            BorderThickness="1"
+                            CornerRadius="{StaticResource MdShapeSmall}"
+                            Padding="12,9"
+                            Margin="0,10,0,0"
+                            Visibility="{Binding ShowErrorInfo, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="{Binding ErrorText}"
+                                   Foreground="{DynamicResource MdErrorBrush}"
+                                   FontSize="12"
+                                   TextWrapping="Wrap" />
+                    </Border>
+                </StackPanel>
+            </Border>
+        </StackPanel>
+    </ScrollViewer>
+</UserControl>

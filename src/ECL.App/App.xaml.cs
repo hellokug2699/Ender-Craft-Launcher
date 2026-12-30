@@ -8,6 +8,7 @@ using Ecl.App.Dialogs;
 using Ecl.App.Localization;
 using Ecl.App.Services;
 using Ecl.App.Services.Confirmation;
+using Ecl.App.Services.Downloads;
 using Ecl.App.Services.Lifecycle;
 using Ecl.App.Services.Notifications;
 using Ecl.App.Services.Updates;
@@ -113,6 +114,7 @@ public partial class App : Application
             // 关于页的外部链接与只读更新检查：只读取并校验，不下载或替换程序文件。
             services.AddSingleton<IExternalLinkService, ExternalLinkService>();
             services.AddSingleton<IUpdateCheckService, UpdateCheckService>();
+            services.AddSingleton<IAppUpdateService, AppUpdateService>();
             // F-12：登录启动注册、通知中心、更新调度、确认策略、关闭协调与会话恢复的唯一组合根。
             services.AddEclDeploymentStartup();
             // 领域服务允许缺省系统时钟；组合根显式登记一次，使所有时间相关服务共享同一来源。
@@ -127,7 +129,8 @@ public partial class App : Application
                 provider.GetRequiredService<INotificationService>(),
                 provider.GetRequiredService<TimeProvider>(),
                 provider.GetRequiredService<ILogger<UpdateCheckScheduler>>(),
-                provider.GetService<ILocalizer>()));
+                provider.GetService<ILocalizer>(),
+                provider.GetService<IAppUpdateService>()));
             services.AddSingleton<IConfirmationPolicy, ConfirmationPolicy>();
             // 结果弹窗复用统一弹窗引擎；宿主不可用时回退到兼容对话框，不吞掉结论。
             services.AddSingleton<IResultDialogService>(provider => new ResultDialogService(
@@ -179,6 +182,7 @@ public partial class App : Application
             services.AddSingleton<SchematicPageFactory>();
             services.AddSingleton<ExportPageFactory>();
             services.AddSingleton<HomeViewModel>();
+            services.AddSingleton<Ecl.App.Services.Downloads.IDownloadTaskManager, Ecl.App.Services.Downloads.DownloadTaskManager>();
             services.AddSingleton<InstanceVersionPageViewModel>();
             services.AddSingleton<ContentDiscoveryPageFactory>();
             services.AddSingleton<DownloadViewModel>();

@@ -167,6 +167,9 @@ public sealed partial class InstanceDetailPageViewModel : ObservableObject, IDis
     [RelayCommand]
     private void OpenLogs() => Navigation.OpenLogs?.Invoke();
 
+    [RelayCommand]
+    private void BackToInstances() => Instances.NavigateBackFromDetails?.Invoke();
+
     public string InstanceMeta => State.Item.VersionText;
 
     /// <summary>

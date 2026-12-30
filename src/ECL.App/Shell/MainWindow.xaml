@@ -6,6 +6,7 @@
         xmlns:output="clr-namespace:Ecl.App.Shell.Output"
         xmlns:notifications="clr-namespace:Ecl.App.Shell.Notifications"
         xmlns:dialogs="clr-namespace:Ecl.App.Dialogs.Views"
+        xmlns:dl="clr-namespace:Ecl.App.Services.Downloads"
         Title="{loc:Loc Key=app.name}"
         Icon="/ECL.ico"
         Width="1400"
@@ -35,6 +36,7 @@
         <KeyBinding Key="O" Modifiers="Control+Shift" Command="{Binding ToggleOutputCommand}" />
         <KeyBinding Key="Tab" Modifiers="Control" Command="{Binding NextWorkspaceCommand}" />
         <KeyBinding Key="Tab" Modifiers="Control+Shift" Command="{Binding PreviousWorkspaceCommand}" />
+        <KeyBinding Key="Left" Modifiers="Alt" Command="{Binding GoBackCommand}" />
     </Window.InputBindings>
 
     <Grid>
@@ -99,6 +101,17 @@
                                 Background="{DynamicResource MdOutlineSubtleBrush}"
                                 Margin="0,0,14,0"
                                 VerticalAlignment="Center" />
+                        <Button Content="←"
+                                Command="{Binding GoBackCommand}"
+                                Style="{StaticResource GhostButton}"
+                                Padding="8,2"
+                                MinHeight="0"
+                                FontSize="12"
+                                Margin="0,0,10,0"
+                                VerticalAlignment="Center"
+                                ToolTip="{loc:Loc Key=shell.nav.back}"
+                                AutomationProperties.Name="{loc:Loc Key=shell.nav.back}"
+                                Visibility="{Binding CanGoBack, Converter={StaticResource BoolToVisibility}}" />
                         <TextBlock Text="{Binding HeaderTitle}"
                                    Style="{StaticResource EmphasisText}"
                                    FontSize="13"
@@ -113,6 +126,94 @@
                     </StackPanel>
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <!-- 全局「下载任务」入口：自启动无任务时隐藏；点击弹出独立下载任务窗口；边缘按完成/进行中/失败呈现绿/黄/红进度条 -->
+                        <Button Command="{Binding OpenDownloadTasksWindowCommand}"
+                                Margin="0,0,10,0"
+                                Padding="0"
+                                MinHeight="0"
+                                Cursor="Hand"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                ToolTip="{loc:Loc Key=downloads.tasks.windowTitle}"
+                                AutomationProperties.Name="{Binding DownloadTasks.EntryLabel}"
+                                Visibility="{Binding DownloadTasks.HasAnyTasks, Converter={StaticResource BoolToVisibility}}">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="EntryBorder"
+                                            Background="{DynamicResource MdSurfaceBrush}"
+                                            CornerRadius="{StaticResource MdShapeSmall}"
+                                            BorderThickness="1"
+                                            ClipToBounds="True">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="BorderBrush" Value="{DynamicResource MdOutlineVariantBrush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding DownloadTasks.EntryState}" Value="{x:Static dl:DownloadEntryBadgeState.Completed}">
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource MdSuccessBrush}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding DownloadTasks.EntryState}" Value="{x:Static dl:DownloadEntryBadgeState.Running}">
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource MdWarningBrush}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding DownloadTasks.EntryState}" Value="{x:Static dl:DownloadEntryBadgeState.HasFailure}">
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource MdErrorBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <Grid>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="3" />
+                                            </Grid.RowDefinitions>
+                                            <StackPanel Orientation="Horizontal" Margin="10,5,10,4" VerticalAlignment="Center">
+                                                <Ellipse Width="7" Height="7" VerticalAlignment="Center" Margin="0,0,7,0">
+                                                    <Ellipse.Style>
+                                                        <Style TargetType="Ellipse">
+                                                            <Setter Property="Fill" Value="{DynamicResource MdSuccessBrush}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding DownloadTasks.EntryState}" Value="{x:Static dl:DownloadEntryBadgeState.Running}">
+                                                                    <Setter Property="Fill" Value="{DynamicResource MdWarningBrush}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding DownloadTasks.EntryState}" Value="{x:Static dl:DownloadEntryBadgeState.HasFailure}">
+                                                                    <Setter Property="Fill" Value="{DynamicResource MdErrorBrush}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Ellipse.Style>
+                                                </Ellipse>
+                                                <TextBlock Text="{Binding DownloadTasks.EntryLabel}"
+                                                           FontSize="11"
+                                                           Style="{StaticResource EmphasisText}"
+                                                           VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <ProgressBar Grid.Row="1"
+                                                         Height="3"
+                                                         Minimum="0"
+                                                         Maximum="100"
+                                                         Value="{Binding DownloadTasks.AggregateProgress}"
+                                                         IsIndeterminate="{Binding DownloadTasks.IsAggregateIndeterminate}"
+                                                         Background="{DynamicResource MdSurfaceContainerHighestBrush}"
+                                                         BorderThickness="0">
+                                                <ProgressBar.Style>
+                                                    <Style TargetType="ProgressBar">
+                                                        <Setter Property="Foreground" Value="{DynamicResource MdSuccessBrush}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding DownloadTasks.EntryState}" Value="{x:Static dl:DownloadEntryBadgeState.Running}">
+                                                                <Setter Property="Foreground" Value="{DynamicResource MdWarningBrush}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding DownloadTasks.EntryState}" Value="{x:Static dl:DownloadEntryBadgeState.HasFailure}">
+                                                                <Setter Property="Foreground" Value="{DynamicResource MdErrorBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ProgressBar.Style>
+                                            </ProgressBar>
+                                        </Grid>
+                                    </Border>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+
                         <ToggleButton IsChecked="{Binding Rail.IsExpanded, Mode=TwoWay}"
                                       Style="{StaticResource PanelToggleButton}"
                                       ToolTip="{loc:Loc Key=shell.rail.toggle}"

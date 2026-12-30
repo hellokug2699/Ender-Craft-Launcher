@@ -770,6 +770,21 @@ internal sealed class LauncherOptionsProvider : IOptionProvider
 
         yield return new OptionDefinition<bool>
         {
+            Key = LauncherKeys.AutoUpdate,
+            Kind = OptionKind.Boolean,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.launcher",
+            DisplayNameKey = "option.launcher.autoUpdate.name",
+            DescriptionKey = "option.launcher.autoUpdate.desc",
+            Default = false,
+            VisibleWhenKey = LauncherKeys.CheckUpdates,
+            VisibleWhenValue = "true",
+            IsHidden = true,
+            Order = 75,
+        };
+
+        yield return new OptionDefinition<bool>
+        {
             Key = LauncherKeys.NotifyTaskCompleted,
             Kind = OptionKind.Boolean,
             Scope = OptionScope.Global,

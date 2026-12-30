@@ -6,6 +6,7 @@ using CommunityToolkit.Mvvm.Input;
 using Ecl.App.Dialogs;
 using Ecl.App.Dialogs.ViewModels;
 using Ecl.App.Services;
+using Ecl.App.Services.Downloads;
 using Ecl.Configuration.Settings;
 using Ecl.Core;
 using Ecl.Core.Localization;
@@ -43,6 +44,7 @@ public sealed partial class ContentDiscoveryViewModel : ObservableObject
     private readonly ILocalizer _localizer;
     private readonly IShaderSupportService _shaderSupport;
     private readonly IDatapackService _datapacks;
+    private readonly IDownloadTaskManager? _globalTasks;
     private readonly SemaphoreSlim _downloadGate;
     private readonly Dictionary<string, ContentVersionRowViewModel> _versionRows = new(StringComparer.Ordinal);
     private readonly List<Task> _downloadTasks = [];
@@ -65,7 +67,8 @@ public sealed partial class ContentDiscoveryViewModel : ObservableObject
         IDialogService dialogs,
         ILocalizer localizer,
         IShaderSupportService shaderSupport,
-        IDatapackService datapacks)
+        IDatapackService datapacks,
+        IDownloadTaskManager? downloadTasks = null)
     {
         Kind = kind;
         _search = search;
@@ -78,6 +81,7 @@ public sealed partial class ContentDiscoveryViewModel : ObservableObject
         _localizer = localizer;
         _shaderSupport = shaderSupport;
         _datapacks = datapacks;
+        _globalTasks = downloadTasks;
 
         var concurrency = Math.Clamp(settings.Get<int>("network.maxConcurrentDownloads"), 1, 64);
         _downloadGate = new SemaphoreSlim(concurrency, concurrency);
@@ -996,7 +1000,8 @@ public sealed partial class ContentDiscoveryViewModel : ObservableObject
         var successText = _localizer.Get("downloads.discovery.completedToInstance", instanceName);
         QueueRowAction(
             row,
-            progress => _install.InstallVersionAsync(instanceId, row.Hit, row.Version, progress),
+            instanceName,
+            (progress, ct) => _install.InstallVersionAsync(instanceId, row.Hit, row.Version, progress, ct),
             successText);
     }
 
@@ -1011,65 +1016,88 @@ public sealed partial class ContentDiscoveryViewModel : ObservableObject
         var successText = _localizer.Get("downloads.discovery.completedToWorld", instanceName, worldName);
         QueueRowAction(
             row,
-            progress => _install.InstallVersionToWorldAsync(instanceId, target, row.Hit, row.Version, progress),
+            $"{instanceName} / {worldName}",
+            (progress, ct) => _install.InstallVersionToWorldAsync(instanceId, target, row.Hit, row.Version, progress, ct),
             successText);
     }
-
 
     private void StartDirectoryDownload(ContentVersionRowViewModel row, string directory)
     {
         var successText = _localizer.Get("downloads.discovery.completedToDirectory", directory);
         QueueRowAction(
             row,
-            progress => _install.DownloadVersionAsync(row.Hit, row.Version, directory, progress),
+            directory,
+            (progress, ct) => _install.DownloadVersionAsync(row.Hit, row.Version, directory, progress, ct),
             successText);
     }
 
     private void QueueRowAction<T>(
         ContentVersionRowViewModel row,
-        Func<IProgress<ContentProgress>?, Task<Result<T>>> action,
+        string targetSummary,
+        Func<IProgress<ContentProgress>?, CancellationToken, Task<Result<T>>> action,
         string successText)
     {
         row.MarkQueued();
         StatusMessage = _localizer.Get("downloads.discovery.queued", row.Version.VersionName);
+        var cts = new CancellationTokenSource();
+        var globalTask = _globalTasks?.RegisterContentTask(row.Hit.Name, row.VersionText, targetSummary, cts);
         _downloadTasks.RemoveAll(task => task.IsCompleted);
-        _downloadTasks.Add(RunRowActionAsync(row, action, successText));
+        _downloadTasks.Add(RunRowActionAsync(row, action, successText, globalTask, cts));
     }
 
     private async Task RunRowActionAsync<T>(
         ContentVersionRowViewModel row,
-        Func<IProgress<ContentProgress>?, Task<Result<T>>> action,
-        string successText)
+        Func<IProgress<ContentProgress>?, CancellationToken, Task<Result<T>>> action,
+        string successText,
+        DownloadTaskItem? globalTask,
+        CancellationTokenSource cts)
     {
-        await _downloadGate.WaitAsync().ConfigureAwait(true);
+        var acquired = false;
         try
         {
+            await _downloadGate.WaitAsync(cts.Token).ConfigureAwait(true);
+            acquired = true;
             row.MarkDownloading();
-            var progress = new Progress<ContentProgress>(row.ApplyProgress);
-            var result = await action(progress).ConfigureAwait(true);
+            globalTask?.UpdateProgress(0, indeterminate: true, string.Empty, _localizer.Get("downloads.deploy.status.downloading"));
+            var progress = new Progress<ContentProgress>(update =>
+            {
+                row.ApplyProgress(update);
+                globalTask?.ApplyContentProgress(update);
+            });
+            var result = await action(progress, cts.Token).ConfigureAwait(true);
             if (result.IsSuccess)
             {
                 row.MarkCompleted(successText);
+                globalTask?.MarkSucceeded(successText);
                 StatusMessage = successText;
                 return;
             }
 
             var message = UserFacingErrorText.Format(_localizer, result.Error, _localizer.Get("downloads.failed"));
             row.MarkFailed(message);
+            globalTask?.MarkFailed(message);
             StatusMessage = _localizer.Get("downloads.discovery.failed", message);
         }
         catch (OperationCanceledException)
         {
-            row.MarkFailed(_localizer.Get("downloads.discovery.cancelled"));
+            var cancelled = _localizer.Get("downloads.discovery.cancelled");
+            row.MarkFailed(cancelled);
+            globalTask?.MarkCancelled(cancelled);
         }
         catch (Exception exception)
         {
             row.MarkFailed(exception.Message);
+            globalTask?.MarkFailed(exception.Message);
             StatusMessage = _localizer.Get("downloads.discovery.failed", exception.Message);
         }
         finally
         {
-            _downloadGate.Release();
+            if (acquired)
+            {
+                _downloadGate.Release();
+            }
+
+            cts.Dispose();
         }
     }
 

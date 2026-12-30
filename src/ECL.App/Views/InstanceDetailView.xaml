@@ -72,6 +72,14 @@
                                    Margin="0,3,0,0"
                                    TextTrimming="CharacterEllipsis"
                                    ToolTip="{Binding InstanceMeta}" />
+                        <Button Content="{loc:Loc Key=instance.nav.backToInstances}"
+                                Command="{Binding BackToInstancesCommand}"
+                                Style="{StaticResource GhostButton}"
+                                HorizontalAlignment="Left"
+                                Padding="8,3"
+                                MinHeight="0"
+                                FontSize="11"
+                                Margin="0,8,0,0" />
                     </StackPanel>
                 </Border>
 

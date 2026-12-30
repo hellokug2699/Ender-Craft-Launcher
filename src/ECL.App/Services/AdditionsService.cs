@@ -380,16 +380,16 @@ public sealed class AdditionsService : IAdditionsService
         CancellationToken cancellationToken = default) =>
         _installer.RollbackAsync(id, cancellationToken);
 
-    /// <summary>目录地址只允许显式配置的 HTTPS 绝对地址；未配置时如实报告，不构造在线目录。</summary>
+    /// <summary>
+    /// 解析官方扩展目录地址：默认指向独立的 <c>hellokug2699/Ender-Craft-Launcher-Additions</c> 仓库签名目录，
+    /// 并支持通过 <c>ECL_ADDITIONS_CATALOG</c> / <c>ECL_ADDITIONS_CATALOG_SIGNATURE</c> 环境变量覆盖（仅允许 HTTPS）。
+    /// </summary>
     private Result<CatalogUris> ReadCatalogUris()
     {
-        var catalogValue = Environment.GetEnvironmentVariable("ECL_ADDITIONS_CATALOG");
-        if (string.IsNullOrWhiteSpace(catalogValue))
-        {
-            return Result<CatalogUris>.Fail(
-                "additions.catalog_not_configured",
-                "当前版本没有内置官方扩展目录，也没有配置目录地址。");
-        }
+        var catalogOverride = Environment.GetEnvironmentVariable("ECL_ADDITIONS_CATALOG");
+        var catalogValue = string.IsNullOrWhiteSpace(catalogOverride)
+            ? AdditionCatalogDefaults.OfficialCatalogUrl
+            : catalogOverride.Trim();
 
         if (!Uri.TryCreate(catalogValue, UriKind.Absolute, out var catalog) ||
             !string.Equals(catalog.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
@@ -399,13 +399,16 @@ public sealed class AdditionsService : IAdditionsService
                 "扩展目录地址必须是 HTTPS 绝对地址。");
         }
 
-        var signatureValue = Environment.GetEnvironmentVariable("ECL_ADDITIONS_CATALOG_SIGNATURE");
-        if (string.IsNullOrWhiteSpace(signatureValue))
+        var signatureOverride = Environment.GetEnvironmentVariable("ECL_ADDITIONS_CATALOG_SIGNATURE");
+        if (string.IsNullOrWhiteSpace(signatureOverride))
         {
-            return Result<CatalogUris>.Ok(new CatalogUris(catalog, new Uri(catalog.AbsoluteUri + ".sig")));
+            var defaultSig = string.IsNullOrWhiteSpace(catalogOverride)
+                ? new Uri(AdditionCatalogDefaults.OfficialSignatureUrl)
+                : new Uri(catalog.AbsoluteUri + ".sig");
+            return Result<CatalogUris>.Ok(new CatalogUris(catalog, defaultSig));
         }
 
-        if (!Uri.TryCreate(signatureValue, UriKind.Absolute, out var signature) ||
+        if (!Uri.TryCreate(signatureOverride.Trim(), UriKind.Absolute, out var signature) ||
             !string.Equals(signature.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
         {
             return Result<CatalogUris>.Fail(

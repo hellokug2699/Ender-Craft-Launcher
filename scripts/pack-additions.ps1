@@ -716,9 +716,32 @@ $definitions = @(
             $bin = Join-Path (Split-Path $entry.Project -Parent) "bin\$Configuration\net10.0\ECL.Browser.dll"
             @(Read-PackageFile -SourcePath $bin -PackagePath "ECL.Browser.dll")
         }
+    },
+    @{
+        Id = "ecl.recipe-explorer"
+        Version = "0.1.0"
+        Kind = "feature"
+        DataSchemaVersion = 0
+        Project = Join-Path $RepositoryRoot "additions\recipe-explorer\src\ECL.RecipeExplorer\ECL.RecipeExplorer.csproj"
+        EntryAssembly = "ECL.RecipeExplorer.dll"
+        Capabilities = @(
+            [ordered]@{ id = "ecl.instance.metadata.read"; version = "1.0.0"; required = $true; purpose = "读取目标受管理实例的基础版本与加载器信息。" },
+            [ordered]@{ id = "ecl.instance.files.list"; version = "1.0.0"; required = $true; purpose = "列举实例 mods/、saves/*/datapacks/、kubejs/ 与 scripts/ 目录以发现归档与魔改脚本。" },
+            [ordered]@{ id = "ecl.instance.files.read"; version = "1.0.0"; required = $true; purpose = "读取实例内可选的 L3 运行时配方快照（.ecl/recipe-snapshot.json）。" },
+            [ordered]@{ id = "ecl.instance.files.stream.read"; version = "1.0.0"; required = $true; purpose = "通过宿主受控流式通道读取实例内的原版 JAR、模组 JAR 与数据包归档来源。" },
+            [ordered]@{ id = "ecl.additions.archive.read"; version = "1.0.0"; required = $true; purpose = "只读解析原版 JAR、模组 JAR 与数据包 ZIP 中的配方、标签与语言 JSON。" },
+            [ordered]@{ id = "ecl.additions.self-data.read"; version = "1.0.0"; required = $false; purpose = "读取已缓存的索引元数据与导入的运行时快照。" },
+            [ordered]@{ id = "ecl.additions.self-data.write"; version = "1.0.0"; required = $false; purpose = "持久化实例配方索引元数据与用户导入的 L3 运行时快照。" }
+        )
+        Files = {
+            param($entry)
+            $bin = Join-Path (Split-Path $entry.Project -Parent) "bin\$Configuration\net10.0\ECL.RecipeExplorer.dll"
+            @(Read-PackageFile -SourcePath $bin -PackagePath "ECL.RecipeExplorer.dll")
+        }
     }
 )
 
+$additionsRepository = "hellokug2699/Ender-Craft-Launcher-Additions"
 $built = @{}
 foreach ($definition in $definitions) {
     if ($Only.Count -gt 0 -and ($Only -notcontains $definition.Id)) {
@@ -738,5 +761,6 @@ foreach ($definition in $definitions) {
         -DataSchemaVersion $definition.DataSchemaVersion `
         -Capabilities $definition.Capabilities `
         -Files $files
-    Write-Host ("{0} {1}: {2} bytes  {3}" -f $result.Id, $result.Version, $result.Size, $result.Sha256)
+    $releaseUrl = "https://github.com/$additionsRepository/releases/download/additions-$($result.Id)-$($result.Version)/$($result.Id)-$($result.Version).zip"
+    Write-Host ("{0} {1}: {2} bytes  {3}  -> {4}" -f $result.Id, $result.Version, $result.Size, $result.Sha256, $releaseUrl)
 }

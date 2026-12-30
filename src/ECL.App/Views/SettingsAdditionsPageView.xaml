@@ -270,7 +270,7 @@
                   HorizontalScrollBarVisibility="Disabled"
                   behaviors:WheelScroll.IsEnabled="True">
         <StackPanel>
-            <!-- 工具区：刷新只读本地记录；目录读取必须由用户显式发起（分类切换不做网络请求）。 -->
+            <!-- 工具区：刷新本地记录、检查官方 Additions 仓库目录、一键更新全部可更新扩展。 -->
             <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
                 <Button Content="{Binding RefreshText}"
                         Command="{Binding RefreshCommand}"
@@ -281,6 +281,12 @@
                         Style="{StaticResource PrimaryButton}"
                         Margin="8,0,0,0"
                         AutomationProperties.Name="{Binding CheckCatalogText}" />
+                <Button Content="{loc:Loc Key=settings.page.additions.action.updateAll}"
+                        Command="{Binding PlanUpdateAllCommand}"
+                        Style="{StaticResource TonalButton}"
+                        Margin="8,0,0,0"
+                        Visibility="{Binding HasUpdatableAdditions, Converter={StaticResource BoolToVisibility}}"
+                        AutomationProperties.Name="{loc:Loc Key=settings.page.additions.action.updateAll}" />
                 <ProgressBar Width="120" Height="4" Margin="12,0,0,0" IsIndeterminate="True"
                              VerticalAlignment="Center"
                              Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />

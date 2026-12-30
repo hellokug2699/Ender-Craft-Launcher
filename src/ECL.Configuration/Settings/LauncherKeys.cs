@@ -60,8 +60,11 @@ public static class LauncherKeys
     /// <summary>最近一次成功更新检查使用的通道值（原始设置值）。内部调度状态。</summary>
     public const string UpdateLastCheckedChannel = "launcher.update.lastCheckedChannel";
 
-    /// <summary>是否启用更新检查（既有键，调度器与关于页共用）。</summary>
+    /// <summary>是否启用自动检查更新（既有键，调度器与关于页共用）。</summary>
     public const string CheckUpdates = "launcher.checkUpdates";
+
+    /// <summary>发现新版本时是否自动下载并准备更新（重启后生效）。</summary>
+    public const string AutoUpdate = "launcher.autoUpdate";
 
     /// <summary>更新通道（既有键）。</summary>
     public const string UpdateChannel = "launcher.updateChannel";

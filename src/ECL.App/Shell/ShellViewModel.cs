@@ -10,6 +10,7 @@ using CommunityToolkit.Mvvm.Input;
 using Ecl.App.Dialogs;
 using Ecl.App.Dialogs.ViewModels;
 using Ecl.App.Services;
+using Ecl.App.Services.Downloads;
 using Ecl.App.Shell.Inspector;
 using Ecl.App.Shell.Notifications;
 using Ecl.App.Shell.Output;
@@ -61,8 +62,12 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     private readonly ExportPageFactory _exportFactory;
     private readonly IReadOnlyList<string> _navigationKeys;
     private readonly IDisposable _workspaceChanges;
+    private readonly List<WorkspaceId> _tabHistory = [];
+    private const int MaxTabHistoryDepth = 32;
     private object? _activePage;
+    private WorkspaceId? _previousWorkspaceId;
     private bool _suppressNavigation;
+    private bool _navigatingBack;
 
     public ShellViewModel(
         HomeViewModel home,
@@ -94,7 +99,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         IAppPaths paths,
         ILocalizer localizer,
         ILogger<ShellViewModel> logger,
-        RunningGamesViewModel? runningGames = null)
+        RunningGamesViewModel? runningGames = null,
+        IDownloadTaskManager? downloadTasks = null)
     {
         _home = home;
         _download = download;
@@ -116,6 +122,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _localizer = localizer;
         _logger = logger;
         _runningGames = runningGames;
+        DownloadTasks = downloadTasks ?? new DownloadTaskManager(localizer);
+        DownloadTasks.OpenInstanceDetail = OpenInstanceDownloadDetail;
         _workspaces = workspaces;
         _workspaces.LayoutChanged += OnHostLayoutChanged;
         _workspaceService = workspaceService;
@@ -192,6 +200,17 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             storageSettingsPage.OpenStorage = OpenStorageCenter;
         }
 
+        if (_settings.GeneralPage is { } generalSettingsPage)
+        {
+            // 设置 → 常规页的「打开 ECL 更新」跳转到关于页 Windows Update 面板。
+            generalSettingsPage.OpenAboutUpdates = () => ActivateDestination("about");
+        }
+
+        _settings.Navigation.PropertyChanged += OnSubPageNavigationChanged;
+        _download.PropertyChanged += OnSubPageNavigationChanged;
+        _tools.PropertyChanged += OnSubPageNavigationChanged;
+        _security.PropertyChanged += OnSubPageNavigationChanged;
+
         VersionText = $"ECL {BuildInfo.Version}";
         BuildTimeText = string.IsNullOrWhiteSpace(BuildInfo.BuildTime)
             ? string.Empty
@@ -223,6 +242,12 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     /// <summary>侧边栏「运行中的游戏」：所有页面可见，版本显示上方；为空时整块隐藏。</summary>
     public RunningGamesViewModel? RunningGames => _runningGames;
+
+    /// <summary>全局并发下载任务管理器（在所有页面顶部可见入口，点击打开独立「下载任务」窗口）。</summary>
+    public IDownloadTaskManager DownloadTasks { get; }
+
+    /// <summary>从独立「下载任务」窗口跳转到实例详细下载页时由主窗口注入，用于将主窗口前置。</summary>
+    public Action? BringMainWindowToFront { get; set; }
 
     public ObservableCollection<ShellNavigationItem> NavigationItems { get; }
 
@@ -256,13 +281,32 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     public bool HasActiveWorkspace => ActiveWorkspace is not null;
 
+    /// <summary>能否返回上一个工作区标签，或从工具中心子页返回工具总览。</summary>
+    public bool CanGoBack =>
+        (ActiveWorkspace?.Page is ToolsViewModel tools && tools.HasSelectedTool) ||
+        HasResolvableHistoryTab();
+
     public string HeaderTitle => ActiveWorkspace?.Title ?? _localizer.Get("shell.workspace.none");
 
-    public string HeaderSubtitle => ActiveWorkspace is not { } workspace
-        ? _localizer.Get("shell.workspace.noneHint")
-        : string.Equals(workspace.Title, workspace.ToolDisplayName, StringComparison.Ordinal)
-            ? _localizer.Get("shell.workspace.subtitle")
-            : workspace.ToolDisplayName;
+    public string HeaderSubtitle
+    {
+        get
+        {
+            if (ActiveWorkspace is not { } workspace)
+            {
+                return _localizer.Get("shell.workspace.noneHint");
+            }
+
+            if (TryGetActiveSubPageTitle(workspace.Page) is { Length: > 0 } subTitle)
+            {
+                return subTitle;
+            }
+
+            return string.Equals(workspace.Title, workspace.ToolDisplayName, StringComparison.Ordinal)
+                ? _localizer.Get("shell.workspace.subtitle")
+                : workspace.ToolDisplayName;
+        }
+    }
 
     public string VersionText { get; }
 
@@ -295,10 +339,53 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     private void ToggleOutput() => Output.IsOpen = !Output.IsOpen;
 
     [RelayCommand]
+    private void OpenDownloadTasksWindow() => DownloadTasks.OpenTasksWindow?.Invoke();
+
+    [RelayCommand]
     private void NextWorkspace() => CycleWorkspace(1);
 
     [RelayCommand]
     private void PreviousWorkspace() => CycleWorkspace(-1);
+
+    /// <summary>
+    /// 统一返回逻辑：若当前停留在工具中心内打开的子工具页，先退回工具总览；
+    /// 否则按访问历史栈切回上一个仍打开的工作区标签，与多标签设计完全吻合。
+    /// </summary>
+    [RelayCommand]
+    private void GoBack()
+    {
+        if (ActiveWorkspace?.Page is ToolsViewModel tools && tools.HasSelectedTool)
+        {
+            tools.BackToToolsCommand.Execute(null);
+            OnPropertyChanged(nameof(CanGoBack));
+            OnPropertyChanged(nameof(HeaderSubtitle));
+            return;
+        }
+
+        while (_tabHistory.Count > 0)
+        {
+            var lastId = _tabHistory[^1];
+            _tabHistory.RemoveAt(_tabHistory.Count - 1);
+            var target = Workspaces.FirstOrDefault(tab => tab.Id == lastId);
+            if (target is not null && !ReferenceEquals(target, ActiveWorkspace))
+            {
+                _navigatingBack = true;
+                try
+                {
+                    ActiveWorkspace = target;
+                }
+                finally
+                {
+                    _navigatingBack = false;
+                }
+
+                OnPropertyChanged(nameof(CanGoBack));
+                return;
+            }
+        }
+
+        OnPropertyChanged(nameof(CanGoBack));
+    }
 
     [RelayCommand]
     private Task CloseActiveWorkspaceAsync() => CloseWorkspaceAsync(ActiveWorkspace);
@@ -354,6 +441,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
         DetachWorkspaceDirtySource(tab.Id);
         _detached.Remove(tab.Id);
+        _tabHistory.RemoveAll(id => id == tab.Id);
+        var wasActive = ReferenceEquals(ActiveWorkspace, tab);
         Workspaces.Remove(tab);
         PublishWorkspacePresentation();
         OnPropertyChanged(nameof(HasWorkspaces));
@@ -362,6 +451,23 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         if (tab.TargetResource is not null && tab.Page is IDisposable disposablePage)
         {
             disposablePage.Dispose();
+        }
+
+        // 关闭当前活动标签时优先回到用户最近访问过的仍打开标签，而不是落到任意相邻标签。
+        if (wasActive && TryPopRecentOpenTab() is { } recentTab)
+        {
+            _navigatingBack = true;
+            try
+            {
+                ActiveWorkspace = recentTab;
+            }
+            finally
+            {
+                _navigatingBack = false;
+            }
+
+            OnPropertyChanged(nameof(CanGoBack));
+            return;
         }
 
         // 宿主不知道 Detached 归属：若它把分离工作区提升成了唯一可见布局，改选仍停靠的工作区；
@@ -376,6 +482,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         {
             ActiveWorkspace = hostActive;
         }
+
+        OnPropertyChanged(nameof(CanGoBack));
     }
 
     private void CycleWorkspace(int delta)
@@ -722,13 +830,42 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         }
     }
 
+    /// <summary>打开某个并发实例下载任务的详细下载页工作区标签（点击「下载任务」窗口中的朝右三角箭头触发）。</summary>
+    public void OpenInstanceDownloadDetail(DownloadTaskItem task)
+    {
+        if (task is null || !task.IsInstanceTask || task.InstanceDetail is not { } detail)
+        {
+            return;
+        }
+
+        detail.OpenCreatedInstance = instanceId => OpenInstanceWorkspace(instanceId);
+        if (!WorkspaceTargetSerializer.TryParse($"instance:v1:dl-{task.TaskId:N}", out var target) || target is null)
+        {
+            return;
+        }
+
+        const string toolId = "download-detail";
+        var key = WorkspaceDedupKey.Create(toolId, target);
+        var title = _localizer.Get("downloads.tasks.detail.tabPrefix", task.Title);
+        var toolDisplayName = _localizer.Get("downloads.tasks.windowTitle");
+        OpenWorkspaceCore(key, toolId, target, title, toolDisplayName, detail);
+        BringMainWindowToFront?.Invoke();
+    }
+
     private void OpenDestination(ShellNavigationItem destination)
     {
         var key = WorkspaceDedupKey.Create(destination.ToolId, WorkspaceTarget.Destination);
         if (FindWorkspace(key) is { } existing)
         {
+            var wasAlreadyActive = ReferenceEquals(ActiveWorkspace, existing);
             ActiveWorkspace = existing;
-            ActivateDestinationPage(destination.Page);
+            if (wasAlreadyActive && destination.Page is ToolsViewModel tools && tools.HasSelectedTool)
+            {
+                // 已停留在工具中心内的某个子工具页时，再次点击左侧「工具」导航直接退回工具总览。
+                tools.BackToToolsCommand.Execute(null);
+            }
+
+            ActivateDestinationPage(destination.Page, isReenteringExistingTab: true);
             return;
         }
 
@@ -737,9 +874,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     /// <summary>
     /// 进入目的地时的首次激活（迁移规划 C-03）：页面级的惰性加载只在这里触发，
-    /// 不改变页面已配置的选择，也不在离开页面时做任何刷新。
+    /// 切回已打开的设置工作区标签时保留用户当前所在的二级分类，不再粗暴重置回常规页。
     /// </summary>
-    private void ActivateDestinationPage(object page)
+    private void ActivateDestinationPage(object page, bool isReenteringExistingTab = false)
     {
         if (page is DownloadViewModel download)
         {
@@ -747,8 +884,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         }
         else if (page is SettingsViewModel settings)
         {
-            // settings.md §2：首次进入与重新进入设置中心都以“常规”为默认落点。
-            settings.Activate();
+            settings.Activate(preserveSelection: isReenteringExistingTab);
         }
         else if (page is LogSessionsViewModel logs)
         {
@@ -944,6 +1080,20 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     partial void OnActiveWorkspaceChanged(WorkspaceTabViewModel? value)
     {
+        if (!_navigatingBack && _previousWorkspaceId is { } previousId && value?.Id != previousId)
+        {
+            if (_tabHistory.Count == 0 || _tabHistory[^1] != previousId)
+            {
+                _tabHistory.Add(previousId);
+                if (_tabHistory.Count > MaxTabHistoryDepth)
+                {
+                    _tabHistory.RemoveAt(0);
+                }
+            }
+        }
+
+        _previousWorkspaceId = value?.Id;
+
         // 离开日志页时停止它的刷新计时器；采集本身由会话服务负责，页面关闭不影响证据（ADR 0015）。
         if (!ReferenceEquals(_activePage, value?.Page))
         {
@@ -952,10 +1102,21 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
                 previous.Deactivate();
             }
 
+            if (_activePage is InstanceDetailPageViewModel previousInstance)
+            {
+                previousInstance.Navigation.PropertyChanged -= OnSubPageNavigationChanged;
+            }
+
             _activePage = value?.Page;
+
+            if (_activePage is InstanceDetailPageViewModel nextInstance)
+            {
+                nextInstance.Navigation.PropertyChanged += OnSubPageNavigationChanged;
+            }
         }
 
         OnPropertyChanged(nameof(HasActiveWorkspace));
+        OnPropertyChanged(nameof(CanGoBack));
         if (value is null)
         {
             OnPropertyChanged(nameof(HeaderTitle));
@@ -1026,12 +1187,59 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     {
         DisposeWorkspaceDirtySources();
         _runningGames?.Dispose();
+        _settings.Navigation.PropertyChanged -= OnSubPageNavigationChanged;
+        _download.PropertyChanged -= OnSubPageNavigationChanged;
+        _tools.PropertyChanged -= OnSubPageNavigationChanged;
+        _security.PropertyChanged -= OnSubPageNavigationChanged;
+        if (_activePage is InstanceDetailPageViewModel activeInstance)
+        {
+            activeInstance.Navigation.PropertyChanged -= OnSubPageNavigationChanged;
+        }
+
         _logs.InspectorSelectionChanged -= OnLogsInspectorSelectionChanged;
         _workspaceService.Changed -= OnWorkspaceServiceChanged;
         _instances.PropertyChanged -= OnInstancesPropertyChanged;
         _workspaceChanges.Dispose();
         _workspaces.LayoutChanged -= OnHostLayoutChanged;
     }
+
+    private void OnSubPageNavigationChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        OnPropertyChanged(nameof(HeaderSubtitle));
+        OnPropertyChanged(nameof(CanGoBack));
+    }
+
+    private bool HasResolvableHistoryTab() =>
+        _tabHistory.Any(id =>
+            id != ActiveWorkspace?.Id &&
+            Workspaces.Any(tab => tab.Id == id));
+
+    private WorkspaceTabViewModel? TryPopRecentOpenTab()
+    {
+        while (_tabHistory.Count > 0)
+        {
+            var lastId = _tabHistory[^1];
+            _tabHistory.RemoveAt(_tabHistory.Count - 1);
+            var tab = Workspaces.FirstOrDefault(item => item.Id == lastId);
+            if (tab is not null && !_detached.ContainsKey(tab.Id))
+            {
+                return tab;
+            }
+        }
+
+        return null;
+    }
+
+    private static string? TryGetActiveSubPageTitle(object? page) => page switch
+    {
+        SettingsViewModel settings => settings.Navigation.SelectedItem?.Title,
+        DownloadViewModel download => download.SelectedTab?.Title,
+        ToolsViewModel tools => tools.SelectedTool?.Title,
+        Ecl.App.ViewModels.Security.SecurityViewModel security => security.SelectedPage?.Title,
+        InstanceDetailPageViewModel instance => instance.Navigation.SelectedItem?.Title,
+        InstanceDownloadDetailViewModel detail => detail.SummaryLine,
+        _ => null,
+    };
 
     /// <summary>
     /// 主工作区在运行期被迁移（存储与路径页）后刷新页脚路径；

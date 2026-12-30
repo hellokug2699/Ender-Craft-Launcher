@@ -2,11 +2,18 @@ name: ECL channel builds
 
 on:
   push:
-    branches: [dev, nightly]
+    branches: [main, dev, nightly]
     tags: ["v*"]
     paths-ignore:
       - "docs/**"
+      - "**/*.md"
   workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build and verify only without publishing Releases or updating Feeds"
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write
@@ -37,6 +44,7 @@ jobs:
 
   release:
     name: Build, sign and publish channel snapshot
+    if: github.event_name != 'pull_request'
     needs: validate-linux
     runs-on: windows-latest
     timeout-minutes: 60
@@ -129,14 +137,23 @@ jobs:
             $channel = "main"
           }
           else {
-            $channel = $env:ECL_REF_NAME
-            if ($channel -notin @("dev", "nightly")) {
-              throw "workflow_dispatch must target dev or nightly; stable releases are tag-only."
+            $channel = switch ($env:ECL_REF_NAME) {
+              "stable" { "main" }
+              "beta" { "dev" }
+              default { $env:ECL_REF_NAME }
+            }
+            if ($channel -notin @("main", "dev", "nightly")) {
+              throw "Release branch must be main (stable), dev (beta), or nightly."
             }
 
-            $date = [DateTime]::UtcNow.ToString("yyyyMMdd")
-            $attempt = [int]$env:ECL_RUN_ATTEMPT
-            $version = "$baseVersion-$channel.$date.$($env:ECL_RUN_NUMBER).$attempt"
+            if ($channel -eq "main") {
+              $version = $baseVersion
+            }
+            else {
+              $date = [DateTime]::UtcNow.ToString("yyyyMMdd")
+              $attempt = [int]$env:ECL_RUN_ATTEMPT
+              $version = "$baseVersion-$channel.$date.$($env:ECL_RUN_NUMBER).$attempt"
+            }
           }
 
           "ECL_VERSION=$version" >> $env:GITHUB_ENV
@@ -246,9 +263,18 @@ jobs:
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
+          ECL_EVENT_NAME: ${{ github.event_name }}
+          ECL_DRY_RUN: ${{ inputs.dry_run }}
           ECL_REF_TYPE: ${{ github.ref_type }}
           ECL_CHANNEL: ${{ steps.resolve.outputs.channel }}
+          ECL_VERSION: ${{ steps.resolve.outputs.version }}
         run: |
+          if ($env:ECL_EVENT_NAME -eq "pull_request" -or $env:ECL_DRY_RUN -eq "true") {
+            "publish=false" >> $env:GITHUB_OUTPUT
+            Write-Host "Skipping publication (event=$env:ECL_EVENT_NAME, dry_run=$env:ECL_DRY_RUN)."
+            exit 0
+          }
+
           if ($env:ECL_REF_TYPE -eq "tag") {
             "publish=true" >> $env:GITHUB_OUTPUT
             exit 0
@@ -259,13 +285,28 @@ jobs:
             throw "Failed to resolve current branch head for $env:ECL_CHANNEL"
           }
           $shouldPublish = ($head.Trim() -eq $env:GITHUB_SHA)
+          if ($shouldPublish -and $env:ECL_CHANNEL -eq "main") {
+            $stableTag = "v$env:ECL_VERSION"
+            $existingTagRef = gh api "repos/$env:GITHUB_REPOSITORY/git/ref/tags/$stableTag" --jq '.object.sha + "|" + .object.type' 2>$null
+            if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($existingTagRef)) {
+              $tagParts = $existingTagRef.Trim().Split([char[]]@('|'), 2)
+              $tagSha = $tagParts[0]
+              if ($tagParts[1] -eq "tag") {
+                $tagSha = gh api "repos/$env:GITHUB_REPOSITORY/git/tags/$tagSha" --jq '.object.sha'
+              }
+              if ($tagSha.Trim() -ne $env:GITHUB_SHA) {
+                $shouldPublish = $false
+                Write-Host "Stable tag $stableTag already points to another commit ($tagSha); bump VersionPrefix in Directory.Build.props to publish a new stable release."
+              }
+            }
+          }
           "publish=$($shouldPublish.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
           if (-not $shouldPublish) {
-            Write-Host "Skipping stale channel publication for $env:GITHUB_SHA; current head is $head."
+            Write-Host "Skipping channel publication for $env:GITHUB_SHA on $env:ECL_CHANNEL."
           }
 
       - name: Publish immutable stable Release
-        if: steps.freshness.outputs.publish == 'true' && github.ref_type == 'tag'
+        if: steps.freshness.outputs.publish == 'true' && steps.resolve.outputs.channel == 'main'
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
@@ -356,7 +397,7 @@ jobs:
           }
           $content = $content.Replace($pending, "自动更新 Feed 状态：已发布；$env:ECL_CHANNEL 频道已指向此版本。")
           [System.IO.File]::WriteAllText($notes, $content, [System.Text.UTF8Encoding]::new($false))
-          if ($env:ECL_REF_TYPE -eq "tag") {
+          if ($env:ECL_CHANNEL -eq "main") {
             gh release edit "v$env:ECL_VERSION" --notes-file $notes
             if ($LASTEXITCODE -ne 0) { throw "Unable to mark stable Release Feed publication as complete." }
           }

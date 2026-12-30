@@ -36,8 +36,6 @@ public sealed partial class SettingsGeneralPageViewModel : ObservableObject, ISe
     private readonly OptionEditorViewModel _closeButtonAction;
     private readonly OptionEditorViewModel _minimizeAction;
     private readonly OptionEditorViewModel _confirmOnClose;
-    private readonly OptionEditorViewModel _checkUpdates;
-    private readonly OptionEditorViewModel _updateInterval;
 
     public SettingsGeneralPageViewModel(
         ISettingsService settings,
@@ -62,9 +60,6 @@ public sealed partial class SettingsGeneralPageViewModel : ObservableObject, ISe
         _closeButtonAction = Create(LauncherKeys.CloseButtonAction);
         _minimizeAction = Create(LauncherKeys.MinimizeAction);
         _confirmOnClose = Create(LauncherKeys.ConfirmOnClose);
-        _checkUpdates = Create(LauncherKeys.CheckUpdates);
-        var updateChannel = Create(LauncherKeys.UpdateChannel, SettingsPageCatalog.UpdateChannelAliases);
-        _updateInterval = Create(LauncherKeys.UpdateCheckInterval);
         var notifyCompleted = Create(LauncherKeys.NotifyTaskCompleted);
         var notifyFailed = Create(LauncherKeys.NotifyTaskFailed);
         var notifyBackground = Create(LauncherKeys.NotifyBackgroundTasks);
@@ -82,9 +77,6 @@ public sealed partial class SettingsGeneralPageViewModel : ObservableObject, ISe
             _closeButtonAction,
             _minimizeAction,
             _confirmOnClose,
-            _checkUpdates,
-            updateChannel,
-            _updateInterval,
             notifyCompleted,
             notifyFailed,
             notifyBackground,
@@ -102,10 +94,6 @@ public sealed partial class SettingsGeneralPageViewModel : ObservableObject, ISe
             localizer.Get("settings.page.general.group.window"),
             [_closeButtonAction, _minimizeAction, _confirmOnClose],
             localizer.Get("settings.page.general.group.window.desc"));
-        UpdateGroup = new SettingsOptionGroupViewModel(
-            localizer.Get("settings.page.general.group.update"),
-            [_checkUpdates, updateChannel, _updateInterval],
-            localizer.Get("settings.page.general.group.update.desc"));
         NotificationGroup = new SettingsOptionGroupViewModel(
             localizer.Get("settings.page.general.group.notification"),
             [notifyCompleted, notifyFailed, notifyBackground, showHints],
@@ -117,12 +105,11 @@ public sealed partial class SettingsGeneralPageViewModel : ObservableObject, ISe
 
         CodeSigning = new CodeSigningSectionViewModel(codeSigning, localizer, dialogs);
 
-        // Sections 只承载由模板渲染的分组；自动启动卡与状态行由本页视图显式绑定。
+        // 更新设置已迁移至「关于」页（Windows Update 风格）；常规页保留跳转入口。
         Sections =
         [
             StartGroup,
             WindowGroup,
-            UpdateGroup,
             NotificationGroup,
             ConfirmationGroup,
             CodeSigning,
@@ -160,11 +147,17 @@ public sealed partial class SettingsGeneralPageViewModel : ObservableObject, ISe
 
     public SettingsOptionGroupViewModel WindowGroup { get; }
 
-    public SettingsOptionGroupViewModel UpdateGroup { get; }
-
     public SettingsOptionGroupViewModel NotificationGroup { get; }
 
     public SettingsOptionGroupViewModel ConfirmationGroup { get; }
+
+    /// <summary>跳转到「关于」页 Windows Update 面板的回调（由 Shell 注入）。</summary>
+    public Action? OpenAboutUpdates { get; set; }
+
+    public bool CanOpenAboutUpdates => OpenAboutUpdates is not null;
+
+    [RelayCommand]
+    private void OpenUpdatesPage() => OpenAboutUpdates?.Invoke();
 
     public AutoStartSectionViewModel AutoStart { get; }
 
@@ -349,11 +342,6 @@ public sealed partial class SettingsGeneralPageViewModel : ObservableObject, ISe
     private void OnOptionValueChanged(object? sender, EventArgs e)
     {
         RefreshVisibility();
-        if (ReferenceEquals(sender, _checkUpdates))
-        {
-            // 开关本身已由调度器在到期判断时读取；这里只刷新展示，不触发网络。
-            RefreshUpdateState();
-        }
     }
 
     /// <summary>

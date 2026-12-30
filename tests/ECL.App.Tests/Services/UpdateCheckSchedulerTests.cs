@@ -24,12 +24,12 @@ public sealed class UpdateCheckSchedulerTests
         new JsonLocalizer(CultureInfo.GetCultureInfo("zh-CN"));
 
     [Fact]
-    public async Task DisabledSettingReturnsDisabledWithoutAnyNetworkRequest()
+    public async Task DisabledSettingReturnsDisabledForBackgroundCheckWithoutAnyNetworkRequest()
     {
         var fixture = new Fixture();
         fixture.Settings.Values[LauncherKeys.CheckUpdates] = "false";
 
-        var report = await fixture.Scheduler.CheckNowAsync(userInitiated: true);
+        var report = await fixture.Scheduler.CheckNowAsync(userInitiated: false);
 
         Assert.NotNull(report);
         Assert.Equal(UpdateCheckOutcome.Disabled, report.Outcome);
@@ -37,6 +37,44 @@ public sealed class UpdateCheckSchedulerTests
         // 关闭时也不写状态键：否则重新开启后会用“上次检查时间”掩盖真实情况。
         Assert.Equal(string.Empty, fixture.Settings.GetRawString(LauncherKeys.UpdateLastCheckedAt));
         Assert.Empty(fixture.Notifications.Recent);
+    }
+
+    [Fact]
+    public async Task AutoUpdateDownloadsAndStagesInBackgroundWhenEnabled()
+    {
+        var appUpdate = new StubAppUpdateService();
+        var fixture = new Fixture(appUpdate);
+        fixture.Settings.Values[LauncherKeys.AutoUpdate] = "true";
+        var manifest = new Ecl.Deployment.UpdateManifest(
+            1,
+            "ECL",
+            Ecl.Deployment.UpdateChannel.Nightly,
+            Ecl.Deployment.ReleaseVersion.Parse("0.9.5"),
+            "windows",
+            Ecl.Deployment.UpdateArchitecture.X64,
+            Ecl.Deployment.ReleaseVersion.Parse("1.0.0"),
+            new Ecl.Deployment.UpdatePackage("ECL-0.9.5.zip", 1024, new string('a', 64)),
+            [],
+            [],
+            "auto update notes",
+            Start);
+        fixture.Updates.Report = new UpdateCheckReport(
+            UpdateCheckOutcome.UpdateAvailable,
+            "nightly",
+            "0.9.4",
+            "0.9.5",
+            "auto update notes",
+            Start,
+            null,
+            null,
+            manifest,
+            new Uri("https://github.com/hellokug2699/Ender-Craft-Launcher/releases/download/nightly-packages/ECL-0.9.5.zip"));
+
+        await fixture.Scheduler.CheckNowAsync(userInitiated: false);
+
+        Assert.Equal(1, appUpdate.Calls);
+        Assert.NotNull(fixture.Scheduler.LastAutoUpdateResult);
+        Assert.True(fixture.Scheduler.LastAutoUpdateResult!.Success);
     }
 
     [Fact]
@@ -274,7 +312,7 @@ public sealed class UpdateCheckSchedulerTests
 
     private sealed class Fixture
     {
-        public Fixture()
+        public Fixture(IAppUpdateService? appUpdate = null)
         {
             Time = new FakeTimeProvider(Start);
             Notifications = new NotificationService(
@@ -287,7 +325,8 @@ public sealed class UpdateCheckSchedulerTests
                 Notifications,
                 Time,
                 NullLogger<UpdateCheckScheduler>.Instance,
-                Localizer);
+                Localizer,
+                appUpdate);
         }
 
         public FakeSettingsService Settings { get; } = new();
@@ -299,6 +338,28 @@ public sealed class UpdateCheckSchedulerTests
         public NotificationService Notifications { get; }
 
         public UpdateCheckScheduler Scheduler { get; }
+    }
+
+    private sealed class StubAppUpdateService : IAppUpdateService
+    {
+        public int Calls { get; private set; }
+
+        public Task<AppUpdateResult> DownloadAndApplyAsync(
+            UpdateCheckReport report,
+            IProgress<AppUpdateProgress>? progress = null,
+            CancellationToken cancellationToken = default)
+        {
+            Calls++;
+            return Task.FromResult(new AppUpdateResult(
+                true,
+                true,
+                report.AvailableVersion,
+                "ECL.Bootstrapper.exe",
+                null,
+                "ready"));
+        }
+
+        public bool RestartToApply(AppUpdateResult result) => true;
     }
 
     private sealed class AlwaysEnabledPreferences : INotificationPreferences

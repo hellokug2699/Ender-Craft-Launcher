@@ -82,6 +82,11 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>
+    <!-- ADR 0016/0024：ECL 更新频道签名公钥；随应用输出分发，确保应用内更新检查与下载校验可用。 -->
+    <Content Include="..\..\build\update-trust.json" Link="update-trust.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
   </ItemGroup>
 
   <ItemGroup>
