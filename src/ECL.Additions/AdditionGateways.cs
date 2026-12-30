@@ -1652,7 +1652,7 @@ public sealed class HostManagedLogSessionGateway(
             }
 
             warnings.Add(string.IsNullOrWhiteSpace(source.Warning)
-                ? "来源为实例共享的 latest.log，可能由多个进程写入，不能视为本会话完整日志。"
+                ? "来源为实例共享的 latest.log，可能包含其他启动会话的内容。"
                 : source.Warning);
         }
         else
@@ -1764,7 +1764,7 @@ public sealed class HostManagedLogSessionGateway(
 
         if (artifact.Ownership != ArtifactOwnership.Direct)
         {
-            warnings.Add($"该证据的归属置信度为 {artifact.Ownership}，不保证唯一属于本次会话。");
+            warnings.Add($"该文件的会话关联度为 {artifact.Ownership}，可能来自其他启动会话。");
         }
 
         var chunk = await reader

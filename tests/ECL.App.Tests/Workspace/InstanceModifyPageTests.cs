@@ -184,10 +184,10 @@ public sealed class InstanceModifyPageTests
         await vm.GeneratePlanCommand.ExecuteAsync(null);
 
         Assert.Equal(InstanceModifyPlanState.NeedsAction, vm.PlanState);
-        Assert.Contains(vm.ActionItems, text => text.Contains("写入类任务"));
+        Assert.Contains(vm.ActionItems, text => text.Contains("进行中的安装"));
         var tasks = Assert.Single(vm.PlanItems, item => item.Kind == ModifyPlanItemKind.WriteTasks);
         Assert.Equal(ModifyPlanImpact.Warning, tasks.Impact);
-        Assert.Contains("无法证明属于哪个实例", tasks.Detail);
+        Assert.Contains("进行中的安装", tasks.Detail);
     }
 
     [Fact]
@@ -715,7 +715,7 @@ public sealed class InstanceModifyPageTests
         var vm = harness.ViewModel;
         Assert.Equal(InstanceModifyPlanState.FailedNeedsRecovery, vm.PlanState);
         Assert.True(vm.IsFailedNeedsRecovery);
-        Assert.Contains("无法证明", vm.ExecutionResult);
+        Assert.Contains("回滚状态未能完全确认", vm.ExecutionResult);
         Assert.False(vm.HasDiagnosticFile);
         Assert.Equal(FakeReconfigureService.DefaultSnapshotId, vm.SnapshotId);
         Assert.True(vm.RestoreSnapshotCommand.CanExecute(null));

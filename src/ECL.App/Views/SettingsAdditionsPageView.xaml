@@ -83,7 +83,8 @@
                                FontSize="12"
                                TextTrimming="CharacterEllipsis"
                                ToolTip="{Binding IdText}"
-                               Margin="0,2,0,0" />
+                               Margin="0,2,0,0"
+                               Visibility="{Binding ShowIdSubtitle, Converter={StaticResource BoolToVisibility}}" />
                     <!-- 说明行三选一：依赖缺失 / Core API 不兼容 / 目录用途。只占一行，保证行高一致。 -->
                     <TextBlock Text="{Binding Description}"
                                Foreground="{DynamicResource MdOnSurfaceVariantBrush}"

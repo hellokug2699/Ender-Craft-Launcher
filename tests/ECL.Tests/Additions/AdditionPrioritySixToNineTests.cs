@@ -161,7 +161,7 @@ public sealed class AdditionPrioritySixToNineTests
             var wiki = results.EnumerateArray().Single(item => item.GetProperty("targetId").GetString() == "wiki");
             Assert.True(wiki.GetProperty("reachedApplication").GetBoolean());
             Assert.Equal(403, wiki.GetProperty("statusCode").GetInt32());
-            Assert.Contains("不代表网络不可达", wiki.GetProperty("summary").GetString());
+            Assert.Contains("网络已连通", wiki.GetProperty("summary").GetString());
             var modrinth = results.EnumerateArray().Single(item => item.GetProperty("targetId").GetString() == "modrinth");
             Assert.False(modrinth.GetProperty("reachedApplication").GetBoolean());
             Assert.Equal("timeout", modrinth.GetProperty("stages")[3].GetProperty("status").GetString());

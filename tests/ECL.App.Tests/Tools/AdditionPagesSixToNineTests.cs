@@ -179,7 +179,7 @@ public sealed class AdditionPagesSixToNineTests
                  ]},
                 {"targetId":"mojang","displayName":"Mojang 版本元数据","host":"launchermeta.mojang.com","origin":"https://launchermeta.mojang.com","category":"minecraft",
                  "path":"host-https-gateway","pathLabel":"ECL 宿主 HTTPS 网关（沿用当前代理配置）","reachedApplication":true,"statusCode":403,"latencyMs":80,
-                 "summary":"已到达服务端并收到 HTTP 403；这是应用层响应，不代表网络不可达。","stages":[
+                 "summary":"已连接服务端并收到 HTTP 403（网络已连通，服务端返回应用层状态）。","stages":[
                    {"stage":"dns","status":"notApplicable","detail":"由宿主网关执行"},
                    {"stage":"http","status":"success","milliseconds":80,"detail":"HTTP 403"}
                  ]}
@@ -214,7 +214,7 @@ public sealed class AdditionPagesSixToNineTests
         Assert.Contains("已到达应用层", page.Results[0].OutcomeText, StringComparison.Ordinal);
         Assert.Contains("403", page.Results[1].OutcomeText, StringComparison.Ordinal);
         Assert.Contains("123.4", page.Results[0].LatencyText, StringComparison.Ordinal);
-        Assert.Contains("不代表网络不可达", page.Results[1].Summary, StringComparison.Ordinal);
+        Assert.Contains("网络已连通", page.Results[1].Summary, StringComparison.Ordinal);
         Assert.Contains("http: success", page.Results[0].StagesText, StringComparison.Ordinal);
         Assert.Contains("ECL 宿主 HTTPS 网关", page.PathNote, StringComparison.Ordinal);
         Assert.Contains("不上传", page.PrivacyNote, StringComparison.Ordinal);

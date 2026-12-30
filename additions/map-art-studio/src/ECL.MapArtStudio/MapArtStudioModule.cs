@@ -518,7 +518,7 @@ public sealed class MapArtStudioModule : IAdditionModule, IAdditionModuleCommand
             canvasName = canvas.Name,
             totalPixels = canvas.ColorIds.Length,
             distinctBaseColors = materials.Length,
-            evidenceDisclaimer = "材料清单列出可产生对应地图颜色的候选方块集合，不代表唯一原始方块事实（ADR 0064 §4/§6）。",
+            evidenceDisclaimer = "材料清单按地图颜色反推可用方块供参考。",
             materials,
             regions = regionBreakdown,
         }, EclJson.Default);

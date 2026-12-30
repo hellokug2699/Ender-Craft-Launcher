@@ -92,7 +92,7 @@ public sealed class InstanceStorageViewModelTests
         Assert.False(storage.HasKnownSize);
         Assert.Equal("不可用", storage.SizeText);
         Assert.DoesNotContain("0 B", storage.SizeText);
-        Assert.Contains("不计为 0", storage.DetailText);
+        Assert.Contains("未计入统计", storage.DetailText);
     }
 
     [Fact]

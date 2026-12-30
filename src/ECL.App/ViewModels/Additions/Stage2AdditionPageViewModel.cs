@@ -630,6 +630,7 @@ public sealed partial class MusicPlayerPageViewModel : Stage2AdditionPageViewMod
     private readonly Dictionary<string, GameInstance> _instanceMap = new(StringComparer.Ordinal);
     private IReadOnlyList<AudioBridgeVariant> _abaCatalog = AudioBridgeRecommendationEngine.BuiltInVariants;
     private AudioBridgeRecommendation? _currentRecommendation;
+    private bool _syncingAbaPreview;
 
     public MusicPlayerPageViewModel(
         IInstanceService instances,
@@ -692,6 +693,15 @@ public sealed partial class MusicPlayerPageViewModel : Stage2AdditionPageViewMod
     [ObservableProperty]
     private string _abaWarningSummary = string.Empty;
 
+    [ObservableProperty]
+    private bool _canQuickPause;
+
+    [ObservableProperty]
+    private bool _canQuickResume;
+
+    [ObservableProperty]
+    private bool _canQuickStop;
+
     public override async Task ActivateAsync()
     {
         await ReloadInstanceMetadataAsync().ConfigureAwait(true);
@@ -706,17 +716,17 @@ public sealed partial class MusicPlayerPageViewModel : Stage2AdditionPageViewMod
 
     partial void OnAbaPreviewGameVersionChanged(string value)
     {
-        if (SelectedInstance is null)
+        if (!_syncingAbaPreview)
         {
-            ApplyRecommendationForParameters(value, AbaPreviewLoader, null, null, "自定义目标预览");
+            ApplyRecommendationForParameters(value, AbaPreviewLoader, null, null, "按指定版本与加载器推荐");
         }
     }
 
     partial void OnAbaPreviewLoaderChanged(string value)
     {
-        if (SelectedInstance is null)
+        if (!_syncingAbaPreview)
         {
-            ApplyRecommendationForParameters(AbaPreviewGameVersion, value, null, null, "自定义目标预览");
+            ApplyRecommendationForParameters(AbaPreviewGameVersion, value, null, null, "按指定版本与加载器推荐");
         }
     }
 
@@ -760,8 +770,17 @@ public sealed partial class MusicPlayerPageViewModel : Stage2AdditionPageViewMod
                 }
             }
 
-            AbaPreviewGameVersion = instance.GameVersion;
-            AbaPreviewLoader = AudioBridgeRecommendationEngine.NormalizeLoader(instance.Loader);
+            _syncingAbaPreview = true;
+            try
+            {
+                AbaPreviewGameVersion = instance.GameVersion;
+                AbaPreviewLoader = AudioBridgeRecommendationEngine.NormalizeLoader(instance.Loader);
+            }
+            finally
+            {
+                _syncingAbaPreview = false;
+            }
+
             ApplyRecommendationForParameters(
                 instance.GameVersion,
                 instance.Loader,
@@ -947,8 +966,19 @@ public sealed partial class MusicPlayerPageViewModel : Stage2AdditionPageViewMod
         SelectedAbaVariant = recommendedOption ?? AbaVariants.FirstOrDefault();
     }
 
-    private void UpdateCoreAudioText(CoreAudioPlaybackSnapshot snapshot) =>
-        CoreAudioStatus = $"Core 音频宿主状态：{snapshot.State} · 曲目：{snapshot.TrackTitle ?? "无"} · 音量：{(int)Math.Round(snapshot.Volume * 100)}%";
+    private void UpdateCoreAudioText(CoreAudioPlaybackSnapshot snapshot)
+    {
+        var stateLabel = snapshot.State switch
+        {
+            "playing" => "播放中",
+            "paused" => "已暂停",
+            _ => "已停止",
+        };
+        CoreAudioStatus = $"音频状态：{stateLabel} · 曲目：{snapshot.TrackTitle ?? "无"} · 音量：{(int)Math.Round(snapshot.Volume * 100)}%";
+        CanQuickPause = string.Equals(snapshot.State, "playing", StringComparison.OrdinalIgnoreCase);
+        CanQuickResume = string.Equals(snapshot.State, "paused", StringComparison.OrdinalIgnoreCase);
+        CanQuickStop = CanQuickPause || CanQuickResume;
+    }
 }
 
 public sealed partial class MediaEnginePageViewModel : Stage2AdditionPageViewModel

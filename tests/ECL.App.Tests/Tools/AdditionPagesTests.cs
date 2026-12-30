@@ -265,12 +265,12 @@ public sealed class AdditionPagesTests
             Assert.Equal(DiagnosticEnginePageViewModel.SourceStdout, page.SelectedSessionSource!.SourceKind);
             var sharedOption = Assert.Single(page.SessionSources, source =>
                 source.SourceKind == DiagnosticEnginePageViewModel.SourceSharedGameLog);
-            Assert.Contains("SharedOrAmbiguous", sharedOption.DisplayName, StringComparison.Ordinal);
+            Assert.Contains("可能含其他会话", sharedOption.DisplayName, StringComparison.Ordinal);
 
             page.SelectedSessionSource = sharedOption;
             Assert.True(page.ShowSessionSourceWarning);
             Assert.Contains("latest.log", page.SessionSourceWarning, StringComparison.Ordinal);
-            Assert.Contains("多个进程", page.SessionSourceWarning, StringComparison.Ordinal);
+            Assert.Contains("其他启动会话", page.SessionSourceWarning, StringComparison.Ordinal);
             await page.AnalyzeCommand.ExecuteAsync(null);
             var sharedCommand = Assert.Single(service.Commands);
             Assert.Contains("\"logSourceKind\":\"shared_game_log\"", sharedCommand.Payload, StringComparison.Ordinal);

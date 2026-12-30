@@ -1779,13 +1779,13 @@
                     </controls:PageHeader.Actions>
                 </controls:PageHeader>
 
-                <!-- 原生工具入口 -->
+                <!-- 内置工具入口 -->
                 <TextBlock Text="{loc:Loc Key=tools.native.section}" Style="{StaticResource SectionText}" />
                 <TextBlock Text="{loc:Loc Key=tools.native.description}"
                            Style="{StaticResource SubtitleText}"
                            TextWrapping="Wrap"
                            Margin="0,4,0,10" />
-                <ItemsControl ItemsSource="{Binding Tools}"
+                <ItemsControl ItemsSource="{Binding NativeTools}"
                               ItemTemplate="{StaticResource ToolCardTemplate}">
                     <ItemsControl.ItemsPanel>
                         <ItemsPanelTemplate>
@@ -1793,6 +1793,24 @@
                         </ItemsPanelTemplate>
                     </ItemsControl.ItemsPanel>
                 </ItemsControl>
+
+                <!-- 官方扩展工具入口（与内置工具分组隔离，避免“由扩展提供”出现在“随 ECL 提供”下） -->
+                <StackPanel Margin="0,10,0,0"
+                            Visibility="{Binding HasExtensionTools, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="{loc:Loc Key=tools.extensions.section}" Style="{StaticResource SectionText}" />
+                    <TextBlock Text="{loc:Loc Key=tools.extensions.description}"
+                               Style="{StaticResource SubtitleText}"
+                               TextWrapping="Wrap"
+                               Margin="0,4,0,10" />
+                    <ItemsControl ItemsSource="{Binding ExtensionTools}"
+                                  ItemTemplate="{StaticResource ToolCardTemplate}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <UniformGrid Columns="2" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                    </ItemsControl>
+                </StackPanel>
 
                 <!-- 扩展工具：真实安装记录；发布后由扩展管理安装，这里自动出现。 -->
                 <TextBlock Text="{loc:Loc Key=tools.additions.section}"

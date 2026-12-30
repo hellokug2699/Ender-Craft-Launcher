@@ -259,6 +259,13 @@ public sealed partial class OptionEditorViewModel : ObservableObject
     private string DescribeDefault(OptionDefinition definition)
     {
         var raw = definition.Format(definition.DefaultValue);
+        if (definition.Kind == OptionKind.Boolean)
+        {
+            return string.Equals(raw, "true", StringComparison.OrdinalIgnoreCase)
+                ? _localizer.Get("common.on")
+                : _localizer.Get("common.off");
+        }
+
         if (definition.Kind != OptionKind.Select)
         {
             return raw;

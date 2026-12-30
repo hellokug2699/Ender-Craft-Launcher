@@ -201,7 +201,8 @@
                        TextWrapping="Wrap"
                        MaxWidth="{StaticResource PageMaxContentWidth}"
                        HorizontalAlignment="Center"
-                       Margin="0,6,0,0" />
+                       Margin="0,6,0,0"
+                       Visibility="{Binding ShowNotScannedHint, Converter={StaticResource InverseBoolToVisibility}}" />
 
             <StackPanel Orientation="Horizontal"
                         HorizontalAlignment="Center"

@@ -31,8 +31,12 @@ public sealed partial class HomeInstanceSlotViewModel : ObservableObject
 
     public string Name => Instance?.Name ?? string.Empty;
 
-    /// <summary>Mod Loader 信息（名称 + 版本，2号层级）。</summary>
-    public string LoaderText => Instance?.LoaderShortText ?? string.Empty;
+    /// <summary>次级信息：优先展示 Minecraft 版本（避免与右上角加载器名重复）；若有加载器版本则一并展示。</summary>
+    public string LoaderText => Instance is null
+        ? string.Empty
+        : string.IsNullOrWhiteSpace(Instance.Model.LoaderVersion)
+            ? Instance.MinecraftVersionText
+            : $"{Instance.MinecraftVersionText} · {Instance.Model.LoaderVersion}";
 
     /// <summary>右上方额外显示的 Mod Loader 名称（2号层级）。</summary>
     public string LoaderName => Instance?.LoaderName ?? string.Empty;

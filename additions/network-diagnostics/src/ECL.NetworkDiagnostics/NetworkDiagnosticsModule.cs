@@ -240,7 +240,7 @@ public sealed class NetworkDiagnosticsModule : IAdditionModule, IAdditionModuleC
                     statusCode = response.StatusCode,
                     latencyMs = Math.Round(watch.Elapsed.TotalMilliseconds, 1),
                     summary = serverRejected
-                        ? $"已到达服务端并收到 HTTP {response.StatusCode}；这是应用层响应，不代表网络不可达。"
+                        ? $"已连接服务端并收到 HTTP {response.StatusCode}（网络已连通，服务端返回应用层状态）。"
                         : $"已到达应用层（HTTP {response.StatusCode}）。",
                 };
             }

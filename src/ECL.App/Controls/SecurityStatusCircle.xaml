@@ -5,7 +5,7 @@
              Width="260"
              Height="260">
     <UserControl.Resources>
-        <!-- 圆内操作按钮：白色实心 + 状态色边框，保证在白色圆内可读且两侧页面样式一致。 -->
+        <!-- 圆内操作按钮：跟随当前浅色/深色主题状态圆填充与高对比度文字。 -->
         <Style x:Key="CircleActionButton" TargetType="Button">
             <Setter Property="Height" Value="32" />
             <Setter Property="Background" Value="{DynamicResource MdStatusCircleFillBrush}" />
@@ -34,7 +34,7 @@
             </Setter>
             <Style.Triggers>
                 <Trigger Property="IsMouseOver" Value="True">
-                    <Setter Property="Background" Value="{DynamicResource MdSurfaceContainerHighBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource MdSurfaceContainerHighestBrush}" />
                 </Trigger>
                 <Trigger Property="IsKeyboardFocused" Value="True">
                     <Setter Property="BorderThickness" Value="2" />
@@ -48,7 +48,7 @@
     </UserControl.Resources>
 
     <!--
-        安全区域两页共用顶部圆形状态：白色实心、盾牌仅描边、盾牌与圆边框颜色同步。
+        安全区域两页共用顶部圆形状态：跟随主题表面色、盾牌描边与圆边框颜色同步。
         安全中心只显示盾牌；状态中心在盾牌内显示 ✓ / ? / X。按钮由页面提供内容与命令。
     -->
     <Grid>
@@ -87,7 +87,6 @@
             <Button Command="{Binding SecondaryCommand, ElementName=Root}"
                     Visibility="{Binding SecondaryVisibility, ElementName=Root}"
                     Style="{StaticResource CircleActionButton}"
-                    Background="{DynamicResource MdStatusCircleFillBrush}"
                     AutomationProperties.Name="{Binding SecondaryText, ElementName=Root}"
                     Margin="0,10,0,0">
                 <TextBlock Text="{Binding SecondaryText, ElementName=Root}"
@@ -101,7 +100,6 @@
                     IsEnabled="{Binding PrimaryEnabled, ElementName=Root}"
                     Visibility="{Binding PrimaryVisibility, ElementName=Root}"
                     Style="{StaticResource CircleActionButton}"
-                    Background="{DynamicResource MdStatusCircleFillBrush}"
                     AutomationProperties.Name="{Binding PrimaryText, ElementName=Root}"
                     Margin="0,8,0,0">
                 <TextBlock Text="{Binding PrimaryText, ElementName=Root}"

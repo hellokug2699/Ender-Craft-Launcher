@@ -2177,7 +2177,7 @@ public sealed class InstanceItemViewModel
             "fabric" => localizer.Get("instances.loader.fabric"),
             "forge" => localizer.Get("instances.loader.forge"),
             "neoforge" => localizer.Get("instances.loader.neoforge"),
-            "cleanroom" => localizer.Get("instances.loader.cleanroom"),
+            "cleanroom" => localizer.Get("instances.loader.cleanroomShort"),
             "vanilla" => localizer.Get("instances.loader.vanilla"),
             _ => model.Loader,
         };

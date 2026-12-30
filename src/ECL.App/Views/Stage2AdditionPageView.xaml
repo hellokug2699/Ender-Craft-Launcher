@@ -66,6 +66,23 @@
             </StackPanel>
         </Border>
 
+        <!-- 目标受管理实例选择（置顶于 ABA 推荐与操作卡片之前，保证先选实例再看推荐与执行操作） -->
+        <Border Style="{StaticResource Card}"
+                Margin="0,0,0,10"
+                Visibility="{Binding UsesInstancePicker, Converter={StaticResource BoolToVisibility}}">
+            <StackPanel>
+                <TextBlock Text="{loc:Loc Key=tools.stage2.instanceLabel}"
+                           FontSize="12"
+                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                <ComboBox ItemsSource="{Binding Instances}"
+                          SelectedItem="{Binding SelectedInstance}"
+                          DisplayMemberPath="DisplayName"
+                          MaxWidth="420"
+                          HorizontalAlignment="Left"
+                          Margin="0,4,0,0" />
+            </StackPanel>
+        </Border>
+
         <!-- Core 音频快速控制栏（仅 ECL Music Player 显示，脱离扩展 UI 独立响应快速暂停） -->
         <Border Style="{StaticResource Card}"
                 Margin="0,0,0,10"
@@ -78,13 +95,16 @@
                 <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                     <Button Content="{loc:Loc Key=tools.stage2.music.quickPause}"
                             Command="{Binding QuickPauseCommand}"
+                            IsEnabled="{Binding CanQuickPause}"
                             Style="{StaticResource PrimaryButton}" />
                     <Button Content="{loc:Loc Key=tools.stage2.music.quickResume}"
                             Command="{Binding QuickResumeCommand}"
+                            IsEnabled="{Binding CanQuickResume}"
                             Style="{StaticResource GhostButton}"
                             Margin="8,0,0,0" />
                     <Button Content="{loc:Loc Key=tools.stage2.music.quickStop}"
                             Command="{Binding QuickStopCommand}"
+                            IsEnabled="{Binding CanQuickStop}"
                             Style="{StaticResource GhostButton}"
                             Margin="8,0,0,0" />
                 </StackPanel>
@@ -188,19 +208,6 @@
         <!-- 参数与操作卡片 -->
         <Border Style="{StaticResource Card}" Margin="0,0,0,10">
             <StackPanel>
-                <StackPanel Margin="0,0,0,8"
-                            Visibility="{Binding UsesInstancePicker, Converter={StaticResource BoolToVisibility}}">
-                    <TextBlock Text="{loc:Loc Key=tools.stage2.instanceLabel}"
-                               FontSize="12"
-                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
-                    <ComboBox ItemsSource="{Binding Instances}"
-                              SelectedItem="{Binding SelectedInstance}"
-                              DisplayMemberPath="DisplayName"
-                              MaxWidth="420"
-                              HorizontalAlignment="Left"
-                              Margin="0,4,0,0" />
-                </StackPanel>
-
                 <StackPanel Margin="0,0,0,8"
                             Visibility="{Binding ShowPrimaryInput, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Text="{Binding PrimaryInputLabel}"

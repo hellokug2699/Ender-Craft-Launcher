@@ -533,7 +533,7 @@
 
                         <!-- 普通模式：真实启动步骤 + 每步进度条 + 当前执行状态 -->
                         <ScrollViewer Grid.Row="1"
-                                      MaxHeight="168"
+                                      MaxHeight="224"
                                       VerticalScrollBarVisibility="Auto"
                                       HorizontalScrollBarVisibility="Disabled"
                                       behaviors:WheelScroll.IsEnabled="True"
@@ -590,7 +590,7 @@
                         <Grid Grid.Row="1"
                               Visibility="{Binding Launch.IsAdvanced, Converter={StaticResource BoolToVisibility}}">
                             <ScrollViewer x:Name="LaunchLogScroller"
-                                          MaxHeight="168"
+                                          MaxHeight="224"
                                           VerticalScrollBarVisibility="Auto"
                                           HorizontalScrollBarVisibility="Disabled"
                                           behaviors:WheelScroll.IsEnabled="True"

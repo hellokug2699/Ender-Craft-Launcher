@@ -345,7 +345,7 @@ public sealed class SessionLogReader : ISessionLogReader
                     SessionLogSourceKind.GameLog,
                     available,
                     ArtifactOwnership.SharedOrAmbiguous,
-                    "该来源是实例共享的 latest.log，可能由多个进程写入，不能视为本会话的完整日志。");
+                    "该来源是实例共享的 latest.log，可能包含其他启动会话写入的内容。");
             }
 
             return new SessionLogSourceInfo(

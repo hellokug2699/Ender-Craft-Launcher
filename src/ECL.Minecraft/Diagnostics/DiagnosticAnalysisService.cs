@@ -811,7 +811,7 @@ public sealed class DiagnosticAnalysisService : IDiagnosticAnalysisService
         IReadOnlyList<SessionEvidenceItem> evidence,
         List<string> warnings)
     {
-        const string message = "共享日志归属不确定：game_log 可能由多个进程写入，不能视为本会话的完整证据。";
+        const string message = "当前为实例共享 game_log，可能包含其他启动会话写入的内容。";
 
         var shared = evidence.Any(item =>
                          string.Equals(item.Artifact.Kind, SessionArtifactKinds.GameLog, StringComparison.Ordinal) &&
