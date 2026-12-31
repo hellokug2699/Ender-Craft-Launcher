@@ -65,6 +65,14 @@ public partial class App : Application
             return;
         }
 
+        // 整合 Bootstrapper 核心启动职责：若用户通过旧快捷方式启动了旧版本目录中的 ECL.exe，
+        // 而 current.json 已指向更新版本，则在首屏之前毫秒级无缝转交到最新 ECL.exe 并同步刷新快捷方式。
+        if (TryRedirectToActiveInstalledVersion(e.Args))
+        {
+            Shutdown(0);
+            return;
+        }
+
         SplashWindow? splash = null;
 
         try
@@ -445,6 +453,11 @@ public partial class App : Application
                 new BackgroundWorkDescriptor("session-recovery", "App", BackgroundWorkKind.Io),
                 token => RecoverSessionsAsync(provider, token));
 
+            // 整合原 Bootstrapper 的恢复缓存捕获职责：后台异步补全当前版本恢复材料，不拖慢启动也不弹黑框。
+            lifecycle.TrackWork(
+                new BackgroundWorkDescriptor("recovery-cache-capture", "App", BackgroundWorkKind.Io),
+                token => CaptureRecoveryCacheIfNeededAsync(provider, token));
+
             var shell = provider.GetRequiredService<ShellViewModel>();
             await shell.InitializeAsync();
             // F-12：启动恢复询问必须在 Shell 就绪后执行（恢复目标要能真正导航）。
@@ -501,6 +514,117 @@ public partial class App : Application
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
             Shutdown(-1);
+        }
+    }
+
+    /// <summary>
+    /// 若当前从安装布局 <c>&lt;installRoot&gt;/versions/&lt;ver&gt;/ECL.exe</c> 启动，而 <c>current.json</c>
+    /// 指向另一个已存在的激活版本，直接移交给激活版本并刷新快捷方式，省去独立 Bootstrapper 进程与 CMD 窗口。
+    /// </summary>
+    private static bool TryRedirectToActiveInstalledVersion(string[] args)
+    {
+        if (args.Any(arg => string.Equals(arg, "--no-version-redirect", StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
+
+        var currentProcessPath = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(currentProcessPath) ||
+            string.Equals(
+                System.IO.Path.GetFileNameWithoutExtension(currentProcessPath),
+                "dotnet",
+                StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        try
+        {
+            var installRoot = AppUpdateService.ResolveInstallRoot(AppContext.BaseDirectory);
+            var layout = new UpdateLayout(installRoot);
+            if (!System.IO.File.Exists(layout.CurrentFile))
+            {
+                return false;
+            }
+
+            var current = layout.ReadCurrentAsync().GetAwaiter().GetResult();
+            if (!current.IsSuccess || current.Value?.ParsedVersion is not { } activeVersion)
+            {
+                return false;
+            }
+
+            var activeVersionDir = layout.GetVersionDirectory(activeVersion);
+            var activeExe = System.IO.Path.GetFullPath(System.IO.Path.Combine(
+                activeVersionDir,
+                current.Value.Executable.Replace('/', System.IO.Path.DirectorySeparatorChar)));
+            var selfExe = System.IO.Path.GetFullPath(currentProcessPath);
+
+            if (string.Equals(activeExe, selfExe, StringComparison.OrdinalIgnoreCase) ||
+                !System.IO.File.Exists(activeExe))
+            {
+                return false;
+            }
+
+            // 同步刷新桌面与开始菜单快捷方式，确保下次双击零跳转直达最新版本。
+            ShortcutService.RefreshExistingShortcuts(activeExe);
+
+            var startInfo = new System.Diagnostics.ProcessStartInfo(activeExe)
+            {
+                WorkingDirectory = activeVersionDir,
+                UseShellExecute = false,
+            };
+            startInfo.ArgumentList.Add("--no-version-redirect");
+            foreach (var arg in args)
+            {
+                startInfo.ArgumentList.Add(arg);
+            }
+
+            System.Diagnostics.Process.Start(startInfo);
+            return true;
+        }
+        catch (Exception)
+        {
+            // 任何解析异常均回退到正常启动当前版本，不阻断用户使用。
+            return false;
+        }
+    }
+
+    private static async Task CaptureRecoveryCacheIfNeededAsync(IServiceProvider services, CancellationToken cancellationToken)
+    {
+        var logger = services.GetRequiredService<ILogger<App>>();
+        try
+        {
+            var installRoot = AppUpdateService.ResolveInstallRoot(AppContext.BaseDirectory);
+            var layout = new UpdateLayout(installRoot);
+            if (!System.IO.File.Exists(layout.CurrentFile))
+            {
+                return;
+            }
+
+            var current = await layout.ReadCurrentAsync(cancellationToken).ConfigureAwait(false);
+            if (!current.IsSuccess || current.Value is null)
+            {
+                return;
+            }
+
+            var cache = new RecoveryCache(System.IO.Path.Combine(layout.InstallRoot, "recovery"));
+            if (System.IO.Directory.Exists(System.IO.Path.Combine(cache.VersionsDirectory, current.Value.Version)))
+            {
+                return;
+            }
+
+            var captured = await cache.CaptureAsync(layout.InstallRoot, current.Value, cancellationToken).ConfigureAwait(false);
+            if (captured.IsSuccess)
+            {
+                logger.LogInformation("已后台保存当前版本恢复缓存：{Version}（{Count} 个文件）。", current.Value.Version, captured.Value!.FileCount);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+        }
+        catch (Exception exception)
+        {
+            logger.LogDebug(exception, "后台保存恢复缓存跳过。");
         }
     }
 

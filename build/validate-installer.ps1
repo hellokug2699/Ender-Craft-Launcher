@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+﻿$ErrorActionPreference = "Stop"
 
 $keyPath = Join-Path $env:RUNNER_TEMP "ci-signing.key"
 $pubPath = Join-Path $env:RUNNER_TEMP "ci-signing.pub"
@@ -90,9 +90,17 @@ try {
     $userDataFile = Join-Path $userData "keep.txt"
     [System.IO.File]::WriteAllText($userDataFile, "user-data-must-survive")
 
-    $uninstallerNotices = & (Join-Path $target "ECL.Uninstaller.exe") --notices 2>&1
-    if ($LASTEXITCODE -ne 0) { throw "Uninstaller --notices failed: $LASTEXITCODE" }
-    if (($uninstallerNotices -join [Environment]::NewLine) -notmatch [regex]::Escape(".NET Runtime License")) {
+    $uninstallerPsi = [System.Diagnostics.ProcessStartInfo]::new((Join-Path $target "ECL.Uninstaller.exe"))
+    $uninstallerPsi.Arguments = "--notices"
+    $uninstallerPsi.UseShellExecute = $false
+    $uninstallerPsi.RedirectStandardOutput = $true
+    $uninstallerPsi.RedirectStandardError = $true
+    $uninstallerProc = [System.Diagnostics.Process]::Start($uninstallerPsi)
+    $uninstallerNotices = $uninstallerProc.StandardOutput.ReadToEnd()
+    $uninstallerErr = $uninstallerProc.StandardError.ReadToEnd()
+    $uninstallerProc.WaitForExit()
+    if ($uninstallerProc.ExitCode -ne 0) { throw "Uninstaller --notices failed: $($uninstallerProc.ExitCode) $uninstallerErr" }
+    if ($uninstallerNotices -notmatch [regex]::Escape(".NET Runtime License")) {
         throw "Installed Uninstaller is missing embedded runtime license."
     }
 
@@ -143,11 +151,30 @@ try {
         throw "Deployment lifecycle modified user data outside the install root."
     }
 
-    # The standalone uninstaller must clean program files without launching ECL/Bootstrapper.
-    $uninstall = Start-Process -FilePath (Join-Path $target "ECL.Uninstaller.exe") -ArgumentList @("--silent", "--install-root", $target) -PassThru -Wait
+    # The standalone uninstaller must clean all ECL program files, manifests, logs, ECL config, and Additions
+    # while strictly preserving user Minecraft data.
+    $ciAppData = Join-Path $env:RUNNER_TEMP "ecl-ci-appdata"
+    New-Item -ItemType Directory -Force -Path `
+        (Join-Path $ciAppData "config"), `
+        (Join-Path $ciAppData "additions/ecl.demo"), `
+        (Join-Path $ciAppData "instances/demo"), `
+        (Join-Path $ciAppData "saves/world1") | Out-Null
+    [System.IO.File]::WriteAllText((Join-Path $ciAppData "config/global.json"), "{}")
+    [System.IO.File]::WriteAllText((Join-Path $ciAppData "additions/ecl.demo/addition.json"), "{}")
+    [System.IO.File]::WriteAllText((Join-Path $ciAppData "instances/demo/instance.json"), "keep-instance")
+    [System.IO.File]::WriteAllText((Join-Path $ciAppData "saves/world1/level.dat"), "keep-world")
+
+    $uninstall = Start-Process -FilePath (Join-Path $target "ECL.Uninstaller.exe") -ArgumentList @("--silent", "--install-root", $target, "--data-dir", $ciAppData) -PassThru -Wait
     if ($uninstall.ExitCode -ne 0) { throw "静默卸载失败：$($uninstall.ExitCode)" }
     if (Test-Path (Join-Path $target "current.json")) { throw "卸载后仍存在 current.json" }
+    if (Test-Path (Join-Path $target "install-manifest.json")) { throw "卸载后仍存在 install-manifest.json" }
+    if (Test-Path (Join-Path $target "recovery")) { throw "卸载后仍存在 recovery 目录" }
     if (Test-Path (Join-Path $versionDir "ECL.exe")) { throw "卸载后仍存在版本可执行文件" }
+    if (Test-Path (Join-Path $ciAppData "config")) { throw "卸载后仍存在 ECL 配置目录" }
+    if (Test-Path (Join-Path $ciAppData "additions")) { throw "卸载后仍存在 Additions 目录" }
+    if (-not (Test-Path (Join-Path $ciAppData "instances/demo/instance.json"))) { throw "卸载误删了用户实例数据" }
+    if (-not (Test-Path (Join-Path $ciAppData "saves/world1/level.dat"))) { throw "卸载误删了用户存档数据" }
+    Remove-Item $ciAppData -Recurse -Force -ErrorAction SilentlyContinue
 
     # A tampered Manifest must fail closed and must not create a current pointer.
     $bad = Join-Path $env:RUNNER_TEMP "ecl-ci-bad-media"

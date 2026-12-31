@@ -15,13 +15,21 @@ public sealed class UninstallRegistration(string? keyPath = null)
 
     private readonly string _keyPath = keyPath ?? DefaultKeyPath;
 
-    public Result Register(string installRoot, string version)
+    public Result Register(string installRoot, string version, string? displayIconPath = null)
     {
         var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(installRoot));
         var uninstaller = Path.Combine(root, InstallManifest.UninstallerFileName);
         if (!File.Exists(uninstaller))
         {
             return Result.Fail("install.uninstaller_missing", $"未找到卸载器：{uninstaller}");
+        }
+
+        var iconTarget = !string.IsNullOrWhiteSpace(displayIconPath) && File.Exists(displayIconPath)
+            ? Path.GetFullPath(displayIconPath)
+            : Path.Combine(root, "versions", version, "ECL.exe");
+        if (!File.Exists(iconTarget))
+        {
+            iconTarget = Path.Combine(root, "ECL.Bootstrapper.exe");
         }
 
         try
@@ -36,7 +44,7 @@ public sealed class UninstallRegistration(string? keyPath = null)
             key.SetValue("DisplayVersion", version, RegistryValueKind.String);
             key.SetValue("Publisher", "Ender Craft Launcher Contributors", RegistryValueKind.String);
             key.SetValue("InstallLocation", root, RegistryValueKind.String);
-            key.SetValue("DisplayIcon", Path.Combine(root, "ECL.Bootstrapper.exe"), RegistryValueKind.String);
+            key.SetValue("DisplayIcon", iconTarget, RegistryValueKind.String);
             key.SetValue(
                 "UninstallString",
                 $"\"{uninstaller}\" --install-root \"{root}\"",
