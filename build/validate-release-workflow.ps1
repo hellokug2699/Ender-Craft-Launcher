@@ -17,6 +17,9 @@ if ($workflow -match '\$tag = \$env:ECL_CHANNEL') {
 if ($workflow -notmatch '(?m)^\s+paths-ignore:\s*\r?\n\s+- "docs/\*\*"\s*$') {
     throw "Documentation-only branch pushes must not trigger signed channel publishing."
 }
+if ($workflow -match 'gh\s+[^\r\n]*2>\$null') {
+    throw "release.yml must not swallow gh CLI errors with 2>`$null (leaks non-zero LASTEXITCODE without diagnostics); capture 2>&1 and check explicitly."
+}
 
 for ($i = 0; $i -lt $lines.Count; $i++) {
     if ($lines[$i] -notmatch '^(\s*)run:\s*\|\s*$') {
