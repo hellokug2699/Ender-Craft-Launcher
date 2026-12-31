@@ -95,8 +95,8 @@ public static class InstallerIntegrity
                     sidecarHash,
                     sidecarMatches ? InstallerIntegrityState.Unverified : InstallerIntegrityState.Mismatch,
                     sidecarMatches
-                        ? "已读取旁置摘要，但它可能与安装程序来自同一下载来源。请从同版本官方 GitHub Release 独立获取 .sha256 资产，并使用 PowerShell 核对后再确认。"
-                        : "本地 SHA-256 与旁置摘要不一致。建议取消安装并从官方 Release 重新下载。");
+                        ? "已读取同目录 .sha256 摘要文件，如需进一步核对可从官方 GitHub Release 获取摘要粘贴至上方。"
+                        : "本地 SHA-256 与同目录摘要不一致，请重新从官方 Release 下载。");
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
@@ -121,7 +121,7 @@ public static class InstallerIntegrity
                 localHash,
                 null,
                 InstallerIntegrityState.Unavailable,
-                "安装介质中没有官方 SHA-256 记录，无法自动比对；必须由用户核对或显式跳过。");
+                "请从官方 GitHub Release 复制 64 位 SHA-256 摘要粘贴到上方进行核对，或点击跳过继续。");
         }
 
         try
@@ -165,8 +165,8 @@ public static class InstallerIntegrity
                 record.Sha256,
                 matches ? InstallerIntegrityState.Confirmed : InstallerIntegrityState.Mismatch,
                 matches
-                    ? "程序自检结果一致。请仍使用 PowerShell 独立计算并逐字符核对后再确认。"
-                    : "程序自检发现本地 SHA-256 与官方记录不一致。建议取消安装并从官方 Release 重新下载。");
+                    ? "本地文件 SHA-256 与记录一致。"
+                    : "本地 SHA-256 与官方记录不一致，请重新从官方 Release 下载。");
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
         {

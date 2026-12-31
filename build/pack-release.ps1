@@ -1,4 +1,4 @@
-param(
+﻿param(
     [Parameter(Mandatory = $true)]
     [string]$Version,
 
@@ -308,6 +308,7 @@ try {
     Copy-Item $manifestPath $installerMedia -Force
     if (Test-Path $trustPath) { Copy-Item $trustPath $installerMedia -Force }
     if (Test-Path $signaturePath) { Copy-Item $signaturePath $installerMedia -Force }
+    Copy-Item (Join-Path $root "build/code-signing/*") $installerMedia -Force
     Copy-Item $zipPath (Join-Path $installerMedia "ECL-package.zip") -Force
     Copy-Item $noticeDirectory (Join-Path $installerMedia "licenses") -Recurse -Force
 

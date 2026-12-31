@@ -5,6 +5,7 @@
     <TargetFramework>net10.0</TargetFramework>
     <RootNamespace>Ecl.Bootstrapper</RootNamespace>
     <AssemblyName>ECL.Bootstrapper</AssemblyName>
+    <ApplicationIcon>../ECL.App/ECL.ico</ApplicationIcon>
   </PropertyGroup>
 
   <ItemGroup>

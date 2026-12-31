@@ -1,13 +1,24 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <OutputType>Exe</OutputType>
-    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
     <RootNamespace>Ecl.Uninstaller</RootNamespace>
     <AssemblyName>ECL.Uninstaller</AssemblyName>
+    <StartupObject>Ecl.Uninstaller.Program</StartupObject>
+    <ApplicationIcon>../ECL.App/ECL.ico</ApplicationIcon>
+    <ApplicationManifest>../ECL.Installer/app.manifest</ApplicationManifest>
     <AssemblyTitle>ECL Uninstaller</AssemblyTitle>
-    <Description>Independent ECL uninstaller: manifest-scoped program removal without touching user data.</Description>
+    <Description>Independent ECL uninstaller with Material 3 WPF UI: complete ECL and Additions removal while preserving user Minecraft data.</Description>
   </PropertyGroup>
+
+  <ItemGroup>
+    <Resource Include="../ECL.App/ECL.ico" Link="ECL.ico" />
+    <Resource Include="../ECL.App/Fonts/HarmonyOS_Sans_SC_Regular.ttf" Link="Fonts/HarmonyOS_Sans_SC_Regular.ttf" />
+    <Resource Include="../ECL.App/Fonts/HarmonyOS_Sans_SC_Medium.ttf" Link="Fonts/HarmonyOS_Sans_SC_Medium.ttf" />
+    <Resource Include="../ECL.App/Fonts/HarmonyOS_Sans_SC_Bold.ttf" Link="Fonts/HarmonyOS_Sans_SC_Bold.ttf" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\ECL.Deployment\ECL.Deployment.csproj" />

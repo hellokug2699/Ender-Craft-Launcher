@@ -147,6 +147,24 @@ public sealed class AppUpdateService : IAppUpdateService
             }
 
             var targetExecutable = ResolveRestartExecutable(layout, applied.Value!);
+            if (!string.IsNullOrWhiteSpace(targetExecutable) && File.Exists(targetExecutable))
+            {
+                // 刷新桌面与开始菜单已有快捷方式以及卸载图标，确保重启及后续启动直达新版本 ECL.exe。
+                ShortcutService.RefreshExistingShortcuts(targetExecutable);
+                try
+                {
+                    var registration = new UninstallRegistration();
+                    if (registration.IsRegistered())
+                    {
+                        registration.Register(layout.InstallRoot, manifest.Version.ToString(), targetExecutable);
+                    }
+                }
+                catch (Exception)
+                {
+                    // 注册表刷新失败不影响更新完成。
+                }
+            }
+
             progress?.Report(new AppUpdateProgress(
                 AppUpdateStage.PendingRestart,
                 100,
@@ -229,22 +247,20 @@ public sealed class AppUpdateService : IAppUpdateService
 
     private static string? ResolveRestartExecutable(UpdateLayout layout, CurrentVersion current)
     {
-        var bootstrapper = Path.Combine(layout.InstallRoot, "ECL.Bootstrapper.exe");
-        if (File.Exists(bootstrapper))
-        {
-            return bootstrapper;
-        }
-
+        // 直接重启到新版本的 ECL.exe，不再绕道独立 Bootstrapper，避免启动慢与黑框问题。
         if (current.ParsedVersion is { } version && !string.IsNullOrWhiteSpace(current.Executable))
         {
-            var versionExe = Path.Combine(layout.GetVersionDirectory(version), current.Executable);
+            var versionExe = Path.Combine(
+                layout.GetVersionDirectory(version),
+                current.Executable.Replace('/', Path.DirectorySeparatorChar));
             if (File.Exists(versionExe))
             {
                 return versionExe;
             }
         }
 
-        return null;
+        var bootstrapper = Path.Combine(layout.InstallRoot, "ECL.Bootstrapper.exe");
+        return File.Exists(bootstrapper) ? bootstrapper : null;
     }
 
     private static AppUpdateResult Fail(IProgress<AppUpdateProgress>? progress, string code, string message)

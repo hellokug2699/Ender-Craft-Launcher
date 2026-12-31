@@ -2,8 +2,8 @@
 
 using System.Diagnostics;
 using System.IO;
+using System.Text;
 using System.Windows;
-using System.Windows.Threading;
 using Ecl.Deployment;
 using Microsoft.Win32;
 
@@ -12,10 +12,12 @@ namespace Ecl.Installer;
 public partial class MainWindow : Window
 {
     private readonly InstallerService _installer = new();
-    private readonly DispatcherTimer _logTimer;
+    private readonly StringBuilder _liveLog = new();
     private CancellationTokenSource? _cancellation;
     private string? _installRoot;
     private string? _logPath;
+    private string? _installedExecutable;
+    private string? _expectedCertificateSha256;
     private InstallMedia? _media;
 
     public MainWindow()
@@ -25,8 +27,6 @@ public partial class MainWindow : Window
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Programs", "Ender Craft Launcher");
 
-        _logTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(700) };
-        _logTimer.Tick += (_, _) => RefreshLog();
         Loaded += async (_, _) =>
         {
             // 在释放内嵌介质之前先完成首次启动完整性核对。
@@ -62,11 +62,43 @@ public partial class MainWindow : Window
             _media = null;
             InstallButton.IsEnabled = false;
             MediaStatusText.Text = $"安装介质不可用：{result.Error!.Message}";
+            CertDetailText.Text = "安装介质不可用，无法读取代码签名证书信息。";
+            TrustCertCheck.IsChecked = false;
+            TrustCertCheck.IsEnabled = false;
             return;
         }
 
         _media = result.Value;
         MediaStatusText.Text = $"安装介质已就绪：{Path.GetFileName(result.Value!.PackagePath)}";
+        InspectCodeSigningCertificate(mediaDirectory);
+    }
+
+    private void InspectCodeSigningCertificate(string mediaDirectory)
+    {
+        var inspected = new CodeSigningTrustService(mediaDirectory).Inspect();
+        if (!inspected.IsSuccess)
+        {
+            // 旧介质可能只把证书打进了 ECL-package.zip；安装解包后仍会检查 versions/<ver>/ 中的证书。
+            _expectedCertificateSha256 = null;
+            CertDetailText.Text = "安装解包后将自动检查内嵌代码签名证书（若存在且未信任，才触发唯一一次管理员 UAC 确认）。";
+            return;
+        }
+
+        var info = inspected.Value!;
+        _expectedCertificateSha256 = info.Sha256Fingerprint;
+        if (info.IsTrusted)
+        {
+            TrustCertCheck.IsChecked = false;
+            TrustCertCheck.IsEnabled = false;
+            TrustCertCheck.Content = "✓ ECL 代码签名证书已受本机信任（本次安装无需管理员权限）";
+            CertDetailText.Text = $"主题：{info.Subject} · SHA-256：{info.Sha256Fingerprint[..16]}…";
+        }
+        else
+        {
+            TrustCertCheck.IsEnabled = true;
+            TrustCertCheck.IsChecked = true;
+            CertDetailText.Text = $"将导入叶证书至 TrustedPeople（不安装根证书）· 主题：{info.Subject} · SHA-256：{info.Sha256Fingerprint[..16]}…";
+        }
     }
 
     private void Browse_Click(object sender, RoutedEventArgs e)
@@ -100,54 +132,116 @@ public partial class MainWindow : Window
         }
 
         _cancellation = new CancellationTokenSource();
-        InstallButton.IsEnabled = false;
+        _liveLog.Clear();
+        LogBox.Text = string.Empty;
+        _installedExecutable = null;
+
+        SetInstallingState(isInstalling: true);
+        InstallButton.Content = "正在安装…";
         CancelButton.Visibility = Visibility.Visible;
+        OpenLogButton.Visibility = Visibility.Collapsed;
+        LaunchButton.Visibility = Visibility.Collapsed;
         InstallProgress.Visibility = Visibility.Visible;
+        InstallProgress.IsIndeterminate = false;
         InstallProgress.Value = 5;
         StatusText.Text = "正在准备安装…";
         LogExpander.IsExpanded = true;
-        _logPath = Path.Combine(_installRoot, "bootstrapper.log");
-        _logTimer.Start();
+        _logPath = Path.Combine(_installRoot, InstallerService.LogFileName);
+
+        var options = new InstallOptions(
+            _installRoot,
+            _media,
+            CreateDesktopShortcut: DesktopShortcutCheck.IsChecked == true,
+            CreateStartMenuShortcut: StartMenuShortcutCheck.IsChecked == true,
+            TrustCodeSigningCertificate: TrustCertCheck.IsEnabled && TrustCertCheck.IsChecked == true,
+            ExpectedCertificateSha256: _expectedCertificateSha256);
 
         var progress = new Progress<InstallProgress>(UpdateProgress);
-        var result = await _installer.InstallAsync(
-            new InstallOptions(_installRoot, _media),
-            progress,
-            _cancellation.Token);
+        var logProgress = new Progress<string>(AppendLiveLog);
+        var result = await _installer.InstallAsync(options, progress, _cancellation.Token, logProgress);
 
-        _logTimer.Stop();
-        RefreshLog();
         CancelButton.Visibility = Visibility.Collapsed;
-        InstallButton.IsEnabled = true;
 
         if (!result.IsSuccess)
         {
+            SetInstallingState(isInstalling: false);
+            InstallButton.Content = "重试安装";
             StatusText.Text = result.Error!.Message;
             OpenLogButton.Visibility = _logPath is not null && File.Exists(_logPath) ? Visibility.Visible : Visibility.Collapsed;
             MessageBox.Show(this, result.Error.ToString(), "ECL 安装失败", MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
 
-        StatusText.Text = "ECL 已安装。程序文件位于所选目录，Minecraft 工作区仍由首次启动时选择。";
+        var outcome = result.Value!;
+        _installedExecutable = outcome.TargetExecutable;
+        _logPath = outcome.LogPath ?? _logPath;
+
+        var summary = $"ECL {outcome.InstalledVersion ?? string.Empty} 安装完成！程序已配置直达主程序启动，无控制台黑框。";
+        if (!string.IsNullOrWhiteSpace(outcome.CertificateNote))
+        {
+            summary += $" {outcome.CertificateNote}";
+        }
+
+        StatusText.Text = summary;
         InstallButton.Content = "安装完成";
+        InstallButton.IsEnabled = false;
         LaunchButton.Visibility = Visibility.Visible;
-        OpenLogButton.Visibility = File.Exists(_logPath) ? Visibility.Visible : Visibility.Collapsed;
+        OpenLogButton.Visibility = _logPath is not null && File.Exists(_logPath) ? Visibility.Visible : Visibility.Collapsed;
         InstallProgress.IsIndeterminate = false;
         InstallProgress.Value = 100;
+    }
+
+    private void SetInstallingState(bool isInstalling)
+    {
+        InstallButton.IsEnabled = !isInstalling;
+        InstallPathBox.IsEnabled = !isInstalling;
+        BrowseButton.IsEnabled = !isInstalling;
+        DesktopShortcutCheck.IsEnabled = !isInstalling;
+        StartMenuShortcutCheck.IsEnabled = !isInstalling;
+        if (isInstalling)
+        {
+            TrustCertCheck.IsEnabled = false;
+        }
+        else if (!TrustCertCheck.Content.ToString()!.StartsWith("✓", StringComparison.Ordinal))
+        {
+            TrustCertCheck.IsEnabled = true;
+        }
+    }
+
+    private void AppendLiveLog(string line)
+    {
+        if (string.IsNullOrWhiteSpace(line))
+        {
+            return;
+        }
+
+        if (_liveLog.Length > 0)
+        {
+            _liveLog.AppendLine();
+        }
+
+        _liveLog.Append(line);
+        LogBox.Text = _liveLog.ToString();
+        LogBox.CaretIndex = LogBox.Text.Length;
+        LogBox.ScrollToEnd();
     }
 
     private void UpdateProgress(InstallProgress progress)
     {
         StatusText.Text = progress.Stage switch
         {
-            "validating" => "正在校验安装目录…",
-            "copying" => "正在复制部署组件…",
-            "installing" => "正在安装（签名验证、解包、逐文件校验由 Bootstrapper 执行）…",
-            "upgrading" => "检测到现有安装，正在升级…",
+            "validating" => "正在校验安装目录与写入权限…",
+            "copying" => "正在准备信任库与组件…",
+            "verifying" => "正在验证更新清单 RSA-PSS 签名…",
+            "installing" => "正在校验安装包哈希、解压并逐文件验证 SHA-256…",
+            "upgrading" => "检测到既有安装，正在验证并升级至新版本…",
+            "provenance" => "正在保存签名清单与本地恢复材料…",
+            "finalizing" => "正在创建快捷方式、安装清单与卸载入口…",
+            "certificate" => "正在配置 ECL 代码签名证书信任（唯一一次 UAC 确认）…",
             "completed" => "安装完成。",
             "cancelled" => "安装已取消。",
             "failed" => $"安装失败：{progress.Detail}",
-            _ => progress.Stage,
+            _ => progress.Detail ?? progress.Stage,
         };
 
         if (progress.Percent is { } percent)
@@ -161,36 +255,11 @@ public partial class MainWindow : Window
         }
     }
 
-    private void RefreshLog()
-    {
-        if (_logPath is null || !File.Exists(_logPath))
-        {
-            return;
-        }
-
-        try
-        {
-            using var stream = new FileStream(_logPath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-            using var reader = new StreamReader(stream);
-            var text = reader.ReadToEnd();
-            if (text.Length > 64 * 1024)
-            {
-                text = text[^65536..];
-            }
-
-            LogBox.Text = text;
-            LogBox.ScrollToEnd();
-        }
-        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
-        {
-            // 日志读取失败不应影响安装。
-        }
-    }
-
     private void Cancel_Click(object sender, RoutedEventArgs e)
     {
         _cancellation?.Cancel();
-        StatusText.Text = "正在取消…";
+        CancelButton.IsEnabled = false;
+        StatusText.Text = "正在取消安装…";
     }
 
     private void Launch_Click(object sender, RoutedEventArgs e)
@@ -200,19 +269,49 @@ public partial class MainWindow : Window
             return;
         }
 
-        var bootstrapper = Path.Combine(_installRoot, "ECL.Bootstrapper.exe");
-        if (!File.Exists(bootstrapper))
+        var executable = ResolveDirectLaunchExecutable(_installRoot, _installedExecutable);
+        if (executable is null || !File.Exists(executable))
         {
-            StatusText.Text = "未找到 ECL.Bootstrapper.exe。";
+            StatusText.Text = "未找到 ECL.exe，请检查安装日志。";
             return;
         }
 
-        Process.Start(new ProcessStartInfo(bootstrapper)
+        Process.Start(new ProcessStartInfo(executable)
         {
             UseShellExecute = true,
-            WorkingDirectory = _installRoot,
+            WorkingDirectory = Path.GetDirectoryName(executable) ?? _installRoot,
         });
         Close();
+    }
+
+    private static string? ResolveDirectLaunchExecutable(string installRoot, string? knownExecutable)
+    {
+        if (!string.IsNullOrWhiteSpace(knownExecutable) && File.Exists(knownExecutable))
+        {
+            return knownExecutable;
+        }
+
+        try
+        {
+            var layout = new UpdateLayout(installRoot);
+            var current = layout.ReadCurrentAsync().GetAwaiter().GetResult();
+            if (current.IsSuccess && current.Value?.ParsedVersion is { } version)
+            {
+                var versionExe = Path.Combine(
+                    layout.GetVersionDirectory(version),
+                    current.Value.Executable.Replace('/', Path.DirectorySeparatorChar));
+                if (File.Exists(versionExe))
+                {
+                    return versionExe;
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // 回退检查。
+        }
+
+        return null;
     }
 
     private void OpenLog_Click(object sender, RoutedEventArgs e)
