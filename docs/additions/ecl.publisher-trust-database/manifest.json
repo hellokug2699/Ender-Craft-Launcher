@@ -5,8 +5,8 @@
   "type": "Data",
   "category": "Security Data",
   "summary": "可按需下载和更新的发布者、项目与分发来源验证数据，为 ECL 安全中心提供可追溯的信任判断参考.",
-  "registryStatus": "In Development",
-  "currentVersion": null,
+  "registryStatus": "Available",
+  "currentVersion": "1.0.0",
   "coreApiCompatibility": {
     "status": "defined",
     "minimum": "1.0.0",
@@ -33,7 +33,20 @@
     "status": "defined",
     "schemaVersion": 1
   },
-  "releaseAssets": [],
+  "releaseAssets": [
+    {
+      "version": "1.0.0",
+      "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.publisher-trust-database-1.0.0/ecl.publisher-trust-database-1.0.0.zip",
+      "size": 3564,
+      "sha256": "da6267befd6f8817cec564f769dd34e55e23cbdcebfebad5dda11beb352fc20b",
+      "publishedAtUtc": "2026-12-30T15:28:46Z",
+      "signature": {
+        "scheme": "catalog-detached-signature",
+        "algorithm": "RSA-PSS-SHA256",
+        "keyId": "ecl-additions"
+      }
+    }
+  ],
   "licenseDataSources": {
     "status": "reviewed",
     "codeLicense": "GPL-3.0-only",

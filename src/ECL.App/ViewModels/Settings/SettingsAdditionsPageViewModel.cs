@@ -150,6 +150,9 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
 
     public bool HasVisibleAvailable => Available.Count > 0;
 
+    /// <summary>是否存在可更新的已安装扩展（供“全部更新”按钮使用）。</summary>
+    public bool HasUpdatableAdditions => _allInstalled.Any(row => row.CanUpdate);
+
     /// <summary>有安装记录但被当前搜索/筛选条件全部排除。</summary>
     public bool IsInstalledFilteredEmpty => HasInstalled && !HasVisibleInstalled;
 
@@ -274,6 +277,67 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
                 _currentPlan = null;
                 RaisePlanChanged();
                 StatusMessage = _text.Get("status.alreadyCurrent", id);
+                return;
+            }
+
+            _currentPlan = plan.Value;
+            Plan = BuildPlan(plan.Value);
+            RaisePlanChanged();
+            StatusMessage = string.Empty;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>为全部存在新版本的已安装扩展生成批量更新计划。</summary>
+    [RelayCommand]
+    private async Task PlanUpdateAllAsync()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        if (_catalog is null)
+        {
+            await CheckCatalogAsync().ConfigureAwait(true);
+            if (_catalog is null)
+            {
+                return;
+            }
+        }
+
+        var targets = _allInstalled
+            .Where(row => row.CanUpdate)
+            .Select(row => row.Id)
+            .ToArray();
+        if (targets.Length == 0)
+        {
+            StatusMessage = _localizer.Get("settings.page.additions.status.allUpToDate");
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var plan = await _additions.CreatePlanAsync(targets).ConfigureAwait(true);
+            if (!plan.IsSuccess)
+            {
+                Plan = null;
+                _currentPlan = null;
+                RaisePlanChanged();
+                StatusMessage = Describe(plan.Error);
+                return;
+            }
+
+            if (plan.Value!.IsEmpty)
+            {
+                Plan = null;
+                _currentPlan = null;
+                RaisePlanChanged();
+                StatusMessage = _localizer.Get("settings.page.additions.status.allUpToDate");
                 return;
             }
 
@@ -605,6 +669,7 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
 
         OnPropertyChanged(nameof(HasInstalled));
         OnPropertyChanged(nameof(HasAvailable));
+        OnPropertyChanged(nameof(HasUpdatableAdditions));
         ApplyFilters();
     }
 

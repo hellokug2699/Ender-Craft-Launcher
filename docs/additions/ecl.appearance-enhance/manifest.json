@@ -5,8 +5,8 @@
   "type": "Feature",
   "category": "Account Appearance",
   "summary": "完整本地衣柜、3D 玩家模型查看与受账户类型约束的外观管理；Core 基础读取与 2D 展示不依赖此 Addition。",
-  "registryStatus": "In Development",
-  "currentVersion": null,
+  "registryStatus": "Available",
+  "currentVersion": "0.1.0",
   "coreApiCompatibility": {
     "status": "defined",
     "minimum": "1.0.0",
@@ -79,7 +79,20 @@
     ]
   },
   "dataSchema": null,
-  "releaseAssets": [],
+  "releaseAssets": [
+    {
+      "version": "0.1.0",
+      "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.appearance-enhance-0.1.0/ecl.appearance-enhance-0.1.0.zip",
+      "size": 31902,
+      "sha256": "462504c4554268f45eea02b123613aea7ec9535653d620aab8856f59796eb8ac",
+      "publishedAtUtc": "2026-12-30T15:28:46Z",
+      "signature": {
+        "scheme": "catalog-detached-signature",
+        "algorithm": "RSA-PSS-SHA256",
+        "keyId": "ecl-additions"
+      }
+    }
+  ],
   "licenseDataSources": {
     "status": "reviewed",
     "codeLicense": "GPL-3.0-only",

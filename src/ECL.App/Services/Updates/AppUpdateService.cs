@@ -1,0 +1,269 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+using System.Diagnostics;
+using System.IO;
+using System.Net.Http;
+using System.Windows;
+using Ecl.Deployment;
+using Ecl.Download;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace Ecl.App.Services.Updates;
+
+/// <summary>应用内更新执行阶段。</summary>
+public enum AppUpdateStage
+{
+    Idle,
+    Downloading,
+    Verifying,
+    Installing,
+    PendingRestart,
+    Failed,
+}
+
+/// <summary>应用内更新进度报告。</summary>
+public sealed record AppUpdateProgress(AppUpdateStage Stage, double? Percentage, string Message);
+
+/// <summary>一次应用内下载与安装的结果。</summary>
+public sealed record AppUpdateResult(
+    bool Success,
+    bool RestartRequired,
+    string? InstalledVersion,
+    string? TargetExecutable,
+    string? ErrorCode,
+    string? Message);
+
+/// <summary>
+/// ECL 应用内更新服务：基于签名频道清单，通过 <see cref="UpdateClient"/> 下载并校验发布包，
+/// 再由 <see cref="UpdateInstaller"/> 旁路解压校验并原子切换 <c>current.json</c>，支持重启应用新版本。
+/// </summary>
+public interface IAppUpdateService
+{
+    Task<AppUpdateResult> DownloadAndApplyAsync(
+        UpdateCheckReport report,
+        IProgress<AppUpdateProgress>? progress = null,
+        CancellationToken cancellationToken = default);
+
+    bool RestartToApply(AppUpdateResult result);
+}
+
+public sealed class AppUpdateService : IAppUpdateService
+{
+    private static readonly TimeSpan DownloadTimeout = TimeSpan.FromMinutes(15);
+
+    private readonly IHttpClientProvider _http;
+    private readonly UpdateCheckEnvironment _environment;
+    private readonly ILogger<AppUpdateService> _logger;
+    private readonly SemaphoreSlim _gate = new(1, 1);
+
+    public AppUpdateService(
+        IHttpClientProvider http,
+        UpdateCheckEnvironment? environment = null,
+        ILogger<AppUpdateService>? logger = null)
+    {
+        ArgumentNullException.ThrowIfNull(http);
+
+        _http = http;
+        _environment = environment ?? UpdateCheckEnvironment.FromProcess();
+        _logger = logger ?? NullLogger<AppUpdateService>.Instance;
+    }
+
+    public async Task<AppUpdateResult> DownloadAndApplyAsync(
+        UpdateCheckReport report,
+        IProgress<AppUpdateProgress>? progress = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+
+        if (report.Outcome != UpdateCheckOutcome.UpdateAvailable ||
+            report.Manifest is not { } manifest ||
+            report.PackageUri is not { } packageUri)
+        {
+            return new AppUpdateResult(
+                false,
+                false,
+                null,
+                null,
+                "update.no_package_metadata",
+                "当前更新报告不包含可下载的签名发布包信息，请先重新检查更新。");
+        }
+
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        var layoutRoot = ResolveInstallRoot(_environment.BaseDirectory);
+        var layout = new UpdateLayout(layoutRoot);
+        var downloadsDir = Path.Combine(layout.StagingDirectory, "downloads");
+        var packagePath = Path.Combine(downloadsDir, $"ECL-{manifest.Version}-{Guid.NewGuid():N}.zip");
+
+        try
+        {
+            var trust = await UpdateTrustStore
+                .FromFileAsync(_environment.ResolveTrustFile(), cancellationToken)
+                .ConfigureAwait(false);
+            if (!trust.IsSuccess)
+            {
+                return Fail(progress, trust.Error!.Code, trust.Error.Message);
+            }
+
+            progress?.Report(new AppUpdateProgress(
+                AppUpdateStage.Downloading,
+                null,
+                $"正在下载 ECL {manifest.Version} 更新包…"));
+
+            using var http = _http.CreateUpdateClient();
+            http.Timeout = DownloadTimeout;
+            var client = new UpdateClient(http, new UpdateSignatureVerifier(trust.Value!));
+            var download = await client
+                .DownloadPackageAsync(manifest, packageUri, packagePath, cancellationToken)
+                .ConfigureAwait(false);
+            if (!download.IsSuccess)
+            {
+                return Fail(progress, download.Error!.Code, download.Error.Message);
+            }
+
+            progress?.Report(new AppUpdateProgress(
+                AppUpdateStage.Verifying,
+                null,
+                $"正在校验 ECL {manifest.Version} 文件完整性并准备新版本目录…"));
+
+            using var updateLock = UpdateLock.TryAcquire(layout.InstallRoot);
+            if (updateLock is null)
+            {
+                return Fail(progress, "update.locked", "另一个更新或安装进程正在运行，请稍后重试。");
+            }
+
+            progress?.Report(new AppUpdateProgress(
+                AppUpdateStage.Installing,
+                null,
+                $"正在写入 ECL {manifest.Version} 并切换当前版本指针…"));
+
+            var installer = new UpdateInstaller(layout, _logger as ILogger<UpdateInstaller>);
+            var applied = await installer
+                .ApplyAsync(manifest, packagePath, cancellationToken)
+                .ConfigureAwait(false);
+            if (!applied.IsSuccess)
+            {
+                return Fail(progress, applied.Error!.Code, applied.Error.Message);
+            }
+
+            var targetExecutable = ResolveRestartExecutable(layout, applied.Value!);
+            progress?.Report(new AppUpdateProgress(
+                AppUpdateStage.PendingRestart,
+                100,
+                $"ECL {manifest.Version} 已准备就绪，重启后生效。"));
+
+            _logger.LogInformation("应用内更新 {Version} 已完成安装准备，等待重启生效。", manifest.Version);
+            return new AppUpdateResult(
+                true,
+                true,
+                manifest.Version.ToString(),
+                targetExecutable,
+                null,
+                $"ECL {manifest.Version} 已准备就绪，重启 ECL 后即可切换到新版本。");
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or HttpRequestException)
+        {
+            _logger.LogWarning(exception, "应用内更新 {Version} 失败。", manifest.Version);
+            return Fail(progress, "update.apply_failed", exception.Message);
+        }
+        finally
+        {
+            TryDeleteFile(packagePath);
+            _gate.Release();
+        }
+    }
+
+    public bool RestartToApply(AppUpdateResult result)
+    {
+        if (!result.Success || string.IsNullOrWhiteSpace(result.TargetExecutable) || !File.Exists(result.TargetExecutable))
+        {
+            return false;
+        }
+
+        try
+        {
+            var workingDir = Path.GetDirectoryName(result.TargetExecutable) ?? _environment.BaseDirectory;
+            Process.Start(new ProcessStartInfo(result.TargetExecutable)
+            {
+                WorkingDirectory = workingDir,
+                UseShellExecute = true,
+            });
+
+            if (Application.Current is { } app)
+            {
+                app.Dispatcher.BeginInvoke(() => app.Shutdown());
+            }
+
+            return true;
+        }
+        catch (Exception exception) when (
+            exception is IOException or UnauthorizedAccessException or InvalidOperationException
+                or System.ComponentModel.Win32Exception)
+        {
+            _logger.LogWarning(exception, "重启以应用更新失败：{Executable}", result.TargetExecutable);
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// 识别标准部署目录布局：当运行在 <c>&lt;root&gt;/versions/&lt;ver&gt;/</c> 下时返回 <c>&lt;root&gt;</c>，
+    /// 否则直接使用基目录。
+    /// </summary>
+    internal static string ResolveInstallRoot(string baseDirectory)
+    {
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(baseDirectory));
+        var parent = Directory.GetParent(full);
+        if (parent is not null &&
+            string.Equals(parent.Name, "versions", StringComparison.OrdinalIgnoreCase) &&
+            parent.Parent is not null)
+        {
+            return parent.Parent.FullName;
+        }
+
+        return full;
+    }
+
+    private static string? ResolveRestartExecutable(UpdateLayout layout, CurrentVersion current)
+    {
+        var bootstrapper = Path.Combine(layout.InstallRoot, "ECL.Bootstrapper.exe");
+        if (File.Exists(bootstrapper))
+        {
+            return bootstrapper;
+        }
+
+        if (current.ParsedVersion is { } version && !string.IsNullOrWhiteSpace(current.Executable))
+        {
+            var versionExe = Path.Combine(layout.GetVersionDirectory(version), current.Executable);
+            if (File.Exists(versionExe))
+            {
+                return versionExe;
+            }
+        }
+
+        return null;
+    }
+
+    private static AppUpdateResult Fail(IProgress<AppUpdateProgress>? progress, string code, string message)
+    {
+        progress?.Report(new AppUpdateProgress(AppUpdateStage.Failed, null, message));
+        return new AppUpdateResult(false, false, null, null, code, message);
+    }
+
+    private static void TryDeleteFile(string path)
+    {
+        try
+        {
+            if (File.Exists(path))
+            {
+                File.Delete(path);
+            }
+        }
+        catch (IOException)
+        {
+        }
+    }
+}

@@ -39,6 +39,7 @@ public sealed class Stage3ToolsTests
                 new ShaderStudioPageViewModel(instances, fakeService, ZhLocalizer),
                 new PublisherTrustDatabasePageViewModel(fakeService, ZhLocalizer),
                 new BrowserPageViewModel(fakeService, ZhLocalizer),
+                new RecipeExplorerPageViewModel(instances, fakeService, ZhLocalizer),
             ];
 
             foreach (var page in pages)
@@ -52,6 +53,11 @@ public sealed class Stage3ToolsTests
 
                 var view = new Stage2AdditionPageView { DataContext = page };
                 Assert.NotNull(view);
+                if (page is RecipeExplorerPageViewModel)
+                {
+                    var recipeView = new RecipeExplorerView { DataContext = page };
+                    Assert.NotNull(recipeView);
+                }
             }
         }));
     }
@@ -76,6 +82,9 @@ public sealed class Stage3ToolsTests
             "tools.entry.publisher-trust-database.boundary",
             "tools.entry.browser.description",
             "tools.entry.browser.boundary",
+            "tools.entry.recipe-explorer.description",
+            "tools.entry.recipe-explorer.boundary",
+            "option.launcher.graphicsBackend.desc",
         ];
 
         foreach (var key in keys)

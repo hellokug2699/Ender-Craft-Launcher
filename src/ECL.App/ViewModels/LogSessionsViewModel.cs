@@ -337,6 +337,12 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
 
     public bool CanDiagnoseSession => SelectedSession is not null;
 
+    public bool CanClearDisplay => Lines.Count > 0 || _allLines.Count > 0;
+
+    public bool CanDeleteSelectedSession => SelectedSession is { } row && IsSessionDeletable(row);
+
+    public bool HasDeletableSessions => _rows.Any(IsSessionDeletable);
+
     public bool HasInstanceFocus => !string.IsNullOrWhiteSpace(InstanceFocusMessage);
 
     public bool CanLoadOlder => HasOlderLines &&
@@ -475,6 +481,8 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
 
         ApplySessionFilter();
         OnPropertyChanged(nameof(EmptySessionsText));
+        OnPropertyChanged(nameof(CanDeleteSelectedSession));
+        OnPropertyChanged(nameof(HasDeletableSessions));
     }
 
     [RelayCommand]
@@ -537,6 +545,8 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         }
 
         OnPropertyChanged(nameof(EmptySessionsText));
+        OnPropertyChanged(nameof(CanDeleteSelectedSession));
+        OnPropertyChanged(nameof(HasDeletableSessions));
     }
 
     private void RebuildInstanceFilterOptions()
@@ -648,6 +658,8 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         }
 
         OnPropertyChanged(nameof(EmptySessionsText));
+        OnPropertyChanged(nameof(CanDeleteSelectedSession));
+        OnPropertyChanged(nameof(HasDeletableSessions));
     }
 
     partial void OnSelectedInstanceFilterChanged(LogFilterOption value) => ApplySessionFilter();
@@ -753,6 +765,7 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
     partial void OnSelectedSessionChanged(LogSessionRowViewModel? value)
     {
         OnPropertyChanged(nameof(CanDiagnoseSession));
+        OnPropertyChanged(nameof(CanDeleteSelectedSession));
         if (_disposed)
         {
             return;
@@ -1269,6 +1282,7 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         _sourceOffset = 0;
         _sourceWindowStart = 0;
         LoadedRangeText = string.Empty;
+        OnPropertyChanged(nameof(CanClearDisplay));
     }
 
     /// <summary>
@@ -1367,6 +1381,7 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         }
 
         OnPropertyChanged(nameof(CanLoadOlder));
+        OnPropertyChanged(nameof(CanClearDisplay));
 
         if (!initial && !Follow)
         {
@@ -1401,6 +1416,7 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         }
 
         OnPropertyChanged(nameof(CanLoadOlder));
+        OnPropertyChanged(nameof(CanClearDisplay));
     }
 
     private bool MatchesFilters(LogLineViewModel line)
@@ -1507,6 +1523,8 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         ApplySessionFilter();
         RebuildVisibleLines();
         OnPropertyChanged(nameof(EmptySessionsText));
+        OnPropertyChanged(nameof(CanDeleteSelectedSession));
+        OnPropertyChanged(nameof(HasDeletableSessions));
     }
 
     [RelayCommand]
@@ -1936,6 +1954,155 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         OpenDiagnosis?.Invoke(row.Manifest.InstanceId, row.Id);
     }
 
+    /// <summary>
+    /// 清空当前阅读器中已显示的日志行（不删除磁盘日志文件）；
+    /// 保留当前读取偏移，正在运行中的会话后续新产生的日志仍会继续追加显示。
+    /// </summary>
+    [RelayCommand]
+    private void ClearDisplay()
+    {
+        if (!CanClearDisplay)
+        {
+            return;
+        }
+
+        _allLines.Clear();
+        Lines.Clear();
+        _matches.Clear();
+        _currentMatchIndex = -1;
+        SearchStatus = string.Empty;
+        HasOlderLines = false;
+        HasNewerLines = false;
+        HasNewLines = false;
+        LoadedRangeText = string.Empty;
+        UpdateLineSelection([]);
+        OnPropertyChanged(nameof(CanLoadOlder));
+        OnPropertyChanged(nameof(CanLoadNewer));
+        OnPropertyChanged(nameof(CanClearDisplay));
+        StatusMessage = _localizer.Get("logs.clearedDisplay");
+    }
+
+    /// <summary>删除单个已结束的日志会话（磁盘目录与会话列表条目一并清理）。</summary>
+    [RelayCommand]
+    private async Task DeleteSessionAsync(LogSessionRowViewModel? target)
+    {
+        var row = target ?? SelectedSession;
+        if (row is null)
+        {
+            return;
+        }
+
+        if (!IsSessionDeletable(row))
+        {
+            StatusMessage = _localizer.Get("logs.deleteSession.runningForbidden");
+            return;
+        }
+
+        var confirmed = _dialogService.Confirm(
+            _localizer.Get("logs.deleteSession.confirmTitle"),
+            _localizer.Get("logs.deleteSession.confirmMessage", row.Title));
+        if (!confirmed)
+        {
+            return;
+        }
+
+        var result = await Task.Run(() => _sessions.DeleteSession(row.Id)).ConfigureAwait(true);
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (!result.IsSuccess)
+        {
+            StatusMessage = result.Error?.Message ?? _localizer.Get("logs.deleteSession.runningForbidden");
+            return;
+        }
+
+        var wasSelected = ReferenceEquals(SelectedSession, row);
+        _rows.Remove(row);
+        Sessions.Remove(row);
+        SessionsView.Refresh();
+        RebuildInstanceFilterOptions();
+
+        if (wasSelected)
+        {
+            SelectedSession = SessionsView.Cast<LogSessionRowViewModel>().FirstOrDefault();
+            if (SelectedSession is null)
+            {
+                ClearLoadedLines();
+            }
+        }
+
+        OnPropertyChanged(nameof(EmptySessionsText));
+        OnPropertyChanged(nameof(CanDeleteSelectedSession));
+        OnPropertyChanged(nameof(HasDeletableSessions));
+        StatusMessage = _localizer.Get("logs.deleteSession.deleted", row.Title);
+    }
+
+    /// <summary>一键清空所有已结束的历史日志会话（自动跳过仍在运行中的会话）。</summary>
+    [RelayCommand]
+    private async Task ClearFinishedSessionsAsync()
+    {
+        var targets = _rows.Where(IsSessionDeletable).ToList();
+        if (targets.Count == 0)
+        {
+            return;
+        }
+
+        var confirmed = _dialogService.Confirm(
+            _localizer.Get("logs.clearHistory.confirmTitle"),
+            _localizer.Get("logs.clearHistory.confirmMessage", targets.Count));
+        if (!confirmed)
+        {
+            return;
+        }
+
+        var deletedRows = new List<LogSessionRowViewModel>();
+        foreach (var row in targets)
+        {
+            var result = await Task.Run(() => _sessions.DeleteSession(row.Id)).ConfigureAwait(true);
+            if (result.IsSuccess)
+            {
+                deletedRows.Add(row);
+            }
+        }
+
+        if (_disposed)
+        {
+            return;
+        }
+
+        foreach (var row in deletedRows)
+        {
+            _rows.Remove(row);
+            Sessions.Remove(row);
+        }
+
+        SessionsView.Refresh();
+        RebuildInstanceFilterOptions();
+
+        if (SelectedSession is not null && !_rows.Contains(SelectedSession))
+        {
+            SelectedSession = SessionsView.Cast<LogSessionRowViewModel>().FirstOrDefault();
+            if (SelectedSession is null)
+            {
+                ClearLoadedLines();
+            }
+        }
+
+        OnPropertyChanged(nameof(EmptySessionsText));
+        OnPropertyChanged(nameof(CanDeleteSelectedSession));
+        OnPropertyChanged(nameof(HasDeletableSessions));
+        StatusMessage = _localizer.Get("logs.clearHistory.cleared", deletedRows.Count);
+    }
+
+    private static bool IsSessionDeletable(LogSessionRowViewModel row) =>
+        row.Manifest.State is not (
+            GameSessionState.Preparing or
+            GameSessionState.Starting or
+            GameSessionState.Running or
+            GameSessionState.GameExitedDraining);
+
     [RelayCommand]
     private async Task ExportAsync()
     {
@@ -2198,6 +2365,8 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
             if (manifestChanged)
             {
                 row.Refresh(current.Manifest, current.DirectoryPath);
+                OnPropertyChanged(nameof(CanDeleteSelectedSession));
+                OnPropertyChanged(nameof(HasDeletableSessions));
                 SessionSummary = $"{row.InstanceName} · {row.StartedText} · {row.StateText}";
                 UpdateInspector(row);
             }
@@ -2605,6 +2774,8 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         InstanceFocusMessage = message;
         OnPropertyChanged(nameof(HasInstanceFocus));
         OnPropertyChanged(nameof(EmptySessionsText));
+        OnPropertyChanged(nameof(CanDeleteSelectedSession));
+        OnPropertyChanged(nameof(HasDeletableSessions));
     }
 
     private void SetSourceWarning(string message)

@@ -3,8 +3,8 @@
 - Addition ID: `ecl.resource-pack-studio`
 - Type: `Feature`
 - Category: Resource Inspection and Preview
-- Registry Status: `In Development`
-- Current Version: 尚未发布
+- Registry Status: `Available`
+- Current Version: `0.1.0`
 
 ## 概述
 

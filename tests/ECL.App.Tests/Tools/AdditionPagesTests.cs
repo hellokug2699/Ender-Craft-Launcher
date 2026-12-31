@@ -47,7 +47,7 @@ public sealed class AdditionPagesTests
             "1.0.0",
             1,
             []);
-        foreach (var pair in ReadRepositoryData("additions/vanilla-toolkit-data/data"))
+        foreach (var pair in ReadRepositoryData("tests/ECL.App.Tests/TestData/Additions/vanilla-toolkit-data"))
         {
             service.Files[("ecl.vanilla-toolkit-data", "data/" + pair.Key)] = pair.Value;
         }
@@ -313,7 +313,7 @@ public sealed class AdditionPagesTests
             GrantedCapabilities = [DiagnosticEnginePageViewModel.DataReadCapabilityId],
         };
         service.Files[("ecl.diagnostic-knowledge-base", "data/knowledge.json")] =
-            ReadRepositoryData("additions/diagnostic-knowledge-base/data")["knowledge.json"];
+            ReadRepositoryData("tests/ECL.App.Tests/TestData/Additions/diagnostic-knowledge-base")["knowledge.json"];
         var report = new DiagnosticReport
         {
             SchemaVersion = DiagnosticReport.CurrentSchemaVersion,
@@ -391,7 +391,7 @@ public sealed class AdditionPagesTests
         var service = new FakeAdditionFeatureService();
         service.States["ecl.diagnostic-engine"] = new AdditionFeatureState(true, true, true, "0.1.0", null, []);
         service.Files[("ecl.diagnostic-knowledge-base", "data/knowledge.json")] =
-            ReadRepositoryData("additions/diagnostic-knowledge-base/data")["knowledge.json"];
+            ReadRepositoryData("tests/ECL.App.Tests/TestData/Additions/diagnostic-knowledge-base")["knowledge.json"];
         service.CommandResults[("ecl.diagnostic-engine", "analyze")] = Result<string?>.Ok(
             """
             {"schemaVersion":2,"reportId":"r1","generatedAtUtc":"2026-12-26T12:00:00Z","findings":[],"overallConfidence":"undetermined",
@@ -450,7 +450,7 @@ public sealed class AdditionPagesTests
         var service = new FakeAdditionFeatureService();
         service.States["ecl.diagnostic-knowledge-base"] = new AdditionFeatureState(true, true, true, "1.0.0", 1, []);
         service.Files[("ecl.diagnostic-knowledge-base", "data/knowledge.json")] =
-            ReadRepositoryData("additions/diagnostic-knowledge-base/data")["knowledge.json"];
+            ReadRepositoryData("tests/ECL.App.Tests/TestData/Additions/diagnostic-knowledge-base")["knowledge.json"];
         var page = new KnowledgeBasePageViewModel(service, localizer);
 
         await page.ActivateAsync();
@@ -764,6 +764,21 @@ public sealed class AdditionPagesTests
         Assert.Contains("DiagnosticEnginePageViewModel", app, StringComparison.Ordinal);
         Assert.Contains("KnowledgeBasePageViewModel", app, StringComparison.Ordinal);
         Assert.Contains("PerformanceMonitorPageViewModel", app, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Stage2AndRecipeInstancePickersBindToInstanceChoiceName()
+    {
+        Assert.NotNull(typeof(InstanceChoice).GetProperty(nameof(InstanceChoice.Name)));
+        Assert.Null(typeof(InstanceChoice).GetProperty("DisplayName"));
+
+        var stage2Xaml = ReadSource("src/ECL.App/Views/Stage2AdditionPageView.xaml");
+        Assert.Contains("ItemTemplate=\"{StaticResource NameItemTemplate}\"", stage2Xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("DisplayMemberPath=\"DisplayName\"", stage2Xaml, StringComparison.Ordinal);
+
+        var recipeXaml = ReadSource("src/ECL.App/Views/RecipeExplorerView.xaml");
+        Assert.Contains("ItemTemplate=\"{StaticResource NameItemTemplate}\"", recipeXaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("DisplayMemberPath=\"DisplayName\"", recipeXaml, StringComparison.Ordinal);
     }
 
     private static Dictionary<string, byte[]> ReadRepositoryData(string relativeDirectory)

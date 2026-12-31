@@ -92,7 +92,7 @@
                            Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
                 <ComboBox ItemsSource="{Binding Instances}"
                           SelectedItem="{Binding SelectedInstance}"
-                          DisplayMemberPath="DisplayName"
+                          ItemTemplate="{StaticResource NameItemTemplate}"
                           MaxWidth="420"
                           HorizontalAlignment="Left"
                           Margin="0,4,0,0" />
@@ -203,10 +203,17 @@
                     </StackPanel>
                 </WrapPanel>
 
-                <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                <TextBlock Text="{Binding AbaActionNotice}"
+                           FontSize="12"
+                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                           TextWrapping="Wrap"
+                           Margin="0,6,0,0"
+                           Visibility="{Binding AbaActionNotice, Converter={StaticResource StringToVisibility}}" />
+
+                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                     <Button Content="{loc:Loc Key=tools.stage2.music.aba.installAction}"
                             Command="{Binding InstallRecommendedAbaCommand}"
-                            IsEnabled="{Binding IsReady}"
+                            IsEnabled="{Binding CanClickInstallAba}"
                             Style="{StaticResource PrimaryButton}" />
                     <Button Content="{loc:Loc Key=tools.stage2.music.aba.releaseAction}"
                             Command="{Binding ReleaseAbaCommand}"

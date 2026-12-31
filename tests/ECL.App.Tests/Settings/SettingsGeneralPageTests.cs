@@ -29,7 +29,7 @@ namespace Ecl.App.Tests.Settings;
 public sealed class SettingsGeneralPageTests
 {
     [Fact]
-    public void PageRendersFiveGroupsAndCodeSigningWithoutCapabilityGaps()
+    public void PageRendersFourGroupsAndCodeSigningWithAboutUpdateEntry()
     {
         using var host = new Host();
 
@@ -37,12 +37,15 @@ public sealed class SettingsGeneralPageTests
         Assert.Equal("常规", host.Page.Title);
         Assert.Contains(host.Page.StartGroup, host.Page.Sections);
         Assert.Contains(host.Page.WindowGroup, host.Page.Sections);
-        Assert.Contains(host.Page.UpdateGroup, host.Page.Sections);
         Assert.Contains(host.Page.NotificationGroup, host.Page.Sections);
         Assert.Contains(host.Page.ConfirmationGroup, host.Page.Sections);
         Assert.Single(host.Page.Sections.OfType<CodeSigningSectionViewModel>());
-        // F-12 接线完成后不再有“尚未接入”的常规页缺口。
         Assert.Empty(host.Page.Sections.OfType<SettingsUnavailableSectionViewModel>());
+
+        var openedAbout = 0;
+        host.Page.OpenAboutUpdates = () => openedAbout++;
+        host.Page.OpenUpdatesPageCommand.Execute(null);
+        Assert.Equal(1, openedAbout);
 
         Assert.Equal(
             [

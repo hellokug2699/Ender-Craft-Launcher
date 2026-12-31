@@ -68,6 +68,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     /// <summary>8 个固定分类的纵向二级导航；不可用分类保留说明且不可选中。</summary>
     public SettingsNavigationViewModel Navigation { get; }
 
+    /// <summary>常规设置页；Shell 用它接入「打开 ECL 更新」跳转至关于页。</summary>
+    public SettingsGeneralPageViewModel? GeneralPage =>
+        Navigation.Find(SettingsPageKeys.General)?.Page as SettingsGeneralPageViewModel;
+
     /// <summary>存储与路径页；Shell 用它接入「管理存储空间」入口（页面不实现清理）。</summary>
     public SettingsStoragePageViewModel? StoragePage =>
         Navigation.Find(SettingsPageKeys.Storage)?.Page as SettingsStoragePageViewModel;
@@ -97,13 +101,20 @@ public sealed partial class SettingsViewModel : ObservableObject
     public bool CanResetCurrentPage => Navigation.CurrentPage?.CanResetDefaults == true;
 
     /// <summary>
-    /// 进入设置中心（首次打开或从其它目的地返回）：按 §2 回到“常规”，
-    /// 不重置用户在本页各设置项上已经持久化的值。
+    /// 进入设置中心：首次打开或显式重置时回到“常规”；切换回已打开的设置工作区标签时
+    /// 传入 <paramref name="preserveSelection"/> = <c>true</c> 以保留用户当前所在的二级分类。
     /// </summary>
-    public void Activate()
+    public void Activate(bool preserveSelection = false)
     {
         SearchText = string.Empty;
-        Navigation.ResetToDefault();
+        if (!preserveSelection || Navigation.CurrentPage is null)
+        {
+            Navigation.ResetToDefault();
+        }
+        else
+        {
+            Navigation.CurrentPage.Activate();
+        }
     }
 
     [RelayCommand]

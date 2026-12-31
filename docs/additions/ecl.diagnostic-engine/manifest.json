@@ -62,23 +62,11 @@
   "dataSchema": null,
   "releaseAssets": [
     {
-      "version": "0.1.0",
-      "url": "https://github.com/hellokug2699/Ender-Craft-Launcher/releases/download/additions-ecl.diagnostic-engine-0.1.0/ecl.diagnostic-engine-0.1.0.zip",
-      "size": 55584,
-      "sha256": "341bc1a871dae25623b1605b3697bfbca8cc46cc6932c4421d20a4c376c49abc",
-      "publishedAtUtc": "2026-12-27T23:58:04Z",
-      "signature": {
-        "scheme": "catalog-detached-signature",
-        "algorithm": "RSA-PSS-SHA256",
-        "keyId": "ecl-additions"
-      }
-    },
-    {
       "version": "0.2.0",
-      "url": "https://github.com/hellokug2699/Ender-Craft-Launcher/releases/download/additions-ecl.diagnostic-engine-0.2.0/ecl.diagnostic-engine-0.2.0.zip",
-      "size": 57032,
-      "sha256": "53c46fb372fd83e21e419ada7e98ec0094b33a9f65f40f39fe9f0a2d8d5cd776",
-      "publishedAtUtc": "2026-12-28T08:14:02Z",
+      "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.diagnostic-engine-0.2.0/ecl.diagnostic-engine-0.2.0.zip",
+      "size": 57010,
+      "sha256": "772b08473377e4b8598d1d843290ad47efd00ed992e0202778579ec860a6ad38",
+      "publishedAtUtc": "2026-12-30T15:28:46Z",
       "signature": {
         "scheme": "catalog-detached-signature",
         "algorithm": "RSA-PSS-SHA256",
@@ -98,7 +86,7 @@
   ],
   "lifecycleMetadata": {
     "firstRegistered": "2026-11-07",
-    "lastUpdated": "2026-12-28",
+    "lastUpdated": "2026-12-30",
     "deprecation": null,
     "replacement": null
   }

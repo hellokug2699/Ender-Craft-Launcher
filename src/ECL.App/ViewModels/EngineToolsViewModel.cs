@@ -292,7 +292,10 @@ public sealed partial class EngineToolsViewModel : ObservableObject
     };
 }
 
-public sealed record EngineInstanceChoice(string Id, string DisplayName);
+public sealed record EngineInstanceChoice(string Id, string DisplayName)
+{
+    public override string ToString() => DisplayName;
+}
 
 public sealed record EngineResourceRow(InventoryResource Resource)
 {

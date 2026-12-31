@@ -81,6 +81,33 @@ public sealed class GameSessionStore
         File.Move(temporary, path, overwrite: true);
     }
 
+    /// <summary>删除指定会话目录（只允许位于会话根目录内的安全会话 ID）。</summary>
+    public bool Delete(string sessionId)
+    {
+        if (!IsSafeSessionId(sessionId))
+        {
+            return false;
+        }
+
+        var fullRoot = Path.GetFullPath(_root);
+        var directory = Path.GetFullPath(Path.Combine(fullRoot, sessionId));
+        var expectedPrefix = fullRoot.EndsWith(Path.DirectorySeparatorChar)
+            ? fullRoot
+            : fullRoot + Path.DirectorySeparatorChar;
+        if (!directory.StartsWith(expectedPrefix, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        if (!Directory.Exists(directory))
+        {
+            return false;
+        }
+
+        Directory.Delete(directory, recursive: true);
+        return true;
+    }
+
     public static string CreateSessionId() =>
         $"{DateTimeOffset.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid().ToString("N")[..6]}";
 

@@ -121,6 +121,25 @@ internal sealed class LauncherOptionsProvider : IOptionProvider
             ],
         };
 
+        yield return new OptionDefinition<string>
+        {
+            Key = LauncherKeys.GraphicsBackend,
+            Kind = OptionKind.Select,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.launcher",
+            DisplayNameKey = "option.launcher.graphicsBackend.name",
+            DescriptionKey = "option.launcher.graphicsBackend.desc",
+            Default = LauncherKeys.GraphicsBackends.Auto,
+            Order = 49,
+            Choices =
+            [
+                new OptionChoice(LauncherKeys.GraphicsBackends.Auto, "option.launcher.graphicsBackend.auto"),
+                new OptionChoice(LauncherKeys.GraphicsBackends.Vulkan, "option.launcher.graphicsBackend.vulkan"),
+                new OptionChoice(LauncherKeys.GraphicsBackends.OpenGL, "option.launcher.graphicsBackend.opengl"),
+                new OptionChoice(LauncherKeys.GraphicsBackends.Wpf, "option.launcher.graphicsBackend.wpf"),
+            ],
+        };
+
         // 字体族只允许随包提供且已完成内部家族名/字面验证的资源；当前版本只随包提供
         // HarmonyOS Sans SC（Regular / Medium / Bold），因此选项表只有这一项。
         // 新增字体必须先随包资源与验证一起提交，不能只在这里加一个字符串。
@@ -747,6 +766,21 @@ internal sealed class LauncherOptionsProvider : IOptionProvider
                 new OptionChoice(LauncherKeys.UpdateCheckIntervals.Daily, "option.launcher.updateCheckInterval.daily"),
                 new OptionChoice(LauncherKeys.UpdateCheckIntervals.Weekly, "option.launcher.updateCheckInterval.weekly"),
             ],
+        };
+
+        yield return new OptionDefinition<bool>
+        {
+            Key = LauncherKeys.AutoUpdate,
+            Kind = OptionKind.Boolean,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.launcher",
+            DisplayNameKey = "option.launcher.autoUpdate.name",
+            DescriptionKey = "option.launcher.autoUpdate.desc",
+            Default = false,
+            VisibleWhenKey = LauncherKeys.CheckUpdates,
+            VisibleWhenValue = "true",
+            IsHidden = true,
+            Order = 75,
         };
 
         yield return new OptionDefinition<bool>

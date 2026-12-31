@@ -30,6 +30,9 @@ public interface ICoreAudioPlaybackService : IAdditionAudioPlaybackGateway
     Task<Result<CoreAudioPlaybackSnapshot>> QuickResumeAsync(CancellationToken cancellationToken = default);
 
     Task<Result<CoreAudioPlaybackSnapshot>> QuickStopAsync(CancellationToken cancellationToken = default);
+
+    Task<Result<CoreAudioPlaybackSnapshot>> SetVolumeAsync(double volume, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result<CoreAudioPlaybackSnapshot>.Ok(GetSnapshot()));
 }
 
 /// <summary>
@@ -43,6 +46,7 @@ public sealed class HostManagedAudioPlaybackGateway : ICoreAudioPlaybackService,
     private readonly HostManagedAudioBridgeGateway? _bridge;
     private readonly object _gate = new();
     private MediaPlayer? _player;
+    private DispatcherTimer? _positionTimer;
     private string _state = "stopped";
     private string? _trackPath;
     private string? _trackTitle;
@@ -90,6 +94,12 @@ public sealed class HostManagedAudioPlaybackGateway : ICoreAudioPlaybackService,
     public async Task<Result<CoreAudioPlaybackSnapshot>> QuickStopAsync(CancellationToken cancellationToken = default)
     {
         var result = await ExecuteInternalAsync("stop", null, null, null, null, cancellationToken).ConfigureAwait(false);
+        return result.IsSuccess ? Result<CoreAudioPlaybackSnapshot>.Ok(GetSnapshot()) : Result<CoreAudioPlaybackSnapshot>.Fail(result.Error!);
+    }
+
+    public async Task<Result<CoreAudioPlaybackSnapshot>> SetVolumeAsync(double volume, CancellationToken cancellationToken = default)
+    {
+        var result = await ExecuteInternalAsync("volume", null, volume, null, null, cancellationToken).ConfigureAwait(false);
         return result.IsSuccess ? Result<CoreAudioPlaybackSnapshot>.Ok(GetSnapshot()) : Result<CoreAudioPlaybackSnapshot>.Fail(result.Error!);
     }
 
@@ -171,6 +181,7 @@ public sealed class HostManagedAudioPlaybackGateway : ICoreAudioPlaybackService,
                     }
 
                     _player!.Play();
+                    StartPositionTimer();
                 }, cancellationToken).ConfigureAwait(false);
 
                 lock (_gate)
@@ -183,7 +194,11 @@ public sealed class HostManagedAudioPlaybackGateway : ICoreAudioPlaybackService,
                 return Result<string>.Ok(Serialize(GetSnapshot()));
 
             case "pause":
-                await InvokeOnDispatcherAsync(() => _player?.Pause(), cancellationToken).ConfigureAwait(false);
+                await InvokeOnDispatcherAsync(() =>
+                {
+                    _player?.Pause();
+                    StopPositionTimer();
+                }, cancellationToken).ConfigureAwait(false);
                 lock (_gate)
                 {
                     if (_state == "playing")
@@ -197,7 +212,11 @@ public sealed class HostManagedAudioPlaybackGateway : ICoreAudioPlaybackService,
                 return Result<string>.Ok(Serialize(GetSnapshot()));
 
             case "stop":
-                await InvokeOnDispatcherAsync(() => _player?.Stop(), cancellationToken).ConfigureAwait(false);
+                await InvokeOnDispatcherAsync(() =>
+                {
+                    _player?.Stop();
+                    StopPositionTimer();
+                }, cancellationToken).ConfigureAwait(false);
                 lock (_gate)
                 {
                     _state = "stopped";
@@ -269,6 +288,7 @@ public sealed class HostManagedAudioPlaybackGateway : ICoreAudioPlaybackService,
         _player = new MediaPlayer();
         _player.MediaEnded += (_, _) =>
         {
+            StopPositionTimer();
             lock (_gate)
             {
                 _state = "stopped";
@@ -277,6 +297,59 @@ public sealed class HostManagedAudioPlaybackGateway : ICoreAudioPlaybackService,
 
             NotifyAndSyncBridgeAsync(1.0);
         };
+    }
+
+    private void StartPositionTimer()
+    {
+        if (_positionTimer is null)
+        {
+            _positionTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background, (_, _) => PollPlayerPosition(), _dispatcher);
+        }
+
+        if (!_positionTimer.IsEnabled)
+        {
+            _positionTimer.Start();
+        }
+    }
+
+    private void StopPositionTimer() => _positionTimer?.Stop();
+
+    private void PollPlayerPosition()
+    {
+        if (_player is null)
+        {
+            return;
+        }
+
+        var posMs = (long)Math.Max(0, _player.Position.TotalMilliseconds);
+        long? naturalMs = _player.NaturalDuration.HasTimeSpan
+            ? (long)Math.Max(0, _player.NaturalDuration.TimeSpan.TotalMilliseconds)
+            : null;
+        var changed = false;
+        lock (_gate)
+        {
+            if (_state != "playing")
+            {
+                return;
+            }
+
+            if (Math.Abs(_positionMs - posMs) >= 250)
+            {
+                _positionMs = posMs;
+                changed = true;
+            }
+
+            if (naturalMs is > 0 && _durationMs != naturalMs.Value)
+            {
+                _durationMs = naturalMs.Value;
+                changed = true;
+            }
+        }
+
+        if (changed)
+        {
+            RaiseStateChanged();
+        }
     }
 
     private async Task InvokeOnDispatcherAsync(Action action, CancellationToken cancellationToken)
@@ -391,6 +464,8 @@ public sealed class HostManagedAudioPlaybackGateway : ICoreAudioPlaybackService,
             {
                 _dispatcher.Invoke(() =>
                 {
+                    StopPositionTimer();
+                    _positionTimer = null;
                     _player?.Stop();
                     _player?.Close();
                     _player = null;

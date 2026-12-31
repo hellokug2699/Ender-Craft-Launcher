@@ -244,10 +244,16 @@
                                        Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                        FontSize="12"
                                        VerticalAlignment="Center" />
+                            <Button Content="{loc:Loc Key=logs.clearHistory}"
+                                    Command="{Binding ClearFinishedSessionsCommand}"
+                                    IsEnabled="{Binding HasDeletableSessions}"
+                                    Style="{StaticResource ToolbarButton}"
+                                    Margin="8,0,0,0"
+                                    FontSize="11" />
                             <Button Content="{loc:Loc Key=logs.sessionList.hide}"
                                     Command="{Binding ToggleSessionListCommand}"
                                     Style="{StaticResource ToolbarButton}"
-                                    Margin="8,0,0,0"
+                                    Margin="6,0,0,0"
                                     Visibility="{Binding IsNarrow, Converter={StaticResource BoolToVisibility}}" />
                         </StackPanel>
                     </Grid>
@@ -344,6 +350,10 @@
                                     <MenuItem Header="{loc:Loc Key=logs.export}"
                                               Command="{Binding PlacementTarget.DataContext.ExportSessionCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                               CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                    <Separator Style="{StaticResource MenuSeparator}" />
+                                    <MenuItem Header="{loc:Loc Key=logs.context.deleteSession}"
+                                              Command="{Binding PlacementTarget.DataContext.DeleteSessionCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                              CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
                                 </ContextMenu>
                             </ListBox.ContextMenu>
                         </ListBox>
@@ -405,12 +415,16 @@
                                    Margin="0,2,0,0"
                                    TextWrapping="Wrap" />
                     </StackPanel>
-                    <Button Grid.Column="1"
-                            Content="{loc:Loc Key=logs.sessionList.toggle}"
-                            Command="{Binding ToggleSessionListCommand}"
-                            Style="{StaticResource ReaderToolButton}"
-                            VerticalAlignment="Top"
-                            Margin="8,0,0,0" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Top" Margin="8,0,0,0">
+                        <Button Content="{loc:Loc Key=logs.deleteSession}"
+                                Command="{Binding DeleteSessionCommand}"
+                                IsEnabled="{Binding CanDeleteSelectedSession}"
+                                Style="{StaticResource ReaderToolButton}"
+                                Margin="0,0,6,0" />
+                        <Button Content="{loc:Loc Key=logs.sessionList.toggle}"
+                                Command="{Binding ToggleSessionListCommand}"
+                                Style="{StaticResource ReaderToolButton}" />
+                    </StackPanel>
                 </Grid>
 
                 <!-- 来源选择与阅读器操作同一行。 -->
@@ -502,6 +516,10 @@
                                 Style="{StaticResource ReaderToolButton}"
                                 ToolTip="{loc:Loc Key=logs.selectionHint}"
                                 IsEnabled="{Binding HasSelection}" />
+                        <Button Content="{loc:Loc Key=logs.clearDisplay}"
+                                Command="{Binding ClearDisplayCommand}"
+                                Style="{StaticResource ReaderToolButton}"
+                                IsEnabled="{Binding CanClearDisplay}" />
                         <ToggleButton IsChecked="{Binding IsFilterPanelOpen, Mode=TwoWay}"
                                       Style="{StaticResource ReaderToggleButton}"
                                       ToolTip="{loc:Loc Key=logs.searchAndFilter}"

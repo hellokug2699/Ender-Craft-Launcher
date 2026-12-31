@@ -7,6 +7,7 @@ using CommunityToolkit.Mvvm.Input;
 using Ecl.App.Dialogs;
 using Ecl.App.Dialogs.ViewModels;
 using Ecl.App.Services;
+using Ecl.App.Services.Downloads;
 using Ecl.Core;
 using Ecl.Core.Localization;
 using Ecl.Core.Storage;
@@ -43,6 +44,8 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
     private readonly IDialogService _dialogs;
     private readonly ILocalizer _localizer;
     private readonly IAppPaths _paths;
+    private readonly IDownloadTaskManager? _downloadTasks;
+    private readonly List<Task> _concurrentDeployTasks = [];
 
     private IReadOnlyList<MinecraftGameVersion> _allVersions = [];
     private Dictionary<string, long?> _fabricApiSizes = new(StringComparer.Ordinal);
@@ -75,7 +78,8 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
         IDialogEngine dialogEngine,
         IDialogService dialogs,
         ILocalizer localizer,
-        IAppPaths paths)
+        IAppPaths paths,
+        IDownloadTaskManager? downloadTasks = null)
     {
         _instances = instances;
         _install = install;
@@ -89,6 +93,7 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
         _dialogs = dialogs;
         _localizer = localizer;
         _paths = paths;
+        _downloadTasks = downloadTasks;
 
         VersionTypes.Add(new GameVersionTypeChoice(
             MinecraftVersionKind.Release,
@@ -1797,7 +1802,344 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private Task StartDownloadAsync() => IsModpackMode ? DeployModpackAsync(retry: false) : DeployAsync(retry: false);
+    private Task StartDownloadAsync()
+    {
+        if (_downloadTasks is not null)
+        {
+            return IsModpackMode ? StartConcurrentModpackDeployAsync() : StartConcurrentNormalDeployAsync();
+        }
+
+        return IsModpackMode ? DeployModpackAsync(retry: false) : DeployAsync(retry: false);
+    }
+
+    /// <summary>等待所有由全局下载任务中心托管的并发实例部署完成（供测试使用）。</summary>
+    public async Task WhenConcurrentDeploymentsSettledAsync()
+    {
+        while (true)
+        {
+            var pending = _concurrentDeployTasks.Where(t => !t.IsCompleted).ToArray();
+            if (pending.Length == 0)
+            {
+                return;
+            }
+
+            await Task.WhenAll(pending).ConfigureAwait(true);
+        }
+    }
+
+    private Task StartConcurrentNormalDeployAsync()
+    {
+        if (!CanStartDownload)
+        {
+            StatusMessage = DescribeConfigurationProblem();
+            return Task.CompletedTask;
+        }
+
+        var loader = SelectedLoader?.Id ?? LoaderKinds.Vanilla;
+        var version = SelectedGameVersion?.Value;
+        if (string.IsNullOrWhiteSpace(version))
+        {
+            StatusMessage = _localizer.Get("instances.version.select");
+            return Task.CompletedTask;
+        }
+
+        if (loader == LoaderKinds.Cleanroom && !SupportsCleanroom(version))
+        {
+            StatusMessage = _localizer.Get("instances.loader.cleanroomOnly");
+            return Task.CompletedTask;
+        }
+
+        string? loaderVersion = loader == LoaderKinds.Vanilla ? null : SelectedLoaderVersion?.Value;
+        if (loader != LoaderKinds.Vanilla && string.IsNullOrWhiteSpace(loaderVersion))
+        {
+            StatusMessage = _localizer.Get("instances.loader.versionRequired");
+            return Task.CompletedTask;
+        }
+
+        string? fabricApiVersion = loader == LoaderKinds.Fabric ? SelectedFabricApiVersion?.Value : null;
+        if (loader == LoaderKinds.Fabric && string.IsNullOrWhiteSpace(fabricApiVersion))
+        {
+            StatusMessage = _localizer.Get("instances.fabricApi.none");
+            return Task.CompletedTask;
+        }
+
+        string? optiFineVersion = loader is LoaderKinds.Forge or LoaderKinds.Cleanroom
+            ? SelectedOptiFineVersion?.Value
+            : null;
+
+        var name = InstanceName.Trim();
+        if (name.Length == 0)
+        {
+            name = version;
+        }
+
+        if (IsNameDuplicate || _downloadTasks!.IsInstanceNameDownloading(name))
+        {
+            IsNameDuplicate = true;
+            StatusMessage = DuplicateNameMessage;
+            return Task.CompletedTask;
+        }
+
+        var loaderDisplay = loader == LoaderKinds.Vanilla
+            ? DescribeLoader(loader)
+            : $"{DescribeLoader(loader)} {loaderVersion}";
+        var gameSize = GameItem.SizeText;
+        var loaderSize = LoaderItem.SizeText;
+        var fabricApiSize = FabricApiItem.SizeText;
+        var optiFineSize = OptiFineItem.SizeText;
+
+        var cts = new CancellationTokenSource();
+        var taskItem = _downloadTasks.RegisterInstanceTask(
+            name,
+            version,
+            loaderDisplay,
+            isModpackMode: false,
+            modpackName: null,
+            modpackVersion: null,
+            cts);
+
+        var detail = taskItem.InstanceDetail!;
+        detail.GameItem.IsIncluded = true;
+        detail.GameItem.VersionText = version;
+        detail.GameItem.SizeText = gameSize;
+        detail.GameItem.MarkQueued();
+
+        if (loader != LoaderKinds.Vanilla)
+        {
+            detail.LoaderItem.IsIncluded = true;
+            detail.LoaderItem.VersionText = loaderDisplay;
+            detail.LoaderItem.SizeText = loaderSize;
+            detail.LoaderItem.MarkQueued();
+        }
+
+        if (!string.IsNullOrWhiteSpace(fabricApiVersion))
+        {
+            detail.FabricApiItem.IsIncluded = true;
+            detail.FabricApiItem.VersionText = fabricApiVersion;
+            detail.FabricApiItem.SizeText = fabricApiSize;
+            detail.FabricApiItem.MarkQueued();
+        }
+
+        if (!string.IsNullOrWhiteSpace(optiFineVersion))
+        {
+            detail.OptiFineItem.IsIncluded = true;
+            detail.OptiFineItem.VersionText = optiFineVersion;
+            detail.OptiFineItem.SizeText = optiFineSize;
+            detail.OptiFineItem.MarkQueued();
+        }
+
+        StatusMessage = _localizer.Get("downloads.tasks.instanceQueued", name);
+        _concurrentDeployTasks.RemoveAll(t => t.IsCompleted);
+        _concurrentDeployTasks.Add(RunConcurrentNormalDeployAsync(
+            detail,
+            name,
+            version,
+            loader,
+            loaderVersion,
+            fabricApiVersion,
+            optiFineVersion,
+            cts));
+        return Task.CompletedTask;
+    }
+
+    private async Task RunConcurrentNormalDeployAsync(
+        InstanceDownloadDetailViewModel detail,
+        string name,
+        string version,
+        string loader,
+        string? loaderVersion,
+        string? fabricApiVersion,
+        string? optiFineVersion,
+        CancellationTokenSource cts)
+    {
+        try
+        {
+            detail.StatusMessage = _localizer.Get("downloads.deploy.creating", name);
+            detail.ProgressText = detail.StatusMessage;
+            detail.OwnerTask.UpdateProgress(0, indeterminate: true, string.Empty, detail.StatusMessage);
+
+            var created = await _instances
+                .CreateAsync(name, version, loader, loaderVersion, fabricApiVersion, optiFineVersion, cts.Token)
+                .ConfigureAwait(true);
+            if (!created.IsSuccess)
+            {
+                detail.MarkFailed(created.Error?.Message ?? _localizer.Get("downloads.deploy.createFailed"));
+                return;
+            }
+
+            var instanceId = created.Value!.Id;
+            await RefreshInstanceNamesAsync().ConfigureAwait(true);
+
+            var progress = new Progress<InstallProgress>(detail.ApplyInstallProgress);
+            var result = await _install.InstallAsync(instanceId, progress, cts.Token).ConfigureAwait(true);
+            if (!result.IsSuccess)
+            {
+                detail.MarkFailed(_localizer.Get("downloads.deploy.failed", DescribeError(result.Error)));
+                return;
+            }
+
+            detail.MarkSucceeded(instanceId, _localizer.Get("downloads.deploy.succeededInstance", name));
+            await NotifyInstanceCreatedAsync(instanceId).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            detail.MarkFailed(_localizer.Get("downloads.tasks.cancelled"), cancelled: true);
+        }
+        catch (Exception exception)
+        {
+            detail.MarkFailed(_localizer.Get("downloads.deploy.failed", exception.Message));
+        }
+        finally
+        {
+            cts.Dispose();
+        }
+    }
+
+    private Task StartConcurrentModpackDeployAsync()
+    {
+        if (_modpackPreparation is not { } preparation)
+        {
+            StatusMessage = _localizer.Get("downloads.deploy.modpack.notPrepared");
+            return Task.CompletedTask;
+        }
+
+        var metadata = preparation.Metadata;
+        var problem = ValidateModpackConfiguration(metadata);
+        if (problem is not null)
+        {
+            StatusMessage = problem;
+            return Task.CompletedTask;
+        }
+
+        if (!CanStartDownload)
+        {
+            StatusMessage = DescribeConfigurationProblem();
+            return Task.CompletedTask;
+        }
+
+        var name = InstanceName.Trim();
+        if (name.Length == 0)
+        {
+            name = ModpackName;
+        }
+
+        if (IsNameDuplicate || _downloadTasks!.IsInstanceNameDownloading(name))
+        {
+            IsNameDuplicate = true;
+            StatusMessage = DuplicateNameMessage;
+            return Task.CompletedTask;
+        }
+
+        var loaderDisplay = string.Equals(metadata.Loader, LoaderKinds.Vanilla, StringComparison.OrdinalIgnoreCase)
+            ? DescribeLoader(metadata.Loader)
+            : string.IsNullOrWhiteSpace(metadata.LoaderVersion)
+                ? DescribeLoader(metadata.Loader)
+                : $"{DescribeLoader(metadata.Loader)} {metadata.LoaderVersion}";
+
+        var cts = new CancellationTokenSource();
+        var taskItem = _downloadTasks.RegisterInstanceTask(
+            name,
+            metadata.GameVersion!,
+            loaderDisplay,
+            isModpackMode: true,
+            modpackName: ModpackName,
+            modpackVersion: ModpackVersion,
+            cts);
+
+        var detail = taskItem.InstanceDetail!;
+        detail.ModpackItem.IsIncluded = true;
+        detail.ModpackItem.VersionText = ModpackVersion;
+        detail.ModpackItem.SizeText = ModpackArchiveSize;
+        detail.ModpackItem.MarkQueued();
+
+        detail.GameItem.IsIncluded = true;
+        detail.GameItem.VersionText = metadata.GameVersion!;
+        detail.GameItem.SizeText = FormatDownloadSize(_gameDownloadSize);
+        detail.GameItem.MarkQueued();
+
+        if (!string.Equals(metadata.Loader, LoaderKinds.Vanilla, StringComparison.OrdinalIgnoreCase))
+        {
+            detail.LoaderItem.IsIncluded = true;
+            detail.LoaderItem.VersionText = loaderDisplay;
+            detail.LoaderItem.SizeText = FormatDownloadSize(_loaderDownloadSize);
+            detail.LoaderItem.MarkQueued();
+        }
+
+        StatusMessage = _localizer.Get("downloads.tasks.instanceQueued", name);
+        _concurrentDeployTasks.RemoveAll(t => t.IsCompleted);
+        _concurrentDeployTasks.Add(RunConcurrentModpackDeployAsync(detail, name, preparation, cts));
+        return Task.CompletedTask;
+    }
+
+    private async Task RunConcurrentModpackDeployAsync(
+        InstanceDownloadDetailViewModel detail,
+        string name,
+        ModpackPreparation preparation,
+        CancellationTokenSource cts)
+    {
+        try
+        {
+            var metadata = preparation.Metadata;
+            detail.StatusMessage = _localizer.Get("downloads.deploy.modpack.importing", name);
+            detail.ProgressText = detail.StatusMessage;
+            detail.OwnerTask.UpdateProgress(0, indeterminate: true, string.Empty, detail.StatusMessage);
+
+            var request = new ModpackDeploymentRequest(
+                name,
+                preparation.ArchivePath,
+                metadata.GameVersion!,
+                metadata.Loader,
+                metadata.LoaderVersion);
+            var importProgress = new Progress<ContentProgress>(detail.ApplyModpackProgress);
+            var imported = await _contentInstall
+                .DeployModpackAsync(request, importProgress, cts.Token)
+                .ConfigureAwait(true);
+            if (!imported.IsSuccess)
+            {
+                detail.MarkFailed(_localizer.Get("downloads.deploy.modpack.importFailed", DescribeError(imported.Error)));
+                return;
+            }
+
+            var instanceId = imported.Value!.InstanceId;
+            if (string.IsNullOrWhiteSpace(instanceId))
+            {
+                detail.MarkFailed(_localizer.Get("downloads.deploy.modpack.importFailed", string.Empty));
+                return;
+            }
+
+            detail.ModpackItem.MarkCompleted();
+            await RefreshInstanceNamesAsync().ConfigureAwait(true);
+
+            var installProgress = new Progress<InstallProgress>(update =>
+            {
+                detail.ApplyInstallProgress(update);
+                // 整合包导入占前半段，游戏与加载器安装映射至 50%–100%。
+                var scaled = 50.0 + (detail.ProgressValue * 0.5);
+                detail.OwnerTask.UpdateProgress(scaled, detail.ProgressIndeterminate, $"{scaled:F0}%", detail.ProgressText);
+            });
+            var installed = await _install.InstallAsync(instanceId, installProgress, cts.Token).ConfigureAwait(true);
+            if (!installed.IsSuccess)
+            {
+                detail.MarkFailed(_localizer.Get("downloads.deploy.failed", DescribeError(installed.Error)));
+                return;
+            }
+
+            detail.MarkSucceeded(instanceId, _localizer.Get("downloads.deploy.modpack.succeededInstance", name));
+            await NotifyInstanceCreatedAsync(instanceId).ConfigureAwait(true);
+        }
+        catch (OperationCanceledException)
+        {
+            detail.MarkFailed(_localizer.Get("downloads.tasks.cancelled"), cancelled: true);
+        }
+        catch (Exception exception)
+        {
+            detail.MarkFailed(_localizer.Get("downloads.deploy.modpack.importFailed", exception.Message));
+        }
+        finally
+        {
+            cts.Dispose();
+        }
+    }
 
     [RelayCommand]
     private Task RetryAsync()

@@ -46,10 +46,10 @@
   "releaseAssets": [
     {
       "version": "0.1.0",
-      "url": "https://github.com/hellokug2699/Ender-Craft-Launcher/releases/download/additions-ecl.vanilla-toolkit-0.1.0/ecl.vanilla-toolkit-0.1.0.zip",
-      "size": 23571,
-      "sha256": "ead942f4810a91d677e86f42d4c9ffd9401525c72bc8f62ea9b2bbdafb72577e",
-      "publishedAtUtc": "2026-12-26T14:09:48Z",
+      "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.vanilla-toolkit-0.1.0/ecl.vanilla-toolkit-0.1.0.zip",
+      "size": 37223,
+      "sha256": "982208fbe44932fcf51725a8a05edffbbb8916df04a925e409ee75b28ece0ca2",
+      "publishedAtUtc": "2026-12-30T15:28:46Z",
       "signature": {
         "scheme": "catalog-detached-signature",
         "algorithm": "RSA-PSS-SHA256",
@@ -68,7 +68,7 @@
   ],
   "lifecycleMetadata": {
     "firstRegistered": "2026-11-07",
-    "lastUpdated": "2026-12-26",
+    "lastUpdated": "2026-12-30",
     "deprecation": null,
     "replacement": null
   }

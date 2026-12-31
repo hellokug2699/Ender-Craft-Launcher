@@ -23,7 +23,7 @@ namespace Ecl.App.ViewModels;
 /// 或实例文件正文，只提交会话/来源标识或相对路径，由隔离模块在获得对应能力授权后经受控 API 自行读取。
 /// 日志来源支持 ECL 会话日志（默认优先，展示隔离方式与归属置信度）与兼容的实例文件模式。
 /// </summary>
-public sealed partial class DiagnosticEnginePageViewModel : ObservableObject
+public sealed partial class DiagnosticEnginePageViewModel : ObservableObject, IInstanceScopedToolPage
 {
     public static readonly AdditionId EngineAdditionId = AdditionId.Parse("ecl.diagnostic-engine");
     public static readonly AdditionId KnowledgeBaseAdditionId = AdditionId.Parse("ecl.diagnostic-knowledge-base");
@@ -241,6 +241,21 @@ public sealed partial class DiagnosticEnginePageViewModel : ObservableObject
             ? _localizer.Get("settings.noInstances")
             : _localizer.Get("additions.diagnostic.status.ready");
         RaiseSourceFlags();
+    }
+
+    public void FocusInstance(string instanceId)
+    {
+        if (string.IsNullOrWhiteSpace(instanceId))
+        {
+            return;
+        }
+
+        _pendingInstanceId = instanceId;
+        var existing = Instances.FirstOrDefault(item => string.Equals(item.Id, instanceId, StringComparison.Ordinal));
+        if (existing is not null)
+        {
+            SelectedInstance = existing;
+        }
     }
 
     /// <summary>

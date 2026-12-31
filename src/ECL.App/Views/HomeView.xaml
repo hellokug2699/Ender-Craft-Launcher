@@ -398,6 +398,182 @@
                 </Grid>
             </Border>
         </DataTemplate>
+
+        <!-- 扩展直达卡片：性能分析与监控 -->
+        <DataTemplate x:Key="HomeProfilerCardTemplate">
+            <Border Style="{StaticResource Card}" Padding="16">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{loc:Loc Key=home.extensions.profiler.title}"
+                                   FontSize="15"
+                                   Style="{StaticResource EmphasisText}" />
+                        <Border Grid.Column="1" Style="{StaticResource Badge}" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding HomeProfilerBadgeText}"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource MdPrimaryBrush}" />
+                        </Border>
+                    </Grid>
+                    <TextBlock Grid.Row="1"
+                               Text="{Binding HomeProfilerDetailText}"
+                               FontSize="12"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                               TextWrapping="Wrap"
+                               Margin="0,8,0,0" />
+                    <WrapPanel Grid.Row="2" Margin="0,12,0,0">
+                        <Button Content="{loc:Loc Key=home.extensions.profiler.openProfiler}"
+                                Command="{Binding OpenHomeToolCommand}"
+                                CommandParameter="performance-profiler-addition"
+                                Style="{StaticResource TonalButton}"
+                                Padding="12,5"
+                                MinHeight="30"
+                                FontSize="12"
+                                Margin="0,0,8,0" />
+                        <Button Content="{loc:Loc Key=home.extensions.profiler.openMonitor}"
+                                Command="{Binding OpenHomeToolCommand}"
+                                CommandParameter="performance-monitor-addition"
+                                Style="{StaticResource GhostButton}"
+                                Padding="12,5"
+                                MinHeight="30"
+                                FontSize="12" />
+                    </WrapPanel>
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <!-- 扩展直达卡片：音乐播放器 -->
+        <DataTemplate x:Key="HomeMusicCardTemplate">
+            <Border Style="{StaticResource Card}" Padding="16">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{loc:Loc Key=home.extensions.music.title}"
+                                   FontSize="15"
+                                   Style="{StaticResource EmphasisText}" />
+                        <Border Grid.Column="1" Style="{StaticResource Badge}" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding HomeMusicInstalledBadgeText}"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource MdPrimaryBrush}" />
+                        </Border>
+                    </Grid>
+                    <StackPanel Grid.Row="1" Margin="0,8,0,0">
+                        <TextBlock Text="{Binding HomeMusicTitle}"
+                                   FontSize="13"
+                                   Style="{StaticResource EmphasisText}"
+                                   TextTrimming="CharacterEllipsis" />
+                        <TextBlock Text="{Binding HomeMusicStateText}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                   TextWrapping="Wrap"
+                                   Margin="0,4,0,0" />
+                    </StackPanel>
+                    <WrapPanel Grid.Row="2" Margin="0,12,0,0">
+                        <Button Content="{Binding HomeMusicToggleText}"
+                                Command="{Binding ToggleHomeMusicCommand}"
+                                Style="{StaticResource TonalButton}"
+                                Padding="12,5"
+                                MinHeight="30"
+                                FontSize="12"
+                                Margin="0,0,8,0" />
+                        <Button Content="{loc:Loc Key=home.extensions.music.openPlayer}"
+                                Command="{Binding OpenHomeToolCommand}"
+                                CommandParameter="music-player"
+                                Style="{StaticResource GhostButton}"
+                                Padding="12,5"
+                                MinHeight="30"
+                                FontSize="12" />
+                    </WrapPanel>
+                </Grid>
+            </Border>
+        </DataTemplate>
+
+        <!-- 扩展直达卡片：常用实例工具 -->
+        <DataTemplate x:Key="HomeToolsCardTemplate">
+            <Border Style="{StaticResource Card}" Padding="16">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <TextBlock Text="{loc:Loc Key=home.extensions.tools.title}"
+                               FontSize="15"
+                               Style="{StaticResource EmphasisText}" />
+                    <TextBlock Grid.Row="1"
+                               Text="{loc:Loc Key=home.extensions.tools.desc}"
+                               FontSize="12"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                               TextWrapping="Wrap"
+                               Margin="0,6,0,0" />
+                    <WrapPanel Grid.Row="2" Margin="0,10,0,0">
+                        <Button Content="{loc:Loc Key=instance.extensions.recipeExplorer}"
+                                Command="{Binding OpenHomeToolCommand}"
+                                CommandParameter="recipe-explorer"
+                                Style="{StaticResource GhostButton}"
+                                Padding="10,4"
+                                MinHeight="28"
+                                FontSize="11"
+                                Margin="0,0,6,6" />
+                        <Button Content="{loc:Loc Key=instance.extensions.nbt}"
+                                Command="{Binding OpenHomeToolCommand}"
+                                CommandParameter="nbt-explorer-addition"
+                                Style="{StaticResource GhostButton}"
+                                Padding="10,4"
+                                MinHeight="28"
+                                FontSize="11"
+                                Margin="0,0,6,6" />
+                        <Button Content="{loc:Loc Key=instance.extensions.worldRegion}"
+                                Command="{Binding OpenHomeToolCommand}"
+                                CommandParameter="world-region-selector"
+                                Style="{StaticResource GhostButton}"
+                                Padding="10,4"
+                                MinHeight="28"
+                                FontSize="11"
+                                Margin="0,0,6,6" />
+                        <Button Content="{loc:Loc Key=instance.extensions.diagnostics}"
+                                Command="{Binding OpenHomeToolCommand}"
+                                CommandParameter="diagnostic-engine-addition"
+                                Style="{StaticResource GhostButton}"
+                                Padding="10,4"
+                                MinHeight="28"
+                                FontSize="11"
+                                Margin="0,0,6,6" />
+                        <Button Content="{loc:Loc Key=instance.extensions.shaderStudio}"
+                                Command="{Binding OpenHomeToolCommand}"
+                                CommandParameter="shader-studio"
+                                Style="{StaticResource GhostButton}"
+                                Padding="10,4"
+                                MinHeight="28"
+                                FontSize="11"
+                                Margin="0,0,6,6" />
+                        <Button Content="{loc:Loc Key=home.extensions.tools.allTools}"
+                                Command="{Binding OpenHomeToolCommand}"
+                                CommandParameter="tools"
+                                Style="{StaticResource TonalButton}"
+                                Padding="10,4"
+                                MinHeight="28"
+                                FontSize="11"
+                                Margin="0,0,0,6" />
+                    </WrapPanel>
+                </Grid>
+            </Border>
+        </DataTemplate>
     </UserControl.Resources>
 
     <!-- 主页只有一个滚动容器；页面外边距由 PageHost 提供。 -->
@@ -1017,6 +1193,52 @@
                 <ContentControl Grid.Row="2" Content="{Binding}" ContentTemplate="{StaticResource EntryCardsCompactTemplate}" />
                 <ContentControl Grid.Row="4" Content="{Binding}" ContentTemplate="{StaticResource MultiplayerCardTemplate}" />
             </Grid>
+
+            <!-- ==================== 4. 主页扩展工作台（性能分析 / 音乐播放 / 常用实例工具） ==================== -->
+            <TextBlock Text="{loc:Loc Key=home.extensions.section}"
+                       Style="{StaticResource SectionText}"
+                       Margin="0,18,0,8" />
+
+            <!-- 宽布局：三张扩展卡片并排 -->
+            <Grid Margin="0,0,0,6">
+                <Grid.Style>
+                    <Style TargetType="Grid">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsCompactLayout}" Value="False">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Grid.Style>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="12" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource HomeProfilerCardTemplate}" />
+                <ContentControl Grid.Column="2" Content="{Binding}" ContentTemplate="{StaticResource HomeMusicCardTemplate}" />
+                <ContentControl Grid.Column="4" Content="{Binding}" ContentTemplate="{StaticResource HomeToolsCardTemplate}" />
+            </Grid>
+
+            <!-- 紧凑布局：三张扩展卡片纵向排列 -->
+            <StackPanel Margin="0,0,0,6">
+                <StackPanel.Style>
+                    <Style TargetType="StackPanel">
+                        <Setter Property="Visibility" Value="Collapsed" />
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsCompactLayout}" Value="True">
+                                <Setter Property="Visibility" Value="Visible" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </StackPanel.Style>
+                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource HomeProfilerCardTemplate}" Margin="0,0,0,10" />
+                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource HomeMusicCardTemplate}" Margin="0,0,0,10" />
+                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource HomeToolsCardTemplate}" />
+            </StackPanel>
         </StackPanel>
     </ScrollViewer>
 </UserControl>

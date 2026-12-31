@@ -31,9 +31,14 @@ public sealed partial class HomeViewModel : ObservableObject
 {
     /// <summary>主页 Multiplayer 区域只服务这一个 Addition（home.md §5.3）。</summary>
     public const string MultiplayerAdditionId = "ecl.multiplayer";
+    public const string MusicPlayerAdditionId = "ecl.music-player";
+    public const string PerformanceProfilerAdditionId = "ecl.performance-profiler";
+    public const string PerformanceMonitorAdditionId = "ecl.performance-monitor";
 
     private readonly IAdditionsService _additions;
+    private readonly ICoreAudioPlaybackService? _audioPlayback;
     private readonly ILocalizer _localizer;
+    private readonly Dispatcher _dispatcher;
     private readonly IDialogEngine _dialogEngine;
     private AccountItemViewModel? _observedAccount;
 
@@ -47,7 +52,8 @@ public sealed partial class HomeViewModel : ObservableObject
         ILocalizer localizer,
         ISettingsService settings,
         Dispatcher dispatcher,
-        IDialogEngine dialogEngine)
+        IDialogEngine dialogEngine,
+        ICoreAudioPlaybackService? audioPlayback = null)
     {
         ArgumentNullException.ThrowIfNull(launcher);
         ArgumentNullException.ThrowIfNull(additions);
@@ -58,7 +64,9 @@ public sealed partial class HomeViewModel : ObservableObject
 
         Launcher = launcher;
         _additions = additions;
+        _audioPlayback = audioPlayback;
         _localizer = localizer;
+        _dispatcher = dispatcher;
         _dialogEngine = dialogEngine;
 
         Launch = new HomeLaunchCardViewModel(
@@ -77,8 +85,14 @@ public sealed partial class HomeViewModel : ObservableObject
         Launcher.PropertyChanged += OnLauncherPropertyChanged;
         Launcher.Accounts.CollectionChanged += (_, _) => RaiseAccountStateChanged();
         ObserveSelectedAccount(Launcher.SelectedAccount);
+        _additions.StateChanged += OnAdditionsStateChanged;
+        if (_audioPlayback is not null)
+        {
+            _audioPlayback.StateChanged += OnAudioStateChanged;
+        }
 
         RefreshMultiplayerState();
+        RefreshExtensionHighlights();
     }
 
     /// <summary>共享的实例与账户状态（主页与实例页使用同一份来源，不复制第二套）。</summary>
@@ -98,6 +112,27 @@ public sealed partial class HomeViewModel : ObservableObject
 
     /// <summary>打开设置中心的扩展管理页（Multiplayer 卡片的管理入口）。</summary>
     public Action? OpenAdditionsManagement { get; set; }
+
+    /// <summary>打开工具中心指定扩展，并携带当前选中实例的 ID（若存在）。</summary>
+    public Action<string, string?>? OpenToolForInstance { get; set; }
+
+    [ObservableProperty]
+    private string _homeProfilerBadgeText = string.Empty;
+
+    [ObservableProperty]
+    private string _homeProfilerDetailText = string.Empty;
+
+    [ObservableProperty]
+    private string _homeMusicTitle = string.Empty;
+
+    [ObservableProperty]
+    private string _homeMusicStateText = string.Empty;
+
+    [ObservableProperty]
+    private string _homeMusicToggleText = string.Empty;
+
+    [ObservableProperty]
+    private string _homeMusicInstalledBadgeText = string.Empty;
 
     /// <summary>
     /// 窄窗口（例如 1080×720 且侧栏与 Inspector 同时展开）下的紧凑布局：
@@ -157,6 +192,7 @@ public sealed partial class HomeViewModel : ObservableObject
         Switcher.Load();
         Launch.Bind(Launcher.SelectedInstance);
         RefreshMultiplayerState();
+        RefreshExtensionHighlights();
         RaiseAccountStateChanged();
         await Task.CompletedTask;
     }
@@ -167,6 +203,7 @@ public sealed partial class HomeViewModel : ObservableObject
         Switcher.Load();
         Launch.Activate();
         RefreshMultiplayerState();
+        RefreshExtensionHighlights();
         RaiseAccountStateChanged();
     }
 
@@ -176,6 +213,7 @@ public sealed partial class HomeViewModel : ObservableObject
         await Switcher.RefreshAsync(cancellationToken).ConfigureAwait(true);
         Launch.Activate();
         RefreshMultiplayerState();
+        RefreshExtensionHighlights();
         RaiseAccountStateChanged();
     }
 
@@ -234,6 +272,159 @@ public sealed partial class HomeViewModel : ObservableObject
         {
             OpenAdditionsManagement?.Invoke();
         }
+    }
+
+    [RelayCommand]
+    private void OpenHomeTool(string? toolKey)
+    {
+        if (string.IsNullOrWhiteSpace(toolKey))
+        {
+            return;
+        }
+
+        if (string.Equals(toolKey, "tools", StringComparison.Ordinal))
+        {
+            Navigate?.Invoke("tools");
+            return;
+        }
+
+        OpenToolForInstance?.Invoke(toolKey, Launcher.SelectedInstance?.Model.Id);
+    }
+
+    [RelayCommand]
+    private async Task ToggleHomeMusicAsync()
+    {
+        if (_audioPlayback is null)
+        {
+            OpenToolForInstance?.Invoke("music-player", Launcher.SelectedInstance?.Model.Id);
+            return;
+        }
+
+        var snapshot = _audioPlayback.GetSnapshot();
+        if (string.Equals(snapshot.State, "playing", StringComparison.OrdinalIgnoreCase))
+        {
+            var paused = await _audioPlayback.QuickPauseAsync().ConfigureAwait(true);
+            if (paused.IsSuccess)
+            {
+                ApplyAudioSnapshot(paused.Value!);
+            }
+
+            return;
+        }
+
+        if (snapshot.HasTrack)
+        {
+            var resumed = await _audioPlayback.QuickResumeAsync().ConfigureAwait(true);
+            if (resumed.IsSuccess)
+            {
+                ApplyAudioSnapshot(resumed.Value!);
+            }
+
+            return;
+        }
+
+        OpenToolForInstance?.Invoke("music-player", Launcher.SelectedInstance?.Model.Id);
+    }
+
+    private void OnAdditionsStateChanged(object? sender, EventArgs e)
+    {
+        if (_dispatcher.CheckAccess())
+        {
+            RefreshMultiplayerState();
+            RefreshExtensionHighlights();
+        }
+        else
+        {
+            _dispatcher.BeginInvoke(() =>
+            {
+                RefreshMultiplayerState();
+                RefreshExtensionHighlights();
+            });
+        }
+    }
+
+    private void OnAudioStateChanged(object? sender, CoreAudioPlaybackSnapshot snapshot)
+    {
+        if (_dispatcher.CheckAccess())
+        {
+            ApplyAudioSnapshot(snapshot);
+        }
+        else
+        {
+            _dispatcher.BeginInvoke(() => ApplyAudioSnapshot(snapshot));
+        }
+    }
+
+    private void RefreshExtensionHighlights()
+    {
+        var profilerReady = false;
+        var monitorReady = false;
+        var musicReady = false;
+        try
+        {
+            var load = _additions.LoadState();
+            if (!load.IsCorrupt)
+            {
+                foreach (var item in load.Document.Additions)
+                {
+                    if (!item.Enabled)
+                    {
+                        continue;
+                    }
+
+                    if (string.Equals(item.Id.Value, PerformanceProfilerAdditionId, StringComparison.Ordinal))
+                    {
+                        profilerReady = true;
+                    }
+                    else if (string.Equals(item.Id.Value, PerformanceMonitorAdditionId, StringComparison.Ordinal))
+                    {
+                        monitorReady = true;
+                    }
+                    else if (string.Equals(item.Id.Value, MusicPlayerAdditionId, StringComparison.Ordinal))
+                    {
+                        musicReady = true;
+                    }
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // 状态读取异常时保持安全默认展示。
+        }
+
+        HomeProfilerBadgeText = profilerReady || monitorReady
+            ? _localizer.Get("home.extensions.status.ready")
+            : _localizer.Get("home.extensions.status.notInstalled");
+        HomeProfilerDetailText = profilerReady && monitorReady
+            ? _localizer.Get("home.extensions.profiler.bothReady")
+            : profilerReady || monitorReady
+                ? _localizer.Get("home.extensions.profiler.partialReady")
+                : _localizer.Get("home.extensions.profiler.desc");
+
+        HomeMusicInstalledBadgeText = musicReady
+            ? _localizer.Get("home.extensions.status.ready")
+            : _localizer.Get("home.extensions.status.notInstalled");
+
+        ApplyAudioSnapshot(_audioPlayback?.GetSnapshot() ?? new CoreAudioPlaybackSnapshot("stopped", null, 0.8, 0, 0, false));
+    }
+
+    private void ApplyAudioSnapshot(CoreAudioPlaybackSnapshot snapshot)
+    {
+        var playing = string.Equals(snapshot.State, "playing", StringComparison.OrdinalIgnoreCase);
+        var paused = string.Equals(snapshot.State, "paused", StringComparison.OrdinalIgnoreCase);
+        HomeMusicTitle = string.IsNullOrWhiteSpace(snapshot.TrackTitle)
+            ? _localizer.Get("music.cloud.idleTitle")
+            : snapshot.TrackTitle.Trim();
+        HomeMusicStateText = playing
+            ? _localizer.Get("music.cloud.state.playing")
+            : paused
+                ? _localizer.Get("music.cloud.state.paused")
+                : _localizer.Get("home.extensions.music.desc");
+        HomeMusicToggleText = playing
+            ? _localizer.Get("music.cloud.pause")
+            : snapshot.HasTrack
+                ? _localizer.Get("music.cloud.play")
+                : _localizer.Get("home.extensions.music.openPlayer");
     }
 
     private void OnLauncherPropertyChanged(object? sender, PropertyChangedEventArgs e)

@@ -6,6 +6,7 @@
              xmlns:svm="clr-namespace:Ecl.App.ViewModels.Settings"
              xmlns:wsvm="clr-namespace:Ecl.App.Workspace.ViewModels"
              xmlns:secvm="clr-namespace:Ecl.App.ViewModels.Security"
+             xmlns:dl="clr-namespace:Ecl.App.Services.Downloads"
              xmlns:dialogs="clr-namespace:Ecl.App.Dialogs.ViewModels"
              xmlns:dviews="clr-namespace:Ecl.App.Dialogs.Views"
              xmlns:lvm="clr-namespace:Ecl.App.Shell.Lifecycle"
@@ -49,6 +50,9 @@
             </DataTemplate>
             <DataTemplate DataType="{x:Type vm:InstanceVersionPageViewModel}">
                 <views:InstanceVersionPageView />
+            </DataTemplate>
+            <DataTemplate DataType="{x:Type dl:InstanceDownloadDetailViewModel}">
+                <views:InstanceDownloadDetailView />
             </DataTemplate>
             <DataTemplate DataType="{x:Type vm:ContentDiscoveryViewModel}">
                 <views:ContentDiscoveryView />

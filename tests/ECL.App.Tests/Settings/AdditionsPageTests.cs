@@ -251,6 +251,25 @@ public sealed class AdditionsPageTests
     }
 
     [Fact]
+    public async Task OfficialAdditionsCatalogDefaultsToDedicatedAdditionsRepoAndSupportsUpdateAll()
+    {
+        Assert.Contains("Ender-Craft-Launcher-Additions", AdditionCatalogDefaults.OfficialCatalogUrl, StringComparison.Ordinal);
+        Assert.Contains("Ender-Craft-Launcher-Additions", AdditionCatalogDefaults.OfficialReleaseDownloadBaseUrl, StringComparison.Ordinal);
+
+        var host = new PageHost();
+        host.Service.Installed.Add(Installed("ecl.alpha", version: "1.0.0"));
+        host.Service.Catalog = Snapshot(Entry("ecl.alpha", name: "Alpha", version: "1.2.0"));
+        host.Page.Activate();
+
+        await host.Page.CheckCatalogCommand.ExecuteAsync(null);
+        Assert.True(host.Page.HasUpdatableAdditions);
+
+        await host.Page.PlanUpdateAllCommand.ExecuteAsync(null);
+        Assert.True(host.Page.HasPlan);
+        Assert.Contains("Alpha", host.Page.Plan!.Items[0].Title, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task CachedCatalogIsMarkedAsPossiblyOutdated()
     {
         var host = new PageHost();

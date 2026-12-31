@@ -5,8 +5,8 @@
   "type": "Feature",
   "category": "Productivity & Organization",
   "summary": "不限定用途的通用玩家工作空间，提供表格、目标与任务、项目资料组织及通用数据导入导出能力。",
-  "registryStatus": "In Development",
-  "currentVersion": null,
+  "registryStatus": "Available",
+  "currentVersion": "0.1.0",
   "coreApiCompatibility": {
     "status": "defined",
     "minimum": "1.0.0",
@@ -49,7 +49,20 @@
     ]
   },
   "dataSchema": null,
-  "releaseAssets": [],
+  "releaseAssets": [
+    {
+      "version": "0.1.0",
+      "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.player-workspace-0.1.0/ecl.player-workspace-0.1.0.zip",
+      "size": 41418,
+      "sha256": "34ff2efef03c21d7d1c42513f92a876cf46fa861d05f72824e75a932774020a7",
+      "publishedAtUtc": "2026-12-30T15:28:46Z",
+      "signature": {
+        "scheme": "catalog-detached-signature",
+        "algorithm": "RSA-PSS-SHA256",
+        "keyId": "ecl-additions"
+      }
+    }
+  ],
   "licenseDataSources": {
     "status": "reviewed",
     "codeLicense": "GPL-3.0-only",

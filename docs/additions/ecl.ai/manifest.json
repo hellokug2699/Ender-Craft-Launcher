@@ -5,8 +5,8 @@
   "type": "Feature",
   "category": "AI & Assistance",
   "summary": "统一 AI 功能扩展，提供通用 Chat、Minecraft Knowledge 和 Diagnostic 三种工作模式，支持可替换推理后端与受控联网搜索。",
-  "registryStatus": "In Development",
-  "currentVersion": null,
+  "registryStatus": "Available",
+  "currentVersion": "0.1.0",
   "coreApiCompatibility": {
     "status": "defined",
     "minimum": "1.0.0",
@@ -86,7 +86,20 @@
     ]
   },
   "dataSchema": null,
-  "releaseAssets": [],
+  "releaseAssets": [
+    {
+      "version": "0.1.0",
+      "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.ai-0.1.0/ecl.ai-0.1.0.zip",
+      "size": 34621,
+      "sha256": "c3b7369bc5d7681e33b8b550c6538cf46a22dc7e9f5a120a23095a05df09d096",
+      "publishedAtUtc": "2026-12-30T15:28:46Z",
+      "signature": {
+        "scheme": "catalog-detached-signature",
+        "algorithm": "RSA-PSS-SHA256",
+        "keyId": "ecl-additions"
+      }
+    }
+  ],
   "licenseDataSources": {
     "status": "reviewed",
     "codeLicense": "GPL-3.0-only",

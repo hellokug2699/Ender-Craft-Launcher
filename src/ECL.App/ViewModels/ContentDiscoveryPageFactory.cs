@@ -2,6 +2,7 @@
 
 using Ecl.App.Dialogs;
 using Ecl.App.Services;
+using Ecl.App.Services.Downloads;
 using Ecl.Configuration.Settings;
 using Ecl.Core.Localization;
 using Ecl.Minecraft.Content;
@@ -27,7 +28,8 @@ public sealed class ContentDiscoveryPageFactory(
     IDialogService dialogs,
     ILocalizer localizer,
     IShaderSupportService shaderSupport,
-    IDatapackService datapacks)
+    IDatapackService datapacks,
+    IDownloadTaskManager? downloadTasks = null)
 {
     public IReadOnlyList<ContentDiscoveryViewModel> CreateAll() =>
     [
@@ -50,5 +52,6 @@ public sealed class ContentDiscoveryPageFactory(
         dialogs,
         localizer,
         shaderSupport,
-        datapacks);
+        datapacks,
+        downloadTasks);
 }

@@ -70,6 +70,12 @@ public interface IGameSessionService
 
     /// <summary>ECL 启动后的恢复。幂等：重复执行不会重复登记文件或破坏证据。</summary>
     SessionRecoveryReport Recover();
+
+    /// <summary>
+    /// 删除已结束的游戏日志会话目录与缓存记录；拒绝删除仍在运行中的会话。
+    /// </summary>
+    Result DeleteSession(string sessionId) =>
+        Result.Fail("session.delete.unsupported", "当前会话服务不支持删除会话。");
 }
 
 /// <summary>
@@ -444,6 +450,47 @@ public sealed class GameSessionService : IGameSessionService
         }
 
         return new SessionRecoveryReport(sessions.Count, interrupted, reattached, unknown, warnings);
+    }
+
+    public Result DeleteSession(string sessionId)
+    {
+        if (!GameSessionStore.IsSafeSessionId(sessionId))
+        {
+            return Result.Fail("session.delete.invalidId", $"无效的会话标识：{sessionId}");
+        }
+
+        var current = Get(sessionId);
+        if (current is not null && current.Manifest.State is
+            GameSessionState.Preparing or
+            GameSessionState.Starting or
+            GameSessionState.Running or
+            GameSessionState.GameExitedDraining)
+        {
+            return Result.Fail("session.delete.running", "无法删除正在运行中的游戏会话。");
+        }
+
+        try
+        {
+            var deleted = _store.Delete(sessionId);
+            lock (_gate)
+            {
+                _cache.Remove(sessionId);
+                _sequences.Remove(sessionId);
+            }
+
+            if (!deleted && current is null)
+            {
+                return Result.Fail("session.delete.notFound", $"会话不存在：{sessionId}");
+            }
+
+            _logger.LogInformation("已删除游戏日志会话 {SessionId}。", sessionId);
+            return Result.Ok();
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            _logger.LogWarning(exception, "删除游戏日志会话失败：{SessionId}", sessionId);
+            return Result.Fail("session.delete.ioFailed", exception.Message);
+        }
     }
 
     private GameLogSession Require(string sessionId)

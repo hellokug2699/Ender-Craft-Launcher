@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using Ecl.App.Services;
+using Ecl.App.Views;
 
 namespace Ecl.App.Shell;
 
@@ -17,11 +18,14 @@ public partial class MainWindow : Window
     private const double FallbackMinimumWorkspaceWidth = 520;
 
     private bool _dialogHostAttached;
+    private DownloadTasksWindow? _downloadTasksWindow;
 
     public MainWindow(ShellViewModel viewModel)
     {
         InitializeComponent();
         DataContext = viewModel;
+        viewModel.DownloadTasks.OpenTasksWindow = OpenOrActivateDownloadTasksWindow;
+        viewModel.BringMainWindowToFront = BringToFront;
         InitializeWorkspacePresentation();
         PreviewKeyDown += OnPreviewKeyDown;
         Loaded += OnLoaded;
@@ -54,6 +58,13 @@ public partial class MainWindow : Window
     /// </summary>
     private void OnClosed(object? sender, EventArgs e)
     {
+        if (_downloadTasksWindow is not null)
+        {
+            var window = _downloadTasksWindow;
+            _downloadTasksWindow = null;
+            window.Close();
+        }
+
         DisposeWorkspacePresentation();
         ViewModel.Dialogs.Shutdown();
         if (_dialogHostAttached)
@@ -87,6 +98,44 @@ public partial class MainWindow : Window
 
     private double ReadToken(string key, double fallback) =>
         TryFindResource(key) is double value ? value : fallback;
+
+    private void OpenOrActivateDownloadTasksWindow()
+    {
+        if (_downloadTasksWindow is not null)
+        {
+            if (_downloadTasksWindow.WindowState == WindowState.Minimized)
+            {
+                _downloadTasksWindow.WindowState = WindowState.Normal;
+            }
+
+            _downloadTasksWindow.Activate();
+            return;
+        }
+
+        var window = new DownloadTasksWindow(ViewModel.DownloadTasks)
+        {
+            Owner = this,
+        };
+        window.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_downloadTasksWindow, window))
+            {
+                _downloadTasksWindow = null;
+            }
+        };
+        _downloadTasksWindow = window;
+        window.Show();
+    }
+
+    private void BringToFront()
+    {
+        if (WindowState == WindowState.Minimized)
+        {
+            WindowState = WindowState.Normal;
+        }
+
+        Activate();
+    }
 
     private void AnimatePageTransition()
     {

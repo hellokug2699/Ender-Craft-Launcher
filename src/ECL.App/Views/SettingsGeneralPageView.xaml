@@ -112,20 +112,32 @@
                     </StackPanel>
                 </Border>
 
-                <!-- 更新：真实调度状态；检查本身仍由调度器执行，页面不触网。 -->
-                <ContentControl Content="{Binding UpdateGroup}" Margin="0,0,0,10" />
+                <!-- 更新设置已迁移至「关于」页（Windows Update 排布），此处提供快捷跳转卡。 -->
                 <Border Style="{StaticResource Card}" Margin="0,0,0,14">
-                    <StackPanel>
-                        <TextBlock Text="{Binding LastCheckedText}"
-                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
-                                   FontSize="12"
-                                   TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding LastResultText}"
-                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
-                                   FontSize="12"
-                                   TextWrapping="Wrap"
-                                   Margin="0,4,0,0" />
-                    </StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,14,0">
+                            <TextBlock Text="{loc:Loc Key=settings.page.general.group.update}" Style="{StaticResource SectionText}" />
+                            <TextBlock Text="{loc:Loc Key=settings.page.general.update.migratedHint}"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                       FontSize="12"
+                                       TextWrapping="Wrap"
+                                       Margin="0,5,0,0" />
+                            <TextBlock Text="{Binding LastCheckedText}"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                       FontSize="11"
+                                       TextWrapping="Wrap"
+                                       Margin="0,4,0,0" />
+                        </StackPanel>
+                        <Button Grid.Column="1"
+                                Content="{loc:Loc Key=settings.page.general.update.openAbout}"
+                                Command="{Binding OpenUpdatesPageCommand}"
+                                Style="{StaticResource TonalButton}"
+                                VerticalAlignment="Center" />
+                    </Grid>
                 </Border>
 
                 <!-- 通知：四类真实偏好；没有总开关，失败与安全提示不受类别开关静默关闭。 -->

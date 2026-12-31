@@ -60,10 +60,10 @@
   "releaseAssets": [
     {
       "version": "0.1.0",
-      "url": "https://github.com/hellokug2699/Ender-Craft-Launcher/releases/download/additions-ecl.network-diagnostics-0.1.0/ecl.network-diagnostics-0.1.0.zip",
-      "size": 19805,
-      "sha256": "e7aa6c5d5bfa1161c76a1e452c341e7c11b4c8cab59c5c9e920a2c9a2b9ce6b2",
-      "publishedAtUtc": "2026-12-27T23:58:29Z",
+      "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.network-diagnostics-0.1.0/ecl.network-diagnostics-0.1.0.zip",
+      "size": 19783,
+      "sha256": "c7bd4802b58b5042fba469fe5a29725f014a7c9934cf76caf6ed67b014fdf851",
+      "publishedAtUtc": "2026-12-30T15:28:46Z",
       "signature": {
         "scheme": "catalog-detached-signature",
         "algorithm": "RSA-PSS-SHA256",
@@ -82,7 +82,7 @@
   ],
   "lifecycleMetadata": {
     "firstRegistered": "2026-11-07",
-    "lastUpdated": "2026-12-28",
+    "lastUpdated": "2026-12-30",
     "deprecation": null,
     "replacement": null
   }

@@ -30,7 +30,7 @@ public enum UpdateCheckOutcome
     Failed,
 }
 
-/// <summary>一次只读检查的真实结果。为空的可选字段表示该信息不可核实，页面应省略而不是补造。</summary>
+/// <summary>一次更新检查的真实结果。为空的可选字段表示该信息不可核实，页面应省略而不是补造。</summary>
 public sealed record UpdateCheckReport(
     UpdateCheckOutcome Outcome,
     string Channel,
@@ -39,18 +39,20 @@ public sealed record UpdateCheckReport(
     string? ReleaseNotes,
     DateTimeOffset? PublishedAt,
     string? ErrorCode,
-    string? Message);
+    string? Message,
+    UpdateManifest? Manifest = null,
+    Uri? PackageUri = null);
 
 /// <summary>
-/// 关于页「检查更新」的唯一入口（ADR 0051、维护者决策 E3-1）。
-///
-/// 只读取并校验远端签名清单，再与当前部署版本比较；不下载更新包、不替换程序文件、
-/// 不启动 Bootstrapper，也不把打开 Releases 页面伪装成检查更新。
-/// 没有可信更新源或公钥时返回明确不可用原因，绝不请求不安全的地址。
+/// 更新检查入口：核对远端 HTTPS 签名清单并与当前部署版本比较；
+/// 自动后台检查遵守 <c>launcher.checkUpdates</c> 开关，用户手动检查可主动触发。
 /// </summary>
 public interface IUpdateCheckService
 {
     Task<UpdateCheckReport> CheckAsync(CancellationToken cancellationToken = default);
+
+    Task<UpdateCheckReport> CheckAsync(bool userInitiated, CancellationToken cancellationToken = default) =>
+        CheckAsync(cancellationToken);
 }
 
 /// <summary>
@@ -100,10 +102,13 @@ public sealed class UpdateCheckService : IUpdateCheckService
         _environment = environment ?? UpdateCheckEnvironment.FromProcess();
     }
 
-    public async Task<UpdateCheckReport> CheckAsync(CancellationToken cancellationToken = default)
+    public Task<UpdateCheckReport> CheckAsync(CancellationToken cancellationToken = default) =>
+        CheckAsync(userInitiated: false, cancellationToken);
+
+    public async Task<UpdateCheckReport> CheckAsync(bool userInitiated, CancellationToken cancellationToken = default)
     {
         var channel = ResolveChannel();
-        if (!_settings.Get<bool>(CheckUpdatesKey))
+        if (!userInitiated && !_settings.Get<bool>(CheckUpdatesKey))
         {
             return new UpdateCheckReport(
                 UpdateCheckOutcome.Disabled,
@@ -161,7 +166,10 @@ public sealed class UpdateCheckService : IUpdateCheckService
 
         if (!check.IsSuccess)
         {
-            return Failed(channel, check.Error!.Code, check.Error.Message);
+            var errorMessage = check.Error!.Code == "update.manifest_not_found" && channel == UpdateChannel.Main
+                ? "正式版（main）通道尚未发布首个更新清单；可先切换至开发版（dev）或每夜构建（nightly）检查更新。"
+                : check.Error.Message;
+            return Failed(channel, check.Error.Code, errorMessage);
         }
 
         var manifest = check.Value!.Manifest;
@@ -175,7 +183,9 @@ public sealed class UpdateCheckService : IUpdateCheckService
             manifest.ReleaseNotes,
             manifest.PublishedAt,
             null,
-            null);
+            null,
+            manifest,
+            check.Value.PackageUri);
     }
 
     private UpdateChannel ResolveChannel()

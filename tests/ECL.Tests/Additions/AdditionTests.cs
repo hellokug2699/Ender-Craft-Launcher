@@ -421,7 +421,7 @@ public sealed class AdditionTests
     }
 
     [Fact]
-    public async Task ReleasedVanillaToolkitModuleLoadsInIsolatedHostWithoutCoreAssemblies()
+    public async Task ReleasedAdditionModuleLoadsInIsolatedHostWithoutCoreAssemblies()
     {
         using var fixture = new AdditionFixture();
         var capabilities = new[]
@@ -431,10 +431,10 @@ public sealed class AdditionTests
         };
         var package = AdditionsTestData.CreatePackage(
             fixture.PackageDirectory,
-            "ecl.vanilla-toolkit",
+            "ecl.isolated-demo",
             "0.1.0",
             capabilities: capabilities,
-            entryAssemblyPath: typeof(Ecl.VanillaToolkit.VanillaToolkitModule).Assembly.Location);
+            entryAssemblyPath: typeof(TestAdditionModule).Assembly.Location);
         var installer = fixture.CreateInstaller();
         var installed = await installer.InstallAsync(package.Entry, publisherKeyId: "ecl-additions");
         Assert.True(installed.IsSuccess, installed.Error?.ToString());
@@ -450,10 +450,10 @@ public sealed class AdditionTests
 
         var activated = await runtime.ActivateAsync(package.Entry.Id);
         Assert.True(activated.IsSuccess, activated.Error?.ToString());
-        var status = await runtime.ExecuteAsync(package.Entry.Id, "status");
-        Assert.True(status.IsSuccess, status.Error?.ToString());
-        Assert.Contains("ecl.vanilla-toolkit", status.Value);
-        Assert.Contains("0.1.0", status.Value);
+        var read = await runtime.ExecuteAsync(package.Entry.Id, "read", "initialized.txt");
+        Assert.True(read.IsSuccess, read.Error?.ToString());
+        Assert.Contains("ecl.isolated-demo", read.Value);
+        Assert.Contains("0.1.0", read.Value);
     }
 
     [Fact]

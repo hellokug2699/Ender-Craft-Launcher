@@ -9,6 +9,12 @@ using Ecl.Minecraft.Instances;
 
 namespace Ecl.App.ViewModels;
 
+/// <summary>支持按实例 ID 预选目标实例的工具页契约（供实例工作区与主页快捷入口复用）。</summary>
+public interface IInstanceScopedToolPage
+{
+    void FocusInstance(string instanceId);
+}
+
 /// <summary>扩展功能页统一的安装状态读取，隔离状态损坏异常处理。</summary>
 internal static class AdditionPageAccess
 {
