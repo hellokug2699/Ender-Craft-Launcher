@@ -766,6 +766,21 @@ public sealed class AdditionPagesTests
         Assert.Contains("PerformanceMonitorPageViewModel", app, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Stage2AndRecipeInstancePickersBindToInstanceChoiceName()
+    {
+        Assert.NotNull(typeof(InstanceChoice).GetProperty(nameof(InstanceChoice.Name)));
+        Assert.Null(typeof(InstanceChoice).GetProperty("DisplayName"));
+
+        var stage2Xaml = ReadSource("src/ECL.App/Views/Stage2AdditionPageView.xaml");
+        Assert.Contains("ItemTemplate=\"{StaticResource NameItemTemplate}\"", stage2Xaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("DisplayMemberPath=\"DisplayName\"", stage2Xaml, StringComparison.Ordinal);
+
+        var recipeXaml = ReadSource("src/ECL.App/Views/RecipeExplorerView.xaml");
+        Assert.Contains("ItemTemplate=\"{StaticResource NameItemTemplate}\"", recipeXaml, StringComparison.Ordinal);
+        Assert.DoesNotContain("DisplayMemberPath=\"DisplayName\"", recipeXaml, StringComparison.Ordinal);
+    }
+
     private static Dictionary<string, byte[]> ReadRepositoryData(string relativeDirectory)
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);

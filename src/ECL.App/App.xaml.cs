@@ -301,6 +301,7 @@ public partial class App : Application
                     provider.GetRequiredService<Ecl.Sessions.IGameSessionService>(),
                     provider.GetService<ILogger<Ecl.Sessions.GameProcessMonitor>>()));
             services.AddSingleton<Ecl.App.Shell.RunningGames.RunningGamesViewModel>();
+            services.AddSingleton<MusicCloudViewModel>();
             services.AddSingleton<ShellViewModel>();
             services.AddSingleton<MainWindow>();
             // F-12：会话快照跟踪 Shell 的导航/工作区变化；退出前由宿主再显式保存一次。

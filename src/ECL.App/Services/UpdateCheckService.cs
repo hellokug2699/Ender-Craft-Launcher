@@ -166,7 +166,10 @@ public sealed class UpdateCheckService : IUpdateCheckService
 
         if (!check.IsSuccess)
         {
-            return Failed(channel, check.Error!.Code, check.Error.Message);
+            var errorMessage = check.Error!.Code == "update.manifest_not_found" && channel == UpdateChannel.Main
+                ? "正式版（main）通道尚未发布首个更新清单；可先切换至开发版（dev）或每夜构建（nightly）检查更新。"
+                : check.Error.Message;
+            return Failed(channel, check.Error.Code, errorMessage);
         }
 
         var manifest = check.Value!.Manifest;

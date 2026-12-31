@@ -661,7 +661,8 @@ public sealed class LogSessionsPageTests : IDisposable
 
     private LogSessionsViewModel CreateViewModel(
         ISessionLogReader? reader = null,
-        FakeSettingsService? settings = null) =>
+        FakeSettingsService? settings = null,
+        IDialogService? dialogService = null) =>
         new(
             _sessions,
             reader ?? new SessionLogReader(),
@@ -670,10 +671,92 @@ public sealed class LogSessionsPageTests : IDisposable
             new TestMemoryPressureMonitor(),
             _operations,
             new UnavailableDialogEngine(),
-            new UnavailableDialogService(),
+            dialogService ?? new UnavailableDialogService(),
             _paths,
             settings ?? new FakeSettingsService(),
             NullLogger<LogSessionsViewModel>.Instance);
+
+    [Fact]
+    public async Task ClearDisplayClearsReaderLinesWhileContinuingLiveTail()
+    {
+        using var ui = new UiThread();
+        var session = CreateSession("alpha", "1.21.1");
+        _sessions.MarkState(session.SessionId, GameSessionState.Running);
+        var logPath = Path.Combine(session.DirectoryPath, "game.log");
+        File.WriteAllText(logPath, "[10:00:00] [main/INFO]: first-line\n");
+
+        var vm = await ui.InvokeAsync(() => CreateViewModel());
+        ui.Invoke(() => vm.Activate());
+        await ui.InvokeAsync(() => vm.WaitForSourceLoadAsync()).Unwrap();
+
+        Assert.True(vm.CanClearDisplay);
+        Assert.Contains(vm.Lines, line => line.Message.Contains("first-line", StringComparison.Ordinal));
+
+        ui.Invoke(() => vm.ClearDisplayCommand.Execute(null));
+        Assert.Empty(vm.Lines);
+        Assert.False(vm.CanClearDisplay);
+
+        File.AppendAllText(logPath, "[10:00:01] [main/INFO]: after-clear-line\n");
+        await ui.InvokeAsync(() => vm.PollAsync()).Unwrap();
+
+        Assert.Single(vm.Lines);
+        Assert.Contains("after-clear-line", vm.Lines[0].Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(vm.Lines, line => line.Message.Contains("first-line", StringComparison.Ordinal));
+
+        ui.Invoke(() => vm.Dispose());
+    }
+
+    [Fact]
+    public async Task DeleteSessionAndClearFinishedSessionsRespectRunningSessions()
+    {
+        using var ui = new UiThread();
+        var finishedOne = CreateSession("alpha", "1.20.1");
+        _sessions.MarkState(finishedOne.SessionId, GameSessionState.CaptureCompleted);
+        File.WriteAllText(Path.Combine(finishedOne.DirectoryPath, "game.log"), "done-1\n");
+
+        var finishedTwo = CreateSession("beta", "1.21.1");
+        _sessions.MarkState(finishedTwo.SessionId, GameSessionState.Interrupted);
+        File.WriteAllText(Path.Combine(finishedTwo.DirectoryPath, "game.log"), "done-2\n");
+
+        var running = CreateSession("gamma", "1.21.4");
+        _sessions.MarkState(running.SessionId, GameSessionState.Running);
+        File.WriteAllText(Path.Combine(running.DirectoryPath, "game.log"), "live\n");
+
+        var runningDelete = _sessions.DeleteSession(running.SessionId);
+        Assert.False(runningDelete.IsSuccess);
+        Assert.Equal("session.delete.running", runningDelete.Error?.Code);
+
+        var vm = await ui.InvokeAsync(() => CreateViewModel(dialogService: new ConfirmingDialogService()));
+        ui.Invoke(() => vm.Activate());
+        await ui.InvokeAsync(() => vm.WaitForSourceLoadAsync()).Unwrap();
+
+        Assert.Equal(3, vm.Sessions.Count);
+        Assert.True(vm.HasDeletableSessions);
+
+        var runningRow = vm.Sessions.Single(row => row.Id == running.SessionId);
+        ui.Invoke(() => vm.SelectedSession = runningRow);
+        await ui.InvokeAsync(() => vm.WaitForSourceLoadAsync()).Unwrap();
+        Assert.False(vm.CanDeleteSelectedSession);
+
+        var finishedRow = vm.Sessions.Single(row => row.Id == finishedOne.SessionId);
+        ui.Invoke(() => vm.SelectedSession = finishedRow);
+        await ui.InvokeAsync(() => vm.WaitForSourceLoadAsync()).Unwrap();
+        Assert.True(vm.CanDeleteSelectedSession);
+
+        await ui.InvokeAsync(() => vm.DeleteSessionCommand.ExecuteAsync(null)).Unwrap();
+        Assert.DoesNotContain(vm.Sessions, row => row.Id == finishedOne.SessionId);
+        Assert.False(Directory.Exists(finishedOne.DirectoryPath));
+        Assert.Equal(2, vm.Sessions.Count);
+
+        await ui.InvokeAsync(() => vm.ClearFinishedSessionsCommand.ExecuteAsync(null)).Unwrap();
+        Assert.Single(vm.Sessions);
+        Assert.Equal(running.SessionId, vm.Sessions[0].Id);
+        Assert.False(Directory.Exists(finishedTwo.DirectoryPath));
+        Assert.True(Directory.Exists(running.DirectoryPath));
+        Assert.False(vm.HasDeletableSessions);
+
+        ui.Invoke(() => vm.Dispose());
+    }
 
     public void Dispose()
     {
@@ -805,6 +888,36 @@ public sealed class LogSessionsPageTests : IDisposable
             string message,
             string? acknowledgementToken = null,
             ConfirmationKind kind = ConfirmationKind.Mandatory) => false;
+
+        public InstanceDeletionChoice ChooseInstanceDeletion(string title, string message, bool canDeleteManagedData) =>
+            InstanceDeletionChoice.Cancel;
+
+        public void ShowInfo(string title, string message)
+        {
+        }
+
+        public void ShowError(string title, string message)
+        {
+        }
+
+        public string? PickOpenFile(string title, string filter) => null;
+
+        public IReadOnlyList<string> PickOpenFiles(string title, string filter) => [];
+
+        public string? PickSaveFile(string title, string filter, string? defaultFileName = null) => null;
+
+        public string? PickFolder(string title) => null;
+
+        public bool OpenUrl(string url) => false;
+    }
+
+    private sealed class ConfirmingDialogService : IDialogService
+    {
+        public bool Confirm(
+            string title,
+            string message,
+            string? acknowledgementToken = null,
+            ConfirmationKind kind = ConfirmationKind.Mandatory) => true;
 
         public InstanceDeletionChoice ChooseInstanceDeletion(string title, string message, bool canDeleteManagedData) =>
             InstanceDeletionChoice.Cancel;

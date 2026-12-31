@@ -82,7 +82,7 @@
                                    Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
                         <ComboBox ItemsSource="{Binding Instances}"
                                   SelectedItem="{Binding SelectedInstance}"
-                                  DisplayMemberPath="DisplayName"
+                                  ItemTemplate="{StaticResource NameItemTemplate}"
                                   MaxWidth="420"
                                   HorizontalAlignment="Left"
                                   Margin="0,4,0,0" />

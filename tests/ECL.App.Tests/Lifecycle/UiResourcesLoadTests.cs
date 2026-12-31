@@ -2,8 +2,12 @@
 
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using Ecl.App.Services;
 using Ecl.App.Shell.Notifications;
 using Ecl.App.Tests.Support;
+using Ecl.App.ViewModels;
 using Ecl.App.Views;
 using Xunit;
 
@@ -113,4 +117,157 @@ public sealed class UiResourcesLoadTests
             Assert.NotNull(item.Template);
         }));
     }
+
+    [Fact]
+    public void ComboBoxesInGlobalThemeAndToolsViewsRenderNonEmptyVisibleDropdownText()
+    {
+        using var ui = new UiThread();
+        ui.Invoke(() => TestApplication.Run(() =>
+        {
+            var instances = new[]
+            {
+                new InstanceChoice("inst-1", "ECL 实机验收副本 1.20.1 · 1.20.1"),
+                new InstanceChoice("inst-2", "GreedyCraft2 · 1.12.2"),
+            };
+
+            // 1. 测试全局主题下使用 NameItemTemplate（Stage2AdditionPageView / RecipeExplorerView）
+            var stage2 = new Stage2AdditionPageView();
+            var window = new Window
+            {
+                Width = 600,
+                Height = 400,
+                ShowInTaskbar = false,
+                WindowStyle = WindowStyle.None,
+                AllowsTransparency = false,
+                Left = -20000,
+                Top = -20000,
+                Content = stage2,
+            };
+            try
+            {
+                window.Show();
+                var combo = FindDescendants<ComboBox>(stage2).First();
+                combo.ItemsSource = instances;
+                combo.SelectedItem = instances[0];
+                combo.UpdateLayout();
+                combo.IsDropDownOpen = true;
+                combo.UpdateLayout();
+
+                var popup = Assert.IsType<Popup>(combo.Template.FindName("PART_Popup", combo));
+                Assert.True(popup.IsOpen);
+                var container0 = Assert.IsType<ComboBoxItem>(combo.ItemContainerGenerator.ContainerFromIndex(0));
+                var container1 = Assert.IsType<ComboBoxItem>(combo.ItemContainerGenerator.ContainerFromIndex(1));
+                container0.ApplyTemplate();
+                container1.ApplyTemplate();
+                container0.UpdateLayout();
+                container1.UpdateLayout();
+
+                var tb0 = Assert.Single(FindDescendants<TextBlock>(container0));
+                var tb1 = Assert.Single(FindDescendants<TextBlock>(container1));
+                Assert.Equal("ECL 实机验收副本 1.20.1 · 1.20.1", tb0.Text);
+                Assert.Equal("GreedyCraft2 · 1.12.2", tb1.Text);
+                Assert.IsType<SolidColorBrush>(tb0.Foreground);
+                Assert.Equal(255, ((SolidColorBrush)tb0.Foreground).Color.A);
+                combo.IsDropDownOpen = false;
+
+                // 2. 验证 RecipeExplorerView 同样正确渲染 InstanceChoice 下拉项
+                var recipe = new RecipeExplorerView();
+                window.Content = recipe;
+                PumpLoaded();
+                var recipeCombo = FindDescendants<ComboBox>(recipe).First();
+                recipeCombo.ItemsSource = instances;
+                recipeCombo.SelectedItem = instances[1];
+                recipeCombo.UpdateLayout();
+                recipeCombo.IsDropDownOpen = true;
+                PumpLoaded();
+
+                var recipeItem0 = Assert.IsType<ComboBoxItem>(recipeCombo.ItemContainerGenerator.ContainerFromIndex(0));
+                recipeItem0.ApplyTemplate();
+                recipeItem0.UpdateLayout();
+                var recipeTb0 = Assert.Single(FindDescendants<TextBlock>(recipeItem0));
+                Assert.Equal("ECL 实机验收副本 1.20.1 · 1.20.1", recipeTb0.Text);
+                recipeCombo.IsDropDownOpen = false;
+
+                // 3. 同时验证 DisplayMemberPath 在全局主题下的封闭选中框与展开列表项（即使条目类型未重写 ToString）
+                var dmpCombo = new ComboBox
+                {
+                    ItemsSource = new[]
+                    {
+                        new UnformattedChoice("e1", "主世界实例 · 1.21.1"),
+                        new UnformattedChoice("e2", "测试实例 · 1.20.1"),
+                    },
+                    DisplayMemberPath = "DisplayName",
+                    SelectedIndex = 0,
+                };
+                window.Content = dmpCombo;
+                PumpLoaded();
+                dmpCombo.IsDropDownOpen = true;
+                PumpLoaded();
+
+                var dmpItem0 = Assert.IsType<ComboBoxItem>(dmpCombo.ItemContainerGenerator.ContainerFromIndex(0));
+                dmpItem0.ApplyTemplate();
+                dmpItem0.UpdateLayout();
+                var dmpTb0 = Assert.Single(FindDescendants<TextBlock>(dmpItem0));
+                Assert.Equal("主世界实例 · 1.21.1", dmpTb0.Text);
+
+                var site = Assert.IsType<ContentPresenter>(dmpCombo.Template.FindName("ContentSite", dmpCombo));
+                site.UpdateLayout();
+                var siteTb = Assert.Single(FindDescendants<TextBlock>(site));
+                Assert.Equal("主世界实例 · 1.21.1", siteTb.Text);
+                dmpCombo.IsDropDownOpen = false;
+
+                // 3. 验证纯字符串项（如 AvailableLoaders / SnapshotScope）
+                var strCombo = new ComboBox
+                {
+                    ItemsSource = new[] { "vanilla", "fabric", "cleanroom" },
+                    SelectedIndex = 0,
+                };
+                window.Content = strCombo;
+                PumpLoaded();
+                strCombo.IsDropDownOpen = true;
+                PumpLoaded();
+
+                var strItem0 = Assert.IsType<ComboBoxItem>(strCombo.ItemContainerGenerator.ContainerFromIndex(0));
+                strItem0.ApplyTemplate();
+                strItem0.UpdateLayout();
+                var strTb0 = Assert.Single(FindDescendants<TextBlock>(strItem0));
+                Assert.Equal("vanilla", strTb0.Text);
+                strCombo.IsDropDownOpen = false;
+            }
+            finally
+            {
+                window.Close();
+            }
+        }));
+    }
+
+    private static void PumpLoaded()
+    {
+        var frame = new System.Windows.Threading.DispatcherFrame();
+        System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(
+            System.Windows.Threading.DispatcherPriority.Background,
+            new Action(() => frame.Continue = false));
+        System.Windows.Threading.Dispatcher.PushFrame(frame);
+    }
+
+    private static IEnumerable<T> FindDescendants<T>(DependencyObject root)
+        where T : DependencyObject
+    {
+        var count = VisualTreeHelper.GetChildrenCount(root);
+        for (var i = 0; i < count; i++)
+        {
+            var child = VisualTreeHelper.GetChild(root, i);
+            if (child is T typed)
+            {
+                yield return typed;
+            }
+
+            foreach (var grandChild in FindDescendants<T>(child))
+            {
+                yield return grandChild;
+            }
+        }
+    }
+
+    private sealed record UnformattedChoice(string Id, string DisplayName);
 }

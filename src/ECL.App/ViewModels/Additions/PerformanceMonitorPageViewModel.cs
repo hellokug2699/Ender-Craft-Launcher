@@ -20,7 +20,7 @@ namespace Ecl.App.ViewModels;
 /// 模块读取实例 <c>.ecl/telemetry/tick.jsonl</c> 并展示逐条健康阶段评估；
 /// 缺失/不可读 telemetry 明确显示失败，不伪造 TPS/MSPT，也不把“进程存在”当作健康。
 /// </summary>
-public sealed partial class PerformanceMonitorPageViewModel : ObservableObject
+public sealed partial class PerformanceMonitorPageViewModel : ObservableObject, IInstanceScopedToolPage
 {
     public static readonly AdditionId MonitorAdditionId = AdditionId.Parse("ecl.performance-monitor");
 
@@ -28,6 +28,7 @@ public sealed partial class PerformanceMonitorPageViewModel : ObservableObject
     private readonly IAdditionFeatureService _additions;
     private readonly ILocalizer _localizer;
     private readonly IGameTickTelemetryCollector? _tickCollector;
+    private string? _pendingInstanceId;
 
     public PerformanceMonitorPageViewModel(
         IInstanceService instances,
@@ -134,6 +135,8 @@ public sealed partial class PerformanceMonitorPageViewModel : ObservableObject
         IsReady = true;
         try
         {
+            var currentId = _pendingInstanceId ?? SelectedInstance?.Id;
+            _pendingInstanceId = null;
             var instances = await _instances.GetInstancesAsync().ConfigureAwait(true);
             Instances.Clear();
             foreach (var instance in instances)
@@ -141,7 +144,8 @@ public sealed partial class PerformanceMonitorPageViewModel : ObservableObject
                 Instances.Add(new InstanceChoice(instance.Id, $"{instance.Name} · {instance.GameVersion}"));
             }
 
-            SelectedInstance = Instances.FirstOrDefault();
+            SelectedInstance = Instances.FirstOrDefault(i => string.Equals(i.Id, currentId, StringComparison.Ordinal))
+                ?? Instances.FirstOrDefault();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -152,6 +156,21 @@ public sealed partial class PerformanceMonitorPageViewModel : ObservableObject
         Status = Instances.Count == 0
             ? _localizer.Get("settings.noInstances")
             : _localizer.Get("additions.performance.status.ready");
+    }
+
+    public void FocusInstance(string instanceId)
+    {
+        if (string.IsNullOrWhiteSpace(instanceId))
+        {
+            return;
+        }
+
+        _pendingInstanceId = instanceId;
+        var existing = Instances.FirstOrDefault(i => string.Equals(i.Id, instanceId, StringComparison.Ordinal));
+        if (existing is not null)
+        {
+            SelectedInstance = existing;
+        }
     }
 
     [RelayCommand]

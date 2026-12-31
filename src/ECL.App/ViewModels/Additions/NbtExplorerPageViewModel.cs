@@ -19,7 +19,7 @@ namespace Ecl.App.ViewModels;
 /// NBT 文件；当用户授予可选写入能力并在界面明确确认后，可通过隔离模块 <c>edit</c> 命令提交修改，
 /// 写入由宿主实例事务服务执行并校验读取时的文件哈希，页面本身不直接访问实例目录。
 /// </summary>
-public sealed partial class NbtExplorerPageViewModel : ObservableObject
+public sealed partial class NbtExplorerPageViewModel : ObservableObject, IInstanceScopedToolPage
 {
     public static readonly AdditionId NbtAdditionId = AdditionId.Parse("ecl.nbt-explorer");
     public const string WriteCapabilityId = "ecl.instance.files.write";
@@ -30,6 +30,7 @@ public sealed partial class NbtExplorerPageViewModel : ObservableObject
     private readonly List<NbtNodeRow> _allNodes = [];
     private string? _lastSha256;
     private bool _lastInspectSucceeded;
+    private string? _pendingInstanceId;
 
     public NbtExplorerPageViewModel(
         IInstanceService instances,
@@ -169,15 +170,33 @@ public sealed partial class NbtExplorerPageViewModel : ObservableObject
             return;
         }
 
+        var currentId = _pendingInstanceId ?? SelectedInstance?.Id;
+        _pendingInstanceId = null;
         foreach (var instance in instances.Value!)
         {
             Instances.Add(instance);
         }
 
-        SelectedInstance = Instances.FirstOrDefault();
+        SelectedInstance = Instances.FirstOrDefault(i => string.Equals(i.Id, currentId, StringComparison.Ordinal))
+            ?? Instances.FirstOrDefault();
         Status = Instances.Count == 0
             ? _localizer.Get("settings.noInstances")
             : _localizer.Get("additions.nbt.status.ready");
+    }
+
+    public void FocusInstance(string instanceId)
+    {
+        if (string.IsNullOrWhiteSpace(instanceId))
+        {
+            return;
+        }
+
+        _pendingInstanceId = instanceId;
+        var existing = Instances.FirstOrDefault(i => string.Equals(i.Id, instanceId, StringComparison.Ordinal));
+        if (existing is not null)
+        {
+            SelectedInstance = existing;
+        }
     }
 
     [RelayCommand]

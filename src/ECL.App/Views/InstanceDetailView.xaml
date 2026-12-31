@@ -83,49 +83,79 @@
                     </StackPanel>
                 </Border>
 
-                <ListBox Grid.Row="1"
-                         ItemsSource="{Binding Navigation.ItemsView}"
-                         SelectedItem="{Binding Navigation.SelectedItem, Mode=TwoWay}"
-                         ItemContainerStyle="{StaticResource InstanceNavItemStyle}"
-                         Background="Transparent"
-                         BorderThickness="0"
-                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                         AutomationProperties.Name="{loc:Loc Key=instance.nav.title}">
-                    <ListBox.ItemTemplate>
-                        <DataTemplate>
-                            <Grid>
-                                <Grid.ColumnDefinitions>
-                                    <ColumnDefinition Width="*" />
-                                    <ColumnDefinition Width="Auto" />
-                                </Grid.ColumnDefinitions>
-                                <TextBlock Text="{Binding Title}"
-                                           FontSize="12"
-                                           AutomationProperties.Name="{Binding Title}" />
-                                <!-- 未实现的页面用文字徽标表达不可用状态，不只靠颜色。 -->
-                                <TextBlock Grid.Column="1"
-                                           Text="{loc:Loc Key=instance.nav.unavailable.badge}"
-                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
-                                           FontSize="12"
-                                           Margin="8,0,0,0"
-                                           VerticalAlignment="Center"
-                                           Visibility="{Binding IsAvailable, Converter={StaticResource InverseBoolToVisibility}}" />
-                            </Grid>
-                        </DataTemplate>
-                    </ListBox.ItemTemplate>
-                    <ListBox.GroupStyle>
-                        <GroupStyle>
-                            <GroupStyle.HeaderTemplate>
+                <ScrollViewer Grid.Row="1"
+                              VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel>
+                        <ListBox ItemsSource="{Binding Navigation.ItemsView}"
+                                 SelectedItem="{Binding Navigation.SelectedItem, Mode=TwoWay}"
+                                 ItemContainerStyle="{StaticResource InstanceNavItemStyle}"
+                                 Background="Transparent"
+                                 BorderThickness="0"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                 ScrollViewer.VerticalScrollBarVisibility="Disabled"
+                                 AutomationProperties.Name="{loc:Loc Key=instance.nav.title}">
+                            <ListBox.ItemTemplate>
                                 <DataTemplate>
-                                    <TextBlock Text="{Binding Name}"
-                                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
-                                               FontSize="12"
-                                               Style="{StaticResource EmphasisText}"
-                                               Margin="10,10,0,4" />
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Text="{Binding Title}"
+                                                   FontSize="12"
+                                                   AutomationProperties.Name="{Binding Title}" />
+                                        <!-- 未实现的页面用文字徽标表达不可用状态，不只靠颜色。 -->
+                                        <TextBlock Grid.Column="1"
+                                                   Text="{loc:Loc Key=instance.nav.unavailable.badge}"
+                                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                                   FontSize="12"
+                                                   Margin="8,0,0,0"
+                                                   VerticalAlignment="Center"
+                                                   Visibility="{Binding IsAvailable, Converter={StaticResource InverseBoolToVisibility}}" />
+                                    </Grid>
                                 </DataTemplate>
-                            </GroupStyle.HeaderTemplate>
-                        </GroupStyle>
-                    </ListBox.GroupStyle>
-                </ListBox>
+                            </ListBox.ItemTemplate>
+                            <ListBox.GroupStyle>
+                                <GroupStyle>
+                                    <GroupStyle.HeaderTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Name}"
+                                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                                       FontSize="12"
+                                                       Style="{StaticResource EmphasisText}"
+                                                       Margin="10,10,0,4" />
+                                        </DataTemplate>
+                                    </GroupStyle.HeaderTemplate>
+                                </GroupStyle>
+                            </ListBox.GroupStyle>
+                        </ListBox>
+
+                        <!-- 实例上下文扩展快捷入口：点击直接打开对应扩展并预选当前实例 -->
+                        <Separator Margin="6,10,6,6" Background="{DynamicResource MdOutlineVariantBrush}" />
+                        <TextBlock Text="{loc:Loc Key=instance.nav.group.extensions}"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                   FontSize="12"
+                                   Style="{StaticResource EmphasisText}"
+                                   Margin="10,4,0,6" />
+                        <ItemsControl ItemsSource="{Binding ExtensionShortcuts}" Margin="2,0,2,8">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Button Content="{Binding Title}"
+                                            Command="{Binding DataContext.OpenExtensionShortcutCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                            CommandParameter="{Binding}"
+                                            Style="{StaticResource GhostButton}"
+                                            HorizontalContentAlignment="Left"
+                                            Padding="10,6"
+                                            MinHeight="30"
+                                            FontSize="12"
+                                            Margin="0,0,0,4"
+                                            AutomationProperties.Name="{Binding Title}" />
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
             </Grid>
         </Border>
 

@@ -20,6 +20,13 @@ namespace Ecl.App.Services;
 /// </summary>
 public interface IAdditionsService
 {
+    /// <summary>扩展安装、更新、启停、卸载、回滚或权限变更后触发，便于工具页与全局入口即时同步状态。</summary>
+    event EventHandler? StateChanged
+    {
+        add { }
+        remove { }
+    }
+
     /// <summary>读取本机已安装扩展记录；文件损坏时返回损坏标记，不猜测内容。</summary>
     AdditionStateLoad LoadState();
 
@@ -91,6 +98,8 @@ public sealed class AdditionsService : IAdditionsService
     private readonly AdditionPlanner _planner = new();
 
     private AdditionCatalogSnapshot? _catalog;
+
+    public event EventHandler? StateChanged;
 
     public AdditionsService(
         IAppPaths paths,
@@ -308,6 +317,7 @@ public sealed class AdditionsService : IAdditionsService
             _logger.LogInformation("扩展 {Addition} {Version} 已完成安装或更新。", item.Entry.Id.Value, item.Entry.Version);
         }
 
+        RaiseStateChanged();
         return Result.Ok();
     }
 
@@ -332,7 +342,13 @@ public sealed class AdditionsService : IAdditionsService
             return Task.FromResult(Result.Fail(record.Error!));
         }
 
-        return Task.FromResult(_capabilities.RevokeCapability(record.Value!, capabilityId));
+        var result = _capabilities.RevokeCapability(record.Value!, capabilityId);
+        if (result.IsSuccess)
+        {
+            RaiseStateChanged();
+        }
+
+        return Task.FromResult(result);
     }
 
     public Task<Result> GrantCapabilityAsync(
@@ -346,7 +362,13 @@ public sealed class AdditionsService : IAdditionsService
             return Task.FromResult(Result.Fail(record.Error!));
         }
 
-        return Task.FromResult(_capabilities.RegrantCapability(record.Value!, capabilityId));
+        var result = _capabilities.RegrantCapability(record.Value!, capabilityId);
+        if (result.IsSuccess)
+        {
+            RaiseStateChanged();
+        }
+
+        return Task.FromResult(result);
     }
 
     private Result<InstalledAddition> FindInstalled(AdditionId id)
@@ -366,19 +388,45 @@ public sealed class AdditionsService : IAdditionsService
             : Result<InstalledAddition>.Ok(record);
     }
 
-    public Task<Result> SetEnabledAsync(
+    public async Task<Result> SetEnabledAsync(
         AdditionId id,
         bool enabled,
-        CancellationToken cancellationToken = default) =>
-        _installer.SetEnabledAsync(id, enabled, cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _installer.SetEnabledAsync(id, enabled, cancellationToken).ConfigureAwait(false);
+        if (result.IsSuccess)
+        {
+            RaiseStateChanged();
+        }
 
-    public Task<Result> UninstallAsync(AdditionId id, CancellationToken cancellationToken = default) =>
-        _installer.UninstallAsync(id, force: false, cancellationToken);
+        return result;
+    }
 
-    public Task<Result<InstalledAddition>> RollbackAsync(
+    public async Task<Result> UninstallAsync(AdditionId id, CancellationToken cancellationToken = default)
+    {
+        var result = await _installer.UninstallAsync(id, force: false, cancellationToken).ConfigureAwait(false);
+        if (result.IsSuccess)
+        {
+            RaiseStateChanged();
+        }
+
+        return result;
+    }
+
+    public async Task<Result<InstalledAddition>> RollbackAsync(
         AdditionId id,
-        CancellationToken cancellationToken = default) =>
-        _installer.RollbackAsync(id, cancellationToken);
+        CancellationToken cancellationToken = default)
+    {
+        var result = await _installer.RollbackAsync(id, cancellationToken).ConfigureAwait(false);
+        if (result.IsSuccess)
+        {
+            RaiseStateChanged();
+        }
+
+        return result;
+    }
+
+    private void RaiseStateChanged() => StateChanged?.Invoke(this, EventArgs.Empty);
 
     /// <summary>
     /// 解析官方扩展目录地址：默认指向独立的 <c>hellokug2699/Ender-Craft-Launcher-Additions</c> 仓库签名目录，

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+using System.Collections.ObjectModel;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -12,6 +13,9 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Ecl.App.Workspace.ViewModels;
+
+/// <summary>实例工作区侧边栏的上下文扩展快捷入口，点击后自动带入当前实例 ID。</summary>
+public sealed record InstanceExtensionShortcut(string ToolKey, string Title, string AdditionId);
 
 /// <summary>
 /// 实例工作区页面的数据上下文：持有该工作区自有的身份快照、实例级操作状态、
@@ -31,6 +35,7 @@ public sealed partial class InstanceDetailPageViewModel : ObservableObject, IDis
 {
     private readonly HashSet<object> _initializedPages = new(ReferenceEqualityComparer.Instance);
     private readonly Microsoft.Extensions.Logging.ILogger<InstanceDetailPageViewModel> _logger;
+    private readonly Action<string, string>? _openToolForInstance;
     private bool _initialized;
 
     public InstanceDetailPageViewModel(
@@ -49,13 +54,15 @@ public sealed partial class InstanceDetailPageViewModel : ObservableObject, IDis
         SchematicPageFactory schematicFactory,
         ExportPageFactory exportFactory,
         ILocalizer localizer,
-        Microsoft.Extensions.Logging.ILogger<InstanceDetailPageViewModel>? logger = null)
+        Microsoft.Extensions.Logging.ILogger<InstanceDetailPageViewModel>? logger = null,
+        Action<string, string>? openToolForInstance = null)
     {
         State = state;
         Instances = instances;
         Mods = mods;
         Runtime = runtime;
         _logger = logger ?? NullLogger<InstanceDetailPageViewModel>.Instance;
+        _openToolForInstance = openToolForInstance;
         Operations = new InstanceOperationsViewModel(instances, state);
         Storage = new InstanceStorageViewModel(
             state.Model,
@@ -98,6 +105,30 @@ public sealed partial class InstanceDetailPageViewModel : ObservableObject, IDis
             });
         Navigation.OpenLogs = () => openLogs?.Invoke(State.InstanceId, State.Item.Name);
         Navigation.PropertyChanged += OnNavigationPropertyChanged;
+
+        ExtensionShortcuts =
+        [
+            new("nbt-explorer-addition", localizer.Get("instance.extensions.nbt"), "ecl.nbt-explorer"),
+            new("world-region-selector", localizer.Get("instance.extensions.worldRegion"), "ecl.world-region-selector"),
+            new("world-generation-analysis", localizer.Get("instance.extensions.worldGen"), "ecl.world-generation-analysis"),
+            new("performance-profiler-addition", localizer.Get("instance.extensions.perfProfiler"), "ecl.performance-profiler"),
+            new("performance-monitor-addition", localizer.Get("instance.extensions.perfMonitor"), "ecl.performance-monitor"),
+            new("recipe-explorer", localizer.Get("instance.extensions.recipeExplorer"), "ecl.recipe-explorer"),
+            new("diagnostic-engine-addition", localizer.Get("instance.extensions.diagnostics"), "ecl.diagnostic-engine"),
+            new("shader-studio", localizer.Get("instance.extensions.shaderStudio"), "ecl.shader-studio"),
+        ];
+    }
+
+    /// <summary>实例上下文相关的扩展快捷入口（点击后在工具中心自动预选当前实例）。</summary>
+    public IReadOnlyList<InstanceExtensionShortcut> ExtensionShortcuts { get; }
+
+    [RelayCommand]
+    private void OpenExtensionShortcut(InstanceExtensionShortcut? shortcut)
+    {
+        if (shortcut is not null)
+        {
+            _openToolForInstance?.Invoke(shortcut.ToolKey, State.InstanceId);
+        }
     }
 
     /// <summary>实例工作区任一可编辑二级页有未应用更改时，整个标签都必须受关闭保护。</summary>

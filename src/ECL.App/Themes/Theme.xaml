@@ -161,7 +161,7 @@
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
 
-    <!-- 下拉框共用条目模板：自定义模板下 DisplayMemberPath 不会进入选中框，统一改用 ItemTemplate。 -->
+    <!-- 下拉框共用条目模板：提供省略号截断；配合 ComboBox 模板的 ContentTemplateSelector 也可兼容 DisplayMemberPath。 -->
     <DataTemplate x:Key="DisplayNameItemTemplate">
         <TextBlock Text="{Binding DisplayName}" TextTrimming="CharacterEllipsis" />
     </DataTemplate>
@@ -565,6 +565,7 @@
                                               VerticalAlignment="Center"
                                               Content="{TemplateBinding SelectionBoxItem}"
                                               ContentTemplate="{TemplateBinding SelectionBoxItemTemplate}"
+                                              ContentTemplateSelector="{TemplateBinding ItemTemplateSelector}"
                                               ContentStringFormat="{TemplateBinding SelectionBoxItemStringFormat}" />
                             <Path x:Name="Arrow"
                                   Grid.Column="1"

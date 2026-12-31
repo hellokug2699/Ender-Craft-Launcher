@@ -1,0 +1,319 @@
+// SPDX-License-Identifier: GPL-3.0-only
+
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using Ecl.App.Services;
+using Ecl.Core.Localization;
+
+namespace Ecl.App.Shell;
+
+/// <summary>
+/// 全局顶部栏「流体云」音乐播放器胶囊与展开控制浮层 ViewModel：
+/// 在全部页面可见，实时同步 <see cref="ICoreAudioPlaybackService"/> 播放进度、音量与状态，
+/// 支持一键播放/暂停、停止、音量调节及直达完整音乐播放器扩展页。
+/// </summary>
+public sealed partial class MusicCloudViewModel : ObservableObject, IDisposable
+{
+    public const string MusicPlayerAdditionId = "ecl.music-player";
+
+    private readonly ICoreAudioPlaybackService? _audio;
+    private readonly IAdditionsService? _additions;
+    private readonly ILocalizer _localizer;
+    private readonly SynchronizationContext? _ownerContext;
+    private bool _updatingVolumeFromSnapshot;
+    private bool _disposed;
+
+    public MusicCloudViewModel(
+        ILocalizer localizer,
+        ICoreAudioPlaybackService? audio = null,
+        IAdditionsService? additions = null)
+    {
+        ArgumentNullException.ThrowIfNull(localizer);
+
+        _localizer = localizer;
+        _audio = audio;
+        _additions = additions;
+        _ownerContext = SynchronizationContext.Current;
+
+        if (_audio is not null)
+        {
+            _audio.StateChanged += OnAudioStateChanged;
+        }
+
+        if (_additions is not null)
+        {
+            _additions.StateChanged += OnAdditionsStateChanged;
+        }
+
+        RefreshInstallationState();
+        ApplySnapshot(_audio?.GetSnapshot() ?? new CoreAudioPlaybackSnapshot("stopped", null, 0.8, 0, 0, false));
+    }
+
+    public Action? OpenMusicPlayer { get; set; }
+
+    public Action? OpenAdditionsManagement { get; set; }
+
+    [ObservableProperty]
+    private bool _isInstalled;
+
+    [ObservableProperty]
+    private bool _isPopoverOpen;
+
+    [ObservableProperty]
+    private bool _isPlaying;
+
+    [ObservableProperty]
+    private bool _isPaused;
+
+    [ObservableProperty]
+    private bool _hasTrack;
+
+    [ObservableProperty]
+    private string _trackTitle = string.Empty;
+
+    [ObservableProperty]
+    private string _pillText = string.Empty;
+
+    [ObservableProperty]
+    private string _stateBadgeText = string.Empty;
+
+    [ObservableProperty]
+    private string _timeText = "00:00 / 00:00";
+
+    [ObservableProperty]
+    private double _progressPercent;
+
+    [ObservableProperty]
+    private double _volumePercent = 80;
+
+    [ObservableProperty]
+    private string _statusHint = string.Empty;
+
+    public bool IsActivePlayback => IsPlaying || IsPaused;
+
+    public bool CanStop => IsPlaying || IsPaused;
+
+    public string PlayPauseSymbol => IsPlaying ? "⏸" : "▶";
+
+    public string PlayPauseLabel => IsPlaying
+        ? _localizer.Get("music.cloud.pause")
+        : _localizer.Get("music.cloud.play");
+
+    public string VolumeText => $"{(int)Math.Round(VolumePercent)}%";
+
+    partial void OnVolumePercentChanged(double value)
+    {
+        OnPropertyChanged(nameof(VolumeText));
+        if (_updatingVolumeFromSnapshot || _audio is null)
+        {
+            return;
+        }
+
+        var normalized = Math.Clamp(value / 100.0, 0.0, 1.0);
+        _ = _audio.SetVolumeAsync(normalized);
+    }
+
+    [RelayCommand]
+    private void TogglePopover() => IsPopoverOpen = !IsPopoverOpen;
+
+    [RelayCommand]
+    private async Task TogglePlayPauseAsync()
+    {
+        if (_audio is null)
+        {
+            OpenPlayerPage();
+            return;
+        }
+
+        if (IsPlaying)
+        {
+            var paused = await _audio.QuickPauseAsync().ConfigureAwait(true);
+            if (paused.IsSuccess)
+            {
+                ApplySnapshot(paused.Value!);
+            }
+
+            return;
+        }
+
+        if (HasTrack)
+        {
+            var resumed = await _audio.QuickResumeAsync().ConfigureAwait(true);
+            if (resumed.IsSuccess)
+            {
+                ApplySnapshot(resumed.Value!);
+            }
+
+            return;
+        }
+
+        OpenPlayerPage();
+    }
+
+    [RelayCommand]
+    private async Task StopAsync()
+    {
+        if (_audio is null)
+        {
+            return;
+        }
+
+        var stopped = await _audio.QuickStopAsync().ConfigureAwait(true);
+        if (stopped.IsSuccess)
+        {
+            ApplySnapshot(stopped.Value!);
+        }
+    }
+
+    [RelayCommand]
+    private void OpenPlayerPage()
+    {
+        IsPopoverOpen = false;
+        OpenMusicPlayer?.Invoke();
+    }
+
+    [RelayCommand]
+    private void OpenExtensions()
+    {
+        IsPopoverOpen = false;
+        OpenAdditionsManagement?.Invoke();
+    }
+
+    public void RefreshInstallationState()
+    {
+        var installed = false;
+        if (_additions is not null)
+        {
+            try
+            {
+                var load = _additions.LoadState();
+                installed = !load.IsCorrupt &&
+                            load.Document.Additions.Any(item =>
+                                string.Equals(item.Id.Value, MusicPlayerAdditionId, StringComparison.Ordinal) &&
+                                item.Enabled);
+            }
+            catch (Exception)
+            {
+                installed = false;
+            }
+        }
+
+        IsInstalled = installed;
+        UpdateStateBadge();
+        UpdateStatusHint();
+    }
+
+    private void OnAudioStateChanged(object? sender, CoreAudioPlaybackSnapshot snapshot) =>
+        RunOnOwnerContext(() => ApplySnapshot(snapshot));
+
+    private void OnAdditionsStateChanged(object? sender, EventArgs e) =>
+        RunOnOwnerContext(RefreshInstallationState);
+
+    private void ApplySnapshot(CoreAudioPlaybackSnapshot snapshot)
+    {
+        IsPlaying = string.Equals(snapshot.State, "playing", StringComparison.OrdinalIgnoreCase);
+        IsPaused = string.Equals(snapshot.State, "paused", StringComparison.OrdinalIgnoreCase);
+        HasTrack = snapshot.HasTrack;
+
+        var title = string.IsNullOrWhiteSpace(snapshot.TrackTitle)
+            ? _localizer.Get("music.cloud.idleTitle")
+            : snapshot.TrackTitle.Trim();
+        TrackTitle = title;
+
+        UpdateStateBadge();
+
+        PillText = IsPlaying || IsPaused
+            ? title
+            : _localizer.Get("music.cloud.pillIdle");
+
+        var durationMs = Math.Max(0, snapshot.DurationMs);
+        var positionMs = Math.Clamp(snapshot.PositionMs, 0, durationMs > 0 ? durationMs : long.MaxValue);
+        ProgressPercent = durationMs > 0 ? Math.Clamp(positionMs * 100.0 / durationMs, 0, 100) : 0;
+        TimeText = $"{FormatDuration(positionMs)} / {FormatDuration(durationMs)}";
+
+        _updatingVolumeFromSnapshot = true;
+        try
+        {
+            VolumePercent = Math.Clamp(Math.Round(snapshot.Volume * 100.0), 0, 100);
+        }
+        finally
+        {
+            _updatingVolumeFromSnapshot = false;
+        }
+
+        UpdateStatusHint();
+        OnPropertyChanged(nameof(IsActivePlayback));
+        OnPropertyChanged(nameof(CanStop));
+        OnPropertyChanged(nameof(PlayPauseSymbol));
+        OnPropertyChanged(nameof(PlayPauseLabel));
+    }
+
+    private void UpdateStateBadge()
+    {
+        StateBadgeText = IsPlaying
+            ? _localizer.Get("music.cloud.state.playing")
+            : IsPaused
+                ? _localizer.Get("music.cloud.state.paused")
+                : IsInstalled
+                    ? _localizer.Get("music.cloud.state.stopped")
+                    : _localizer.Get("music.cloud.state.notInstalled");
+    }
+
+    private void UpdateStatusHint()
+    {
+        StatusHint = IsInstalled
+            ? HasTrack
+                ? _localizer.Get("music.cloud.hint.active")
+                : _localizer.Get("music.cloud.hint.readyNoTrack")
+            : _localizer.Get("music.cloud.hint.notInstalled");
+    }
+
+    private static string FormatDuration(long milliseconds)
+    {
+        var span = TimeSpan.FromMilliseconds(Math.Max(0, milliseconds));
+        return span.TotalHours >= 1
+            ? $"{(int)span.TotalHours:D2}:{span.Minutes:D2}:{span.Seconds:D2}"
+            : $"{span.Minutes:D2}:{span.Seconds:D2}";
+    }
+
+    private void RunOnOwnerContext(Action action)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (_ownerContext is null || ReferenceEquals(SynchronizationContext.Current, _ownerContext))
+        {
+            action();
+            return;
+        }
+
+        _ownerContext.Post(_ =>
+        {
+            if (!_disposed)
+            {
+                action();
+            }
+        }, null);
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        if (_audio is not null)
+        {
+            _audio.StateChanged -= OnAudioStateChanged;
+        }
+
+        if (_additions is not null)
+        {
+            _additions.StateChanged -= OnAdditionsStateChanged;
+        }
+    }
+}

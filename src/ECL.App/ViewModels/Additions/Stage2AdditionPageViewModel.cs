@@ -32,11 +32,12 @@ public sealed record AbaVariantOption(
 /// 统一读取安装/启用/必需能力状态，未就绪时绝不激活隔离运行时并提供「打开扩展管理」入口；
 /// 就绪后通过 <see cref="IAdditionFeatureService"/> 调度隔离命令并将 Native UI v1.1/v1.2 文档渲染到真实 WPF 宿主。
 /// </summary>
-public abstract partial class Stage2AdditionPageViewModel : ObservableObject
+public abstract partial class Stage2AdditionPageViewModel : ObservableObject, IInstanceScopedToolPage
 {
     private readonly IAdditionFeatureService _additions;
     private readonly IInstanceService? _instances;
     private readonly ILocalizer _localizer;
+    private string? _pendingInstanceId;
 
     protected Stage2AdditionPageViewModel(
         AdditionId additionId,
@@ -130,6 +131,21 @@ public abstract partial class Stage2AdditionPageViewModel : ObservableObject
     [ObservableProperty]
     private string _coreAudioStatus = string.Empty;
 
+    public void FocusInstance(string instanceId)
+    {
+        if (string.IsNullOrWhiteSpace(instanceId))
+        {
+            return;
+        }
+
+        _pendingInstanceId = instanceId;
+        var existing = Instances.FirstOrDefault(i => string.Equals(i.Id, instanceId, StringComparison.Ordinal));
+        if (existing is not null)
+        {
+            SelectedInstance = existing;
+        }
+    }
+
     public virtual async Task ActivateAsync()
     {
         if (UsesInstancePicker && _instances is not null)
@@ -137,18 +153,24 @@ public abstract partial class Stage2AdditionPageViewModel : ObservableObject
             var loaded = await AdditionPageAccess.LoadInstancesAsync(_instances).ConfigureAwait(true);
             if (loaded.IsSuccess)
             {
-                var currentId = SelectedInstance?.Id;
+                var currentId = _pendingInstanceId ?? SelectedInstance?.Id;
+                _pendingInstanceId = null;
                 Instances.Clear();
                 foreach (var item in loaded.Value!)
                 {
                     Instances.Add(item);
                 }
 
-                SelectedInstance = Instances.FirstOrDefault(i => i.Id == currentId) ?? Instances.FirstOrDefault();
+                SelectedInstance = Instances.FirstOrDefault(i => string.Equals(i.Id, currentId, StringComparison.Ordinal))
+                    ?? Instances.FirstOrDefault();
             }
         }
 
         await RefreshStateAsync().ConfigureAwait(true);
+    }
+
+    protected virtual void OnStateRefreshed(AdditionFeatureState? state)
+    {
     }
 
     [RelayCommand]
@@ -162,6 +184,7 @@ public abstract partial class Stage2AdditionPageViewModel : ObservableObject
             VersionText = string.Empty;
             AvailabilityText = _localizer.Get("tools.additions.status.corrupt");
             Status = state.Error!.Message;
+            OnStateRefreshed(null);
             return;
         }
 
@@ -174,6 +197,8 @@ public abstract partial class Stage2AdditionPageViewModel : ObservableObject
         {
             Status = _localizer.Get("tools.stage2.readyHint");
         }
+
+        OnStateRefreshed(value);
     }
 
     [RelayCommand]
@@ -629,6 +654,8 @@ public sealed partial class MusicPlayerPageViewModel : Stage2AdditionPageViewMod
     private readonly IInstanceService _instanceService;
     private readonly ICoreAudioPlaybackService _audio;
     private readonly IJavaSelectionService? _javaSelection;
+    private readonly IAdditionsService? _additionsService;
+    private readonly IDialogService? _dialogs;
     private readonly Dictionary<string, GameInstance> _instanceMap = new(StringComparer.Ordinal);
     private IReadOnlyList<AudioBridgeVariant> _abaCatalog = AudioBridgeRecommendationEngine.BuiltInVariants;
     private AudioBridgeRecommendation? _currentRecommendation;
@@ -639,7 +666,9 @@ public sealed partial class MusicPlayerPageViewModel : Stage2AdditionPageViewMod
         IAdditionFeatureService additions,
         ICoreAudioPlaybackService audio,
         ILocalizer localizer,
-        IJavaSelectionService? javaSelection = null)
+        IJavaSelectionService? javaSelection = null,
+        IAdditionsService? additionsService = null,
+        IDialogService? dialogs = null)
         : base(
             Id,
             localizer.Get("tools.entry.music-player.title"),
@@ -652,6 +681,8 @@ public sealed partial class MusicPlayerPageViewModel : Stage2AdditionPageViewMod
         _instanceService = instances;
         _audio = audio;
         _javaSelection = javaSelection;
+        _additionsService = additionsService;
+        _dialogs = dialogs;
         _audio.StateChanged += (_, snapshot) => UpdateCoreAudioText(snapshot);
         UpdateCoreAudioText(_audio.GetSnapshot());
 
@@ -661,6 +692,47 @@ public sealed partial class MusicPlayerPageViewModel : Stage2AdditionPageViewMod
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.music.waveform"), LoadNativeUiCommand));
 
         ApplyRecommendationForParameters("1.21.4", "fabric", null, null, "预览配置（尚无已选实例）");
+    }
+
+    [ObservableProperty]
+    private bool _isAudioBridgeGranted;
+
+    [ObservableProperty]
+    private string _abaActionNotice = string.Empty;
+
+    public bool CanClickInstallAba => !IsBusy;
+
+    protected override void OnStateRefreshed(AdditionFeatureState? state)
+    {
+        IsAudioBridgeGranted = state is { IsReady: true } &&
+            state.IsCapabilityGranted(AdditionCapabilityCatalog.MinecraftAudioBridge);
+        UpdateAbaActionNotice(state);
+        OnPropertyChanged(nameof(CanClickInstallAba));
+    }
+
+    private void UpdateAbaActionNotice(AdditionFeatureState? state)
+    {
+        if (state is null || !state.Installed)
+        {
+            AbaActionNotice = "尚未安装「ECL 音乐播放器」扩展：请先前往「设置 → 扩展管理」安装，点击下方按钮也可直接跳转。";
+            return;
+        }
+
+        if (!state.Enabled)
+        {
+            AbaActionNotice = "「ECL 音乐播放器」扩展当前已禁用，请在「设置 → 扩展管理」启用后再安装 ABA。";
+            return;
+        }
+
+        if (!state.RequiredCapabilitiesGranted)
+        {
+            AbaActionNotice = $"缺少必需权限（{string.Join("、", state.MissingCapabilities)}），请先在扩展管理中授予必需权限。";
+            return;
+        }
+
+        AbaActionNotice = IsAudioBridgeGranted
+            ? "已获得游戏内音频桥接权限（ecl.minecraft.audio-bridge），可直接为所选实例安装/启用推荐 ABA。"
+            : "「ECL 音乐播放器」已就绪，但可选权限「游戏内音频桥接」尚未开启；点击「安装/启用推荐 ABA」将弹出确认并自动授权。";
     }
 
     public override bool ShowCoreAudioBar => true;
@@ -806,8 +878,13 @@ public sealed partial class MusicPlayerPageViewModel : Stage2AdditionPageViewMod
     {
         if (!IsReady)
         {
-            Status = AvailabilityText;
-            return;
+            await RefreshStateAsync().ConfigureAwait(true);
+            if (!IsReady)
+            {
+                Status = "「ECL 音乐播放器」扩展尚未就绪，正在为你打开「设置 → 扩展管理」以完成安装或启用。";
+                OpenAdditionsManagement?.Invoke();
+                return;
+            }
         }
 
         if (SelectedInstance is null)
@@ -829,8 +906,34 @@ public sealed partial class MusicPlayerPageViewModel : Stage2AdditionPageViewMod
             return;
         }
 
+        if (!IsAudioBridgeGranted && _additionsService is not null)
+        {
+            var confirmed = _dialogs is null || _dialogs.Confirm(
+                AdditionCapabilityCatalog.ProcessModificationWarningHeadline,
+                $"{AdditionCapabilityCatalog.ProcessModificationWarningDetail}\n\n" +
+                $"目标实例：{SelectedInstance.Name}\n" +
+                $"推荐 ABA：{chosen.Variant.DisplayName}\n\n" +
+                "是否授予「ecl.minecraft.audio-bridge」权限并为该实例启用 ABA？");
+            if (!confirmed)
+            {
+                Status = "已取消授予 Audio Bridge 权限；本地音乐播放仍可独立使用。";
+                return;
+            }
+
+            var granted = await _additionsService
+                .GrantCapabilityAsync(Id, AdditionCapabilityCatalog.MinecraftAudioBridge)
+                .ConfigureAwait(true);
+            if (!granted.IsSuccess)
+            {
+                Status = $"授予 Audio Bridge 权限失败：{granted.Error!.Message}";
+                return;
+            }
+
+            await RefreshStateAsync().ConfigureAwait(true);
+        }
+
         var rec = _currentRecommendation;
-        await ExecuteAdditionCommandAsync(
+        var raw = await ExecuteAdditionCommandAsync(
             "bridge.configure",
             new
             {
@@ -842,6 +945,31 @@ public sealed partial class MusicPlayerPageViewModel : Stage2AdditionPageViewMod
                 minJavaMajor = chosen.Variant.MinJavaMajor,
             },
             null).ConfigureAwait(true);
+
+        if (!string.IsNullOrWhiteSpace(raw))
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(raw);
+                if (doc.RootElement.TryGetProperty("configured", out var configuredProp) &&
+                    configuredProp.ValueKind == JsonValueKind.False)
+                {
+                    var err = doc.RootElement.TryGetProperty("errorMessage", out var msgProp)
+                        ? msgProp.GetString()
+                        : null;
+                    Status = string.IsNullOrWhiteSpace(err)
+                        ? "未能启用 Audio Bridge Agent：请确认已授予「ecl.minecraft.audio-bridge」权限。"
+                        : $"未能启用 Audio Bridge Agent：{err}";
+                }
+                else
+                {
+                    Status = $"已为实例「{SelectedInstance.Name}」安装并启用 {chosen.Variant.DisplayName}，下次启动该实例时生效。";
+                }
+            }
+            catch (JsonException)
+            {
+            }
+        }
     }
 
     [RelayCommand]

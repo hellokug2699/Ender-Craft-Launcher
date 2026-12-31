@@ -43,6 +43,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     private readonly ILocalizer _localizer;
     private readonly ILogger<ShellViewModel> _logger;
     private readonly RunningGamesViewModel? _runningGames;
+    private readonly bool _ownsMusicCloud;
     private readonly HomeViewModel _home;
     private readonly DownloadViewModel _download;
     private readonly InstancesViewModel _instances;
@@ -100,7 +101,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         ILocalizer localizer,
         ILogger<ShellViewModel> logger,
         RunningGamesViewModel? runningGames = null,
-        IDownloadTaskManager? downloadTasks = null)
+        IDownloadTaskManager? downloadTasks = null,
+        MusicCloudViewModel? musicCloud = null)
     {
         _home = home;
         _download = download;
@@ -124,6 +126,10 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _runningGames = runningGames;
         DownloadTasks = downloadTasks ?? new DownloadTaskManager(localizer);
         DownloadTasks.OpenInstanceDetail = OpenInstanceDownloadDetail;
+        _ownsMusicCloud = musicCloud is null;
+        MusicCloud = musicCloud ?? new MusicCloudViewModel(localizer);
+        MusicCloud.OpenMusicPlayer = () => _ = OpenToolByKeyInWorkspaceAsync("music-player", instanceId: null);
+        MusicCloud.OpenAdditionsManagement = OpenAdditionsManagement;
         _workspaces = workspaces;
         _workspaces.LayoutChanged += OnHostLayoutChanged;
         _workspaceService = workspaceService;
@@ -176,6 +182,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _logs.OpenDiagnosis = (instanceId, sessionId) => _ = OpenDiagnosisForSessionAsync(instanceId, sessionId);
         // home.md §5.3：Multiplayer 卡片的管理入口进入设置 → 扩展管理。
         _home.OpenAdditionsManagement = OpenAdditionsManagement;
+        // 主页扩展快捷卡片进入统一工具中心并自动带入当前选中实例上下文。
+        _home.OpenToolForInstance = (toolKey, instanceId) => _ = OpenToolByKeyInWorkspaceAsync(toolKey, instanceId);
         // tools 目的地的扩展区域与管理入口进入设置 → 扩展管理，不自行导航或安装扩展。
         _tools.OpenAdditionsManagement = OpenAdditionsManagement;
         // 关于页的「项目协作」未安装扩展时同样进入扩展管理，不跳转 GitHub 网页替代。
@@ -245,6 +253,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     /// <summary>全局并发下载任务管理器（在所有页面顶部可见入口，点击打开独立「下载任务」窗口）。</summary>
     public IDownloadTaskManager DownloadTasks { get; }
+
+    /// <summary>全局顶部栏「流体云」音乐播放器胶囊与浮层控制器（在全部页面可见）。</summary>
+    public MusicCloudViewModel MusicCloud { get; }
 
     /// <summary>从独立「下载任务」窗口跳转到实例详细下载页时由主窗口注入，用于将主窗口前置。</summary>
     public Action? BringMainWindowToFront { get; set; }
@@ -769,7 +780,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
                 _screenshotFactory,
                 _schematicFactory,
                 _exportFactory,
-                _localizer);
+                _localizer,
+                openToolForInstance: (toolKey, instanceId) => _ = OpenToolByKeyInWorkspaceAsync(toolKey, instanceId));
             _ = InitializeInstancePageAsync(detail);
             page = detail;
             toolDisplayName = _localizer.Get("nav.instances");
@@ -1020,6 +1032,33 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         await _tools.OpenToolCommand.ExecuteAsync(tool).ConfigureAwait(true);
     }
 
+    /// <summary>
+    /// 按工具键直接打开工具中心指定工具，并可选将当前实例上下文预选到支持实例作用域的扩展页。
+    /// </summary>
+    public async Task OpenToolByKeyInWorkspaceAsync(string toolKey, string? instanceId = null)
+    {
+        if (string.IsNullOrWhiteSpace(toolKey))
+        {
+            return;
+        }
+
+        if (string.Equals(toolKey, "tools", StringComparison.Ordinal))
+        {
+            ActivateDestination("tools");
+            return;
+        }
+
+        ActivateDestination("tools");
+        try
+        {
+            await _tools.OpenToolByKeyAsync(toolKey, instanceId).ConfigureAwait(true);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "打开扩展工具失败：{ToolKey}", toolKey);
+        }
+    }
+
     private async Task ActivateDownloadAsync(DownloadViewModel download)
     {
         try
@@ -1187,6 +1226,10 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     {
         DisposeWorkspaceDirtySources();
         _runningGames?.Dispose();
+        if (_ownsMusicCloud)
+        {
+            MusicCloud.Dispose();
+        }
         _settings.Navigation.PropertyChanged -= OnSubPageNavigationChanged;
         _download.PropertyChanged -= OnSubPageNavigationChanged;
         _tools.PropertyChanged -= OnSubPageNavigationChanged;

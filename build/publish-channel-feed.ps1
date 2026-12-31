@@ -628,11 +628,27 @@ foreach ($candidate in @("main", "dev", "nightly")) {
     New-Item -ItemType Directory -Force -Path $verifyDirectory | Out-Null
     $verifyManifest = Join-Path $verifyDirectory "update-manifest.json"
     $verifySignature = Join-Path $verifyDirectory "update-manifest.sig"
-    Invoke-WebRequest -Uri "https://updates.endercraftlauncher.top/$candidate/update-manifest.json" -OutFile $verifyManifest -Headers @{ "User-Agent" = "EnderCraftLauncher/0.9.4" } -MaximumRedirection 0
-    Invoke-WebRequest -Uri "https://updates.endercraftlauncher.top/$candidate/update-manifest.sig" -OutFile $verifySignature -Headers @{ "User-Agent" = "EnderCraftLauncher/0.9.4" } -MaximumRedirection 0
-    Test-ManifestSignature $verifyManifest $verifySignature
-    $deployed = Get-Content $verifyManifest -Raw | ConvertFrom-Json
-    if ($deployed.channel -ne $candidate) { throw "Deployed channel mismatch: $candidate." }
+    $verified = $false
+    $lastVerifyError = $null
+    for ($verifyAttempt = 1; $verifyAttempt -le 5; $verifyAttempt++) {
+        try {
+            Invoke-WebRequest -Uri "https://updates.endercraftlauncher.top/$candidate/update-manifest.json" -OutFile $verifyManifest -Headers @{ "User-Agent" = "EnderCraftLauncher/0.9.4" } -MaximumRedirection 0
+            Invoke-WebRequest -Uri "https://updates.endercraftlauncher.top/$candidate/update-manifest.sig" -OutFile $verifySignature -Headers @{ "User-Agent" = "EnderCraftLauncher/0.9.4" } -MaximumRedirection 0
+            Test-ManifestSignature $verifyManifest $verifySignature
+            $deployed = Get-Content $verifyManifest -Raw | ConvertFrom-Json
+            if ($deployed.channel -ne $candidate) { throw "Deployed channel mismatch: $candidate." }
+            $verified = $true
+            break
+        }
+        catch {
+            $lastVerifyError = $_
+            if ($verifyAttempt -lt 5) {
+                Write-Host "Post-deploy verification attempt $verifyAttempt for $candidate failed ($($_.Exception.Message)); retrying after edge propagation delay..."
+                Start-Sleep -Seconds 3
+            }
+        }
+    }
+    if (-not $verified) { throw $lastVerifyError }
     Confirm-PackageUrl ([string]$deployed.package.file) ([long]$deployed.package.size) ([string]$deployed.package.sha256)
 }
 
