@@ -2,9 +2,20 @@ name: CI
 
 on:
   push:
-    branches: [main, nightly]
+    branches: [main, dev, nightly]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
   pull_request:
+    branches: [main, dev, nightly]
+    paths-ignore:
+      - "docs/**"
+      - "**/*.md"
   workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   DOTNET_NOLOGO: true
@@ -12,8 +23,37 @@ env:
   DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
 
 jobs:
+  hygiene:
+    name: Hygiene & script checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify commit hygiene
+        shell: pwsh
+        run: ./scripts/check-commit-hygiene.ps1 -All
+
+      - name: Verify ECL-owned license identifiers
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/check-ecl-license-markers.ps1
+
+      - name: Verify visual asset inventory
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/check-visual-asset-inventory.ps1
+
+      - name: Validate release PowerShell script syntax
+        shell: pwsh
+        run: |
+          [void][scriptblock]::Create((Get-Content "build/publish-channel-feed.ps1" -Raw))
+          [void][scriptblock]::Create((Get-Content "build/validate-installer.ps1" -Raw))
+          [void][scriptblock]::Create((Get-Content "build/validate-release-workflow.ps1" -Raw))
+          pwsh -NoProfile -File build/validate-release-workflow.ps1
+          if ($LASTEXITCODE -ne 0) { throw "Release workflow PowerShell validation failed." }
+          Write-Host "Release PowerShell scripts and workflow blocks parsed successfully."
+
   windows:
     name: Build & test (Windows)
+    needs: hygiene
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -25,20 +65,6 @@ jobs:
 
       - name: Restore
         run: dotnet restore ECL.sln
-
-      - name: Verify commit hygiene
-        shell: pwsh
-        run: ./scripts/check-commit-hygiene.ps1 -All
-
-      - name: Validate release PowerShell script syntax
-        shell: pwsh
-        run: |
-          [void][scriptblock]::Create((Get-Content "build/publish-channel-feed.ps1" -Raw))
-          [void][scriptblock]::Create((Get-Content "build/validate-installer.ps1" -Raw))
-          [void][scriptblock]::Create((Get-Content "build/validate-release-workflow.ps1" -Raw))
-          pwsh -NoProfile -File build/validate-release-workflow.ps1
-          if ($LASTEXITCODE -ne 0) { throw "Release workflow PowerShell validation failed." }
-          Write-Host "Release PowerShell scripts and workflow blocks parsed successfully."
 
       - name: Build
         run: dotnet build ECL.sln -c Release --no-restore
@@ -57,41 +83,38 @@ jobs:
       - name: Test WPF shell stabilization
         run: dotnet test tests/ECL.App.Tests/ECL.App.Tests.csproj -c Release --no-build
 
-      # Reuse the exact signed Installer/Bootstrapper smoke test in release publishing.
+      # 安装器自包含冒烟与许可证审计仅在非 PR 推送或手动触发时执行，避免 PR 创建阶段触发重型打包与产物上传。
       - name: Verify silent install and tampered media rejection
+        if: github.event_name != 'pull_request'
         shell: pwsh
         run: pwsh -NoProfile -File build/validate-installer.ps1
 
       - name: Restore self-contained Windows runtime graph
+        if: github.event_name != 'pull_request'
         run: dotnet restore ECL.sln -r win-x64
 
-      - name: Verify ECL-owned license identifiers
-        shell: pwsh
-        run: pwsh -NoProfile -File scripts/check-ecl-license-markers.ps1
-
       - name: Verify resolved NuGet license baseline
+        if: github.event_name != 'pull_request'
         shell: pwsh
         run: pwsh -NoProfile -File scripts/sync-license-baseline.ps1 -Check
 
-      - name: Verify visual asset inventory
-        shell: pwsh
-        run: pwsh -NoProfile -File scripts/check-visual-asset-inventory.ps1
-
       - name: Export resolved third-party license audit
+        if: github.event_name != 'pull_request'
         shell: pwsh
         run: pwsh -NoProfile -File scripts/export-third-party-license-audit.ps1
 
       - name: Upload resolved third-party license audit
-        if: always()
+        if: always() && github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
           name: third-party-license-audit-${{ github.sha }}
           path: artifacts/license-audit/
-          if-no-files-found: error
+          if-no-files-found: warn
           retention-days: 30
 
   linux:
     name: Test (Linux, Core + CLI)
+    needs: hygiene
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

@@ -1,0 +1,127 @@
+{
+  "manifestSchemaVersion": "1.0.0",
+  "additionId": "ecl.recipe-explorer",
+  "name": "ECL Recipe Explorer",
+  "type": "Feature",
+  "category": "Gameplay & Modpack Tools",
+  "summary": "JEI/EMI 风格 L3 混合配方图鉴，离线扫描实例原版/模组 JAR 与数据包配方，自动合并运行时配方快照，提供合成查询、用途反查与递归合成树原料计算。",
+  "registryStatus": "Available",
+  "currentVersion": "0.1.0",
+  "coreApiCompatibility": {
+    "status": "defined",
+    "minimum": "1.0.0",
+    "maximum": "1.0.0"
+  },
+  "dependencies": {
+    "requiredAdditions": [],
+    "optionalAdditions": [],
+    "conflicts": []
+  },
+  "capabilitiesPermissions": {
+    "status": "defined",
+    "declaredCapabilities": [
+      {
+        "id": "ecl.instance.metadata.read",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "读取目标受管理实例的基础版本与加载器信息。"
+      },
+      {
+        "id": "ecl.instance.files.list",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "列举实例 mods/、saves/*/datapacks/、kubejs/ 与 scripts/ 目录以发现归档与魔改脚本。"
+      },
+      {
+        "id": "ecl.instance.files.read",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "读取实例内可选的 L3 运行时配方快照（.ecl/recipe-snapshot.json）。"
+      },
+      {
+        "id": "ecl.instance.files.stream.read",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "通过宿主受控流式通道读取实例内的原版 JAR、模组 JAR 与数据包归档来源。"
+      },
+      {
+        "id": "ecl.additions.archive.read",
+        "version": "1.0.0",
+        "required": true,
+        "purpose": "只读解析原版 JAR、模组 JAR 与数据包 ZIP 中的配方、标签与语言 JSON。"
+      },
+      {
+        "id": "ecl.additions.self-data.read",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "读取已缓存的索引元数据与导入的运行时快照。"
+      },
+      {
+        "id": "ecl.additions.self-data.write",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "持久化实例配方索引元数据与用户导入的 L3 运行时快照。"
+      }
+    ]
+  },
+  "environmentCompatibility": {
+    "status": "validated",
+    "minecraft": [
+      "1.7.10",
+      "1.12.2",
+      "1.16.5",
+      "1.18.2",
+      "1.19.4",
+      "1.20.1",
+      "1.20.4",
+      "1.21.1",
+      "1.21.4",
+      "26.1"
+    ],
+    "loaders": [
+      "vanilla",
+      "cleanroom",
+      "fabric",
+      "neoforge",
+      "forge",
+      "quilt"
+    ],
+    "platforms": [
+      "windows",
+      "linux"
+    ]
+  },
+  "dataSchema": null,
+  "releaseAssets": [
+    {
+      "version": "0.1.0",
+      "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.recipe-explorer-0.1.0/ecl.recipe-explorer-0.1.0.zip",
+      "size": 117190,
+      "sha256": "3dc2215d3d06c22b4973cb6daf0a02e0d2332e22cd2fbfa246a963c0ef9ed5ce",
+      "publishedAtUtc": "2026-12-30T15:28:46Z",
+      "signature": {
+        "scheme": "catalog-detached-signature",
+        "algorithm": "RSA-PSS-SHA256",
+        "keyId": "ecl-additions"
+      }
+    }
+  ],
+  "licenseDataSources": {
+    "status": "reviewed",
+    "codeLicense": "GPL-3.0-only",
+    "dataSources": []
+  },
+  "relatedDocuments": [
+    "../../adr/0077-recipe-explorer-and-hybrid-modpack-indexing-architecture.md",
+    "../../adr/0040-vanilla-toolkit-addition.md",
+    "../../adr/0032-native-feature-interfaces-and-optional-additions.md",
+    "../../adr/0053-addition-capability-permission-and-user-consent.md",
+    "../../adr/0054-addition-registry-and-manifest-governance.md"
+  ],
+  "lifecycleMetadata": {
+    "firstRegistered": "2026-12-30",
+    "lastUpdated": "2026-12-30",
+    "deprecation": null,
+    "replacement": null
+  }
+}

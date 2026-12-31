@@ -44,6 +44,16 @@ public sealed partial class ToolsViewModel : ObservableObject
         NativeTools = Tools.Where(t => !string.Equals(t.StatusText, additionStatus, StringComparison.Ordinal)).ToArray();
         ExtensionTools = Tools.Where(t => string.Equals(t.StatusText, additionStatus, StringComparison.Ordinal)).ToArray();
         AdditionsStatus = _localizer.Get("tools.additions.status.loading");
+        _additions.StateChanged += OnAdditionsStateChanged;
+    }
+
+    private void OnAdditionsStateChanged(object? sender, EventArgs e)
+    {
+        LoadInstalledAdditions();
+        if (SelectedTool is { } active)
+        {
+            _ = active.ActivateAsync();
+        }
     }
 
     /// <summary>打开设置中心「扩展管理」的入口；由 Shell 注入，页面不自行导航。</summary>
@@ -86,12 +96,39 @@ public sealed partial class ToolsViewModel : ObservableObject
 
     /// <summary>
     /// 进入工具中心时的有限读取：只读本机安装记录，不请求官方目录、不发起网络。
-    /// 重复进入会重新读取一次，安装/移除扩展后无需重启即可看到真实状态。
+    /// 重复进入会重新读取一次，并刷新当前已打开的扩展工具页，安装/移除扩展后无需重启即可看到真实状态。
     /// </summary>
-    public Task ActivateAsync()
+    public async Task ActivateAsync()
     {
         LoadInstalledAdditions();
-        return Task.CompletedTask;
+        if (SelectedTool is { } active)
+        {
+            try
+            {
+                await active.ActivateAsync().ConfigureAwait(true);
+            }
+            catch (Exception exception)
+            {
+                _logger.LogWarning(exception, "工具状态刷新失败：{Tool}", active.Key);
+            }
+        }
+    }
+
+    /// <summary>按工具 Key 打开指定工具；可选传入实例 ID 预选目标实例（供实例工作区与主页复用）。</summary>
+    public async Task OpenToolByKeyAsync(string toolKey, string? instanceId = null)
+    {
+        var tool = Tools.FirstOrDefault(item => string.Equals(item.Key, toolKey, StringComparison.Ordinal));
+        if (tool is null)
+        {
+            return;
+        }
+
+        if (!string.IsNullOrWhiteSpace(instanceId) && tool.Content is IInstanceScopedToolPage scoped)
+        {
+            scoped.FocusInstance(instanceId);
+        }
+
+        await OpenToolAsync(tool).ConfigureAwait(true);
     }
 
     [RelayCommand]

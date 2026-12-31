@@ -3,8 +3,8 @@
 - Addition ID: `ecl.publisher-trust-database`
 - Type: `Data`
 - Category: Security Data
-- Registry Status: `In Development`
-- Current Version: 尚未发布
+- Registry Status: `Available`
+- Current Version: `1.0.0`
 
 ## 概述
 

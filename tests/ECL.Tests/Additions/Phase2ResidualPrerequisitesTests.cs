@@ -1,6 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
-using System.Buffers.Binary;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
@@ -14,8 +13,6 @@ using Ecl.Minecraft.Engine.Transactions;
 using Ecl.Minecraft.GitHub;
 using Ecl.Minecraft.Instances;
 using Ecl.TestAddition;
-using Ecl.VanillaToolkit;
-using Ecl.World.Nbt;
 using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
@@ -276,131 +273,6 @@ public sealed class Phase2ResidualPrerequisitesTests
     }
 
     [Fact]
-    public async Task NbtExplorerStreamsLargeFilesAndBrowsesRegionChunks()
-    {
-        using var environment = new TestEnvironment();
-        await using var provider = environment.CreateServices();
-        var instances = provider.GetRequiredService<IInstanceService>();
-        var created = await instances.CreateAsync("WorldNbt", "1.20.1");
-        Assert.True(created.IsSuccess, created.Error?.ToString());
-        var instance = created.Value!;
-        var regionDir = Path.Combine(environment.Paths.GetInstanceGameDirectory(instance.Id), "saves", "Test", "region");
-        Directory.CreateDirectory(regionDir);
-
-        // 构造合法的最小 .mca 文件：包含位于 local (3, 4) 的 Zlib 压缩区块 NBT。
-        var chunkNbt = new NbtTag(NbtTagType.Compound, string.Empty);
-        chunkNbt.Add(new NbtTag(NbtTagType.Int, "DataVersion", 3465));
-        chunkNbt.Add(new NbtTag(NbtTagType.String, "Status", "minecraft:full"));
-        byte[] rawNbt;
-        using (var ms = new MemoryStream())
-        {
-            NbtFile.Write(ms, chunkNbt, NbtCompression.None);
-            rawNbt = ms.ToArray();
-        }
-
-        byte[] compressed;
-        using (var ms = new MemoryStream())
-        {
-            using (var zlib = new ZLibStream(ms, CompressionLevel.Optimal, leaveOpen: true))
-            {
-                zlib.Write(rawNbt, 0, rawNbt.Length);
-            }
-
-            compressed = ms.ToArray();
-        }
-
-        var region = new byte[4096 * 3]; // 2 扇区头 + 1 扇区区块
-        var slot = 3 + (4 * 32);
-        region[slot * 4] = 0;
-        region[(slot * 4) + 1] = 0;
-        region[(slot * 4) + 2] = 2; // sectorOffset = 2
-        region[(slot * 4) + 3] = 1; // sectorCount = 1
-        BinaryPrimitives.WriteUInt32BigEndian(region.AsSpan(4096 + (slot * 4), 4), 1700000000);
-        BinaryPrimitives.WriteInt32BigEndian(region.AsSpan(8192, 4), compressed.Length + 1);
-        region[8196] = 2; // Zlib
-        compressed.CopyTo(region.AsSpan(8197));
-
-        var mcaPath = Path.Combine(regionDir, "r.-1.2.mca");
-        await File.WriteAllBytesAsync(mcaPath, region);
-
-        using var fixture = new ModuleAdditionFixture();
-        var instanceGateway = new HostManagedInstanceGateway(
-            instances,
-            provider.GetRequiredService<InstanceFileAccessService>(),
-            provider.GetRequiredService<IInstanceTransactionService>());
-        var (runtime, record) = await fixture.InstallGrantAndActivateAsync(
-            "ecl.nbt-explorer",
-            "0.1.0",
-            FindModuleAssembly("ECL.NbtExplorer.dll"),
-            [
-                new(AdditionCapabilityCatalog.InstanceFilesRead, "1.0.0", Required: true),
-                new(AdditionCapabilityCatalog.InstanceFilesStreamRead, "1.0.0", Required: false),
-            ],
-            new AdditionRuntimeGateways(Instances: instanceGateway));
-        await using var _ = runtime;
-
-        var chunksJson = await runtime.ExecuteAsync(
-            record.Id,
-            "region-chunks",
-            JsonSerializer.Serialize(new { instanceId = instance.Id, relativePath = "saves/Test/region/r.-1.2.mca" }));
-        Assert.True(chunksJson.IsSuccess, chunksJson.Error?.ToString());
-        using (var doc = JsonDocument.Parse(chunksJson.Value!))
-        {
-            Assert.Equal(1, doc.RootElement.GetProperty("summary").GetProperty("presentChunks").GetInt32());
-            var chunk = doc.RootElement.GetProperty("chunks")[0];
-            Assert.Equal(3, chunk.GetProperty("localX").GetInt32());
-            Assert.Equal(4, chunk.GetProperty("localZ").GetInt32());
-            Assert.Equal(-29, chunk.GetProperty("chunkX").GetInt32());
-            Assert.Equal(68, chunk.GetProperty("chunkZ").GetInt32());
-        }
-
-        var inspected = await runtime.ExecuteAsync(
-            record.Id,
-            "region-chunk-inspect",
-            JsonSerializer.Serialize(new
-            {
-                instanceId = instance.Id,
-                relativePath = "saves/Test/region/r.-1.2.mca",
-                localX = 3,
-                localZ = 4,
-            }));
-        Assert.True(inspected.IsSuccess, inspected.Error?.ToString());
-        Assert.Contains("3465", inspected.Value, StringComparison.Ordinal);
-        Assert.Contains("minecraft:full", inspected.Value, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void VanillaToolkitOfflineCalculatorsProduceExactVersionTaggedResults()
-    {
-        var coords = VanillaToolkitCalculators.CalculateCoordinates(-513, 64, 1024, fromNether: false);
-        Assert.Equal(-65, coords.NetherX);
-        Assert.Equal(128, coords.NetherZ);
-        Assert.Equal(-33, coords.ChunkX);
-        Assert.Equal(64, coords.ChunkZ);
-        Assert.Equal("r.-2.2.mca", coords.RegionFileName);
-
-        var xp30 = VanillaToolkitCalculators.CalculateExperience(0, 30);
-        Assert.Equal(1395, xp30.DeltaExperience);
-        Assert.Equal(7, xp30.ExperienceForNextLevel);
-
-        var anvil = VanillaToolkitCalculators.CalculateAnvil(
-            targetPriorWork: 4,
-            sacrificePriorWork: 3,
-            baseCombineCost: 20,
-            rename: true,
-            enchantments: ["sharpness", "smite", "mending"]);
-        Assert.Equal(22, anvil.PriorWorkPenalty); // 15 + 7
-        Assert.Equal(43, anvil.TotalLevelCost);
-        Assert.True(anvil.SurvivalTooExpensive);
-        Assert.Single(anvil.Conflicts);
-
-        var legacyGive = VanillaToolkitCalculators.GetCommandTemplates("1.20.1").Single(t => t.Id == "give");
-        var modernGive = VanillaToolkitCalculators.GetCommandTemplates("1.21.1").Single(t => t.Id == "give");
-        Assert.Contains("{<nbt>}", legacyGive.Syntax, StringComparison.Ordinal);
-        Assert.Contains("<components>", modernGive.Syntax, StringComparison.Ordinal);
-    }
-
-    [Fact]
     public void GitHubRepositoryPolicyAcceptsShortIssueReferencesAndRejectsInvalidFragments()
     {
         Assert.True(GitHubRepositoryPolicy.TryParse("#123", null, out var issue, out var error), error);
@@ -430,27 +302,6 @@ public sealed class Phase2ResidualPrerequisitesTests
             int maxBytes,
             CancellationToken cancellationToken = default) =>
             Task.FromResult(Result<AdditionImportedFile>.Ok(file));
-    }
-
-    private static string FindModuleAssembly(string fileName)
-    {
-        var directory = new DirectoryInfo(AppContext.BaseDirectory);
-        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "ECL.sln")))
-        {
-            directory = directory.Parent;
-        }
-
-        Assert.NotNull(directory);
-        var configuration = AppContext.BaseDirectory.Contains($"{Path.DirectorySeparatorChar}Release{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase)
-            ? "Release"
-            : "Debug";
-        var matches = Directory
-            .EnumerateFiles(Path.Combine(directory!.FullName, "additions"), fileName, SearchOption.AllDirectories)
-            .Where(path => path.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}{configuration}{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
-            .OrderByDescending(File.GetLastWriteTimeUtc)
-            .ToArray();
-        Assert.NotEmpty(matches);
-        return matches[0];
     }
 
     private sealed class StubAccountService(Account account) : IAccountService

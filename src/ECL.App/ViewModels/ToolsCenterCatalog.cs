@@ -98,6 +98,7 @@ public sealed class NativeToolsCenterCatalog(
     ShaderStudioPageViewModel shaderStudio,
     PublisherTrustDatabasePageViewModel publisherTrustDatabase,
     BrowserPageViewModel browser,
+    RecipeExplorerPageViewModel recipeExplorer,
     ILocalizer localizer) : IToolsCenterCatalog
 {
     public IReadOnlyList<ToolsCenterTool> GetTools() =>
@@ -302,5 +303,13 @@ public sealed class NativeToolsCenterCatalog(
             localizer.Get("tools.entry.browser.note"),
             browser,
             browser.ActivateAsync),
+        new ToolsCenterTool(
+            "recipe-explorer",
+            localizer.Get("tools.entry.recipe-explorer.title"),
+            localizer.Get("tools.entry.recipe-explorer.description"),
+            localizer.Get("tools.entry.status.addition"),
+            localizer.Get("tools.entry.recipe-explorer.note"),
+            recipeExplorer,
+            recipeExplorer.ActivateAsync),
     ];
 }

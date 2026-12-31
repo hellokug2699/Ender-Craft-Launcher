@@ -40,7 +40,6 @@
     <ProjectReference Include="..\ECL.Additions\ECL.Additions.csproj" />
     <ProjectReference Include="..\ECL.Wardrobe\ECL.Wardrobe.csproj" />
     <ProjectReference Include="..\ECL.Diagnostics\ECL.Diagnostics.csproj" />
-    <ProjectReference Include="..\..\additions\vanilla-toolkit\src\ECL.VanillaToolkit\ECL.VanillaToolkit.csproj" />
     <!--
       独立日志宿主是采集隔离开关：本地 build/运行（bin 目录）也必须随带 ECL.LogHost.exe，
       否则每次启动都会降级为进程内采集并在会话里记录“采集降级”。正式打包仍由
@@ -79,6 +78,11 @@
     </Content>
     <!-- ADR 0032：Additions 官方目录公钥用于验证目录签名；本地 build 输出也必须随带，避免扩展管理误报缺少公钥。 -->
     <Content Include="..\..\build\additions-trust.json" Link="additions-trust.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <!-- ADR 0016/0024：ECL 更新频道签名公钥；随应用输出分发，确保应用内更新检查与下载校验可用。 -->
+    <Content Include="..\..\build\update-trust.json" Link="update-trust.json">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>

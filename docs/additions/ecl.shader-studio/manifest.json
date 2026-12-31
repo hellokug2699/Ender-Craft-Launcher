@@ -5,8 +5,8 @@
   "type": "Feature",
   "category": "Shader Inspection and Preview",
   "summary": "可选的 Minecraft 光影包浏览、结构分析、兼容性信息呈现与固定场景视觉预览工具。",
-  "registryStatus": "In Development",
-  "currentVersion": null,
+  "registryStatus": "Available",
+  "currentVersion": "0.1.0",
   "coreApiCompatibility": {
     "status": "defined",
     "minimum": "1.0.0",
@@ -71,7 +71,20 @@
     ]
   },
   "dataSchema": null,
-  "releaseAssets": [],
+  "releaseAssets": [
+    {
+      "version": "0.1.0",
+      "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.shader-studio-0.1.0/ecl.shader-studio-0.1.0.zip",
+      "size": 51787,
+      "sha256": "47d31b7bcc8d8767b9923a3bb1a252060a2b197fcc74c5a6c8bfd95ff9484e19",
+      "publishedAtUtc": "2026-12-30T15:28:46Z",
+      "signature": {
+        "scheme": "catalog-detached-signature",
+        "algorithm": "RSA-PSS-SHA256",
+        "keyId": "ecl-additions"
+      }
+    }
+  ],
   "licenseDataSources": {
     "status": "reviewed",
     "codeLicense": "GPL-3.0-only",

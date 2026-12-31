@@ -4,7 +4,7 @@
 - Type: `Data`
 - Category: Diagnostics Data
 - Registry Status: `Available`
-- Current Version: 1.0.0
+- Current Version: `1.0.0`
 
 ## 概述
 

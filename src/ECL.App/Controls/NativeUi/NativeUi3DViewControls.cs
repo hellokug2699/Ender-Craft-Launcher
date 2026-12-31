@@ -8,6 +8,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Media.Media3D;
 using Ecl.Additions;
 using Ecl.App.ViewModels;
+using Ecl.Core.Graphics;
 
 namespace Ecl.App.Controls.NativeUi;
 
@@ -314,8 +315,17 @@ public sealed class Voxel3DPreviewControl : Border
         new PropertyMetadata(null, OnBlockChanged));
 
     private readonly Grid _root = new();
+    private readonly DockPanel _backendBar = new() { Margin = new Thickness(0, 0, 0, 6) };
+    private readonly TextBlock _backendStatus = new() { FontSize = 11, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+    private readonly StackPanel _backendButtons = new() { Orientation = Orientation.Horizontal };
+    private readonly Button _autoBackendButton = new() { Content = "自动", FontSize = 11, Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(4, 0, 0, 0) };
+    private readonly Button _vulkanBackendButton = new() { Content = "Vulkan", FontSize = 11, Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(4, 0, 0, 0) };
+    private readonly Button _openGlBackendButton = new() { Content = "OpenGL", FontSize = 11, Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(4, 0, 0, 0) };
+    private readonly Button _wpfBackendButton = new() { Content = "WPF 3D", FontSize = 11, Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(4, 0, 0, 0) };
     private readonly Border _viewportHost = new() { Height = 320, ClipToBounds = true };
+    private readonly Grid _viewportLayer = new();
     private readonly Viewport3D _viewport = new();
+    private readonly Image _hardwareImage = new() { Stretch = Stretch.Fill, Visibility = Visibility.Collapsed };
     private readonly Model3DGroup _scene = new();
     private readonly AxisAngleRotation3D _yawRotation = new(new Vector3D(0, 1, 0), 35);
     private readonly AxisAngleRotation3D _pitchRotation = new(new Vector3D(1, 0, 0), 25);
@@ -326,6 +336,10 @@ public sealed class Voxel3DPreviewControl : Border
     private double _dragStartPitch;
     private double _baseDistance = 18d;
     private double _zoom = 1d;
+    private GraphicsBackendKind _preferredBackend = GraphicsBackendKind.Auto;
+    private GraphicsBackendSelection _graphicsSelection;
+    private List<HardwareVoxelRenderer.VoxelFaceQuad> _cachedQuads = [];
+    private WriteableBitmap? _hardwareBitmap;
 
     public Voxel3DPreviewControl()
     {
@@ -339,10 +353,31 @@ public sealed class Voxel3DPreviewControl : Border
         _viewportHost.BorderThickness = new Thickness(1);
         _viewportHost.SetResourceReference(CornerRadiusProperty, "MdShapeSmall");
         _caption.SetResourceReference(TextBlock.ForegroundProperty, "MdOnSurfaceVariantBrush");
+        _backendStatus.SetResourceReference(TextBlock.ForegroundProperty, "MdOnSurfaceVariantBrush");
+
+        _graphicsSelection = GraphicsBackendSelector.Select(
+            GraphicsCapabilityProbe.ProbeCached(),
+            GraphicsWorkloadKind.General3D,
+            _preferredBackend);
+
+        ConfigureBackendButton(_autoBackendButton, GraphicsBackendKind.Auto);
+        ConfigureBackendButton(_vulkanBackendButton, GraphicsBackendKind.Vulkan);
+        ConfigureBackendButton(_openGlBackendButton, GraphicsBackendKind.OpenGL);
+        ConfigureBackendButton(_wpfBackendButton, GraphicsBackendKind.WpfSoftwareFallback);
+
+        _backendButtons.Children.Add(_autoBackendButton);
+        _backendButtons.Children.Add(_vulkanBackendButton);
+        _backendButtons.Children.Add(_openGlBackendButton);
+        _backendButtons.Children.Add(_wpfBackendButton);
+        DockPanel.SetDock(_backendButtons, Dock.Right);
+        _backendBar.Children.Add(_backendButtons);
+        _backendBar.Children.Add(_backendStatus);
 
         _viewport.Camera = _camera;
         _viewport.Children.Add(new ModelVisual3D { Content = _scene });
-        _viewportHost.Child = _viewport;
+        _viewportLayer.Children.Add(_viewport);
+        _viewportLayer.Children.Add(_hardwareImage);
+        _viewportHost.Child = _viewportLayer;
 
         _viewportHost.MouseLeftButtonDown += OnMouseDown;
         _viewportHost.MouseMove += OnMouseMove;
@@ -351,10 +386,15 @@ public sealed class Voxel3DPreviewControl : Border
 
         _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _root.Children.Add(_backendBar);
+        Grid.SetRow(_viewportHost, 1);
         _root.Children.Add(_viewportHost);
-        Grid.SetRow(_caption, 1);
+        Grid.SetRow(_caption, 2);
         _root.Children.Add(_caption);
         Child = _root;
+
+        RefreshBackendControls();
     }
 
     public NativeUiHostBlock? Block
@@ -366,6 +406,21 @@ public sealed class Voxel3DPreviewControl : Border
     public int RenderedVoxelCount { get; private set; }
 
     public int EmittedFaceCount { get; private set; }
+
+    public GraphicsBackendKind ActiveGraphicsBackend => _graphicsSelection.ActiveBackend;
+
+    public GraphicsBackendSelection GraphicsSelection => _graphicsSelection;
+
+    public void SelectGraphicsBackend(GraphicsBackendKind preference)
+    {
+        _preferredBackend = preference;
+        _graphicsSelection = GraphicsBackendSelector.Select(
+            GraphicsCapabilityProbe.ProbeCached(),
+            GraphicsWorkloadKind.General3D,
+            _preferredBackend);
+        RefreshBackendControls();
+        RedrawActiveBackend();
+    }
 
     private static void OnBlockChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -478,15 +533,86 @@ public sealed class Voxel3DPreviewControl : Border
         }
 
         _scene.Children.Add(voxelGroup);
+        _cachedQuads = HardwareVoxelRenderer.BuildCulledQuads(block, out _);
+        RedrawActiveBackend();
         var captionBase = string.IsNullOrWhiteSpace(block.Alt)
             ? $"体素 3D 示意预览：{block.SizeX}×{block.SizeY}×{block.SizeZ}（{RenderedVoxelCount} 体素，示意着色）"
             : $"{block.Alt}（{block.SizeX}×{block.SizeY}×{block.SizeZ}，{RenderedVoxelCount} 体素，示意着色）";
         _caption.Text = captionBase;
     }
 
+    private void ConfigureBackendButton(Button button, GraphicsBackendKind target)
+    {
+        button.Click += (_, _) => SelectGraphicsBackend(target);
+    }
+
+    private void RefreshBackendControls()
+    {
+        _vulkanBackendButton.IsEnabled = _graphicsSelection.VulkanSelectable;
+        _vulkanBackendButton.ToolTip = _graphicsSelection.VulkanSelectable
+            ? "切换到 Vulkan 图形后端"
+            : _graphicsSelection.VulkanUnavailableReason;
+
+        _openGlBackendButton.IsEnabled = _graphicsSelection.OpenGlSelectable;
+        _openGlBackendButton.ToolTip = _graphicsSelection.OpenGlSelectable
+            ? "切换到 OpenGL 图形后端"
+            : _graphicsSelection.OpenGlUnavailableReason;
+
+        _backendStatus.Text = $"图形后端：{_graphicsSelection.ActiveBackend} · {_graphicsSelection.ActiveAdapterName}";
+        _backendStatus.ToolTip = _graphicsSelection.SummaryNote;
+    }
+
+    private void RedrawActiveBackend()
+    {
+        if (_cachedQuads.Count == 0 || _graphicsSelection.ActiveBackend == GraphicsBackendKind.WpfSoftwareFallback)
+        {
+            _hardwareImage.Visibility = Visibility.Collapsed;
+            _viewport.Visibility = Visibility.Visible;
+            return;
+        }
+
+        var bg = (_viewportHost.Background as SolidColorBrush)?.Color ?? Color.FromRgb(22, 22, 30);
+        var distance = _baseDistance / Math.Clamp(_zoom, 0.25d, 4d);
+        var ok = _graphicsSelection.ActiveBackend switch
+        {
+            GraphicsBackendKind.OpenGL => HardwareVoxelRenderer.TryRenderOpenGl(
+                _cachedQuads,
+                420,
+                320,
+                _yawRotation.Angle,
+                _pitchRotation.Angle,
+                distance,
+                bg,
+                ref _hardwareBitmap),
+            GraphicsBackendKind.Vulkan => HardwareVoxelRenderer.TryRenderVulkan(
+                _cachedQuads,
+                420,
+                320,
+                _yawRotation.Angle,
+                _pitchRotation.Angle,
+                distance,
+                bg,
+                ref _hardwareBitmap),
+            _ => false,
+        };
+
+        if (ok && _hardwareBitmap is not null)
+        {
+            _hardwareImage.Source = _hardwareBitmap;
+            _hardwareImage.Visibility = Visibility.Visible;
+            _viewport.Visibility = Visibility.Collapsed;
+        }
+        else
+        {
+            _hardwareImage.Visibility = Visibility.Collapsed;
+            _viewport.Visibility = Visibility.Visible;
+        }
+    }
+
     private void UpdateCamera()
     {
         _camera.Position = new Point3D(0, 0, _baseDistance / Math.Clamp(_zoom, 0.25d, 4d));
+        RedrawActiveBackend();
     }
 
     private static void AddFace(MeshGeometry3D mesh, Point3D tl, Point3D tr, Point3D br, Point3D bl)
@@ -522,6 +648,7 @@ public sealed class Voxel3DPreviewControl : Border
         var current = e.GetPosition(_viewportHost);
         _yawRotation.Angle = _dragStartYaw + ((current.X - start.X) * 0.6d);
         _pitchRotation.Angle = Math.Clamp(_dragStartPitch + ((current.Y - start.Y) * 0.4d), -85d, 85d);
+        RedrawActiveBackend();
     }
 
     private void OnMouseUp(object sender, MouseButtonEventArgs e)

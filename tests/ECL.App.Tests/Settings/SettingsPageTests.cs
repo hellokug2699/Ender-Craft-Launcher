@@ -135,9 +135,6 @@ public sealed class SettingsPageTests
                 "launcher.closeButtonAction",
                 "launcher.minimizeAction",
                 "launcher.confirmOnClose",
-                "launcher.checkUpdates",
-                "launcher.updateChannel",
-                "launcher.updateCheckInterval",
                 "launcher.notifyTaskCompleted",
                 "launcher.notifyTaskFailed",
                 "launcher.notifyBackgroundTasks",
@@ -168,53 +165,24 @@ public sealed class SettingsPageTests
     }
 
     [Fact]
-    public void UpdateChannelShowsSpecNamesWhilePersistingExistingValues()
+    public void SelectingACategoryPreservesSelectionWhenReenteringExistingTab()
     {
         using var host = new SettingsHost();
-        var general = GeneralPage(host);
-        var channel = general.Options.Single(option => option.Key == "launcher.updateChannel");
 
-        Assert.Equal(["main", "dev", "nightly"], channel.Choices.Select(choice => choice.Value));
-        Assert.Equal(["Stable", "Beta", "Nightly"], channel.Choices.Select(choice => choice.DisplayName));
-        Assert.Equal("main", channel.TextValue);
-
-        channel.TextValue = "dev";
-
-        Assert.Equal("dev", host.Settings.GetRawString("launcher.updateChannel"));
-        Assert.Equal(SettingsValueSource.Global, host.Settings.GetSource("launcher.updateChannel"));
+        Assert.True(host.ViewModel.Navigation.TryActivate(SettingsPageKeys.Additions));
+        host.ViewModel.Activate(preserveSelection: true);
+        Assert.Equal(SettingsPageKeys.Additions, host.ViewModel.Navigation.SelectedItem!.Key);
     }
 
     [Fact]
     public void OptionChoicesExposeLocalizedNamesToAutomation()
     {
         using var host = new SettingsHost();
-        var channel = GeneralPage(host)
-            .Options.Single(option => option.Key == "launcher.updateChannel");
+        var closeAction = GeneralPage(host)
+            .Options.Single(option => option.Key == LauncherKeys.CloseButtonAction);
 
         // 下拉条目只暴露本地化显示名；UIA/读屏不应看到 record 的默认 ToString。
-        Assert.All(channel.Choices, choice => Assert.Equal(choice.DisplayName, choice.ToString()));
-    }
-
-    [Fact]
-    public void LegacyUpdateChannelAliasDisplaysAsStableAndIsRewrittenOnlyWhenChanged()
-    {
-        using var host = new SettingsHost(
-            seedSettingsFile: file => File.WriteAllText(
-                file,
-                "{\"schemaVersion\":1,\"values\":{\"launcher.updateChannel\":\"stable\"}}"));
-        var channel = GeneralPage(host)
-            .Options.Single(option => option.Key == "launcher.updateChannel");
-
-        // D-01：旧值 stable 是 main 的别名；界面按规范项显示且不算未保存修改。
-        Assert.Equal("stable", channel.TextValue);
-        Assert.Equal("Stable", channel.SelectedChoice!.DisplayName);
-        Assert.False(channel.IsDirty);
-        Assert.Equal("stable", host.Settings.GetRawString("launcher.updateChannel"));
-
-        channel.SelectedChoice = channel.Choices.Single(choice => choice.Value == "dev");
-
-        Assert.Equal("dev", host.Settings.GetRawString("launcher.updateChannel"));
-        Assert.Equal(SettingsValueSource.Global, host.Settings.GetSource("launcher.updateChannel"));
+        Assert.All(closeAction.Choices, choice => Assert.Equal(choice.DisplayName, choice.ToString()));
     }
 
     [Fact]
@@ -222,13 +190,13 @@ public sealed class SettingsPageTests
     {
         using var host = new SettingsHost();
         var general = GeneralPage(host);
-        var checkUpdates = general.Options.Single(option => option.Key == "launcher.checkUpdates");
+        var confirmDelete = general.Options.Single(option => option.Key == "launcher.confirmBeforeDelete");
 
-        Assert.True(checkUpdates.BoolValue);
-        checkUpdates.BoolValue = false;
+        Assert.True(confirmDelete.BoolValue);
+        confirmDelete.BoolValue = false;
 
-        Assert.Equal("false", host.Settings.GetRawString("launcher.checkUpdates"));
-        Assert.Equal(SettingsValueSource.Global, host.Settings.GetSource("launcher.checkUpdates"));
+        Assert.Equal("false", host.Settings.GetRawString("launcher.confirmBeforeDelete"));
+        Assert.Equal(SettingsValueSource.Global, host.Settings.GetSource("launcher.confirmBeforeDelete"));
 
         var game = GamePage(host);
         var memory = game.Options.Single(option => option.Key == "java.defaultMemoryMb");
@@ -254,25 +222,25 @@ public sealed class SettingsPageTests
     {
         using var host = new SettingsHost();
         var general = GeneralPage(host);
-        var checkUpdates = general.Options.Single(option => option.Key == "launcher.checkUpdates");
-        var channel = general.Options.Single(option => option.Key == "launcher.updateChannel");
+        var closeAction = general.Options.Single(option => option.Key == LauncherKeys.CloseButtonAction);
+        var confirmOnClose = general.Options.Single(option => option.Key == LauncherKeys.ConfirmOnClose);
 
-        Assert.True(channel.IsVisible);
+        Assert.False(confirmOnClose.IsVisible);
 
-        checkUpdates.BoolValue = false;
+        closeAction.TextValue = LauncherKeys.CloseButtonActions.Exit;
 
-        Assert.False(channel.IsVisible);
+        Assert.True(confirmOnClose.IsVisible);
 
-        checkUpdates.BoolValue = true;
+        closeAction.TextValue = LauncherKeys.CloseButtonActions.Ask;
 
-        Assert.True(channel.IsVisible);
+        Assert.False(confirmOnClose.IsVisible);
     }
 
     [Fact]
     public void ResettingACategoryOnlyClearsThatCategoryAfterConfirmation()
     {
         using var host = new SettingsHost();
-        host.Settings.TrySetRaw("launcher.checkUpdates", "false", null, out _);
+        host.Settings.TrySetRaw(LauncherKeys.NotifyTaskCompleted, "false", null, out _);
         host.Settings.TrySetRaw("launcher.confirmBeforeDelete", "false", null, out _);
         host.Settings.TrySetRaw("launcher.language", "en-US", null, out _);
         var general = GeneralPage(host);
@@ -281,15 +249,15 @@ public sealed class SettingsPageTests
         host.Dialogs.ConfirmResult = false;
         general.ResetToDefaults();
 
-        Assert.Equal("false", host.Settings.GetRawString("launcher.checkUpdates"));
+        Assert.Equal("false", host.Settings.GetRawString(LauncherKeys.NotifyTaskCompleted));
         Assert.Equal("false", host.Settings.GetRawString("launcher.confirmBeforeDelete"));
         Assert.Equal("en-US", host.Settings.GetRawString("launcher.language"));
 
         host.Dialogs.ConfirmResult = true;
         general.ResetToDefaults();
 
-        Assert.Equal("true", host.Settings.GetRawString("launcher.checkUpdates"));
-        Assert.Equal(SettingsValueSource.Default, host.Settings.GetSource("launcher.checkUpdates"));
+        Assert.Equal("true", host.Settings.GetRawString(LauncherKeys.NotifyTaskCompleted));
+        Assert.Equal(SettingsValueSource.Default, host.Settings.GetSource(LauncherKeys.NotifyTaskCompleted));
         Assert.Equal(SettingsValueSource.Default, host.Settings.GetSource("launcher.confirmBeforeDelete"));
         // 其它分类不受影响。
         Assert.Equal("en-US", host.Settings.GetRawString("launcher.language"));
@@ -303,12 +271,12 @@ public sealed class SettingsPageTests
         using var host = new SettingsHost();
         var viewModel = host.ViewModel;
 
-        viewModel.SearchText = "更新";
+        viewModel.SearchText = "确认";
 
         Assert.True(viewModel.IsSearching);
         Assert.True(viewModel.HasSearchResults);
-        Assert.Contains(viewModel.SearchResults, result => result.OptionKey == "launcher.checkUpdates");
-        Assert.Contains(viewModel.SearchResults, result => result.OptionKey == "launcher.updateChannel");
+        Assert.Contains(viewModel.SearchResults, result => result.OptionKey == "launcher.confirmBeforeDelete");
+        Assert.Contains(viewModel.SearchResults, result => result.OptionKey == LauncherKeys.ConfirmOrdinaryActions);
         Assert.All(
             viewModel.SearchResults,
             result => Assert.Contains(

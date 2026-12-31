@@ -5,8 +5,8 @@
   "type": "Feature",
   "category": "Media Processing",
   "summary": "可选的通用媒体处理引擎，提供图片、音频、视频识别、转换、基础编辑、预览与可视化能力；编辑通过 Core 管理的临时工作区保护源文件。",
-  "registryStatus": "In Development",
-  "currentVersion": null,
+  "registryStatus": "Available",
+  "currentVersion": "0.1.0",
   "coreApiCompatibility": {
     "status": "defined",
     "minimum": "1.0.0",
@@ -68,7 +68,20 @@
     ]
   },
   "dataSchema": null,
-  "releaseAssets": [],
+  "releaseAssets": [
+    {
+      "version": "0.1.0",
+      "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.media-engine-0.1.0/ecl.media-engine-0.1.0.zip",
+      "size": 35814,
+      "sha256": "f784012c187f1b8c298b4bc48d392a109769a10cecf4d91ee697ba1dd86100c0",
+      "publishedAtUtc": "2026-12-30T15:28:46Z",
+      "signature": {
+        "scheme": "catalog-detached-signature",
+        "algorithm": "RSA-PSS-SHA256",
+        "keyId": "ecl-additions"
+      }
+    }
+  ],
   "licenseDataSources": {
     "status": "reviewed",
     "codeLicense": "GPL-3.0-only",

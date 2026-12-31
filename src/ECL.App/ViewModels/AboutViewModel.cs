@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.IO;
 using System.Reflection;
 using System.Runtime.InteropServices;
@@ -17,16 +18,18 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Ecl.App.ViewModels;
 
+/// <summary>关于页 Windows Update 下拉选项项。</summary>
+public sealed record AboutUpdateChoice(string Value, string DisplayName, string Description)
+{
+    public override string ToString() => DisplayName;
+}
+
 /// <summary>
-/// 关于页面（<c>hints/ui/pages/about.md</c>，ADR 0013 / 0049 / 0050 / 0051）。
+/// 关于与 ECL 更新页面（Windows Update 风格排布）。
 ///
-/// - 版本、频道、构建时间与架构只来自真实运行时/构建元数据；不可核实的字段省略，不显示占位值。
-/// - 「检查更新」调用 <see cref="IUpdateCheckScheduler"/> 的只读检查（ADR 0051 / E3-1），
-///   与启动时的周期检查共用单飞与状态键；不下载或替换程序文件。
-/// - 「项目协作」保持 ADR 0049 的原生项目中心语义：显示所需扩展与真实安装状态，
-///   未安装时提供扩展管理入口，不跳转 GitHub 网页替代。
-/// - 第三方清单只列出实际随包分发且许可证文本可核对的组件；Contributors 只用集体署名，
-///   不虚构人数、头像或组织。
+/// - 顶部以 Windows Update 形式集中呈现更新状态、检查/下载安装/重启操作，以及自动检查、自动更新、
+///   更新通道（Stable→main / Beta→dev / Nightly→nightly）与检查周期设置；
+/// - 其余区块保持单栏排布：项目信息与原生项目中心、开源许可证、第三方组件清单与集体署名。
 /// </summary>
 public sealed partial class AboutViewModel : ObservableObject
 {
@@ -37,8 +40,6 @@ public sealed partial class AboutViewModel : ObservableObject
     private const string DocumentationUrl = "https://github.com/hellokug2699/Ender-Craft-Launcher/tree/nightly/docs";
     private const string LicenseUrl = "https://github.com/hellokug2699/Ender-Craft-Launcher/blob/nightly/LICENSE";
     private const string ContributorsUrl = "https://github.com/hellokug2699/Ender-Craft-Launcher/graphs/contributors";
-    private const string CheckUpdatesKey = "launcher.checkUpdates";
-    private const string ChannelKey = "launcher.updateChannel";
     private const string FontLicenseFileName = "HarmonyOS_Sans_LICENSE.txt";
 
     private readonly IUpdateCheckScheduler _scheduler;
@@ -47,6 +48,11 @@ public sealed partial class AboutViewModel : ObservableObject
     private readonly IExternalLinkService _links;
     private readonly ILocalizer _localizer;
     private readonly ILogger<AboutViewModel> _logger;
+    private readonly IAppUpdateService? _appUpdate;
+
+    private bool _syncingSettings;
+    private UpdateCheckReport? _availableReport;
+    private AppUpdateResult? _pendingRestartResult;
 
     public AboutViewModel(
         IUpdateCheckScheduler scheduler,
@@ -54,7 +60,8 @@ public sealed partial class AboutViewModel : ObservableObject
         IAdditionsService additions,
         IExternalLinkService links,
         ILocalizer localizer,
-        ILogger<AboutViewModel>? logger = null)
+        ILogger<AboutViewModel>? logger = null,
+        IAppUpdateService? appUpdate = null)
     {
         ArgumentNullException.ThrowIfNull(scheduler);
         ArgumentNullException.ThrowIfNull(settings);
@@ -68,12 +75,12 @@ public sealed partial class AboutViewModel : ObservableObject
         _links = links;
         _localizer = localizer;
         _logger = logger ?? NullLogger<AboutViewModel>.Instance;
+        _appUpdate = appUpdate;
 
         ProjectName = _localizer.Get("about.projectName");
         Tagline = _localizer.Get("about.subtitle");
         ProjectDescription = _localizer.Get("about.projectDescription");
         VersionText = BuildInfo.Version;
-        // 只有运行时确实能准确提供的架构才显示；WPF 进程架构来自运行时信息。
         ArchitectureText = RuntimeInformation.ProcessArchitecture switch
         {
             Architecture.X64 => "x64",
@@ -87,7 +94,26 @@ public sealed partial class AboutViewModel : ObservableObject
             .GetCustomAttribute<AssemblyCopyrightAttribute>()?.Copyright ?? string.Empty;
         LicenseName = _localizer.Get("about.license.name");
         ContributorsName = _localizer.Get("about.contributors.name");
+        UpdateHeadlineText = _localizer.Get("about.update.headline.idle");
         UpdateStatusText = _localizer.Get("about.update.idle");
+        LastCheckedText = _localizer.Get("settings.page.general.update.lastCheckedNever");
+
+        UpdateChannelChoices =
+        [
+            new("main", _localizer.Get("about.update.channel.main"), "main"),
+            new("dev", _localizer.Get("about.update.channel.dev"), "dev"),
+            new("nightly", _localizer.Get("about.update.channel.nightly"), "nightly"),
+        ];
+
+        UpdateIntervalChoices =
+        [
+            new(LauncherKeys.UpdateCheckIntervals.Startup, _localizer.Get("option.launcher.updateCheckInterval.startup"), LauncherKeys.UpdateCheckIntervals.Startup),
+            new(LauncherKeys.UpdateCheckIntervals.Daily, _localizer.Get("option.launcher.updateCheckInterval.daily"), LauncherKeys.UpdateCheckIntervals.Daily),
+            new(LauncherKeys.UpdateCheckIntervals.Weekly, _localizer.Get("option.launcher.updateCheckInterval.weekly"), LauncherKeys.UpdateCheckIntervals.Weekly),
+        ];
+
+        _selectedUpdateChannel = UpdateChannelChoices[0];
+        _selectedUpdateInterval = UpdateIntervalChoices[0];
 
         var fontLicensePath = Path.Combine(AppContext.BaseDirectory, "Fonts", FontLicenseFileName);
         ThirdPartyComponents.Add(new ThirdPartyComponentViewModel(
@@ -124,14 +150,21 @@ public sealed partial class AboutViewModel : ObservableObject
 
     public string ContributorsName { get; }
 
+    public IReadOnlyList<AboutUpdateChoice> UpdateChannelChoices { get; }
+
+    public IReadOnlyList<AboutUpdateChoice> UpdateIntervalChoices { get; }
+
     public ObservableCollection<ThirdPartyComponentViewModel> ThirdPartyComponents { get; } = [];
 
-    /// <summary>页面级状态：外部链接或更新检查的失败原因；成功时清空。</summary>
+    /// <summary>页面级状态：外部链接或第三方许可证打开失败原因；成功时清空。</summary>
     [ObservableProperty]
     private string _statusMessage = string.Empty;
 
     [ObservableProperty]
     private string _channelText = string.Empty;
+
+    [ObservableProperty]
+    private string _updateHeadlineText;
 
     [ObservableProperty]
     private string _updateStatusText;
@@ -140,10 +173,37 @@ public sealed partial class AboutViewModel : ObservableObject
     private string _updateDetailText = string.Empty;
 
     [ObservableProperty]
+    private string _lastCheckedText;
+
+    [ObservableProperty]
+    private string _updateBadgeText = "ECL";
+
+    [ObservableProperty]
     private bool _isCheckingUpdates;
 
     [ObservableProperty]
+    private bool _isInstallingUpdate;
+
+    [ObservableProperty]
     private bool _canCheckForUpdates = true;
+
+    [ObservableProperty]
+    private bool _isUpdateAvailable;
+
+    [ObservableProperty]
+    private bool _isRestartPending;
+
+    [ObservableProperty]
+    private bool _autoCheckUpdates = true;
+
+    [ObservableProperty]
+    private bool _autoInstallUpdates;
+
+    [ObservableProperty]
+    private AboutUpdateChoice? _selectedUpdateChannel;
+
+    [ObservableProperty]
+    private AboutUpdateChoice? _selectedUpdateInterval;
 
     [ObservableProperty]
     private string _projectCenterStatusText = string.Empty;
@@ -158,65 +218,92 @@ public sealed partial class AboutViewModel : ObservableObject
         ? _localizer.Get("about.update.checking")
         : _localizer.Get("about.update.check");
 
-    /// <summary>检查进行中或用户关闭检查时按钮不可用，避免重复触发和注定失败的点击。</summary>
-    public bool IsUpdateCheckButtonEnabled => CanCheckForUpdates && !IsCheckingUpdates;
+    public string InstallUpdateText => IsInstallingUpdate
+        ? _localizer.Get("about.update.installing")
+        : _localizer.Get("about.update.install");
+
+    public bool IsUpdateBusy => IsCheckingUpdates || IsInstallingUpdate;
+
+    /// <summary>手动检查更新按钮在空闲时始终可用，便于用户在关闭自动检查时主动核对。</summary>
+    public bool IsUpdateCheckButtonEnabled => CanCheckForUpdates && !IsUpdateBusy;
+
+    public bool CanInstallUpdate => IsUpdateAvailable && !IsUpdateBusy && !IsRestartPending && _appUpdate is not null;
+
+    public bool CanEditAutoUpdateOptions => AutoCheckUpdates;
 
     public bool HasStatusMessage => !string.IsNullOrEmpty(StatusMessage);
 
     public bool HasUpdateDetail => !string.IsNullOrEmpty(UpdateDetailText);
 
     /// <summary>
-    /// 进入页面时刷新可离线读取的真实状态：更新频道、更新检查开关与原生项目中心的扩展安装状态。
-    /// 不发起网络请求；检查更新只由用户显式操作触发。
+    /// 进入页面时刷新可离线读取的真实状态：更新偏好、最近检查结果、待重启状态与项目中心状态。
+    /// 不发起网络请求；检查或下载更新只由用户显式操作或后台调度触发。
     /// </summary>
     public void Activate()
     {
-        // 先回放调度器最近一次结论（可能来自启动周期检查），再读取离线可见的开关/频道状态；
-        // 这样进入页面不会重复触网，但也不会丢掉后台已经检查到的结果。
-        if (_scheduler.LastReport is { } lastReport)
+        RefreshUpdateSettingsFromStore();
+
+        if (_scheduler.LastAutoUpdateResult is { Success: true, RestartRequired: true } autoApplied)
+        {
+            _pendingRestartResult = autoApplied;
+            IsRestartPending = true;
+            IsUpdateAvailable = false;
+            UpdateHeadlineText = _localizer.Get("about.update.readyTitle");
+            UpdateStatusText = autoApplied.Message ?? _localizer.Get("about.update.readyRestart", autoApplied.InstalledVersion ?? string.Empty);
+            UpdateDetailText = string.Empty;
+            UpdateBadgeText = "✓";
+            OnPropertyChanged(nameof(HasUpdateDetail));
+        }
+        else if (_scheduler.LastReport is { } lastReport)
         {
             ApplyReport(lastReport);
         }
 
-        RefreshChannel();
+        RefreshChannelDisplay();
+        RefreshLastCheckedText();
         RefreshProjectCenterState();
     }
 
     [RelayCommand]
     private async Task CheckForUpdatesAsync()
     {
-        if (IsCheckingUpdates || !CanCheckForUpdates)
+        if (IsUpdateBusy || !CanCheckForUpdates)
         {
             return;
         }
 
         IsCheckingUpdates = true;
         StatusMessage = string.Empty;
+        UpdateHeadlineText = _localizer.Get("about.update.checking");
         UpdateStatusText = _localizer.Get("about.update.checking");
         UpdateDetailText = string.Empty;
+        UpdateBadgeText = "↻";
+        OnPropertyChanged(nameof(HasUpdateDetail));
 
         try
         {
-            // 用户手动触发：忽略周期，但关闭检查时调度器仍会返回 Disabled 而不触网。
             var report = await _scheduler.CheckNowAsync(userInitiated: true).ConfigureAwait(true);
             if (report is null)
             {
-                // 调度器把异常转成了日志；页面必须给出可重试的失败结论而不是停在“检查中”。
+                UpdateHeadlineText = _localizer.Get("about.update.headline.failed");
                 UpdateStatusText = _localizer.Get("about.update.failedNoReport");
                 UpdateDetailText = string.Empty;
+                UpdateBadgeText = "!";
                 CanCheckForUpdates = true;
                 OnPropertyChanged(nameof(HasUpdateDetail));
                 return;
             }
 
             ApplyReport(report);
+            RefreshLastCheckedText();
         }
         catch (Exception exception)
         {
-            // 服务本身应返回 Failed；这里只是兜底，确保页面不会因为异常而没有结果。
             _logger.LogWarning(exception, "关于页更新检查失败。");
+            UpdateHeadlineText = _localizer.Get("about.update.headline.failed");
             UpdateStatusText = _localizer.Get("about.update.failed", exception.Message);
             UpdateDetailText = string.Empty;
+            UpdateBadgeText = "!";
             CanCheckForUpdates = true;
             OnPropertyChanged(nameof(HasUpdateDetail));
         }
@@ -224,6 +311,74 @@ public sealed partial class AboutViewModel : ObservableObject
         {
             IsCheckingUpdates = false;
             OnPropertyChanged(nameof(CheckUpdatesText));
+        }
+    }
+
+    [RelayCommand]
+    private async Task InstallUpdateAsync()
+    {
+        if (IsUpdateBusy || _appUpdate is null || _availableReport is not { } report)
+        {
+            return;
+        }
+
+        IsInstallingUpdate = true;
+        StatusMessage = string.Empty;
+        UpdateHeadlineText = _localizer.Get("about.update.installing");
+        UpdateStatusText = _localizer.Get("about.update.downloading", report.AvailableVersion ?? string.Empty);
+        UpdateBadgeText = "↓";
+
+        var progress = new Progress<AppUpdateProgress>(step =>
+        {
+            UpdateStatusText = step.Message;
+        });
+
+        try
+        {
+            var result = await _appUpdate.DownloadAndApplyAsync(report, progress).ConfigureAwait(true);
+            if (!result.Success)
+            {
+                UpdateHeadlineText = _localizer.Get("about.update.headline.failed");
+                UpdateStatusText = _localizer.Get("about.update.installFailed", result.Message ?? result.ErrorCode ?? string.Empty);
+                UpdateBadgeText = "!";
+                return;
+            }
+
+            _pendingRestartResult = result;
+            IsRestartPending = result.RestartRequired;
+            IsUpdateAvailable = false;
+            UpdateHeadlineText = _localizer.Get("about.update.readyTitle");
+            UpdateStatusText = result.Message ?? _localizer.Get("about.update.readyRestart", result.InstalledVersion ?? string.Empty);
+            UpdateDetailText = string.Empty;
+            UpdateBadgeText = "✓";
+            OnPropertyChanged(nameof(HasUpdateDetail));
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "应用内下载并安装更新失败。");
+            UpdateHeadlineText = _localizer.Get("about.update.headline.failed");
+            UpdateStatusText = _localizer.Get("about.update.installFailed", exception.Message);
+            UpdateBadgeText = "!";
+        }
+        finally
+        {
+            IsInstallingUpdate = false;
+            OnPropertyChanged(nameof(InstallUpdateText));
+        }
+    }
+
+    [RelayCommand]
+    private void RestartToApplyUpdate()
+    {
+        if (_appUpdate is null || _pendingRestartResult is not { } pending)
+        {
+            return;
+        }
+
+        if (!_appUpdate.RestartToApply(pending))
+        {
+            StatusMessage = _localizer.Get("about.update.restartManualHint");
+            OnPropertyChanged(nameof(HasStatusMessage));
         }
     }
 
@@ -260,21 +415,106 @@ public sealed partial class AboutViewModel : ObservableObject
         OpenExternal(component.LicensePath);
     }
 
+    partial void OnAutoCheckUpdatesChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CanEditAutoUpdateOptions));
+        if (_syncingSettings)
+        {
+            return;
+        }
+
+        _settings.TrySetRaw(LauncherKeys.CheckUpdates, value ? "true" : "false", null, out _);
+        if (!value && !IsUpdateAvailable && !IsRestartPending)
+        {
+            UpdateHeadlineText = _localizer.Get("about.update.headline.paused");
+            UpdateStatusText = _localizer.Get("about.update.disabled");
+            UpdateDetailText = string.Empty;
+            OnPropertyChanged(nameof(HasUpdateDetail));
+        }
+        else if (value && !IsUpdateAvailable && !IsRestartPending)
+        {
+            UpdateHeadlineText = _localizer.Get("about.update.headline.idle");
+            UpdateStatusText = _localizer.Get("about.update.idle");
+        }
+    }
+
+    partial void OnAutoInstallUpdatesChanged(bool value)
+    {
+        if (_syncingSettings)
+        {
+            return;
+        }
+
+        _settings.TrySetRaw(LauncherKeys.AutoUpdate, value ? "true" : "false", null, out _);
+    }
+
+    partial void OnSelectedUpdateChannelChanged(AboutUpdateChoice? value)
+    {
+        if (_syncingSettings || value is null)
+        {
+            return;
+        }
+
+        _settings.TrySetRaw(LauncherKeys.UpdateChannel, value.Value, null, out _);
+        RefreshChannelDisplay();
+    }
+
+    partial void OnSelectedUpdateIntervalChanged(AboutUpdateChoice? value)
+    {
+        if (_syncingSettings || value is null)
+        {
+            return;
+        }
+
+        _settings.TrySetRaw(LauncherKeys.UpdateCheckInterval, value.Value, null, out _);
+    }
+
+    partial void OnStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasStatusMessage));
+
+    partial void OnIsCheckingUpdatesChanged(bool value)
+    {
+        OnPropertyChanged(nameof(CheckUpdatesText));
+        OnPropertyChanged(nameof(IsUpdateBusy));
+        OnPropertyChanged(nameof(IsUpdateCheckButtonEnabled));
+        OnPropertyChanged(nameof(CanInstallUpdate));
+    }
+
+    partial void OnIsInstallingUpdateChanged(bool value)
+    {
+        OnPropertyChanged(nameof(InstallUpdateText));
+        OnPropertyChanged(nameof(IsUpdateBusy));
+        OnPropertyChanged(nameof(IsUpdateCheckButtonEnabled));
+        OnPropertyChanged(nameof(CanInstallUpdate));
+    }
+
+    partial void OnCanCheckForUpdatesChanged(bool value) =>
+        OnPropertyChanged(nameof(IsUpdateCheckButtonEnabled));
+
+    partial void OnIsUpdateAvailableChanged(bool value) =>
+        OnPropertyChanged(nameof(CanInstallUpdate));
+
+    partial void OnIsRestartPendingChanged(bool value) =>
+        OnPropertyChanged(nameof(CanInstallUpdate));
+
     private void ApplyReport(UpdateCheckReport report)
     {
         CanCheckForUpdates = true;
+        IsUpdateAvailable = false;
+        _availableReport = null;
+
         switch (report.Outcome)
         {
             case UpdateCheckOutcome.Disabled:
+                UpdateHeadlineText = _localizer.Get("about.update.headline.paused");
                 UpdateStatusText = _localizer.Get("about.update.disabled");
                 UpdateDetailText = string.Empty;
-                CanCheckForUpdates = false;
+                UpdateBadgeText = "—";
                 break;
             case UpdateCheckOutcome.Unavailable:
+                UpdateHeadlineText = _localizer.Get("about.update.headline.failed");
                 UpdateStatusText = _localizer.Get(
                     "about.update.unavailable",
                     report.Message ?? report.ErrorCode ?? string.Empty);
-                // 缺少本地公钥或本地配置问题时，不显示误导性的“无法连接更新服务，请稍后重试”。
                 var isLocalConfigFailure =
                     (!string.IsNullOrWhiteSpace(report.ErrorCode) &&
                      report.ErrorCode.Contains("key", StringComparison.OrdinalIgnoreCase)) ||
@@ -284,73 +524,122 @@ public sealed partial class AboutViewModel : ObservableObject
                 UpdateDetailText = isLocalConfigFailure
                     ? string.Empty
                     : _localizer.Get("about.update.unavailableHint");
+                UpdateBadgeText = "!";
                 break;
             case UpdateCheckOutcome.UpToDate:
+                UpdateHeadlineText = _localizer.Get("about.update.headline.upToDate");
                 UpdateStatusText = _localizer.Get(
                     "about.update.upToDate",
                     report.CurrentVersion ?? VersionText);
                 UpdateDetailText = string.Empty;
+                UpdateBadgeText = "✓";
                 break;
             case UpdateCheckOutcome.UpdateAvailable:
-                UpdateStatusText = _localizer.Get(
+                _availableReport = report;
+                IsUpdateAvailable = true;
+                UpdateHeadlineText = _localizer.Get(
                     "about.update.available",
                     report.AvailableVersion ?? string.Empty,
                     ChannelDisplay(report.Channel));
-                UpdateDetailText = _localizer.Get("about.update.availableHint");
+                UpdateStatusText = UpdateHeadlineText;
+                UpdateDetailText = !string.IsNullOrWhiteSpace(report.ReleaseNotes)
+                    ? report.ReleaseNotes.Trim()
+                    : _appUpdate is not null
+                        ? _localizer.Get("about.update.availableInAppHint")
+                        : _localizer.Get("about.update.availableHint");
+                UpdateBadgeText = "↓";
                 break;
             case UpdateCheckOutcome.Failed:
+                UpdateHeadlineText = _localizer.Get("about.update.headline.failed");
                 UpdateStatusText = _localizer.Get(
                     "about.update.failed",
                     report.Message ?? report.ErrorCode ?? string.Empty);
                 UpdateDetailText = string.Empty;
+                UpdateBadgeText = "!";
                 break;
             default:
+                UpdateHeadlineText = _localizer.Get("about.update.headline.idle");
                 UpdateStatusText = _localizer.Get("about.update.idle");
                 UpdateDetailText = string.Empty;
+                UpdateBadgeText = "ECL";
                 break;
         }
 
         OnPropertyChanged(nameof(HasUpdateDetail));
         OnPropertyChanged(nameof(CheckUpdatesText));
+        OnPropertyChanged(nameof(CanInstallUpdate));
     }
 
-    partial void OnStatusMessageChanged(string value) => OnPropertyChanged(nameof(HasStatusMessage));
-
-    partial void OnIsCheckingUpdatesChanged(bool value)
+    private void RefreshUpdateSettingsFromStore()
     {
-        OnPropertyChanged(nameof(CheckUpdatesText));
-        OnPropertyChanged(nameof(IsUpdateCheckButtonEnabled));
+        _syncingSettings = true;
+        try
+        {
+            AutoCheckUpdates = _settings.Get<bool>(LauncherKeys.CheckUpdates);
+            AutoInstallUpdates = _settings.Get<bool>(LauncherKeys.AutoUpdate);
+
+            var rawChannel = _settings.Get<string>(LauncherKeys.UpdateChannel);
+            var normalizedChannel = NormalizeChannelValue(rawChannel);
+            SelectedUpdateChannel = UpdateChannelChoices.FirstOrDefault(c =>
+                string.Equals(c.Value, normalizedChannel, StringComparison.OrdinalIgnoreCase)) ?? UpdateChannelChoices[0];
+
+            var rawInterval = _settings.Get<string>(LauncherKeys.UpdateCheckInterval);
+            SelectedUpdateInterval = UpdateIntervalChoices.FirstOrDefault(c =>
+                string.Equals(c.Value, rawInterval, StringComparison.OrdinalIgnoreCase)) ?? UpdateIntervalChoices[0];
+        }
+        finally
+        {
+            _syncingSettings = false;
+        }
+
+        OnPropertyChanged(nameof(CanEditAutoUpdateOptions));
     }
 
-    partial void OnCanCheckForUpdatesChanged(bool value) =>
-        OnPropertyChanged(nameof(IsUpdateCheckButtonEnabled));
-
-    private void RefreshChannel()
+    private void RefreshChannelDisplay()
     {
-        var raw = _settings.Get<string>(ChannelKey);
-        var value = string.IsNullOrWhiteSpace(raw) ? "main" : raw;
+        var raw = _settings.Get<string>(LauncherKeys.UpdateChannel);
+        var value = NormalizeChannelValue(raw);
         var display = ChannelDisplay(value);
         ChannelText = string.Equals(display, value, StringComparison.OrdinalIgnoreCase)
             ? display
             : _localizer.Get("about.channelValue", display, value);
 
-        // 用户在设置中关闭检查后，页面不再提供会失败的按钮，并显示关闭原因。
-        var enabled = _settings.Get<bool>(CheckUpdatesKey);
-        if (!enabled)
+        if (!AutoCheckUpdates && _scheduler.LastReport is null && !IsRestartPending && !IsUpdateAvailable)
         {
-            CanCheckForUpdates = false;
+            UpdateHeadlineText = _localizer.Get("about.update.headline.paused");
             UpdateStatusText = _localizer.Get("about.update.disabled");
             UpdateDetailText = string.Empty;
             OnPropertyChanged(nameof(HasUpdateDetail));
+        }
+    }
+
+    private void RefreshLastCheckedText()
+    {
+        var raw = _settings.Get<string>(LauncherKeys.UpdateLastCheckedAt);
+        if (string.IsNullOrWhiteSpace(raw) ||
+            !DateTimeOffset.TryParse(raw, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var parsed))
+        {
+            LastCheckedText = _localizer.Get("settings.page.general.update.lastCheckedNever");
             return;
         }
 
-        if (!CanCheckForUpdates && string.IsNullOrWhiteSpace(UpdateDetailText))
+        var channel = NormalizeChannelValue(_settings.Get<string>(LauncherKeys.UpdateChannel));
+        LastCheckedText = _localizer.Get(
+            "settings.page.general.update.lastChecked",
+            parsed.ToLocalTime().ToString("yyyy-MM-dd HH:mm", CultureInfo.CurrentCulture),
+            ChannelDisplay(channel));
+    }
+
+    private static string NormalizeChannelValue(string? raw)
+    {
+        var value = raw?.Trim().ToLowerInvariant();
+        return value switch
         {
-            // 重新开启检查后从“已关闭”恢复为空闲状态。
-            CanCheckForUpdates = true;
-            UpdateStatusText = _localizer.Get("about.update.idle");
-        }
+            "stable" or "main" or null or "" => "main",
+            "beta" or "dev" => "dev",
+            "nightly" => "nightly",
+            _ => value,
+        };
     }
 
     private string ChannelDisplay(string channel)
@@ -360,9 +649,9 @@ public sealed partial class AboutViewModel : ObservableObject
             return string.Empty;
         }
 
-        var key = $"option.launcher.updateChannel.{channel}";
+        var normalized = NormalizeChannelValue(channel);
+        var key = $"option.launcher.updateChannel.{normalized}";
         var label = _localizer.Get(key);
-        // 未知值不猜测别名，直接显示原始配置值。
         return string.Equals(label, key, StringComparison.Ordinal) ? channel : label;
     }
 
@@ -412,7 +701,6 @@ public sealed partial class AboutViewModel : ObservableObject
 
 /// <summary>
 /// 第三方组件行：名称、版本、许可证、版权与可获取的许可证文本路径。
-/// 只呈现实际核对过的数据；许可证文本缺失时按钮仍可见但明确报告缺失。
 /// </summary>
 public sealed class ThirdPartyComponentViewModel
 {

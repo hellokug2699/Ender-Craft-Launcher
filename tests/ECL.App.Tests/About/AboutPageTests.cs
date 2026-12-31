@@ -48,30 +48,61 @@ public sealed class AboutPageTests
     }
 
     [Fact]
-    public async Task DisabledUpdateCheckDoesNotCallTheService()
+    public async Task DisabledAutoCheckStillAllowsManualCheckAndDisablesAutoSubOptions()
     {
         var host = new Host();
         host.Settings.Values["launcher.checkUpdates"] = "false";
         host.Page.Activate();
 
-        Assert.False(host.Page.CanCheckForUpdates);
-        Assert.False(host.Page.IsUpdateCheckButtonEnabled);
+        Assert.False(host.Page.AutoCheckUpdates);
+        Assert.False(host.Page.CanEditAutoUpdateOptions);
+        Assert.True(host.Page.IsUpdateCheckButtonEnabled);
         Assert.Contains("关闭", host.Page.UpdateStatusText);
 
+        host.Updates.Reports.Enqueue(new UpdateCheckReport(
+            UpdateCheckOutcome.UpToDate,
+            "main",
+            "0.9.4",
+            "0.9.4",
+            null,
+            null,
+            null,
+            null));
         await host.Page.CheckForUpdatesCommand.ExecuteAsync(null);
 
-        Assert.Equal(0, host.Updates.Calls);
+        Assert.Equal(1, host.Updates.Calls);
+        Assert.Contains("最新", host.Page.UpdateStatusText);
     }
 
     [Fact]
-    public async Task AvailableUpdateShowsVersionAndChannelWithoutPretendingToInstall()
+    public void WindowsUpdateSettingsPersistChannelAutoCheckAutoUpdateAndInterval()
     {
         var host = new Host();
+        host.Settings.Values["launcher.updateChannel"] = "stable";
+        host.Page.Activate();
+
+        Assert.Equal("main", host.Page.SelectedUpdateChannel!.Value);
+
+        host.Page.SelectedUpdateChannel = host.Page.UpdateChannelChoices.Single(c => c.Value == "nightly");
+        Assert.Equal("nightly", host.Settings.Values["launcher.updateChannel"]);
+
+        host.Page.AutoInstallUpdates = true;
+        Assert.Equal("true", host.Settings.Values[LauncherKeys.AutoUpdate]);
+
+        host.Page.SelectedUpdateInterval = host.Page.UpdateIntervalChoices.Single(c => c.Value == LauncherKeys.UpdateCheckIntervals.Weekly);
+        Assert.Equal(LauncherKeys.UpdateCheckIntervals.Weekly, host.Settings.Values[LauncherKeys.UpdateCheckInterval]);
+    }
+
+    [Fact]
+    public async Task AvailableUpdateShowsReleaseNotesAndSupportsInAppInstallAndRestart()
+    {
+        var appUpdate = new FakeAppUpdateService();
+        var host = new Host(appUpdate);
         host.Updates.Reports.Enqueue(new UpdateCheckReport(
             UpdateCheckOutcome.UpdateAvailable,
             "dev",
-            "0.8.0",
-            "0.9.0",
+            "0.9.4",
+            "0.9.5",
             "release notes",
             DateTimeOffset.Parse("2026-11-15T00:00:00Z", CultureInfo.InvariantCulture),
             null,
@@ -80,12 +111,19 @@ public sealed class AboutPageTests
         await host.Page.CheckForUpdatesCommand.ExecuteAsync(null);
 
         Assert.Equal(1, host.Updates.Calls);
-        Assert.Contains("0.9.0", host.Page.UpdateStatusText);
+        Assert.Contains("0.9.5", host.Page.UpdateStatusText);
         Assert.Contains("Beta", host.Page.UpdateStatusText);
         Assert.True(host.Page.HasUpdateDetail);
-        Assert.Contains("Bootstrapper", host.Page.UpdateDetailText);
-        Assert.True(host.Page.CanCheckForUpdates);
-        Assert.False(host.Page.IsCheckingUpdates);
+        Assert.Contains("release notes", host.Page.UpdateDetailText);
+        Assert.True(host.Page.CanInstallUpdate);
+
+        await host.Page.InstallUpdateCommand.ExecuteAsync(null);
+        Assert.Equal(1, appUpdate.InstallCalls);
+        Assert.True(host.Page.IsRestartPending);
+        Assert.False(host.Page.CanInstallUpdate);
+
+        host.Page.RestartToApplyUpdateCommand.Execute(null);
+        Assert.Equal(1, appUpdate.RestartCalls);
     }
 
     [Fact]
@@ -251,6 +289,7 @@ public sealed class AboutPageTests
 
         foreach (var key in new[]
                  {
+                     "about.update.section",
                      "about.version.section",
                      "about.links.section",
                      "about.license.section",
@@ -258,6 +297,11 @@ public sealed class AboutPageTests
                      "about.contributors.section",
                      "about.disclaimer",
                      "CheckForUpdatesCommand",
+                     "InstallUpdateCommand",
+                     "RestartToApplyUpdateCommand",
+                     "AutoCheckUpdates",
+                     "AutoInstallUpdates",
+                     "SelectedUpdateChannel",
                      "OpenThirdPartyLicenseCommand",
                  })
         {
@@ -287,7 +331,7 @@ public sealed class AboutPageTests
 
     private sealed class Host
     {
-        public Host()
+        public Host(IAppUpdateService? appUpdate = null)
         {
             Settings = new FakeSettingsService();
             Service = new FakeAdditionsService();
@@ -298,7 +342,8 @@ public sealed class AboutPageTests
                 Settings,
                 Service,
                 Links,
-                new JsonLocalizer(CultureInfo.GetCultureInfo("zh-CN")));
+                new JsonLocalizer(CultureInfo.GetCultureInfo("zh-CN")),
+                appUpdate: appUpdate);
         }
 
         public FakeSettingsService Settings { get; }
@@ -310,6 +355,35 @@ public sealed class AboutPageTests
         public FakeExternalLinkService Links { get; }
 
         public AboutViewModel Page { get; }
+    }
+
+    private sealed class FakeAppUpdateService : IAppUpdateService
+    {
+        public int InstallCalls { get; private set; }
+
+        public int RestartCalls { get; private set; }
+
+        public Task<AppUpdateResult> DownloadAndApplyAsync(
+            UpdateCheckReport report,
+            IProgress<AppUpdateProgress>? progress = null,
+            CancellationToken cancellationToken = default)
+        {
+            InstallCalls++;
+            progress?.Report(new AppUpdateProgress(AppUpdateStage.PendingRestart, 100, "ready"));
+            return Task.FromResult(new AppUpdateResult(
+                true,
+                true,
+                report.AvailableVersion,
+                "ECL.Bootstrapper.exe",
+                null,
+                $"ECL {report.AvailableVersion} 已准备就绪。"));
+        }
+
+        public bool RestartToApply(AppUpdateResult result)
+        {
+            RestartCalls++;
+            return true;
+        }
     }
 
     private sealed class FakeExternalLinkService : IExternalLinkService

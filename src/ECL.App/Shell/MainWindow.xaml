@@ -6,6 +6,7 @@
         xmlns:output="clr-namespace:Ecl.App.Shell.Output"
         xmlns:notifications="clr-namespace:Ecl.App.Shell.Notifications"
         xmlns:dialogs="clr-namespace:Ecl.App.Dialogs.Views"
+        xmlns:dl="clr-namespace:Ecl.App.Services.Downloads"
         Title="{loc:Loc Key=app.name}"
         Icon="/ECL.ico"
         Width="1400"
@@ -35,6 +36,7 @@
         <KeyBinding Key="O" Modifiers="Control+Shift" Command="{Binding ToggleOutputCommand}" />
         <KeyBinding Key="Tab" Modifiers="Control" Command="{Binding NextWorkspaceCommand}" />
         <KeyBinding Key="Tab" Modifiers="Control+Shift" Command="{Binding PreviousWorkspaceCommand}" />
+        <KeyBinding Key="Left" Modifiers="Alt" Command="{Binding GoBackCommand}" />
     </Window.InputBindings>
 
     <Grid>
@@ -99,6 +101,17 @@
                                 Background="{DynamicResource MdOutlineSubtleBrush}"
                                 Margin="0,0,14,0"
                                 VerticalAlignment="Center" />
+                        <Button Content="←"
+                                Command="{Binding GoBackCommand}"
+                                Style="{StaticResource GhostButton}"
+                                Padding="8,2"
+                                MinHeight="0"
+                                FontSize="12"
+                                Margin="0,0,10,0"
+                                VerticalAlignment="Center"
+                                ToolTip="{loc:Loc Key=shell.nav.back}"
+                                AutomationProperties.Name="{loc:Loc Key=shell.nav.back}"
+                                Visibility="{Binding CanGoBack, Converter={StaticResource BoolToVisibility}}" />
                         <TextBlock Text="{Binding HeaderTitle}"
                                    Style="{StaticResource EmphasisText}"
                                    FontSize="13"
@@ -113,6 +126,334 @@
                     </StackPanel>
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <!-- 全局「流体云」音乐播放器胶囊：在全部页面可见，点击展开播放/暂停/进度/音量浮层，右侧内联按钮可直接播放或暂停 -->
+                        <Grid Margin="0,0,10,0" VerticalAlignment="Center">
+                            <Border x:Name="MusicCloudAnchor"
+                                    CornerRadius="{StaticResource MdShapeFull}"
+                                    BorderThickness="1"
+                                    ClipToBounds="True"
+                                    SnapsToDevicePixels="True">
+                                <Border.Style>
+                                    <Style TargetType="Border">
+                                        <Setter Property="Background" Value="{DynamicResource MdSurfaceBrush}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource MdOutlineVariantBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding MusicCloud.IsPlaying}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource MdOutlinePrimaryBrush}" />
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding MusicCloud.IsPaused}" Value="True">
+                                                <Setter Property="Background" Value="{DynamicResource MdSurfaceContainerHighBrush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource MdOutlineStrongBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <Grid>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="2" />
+                                    </Grid.RowDefinitions>
+                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                        <Button Command="{Binding MusicCloud.TogglePopoverCommand}"
+                                                Background="Transparent"
+                                                BorderThickness="0"
+                                                Padding="10,4,6,3"
+                                                MinHeight="0"
+                                                Cursor="Hand"
+                                                ToolTip="{Binding MusicCloud.StatusHint}"
+                                                AutomationProperties.Name="{Binding MusicCloud.PillText}">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                                        <ContentPresenter VerticalAlignment="Center" />
+                                                    </Border>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock Text="♪"
+                                                           FontSize="12"
+                                                           FontWeight="Bold"
+                                                           Margin="0,0,6,0"
+                                                           VerticalAlignment="Center">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceSubtleBrush}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding MusicCloud.IsPlaying}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource MdPrimaryBrush}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding MusicCloud.IsPaused}" Value="True">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource MdWarningBrush}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <TextBlock Text="{Binding MusicCloud.PillText}"
+                                                           FontSize="11"
+                                                           MaxWidth="156"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           Style="{StaticResource EmphasisText}"
+                                                           VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+
+                                        <Border Width="1"
+                                                Height="14"
+                                                Background="{DynamicResource MdOutlineSubtleBrush}"
+                                                VerticalAlignment="Center" />
+
+                                        <Button Content="{Binding MusicCloud.PlayPauseSymbol}"
+                                                Command="{Binding MusicCloud.TogglePlayPauseCommand}"
+                                                Background="Transparent"
+                                                BorderThickness="0"
+                                                Padding="7,3,9,3"
+                                                MinHeight="0"
+                                                FontSize="11"
+                                                Foreground="{DynamicResource MdPrimaryBrush}"
+                                                Cursor="Hand"
+                                                ToolTip="{Binding MusicCloud.PlayPauseLabel}"
+                                                AutomationProperties.Name="{Binding MusicCloud.PlayPauseLabel}">
+                                            <Button.Template>
+                                                <ControlTemplate TargetType="Button">
+                                                    <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                    </Border>
+                                                </ControlTemplate>
+                                            </Button.Template>
+                                        </Button>
+                                    </StackPanel>
+
+                                    <ProgressBar Grid.Row="1"
+                                                 Height="2"
+                                                 Minimum="0"
+                                                 Maximum="100"
+                                                 Value="{Binding MusicCloud.ProgressPercent}"
+                                                 Foreground="{DynamicResource MdPrimaryBrush}"
+                                                 Background="Transparent"
+                                                 BorderThickness="0"
+                                                 Visibility="{Binding MusicCloud.IsActivePlayback, Converter={StaticResource BoolToVisibility}}" />
+                                </Grid>
+                            </Border>
+
+                            <Popup Placement="Bottom"
+                                   PlacementTarget="{Binding ElementName=MusicCloudAnchor}"
+                                   IsOpen="{Binding MusicCloud.IsPopoverOpen, Mode=TwoWay}"
+                                   StaysOpen="False"
+                                   AllowsTransparency="True"
+                                   HorizontalOffset="-72"
+                                   VerticalOffset="8">
+                                <Border Width="316"
+                                        Background="{DynamicResource MdSurfaceBrush}"
+                                        BorderBrush="{DynamicResource MdOutlineVariantBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="{StaticResource MdShapeLarge}"
+                                        Padding="16"
+                                        Margin="6">
+                                    <StackPanel>
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Width="32"
+                                                    Height="32"
+                                                    CornerRadius="{StaticResource MdShapeFull}"
+                                                    Background="{DynamicResource MdPrimaryContainerBrush}"
+                                                    BorderBrush="{DynamicResource MdOutlinePrimaryBrush}"
+                                                    BorderThickness="1"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock Text="♪"
+                                                           FontSize="14"
+                                                           FontWeight="Bold"
+                                                           Foreground="{DynamicResource MdPrimaryBrush}"
+                                                           HorizontalAlignment="Center"
+                                                           VerticalAlignment="Center" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="10,0,8,0" VerticalAlignment="Center">
+                                                <TextBlock Text="{Binding MusicCloud.TrackTitle}"
+                                                           FontSize="13"
+                                                           Style="{StaticResource EmphasisText}"
+                                                           TextTrimming="CharacterEllipsis"
+                                                           ToolTip="{Binding MusicCloud.TrackTitle}" />
+                                                <TextBlock Text="{Binding MusicCloud.TimeText}"
+                                                           FontSize="11"
+                                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                                           Margin="0,2,0,0" />
+                                            </StackPanel>
+                                            <Border Grid.Column="2"
+                                                    Style="{StaticResource Badge}"
+                                                    VerticalAlignment="Top">
+                                                <TextBlock Text="{Binding MusicCloud.StateBadgeText}"
+                                                           FontSize="11"
+                                                           Foreground="{DynamicResource MdPrimaryBrush}" />
+                                            </Border>
+                                        </Grid>
+
+                                        <ProgressBar Height="5"
+                                                     Margin="0,12,0,10"
+                                                     Minimum="0"
+                                                     Maximum="100"
+                                                     Value="{Binding MusicCloud.ProgressPercent}" />
+
+                                        <Grid Margin="0,0,0,10">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Button Content="{Binding MusicCloud.PlayPauseLabel}"
+                                                    Command="{Binding MusicCloud.TogglePlayPauseCommand}"
+                                                    Style="{StaticResource PrimaryButton}"
+                                                    Padding="12,5"
+                                                    MinHeight="28"
+                                                    FontSize="11" />
+                                            <Button Grid.Column="1"
+                                                    Content="{loc:Loc Key=music.cloud.stop}"
+                                                    Command="{Binding MusicCloud.StopCommand}"
+                                                    IsEnabled="{Binding MusicCloud.CanStop}"
+                                                    Style="{StaticResource GhostButton}"
+                                                    Margin="6,0,0,0"
+                                                    Padding="10,5"
+                                                    MinHeight="28"
+                                                    FontSize="11" />
+                                            <StackPanel Grid.Column="2"
+                                                        Orientation="Horizontal"
+                                                        HorizontalAlignment="Right"
+                                                        VerticalAlignment="Center">
+                                                <Slider Minimum="0"
+                                                        Maximum="100"
+                                                        Width="78"
+                                                        VerticalAlignment="Center"
+                                                        Value="{Binding MusicCloud.VolumePercent, Mode=TwoWay}"
+                                                        AutomationProperties.Name="{loc:Loc Key=music.cloud.volume}" />
+                                                <TextBlock Text="{Binding MusicCloud.VolumeText}"
+                                                           FontSize="11"
+                                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                                           Margin="6,0,0,0"
+                                                           VerticalAlignment="Center"
+                                                           Width="30"
+                                                           TextAlignment="Right" />
+                                            </StackPanel>
+                                        </Grid>
+
+                                        <TextBlock Text="{Binding MusicCloud.StatusHint}"
+                                                   FontSize="11"
+                                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                                   TextWrapping="Wrap"
+                                                   Margin="0,0,0,10" />
+
+                                        <StackPanel Orientation="Horizontal">
+                                            <Button Content="{loc:Loc Key=music.cloud.openPlayer}"
+                                                    Command="{Binding MusicCloud.OpenPlayerPageCommand}"
+                                                    Style="{StaticResource TonalButton}"
+                                                    Padding="12,5"
+                                                    MinHeight="28"
+                                                    FontSize="11" />
+                                            <Button Content="{loc:Loc Key=music.cloud.openExtensions}"
+                                                    Command="{Binding MusicCloud.OpenExtensionsCommand}"
+                                                    Style="{StaticResource GhostButton}"
+                                                    Margin="8,0,0,0"
+                                                    Padding="10,5"
+                                                    MinHeight="28"
+                                                    FontSize="11"
+                                                    Visibility="{Binding MusicCloud.IsInstalled, Converter={StaticResource InverseBoolToVisibility}}" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+                            </Popup>
+                        </Grid>
+
+                        <!-- 全局「下载任务」入口：自启动无任务时隐藏；点击弹出独立下载任务窗口；边缘按完成/进行中/失败呈现绿/黄/红进度条 -->
+                        <Button Command="{Binding OpenDownloadTasksWindowCommand}"
+                                Margin="0,0,10,0"
+                                Padding="0"
+                                MinHeight="0"
+                                Cursor="Hand"
+                                Background="Transparent"
+                                BorderThickness="0"
+                                ToolTip="{loc:Loc Key=downloads.tasks.windowTitle}"
+                                AutomationProperties.Name="{Binding DownloadTasks.EntryLabel}"
+                                Visibility="{Binding DownloadTasks.HasAnyTasks, Converter={StaticResource BoolToVisibility}}">
+                            <Button.Template>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="EntryBorder"
+                                            Background="{DynamicResource MdSurfaceBrush}"
+                                            CornerRadius="{StaticResource MdShapeSmall}"
+                                            BorderThickness="1"
+                                            ClipToBounds="True">
+                                        <Border.Style>
+                                            <Style TargetType="Border">
+                                                <Setter Property="BorderBrush" Value="{DynamicResource MdOutlineVariantBrush}" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding DownloadTasks.EntryState}" Value="{x:Static dl:DownloadEntryBadgeState.Completed}">
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource MdSuccessBrush}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding DownloadTasks.EntryState}" Value="{x:Static dl:DownloadEntryBadgeState.Running}">
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource MdWarningBrush}" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding DownloadTasks.EntryState}" Value="{x:Static dl:DownloadEntryBadgeState.HasFailure}">
+                                                        <Setter Property="BorderBrush" Value="{DynamicResource MdErrorBrush}" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Border.Style>
+                                        <Grid>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="3" />
+                                            </Grid.RowDefinitions>
+                                            <StackPanel Orientation="Horizontal" Margin="10,5,10,4" VerticalAlignment="Center">
+                                                <Ellipse Width="7" Height="7" VerticalAlignment="Center" Margin="0,0,7,0">
+                                                    <Ellipse.Style>
+                                                        <Style TargetType="Ellipse">
+                                                            <Setter Property="Fill" Value="{DynamicResource MdSuccessBrush}" />
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding DownloadTasks.EntryState}" Value="{x:Static dl:DownloadEntryBadgeState.Running}">
+                                                                    <Setter Property="Fill" Value="{DynamicResource MdWarningBrush}" />
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding DownloadTasks.EntryState}" Value="{x:Static dl:DownloadEntryBadgeState.HasFailure}">
+                                                                    <Setter Property="Fill" Value="{DynamicResource MdErrorBrush}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Ellipse.Style>
+                                                </Ellipse>
+                                                <TextBlock Text="{Binding DownloadTasks.EntryLabel}"
+                                                           FontSize="11"
+                                                           Style="{StaticResource EmphasisText}"
+                                                           VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <ProgressBar Grid.Row="1"
+                                                         Height="3"
+                                                         Minimum="0"
+                                                         Maximum="100"
+                                                         Value="{Binding DownloadTasks.AggregateProgress}"
+                                                         IsIndeterminate="{Binding DownloadTasks.IsAggregateIndeterminate}"
+                                                         Background="{DynamicResource MdSurfaceContainerHighestBrush}"
+                                                         BorderThickness="0">
+                                                <ProgressBar.Style>
+                                                    <Style TargetType="ProgressBar">
+                                                        <Setter Property="Foreground" Value="{DynamicResource MdSuccessBrush}" />
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding DownloadTasks.EntryState}" Value="{x:Static dl:DownloadEntryBadgeState.Running}">
+                                                                <Setter Property="Foreground" Value="{DynamicResource MdWarningBrush}" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding DownloadTasks.EntryState}" Value="{x:Static dl:DownloadEntryBadgeState.HasFailure}">
+                                                                <Setter Property="Foreground" Value="{DynamicResource MdErrorBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </ProgressBar.Style>
+                                            </ProgressBar>
+                                        </Grid>
+                                    </Border>
+                                </ControlTemplate>
+                            </Button.Template>
+                        </Button>
+
                         <ToggleButton IsChecked="{Binding Rail.IsExpanded, Mode=TwoWay}"
                                       Style="{StaticResource PanelToggleButton}"
                                       ToolTip="{loc:Loc Key=shell.rail.toggle}"

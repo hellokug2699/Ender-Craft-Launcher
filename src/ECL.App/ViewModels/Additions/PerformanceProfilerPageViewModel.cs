@@ -20,7 +20,7 @@ namespace Ecl.App.ViewModels;
 /// 分析实例内导入的 Profile 证据，展示热点、线程与调用树；并在授予可选实时分析能力后，
 /// 经宿主受控会话执行真实 JVM 实时采样（当前内建 JFR backend，无需安装 Spark）。
 /// </summary>
-public sealed partial class PerformanceProfilerPageViewModel : ObservableObject
+public sealed partial class PerformanceProfilerPageViewModel : ObservableObject, IInstanceScopedToolPage
 {
     public static readonly AdditionId ProfilerAdditionId = AdditionId.Parse("ecl.performance-profiler");
     public const string ProfilerSessionCapabilityId = "ecl.instance.profiler.session";
@@ -29,6 +29,7 @@ public sealed partial class PerformanceProfilerPageViewModel : ObservableObject
     private readonly IAdditionFeatureService _additions;
     private readonly ILocalizer _localizer;
     private string? _liveSessionId;
+    private string? _pendingInstanceId;
 
     public PerformanceProfilerPageViewModel(
         IInstanceService instances,
@@ -145,6 +146,8 @@ public sealed partial class PerformanceProfilerPageViewModel : ObservableObject
         IsReady = true;
         try
         {
+            var currentId = _pendingInstanceId ?? SelectedInstance?.Id;
+            _pendingInstanceId = null;
             var list = await _instances.GetInstancesAsync().ConfigureAwait(true);
             Instances.Clear();
             foreach (var instance in list)
@@ -152,7 +155,8 @@ public sealed partial class PerformanceProfilerPageViewModel : ObservableObject
                 Instances.Add(new InstanceChoice(instance.Id, $"{instance.Name} · {instance.GameVersion}"));
             }
 
-            SelectedInstance = Instances.FirstOrDefault();
+            SelectedInstance = Instances.FirstOrDefault(i => string.Equals(i.Id, currentId, StringComparison.Ordinal))
+                ?? Instances.FirstOrDefault();
         }
         catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
         {
@@ -172,6 +176,21 @@ public sealed partial class PerformanceProfilerPageViewModel : ObservableObject
         }
 
         await LoadLiveBackendsAsync().ConfigureAwait(true);
+    }
+
+    public void FocusInstance(string instanceId)
+    {
+        if (string.IsNullOrWhiteSpace(instanceId))
+        {
+            return;
+        }
+
+        _pendingInstanceId = instanceId;
+        var existing = Instances.FirstOrDefault(i => string.Equals(i.Id, instanceId, StringComparison.Ordinal));
+        if (existing is not null)
+        {
+            SelectedInstance = existing;
+        }
     }
 
     private async Task LoadLiveBackendsAsync()
@@ -609,4 +628,6 @@ public sealed record ProfilerLiveBackendRow(
     string Note)
 {
     public string Label => $"{DisplayName} · {Id}";
+
+    public override string ToString() => Label;
 }

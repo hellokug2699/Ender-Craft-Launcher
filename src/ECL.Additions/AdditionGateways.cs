@@ -1843,10 +1843,12 @@ public sealed class HostManagedLogSessionGateway(
 /// </summary>
 public sealed class HostManagedArchiveGateway : IAdditionArchiveGateway
 {
-    public const int MaxEntries = 2000;
+    public const int MaxEntries = 32_768;
+    public const int MaxListReturnedEntries = 3_500;
     public const int MaxEntryBytes = 16 * 1024 * 1024;
-    public const long MaxTotalUncompressedBytes = 64L * 1024 * 1024;
+    public const long MaxTotalUncompressedBytes = 512L * 1024 * 1024;
     public const int MaxCompressionRatio = 100;
+    public const long CompressionRatioCheckMinBytes = 64 * 1024;
 
     public Task<Result<string>> ListAsync(string sourceAbsolutePath, CancellationToken cancellationToken = default)
     {
@@ -1880,7 +1882,7 @@ public sealed class HostManagedArchiveGateway : IAdditionArchiveGateway
                     return Task.FromResult(Result<string>.Fail("archive.total_too_large", $"归档解压总量超出 {MaxTotalUncompressedBytes} 字节上限。"));
                 }
 
-                if (entry.Length > 0 && entry.CompressedLength > 0 &&
+                if (entry.Length > CompressionRatioCheckMinBytes && entry.CompressedLength > 0 &&
                     entry.Length / entry.CompressedLength > MaxCompressionRatio)
                 {
                     return Task.FromResult(Result<string>.Fail("archive.ratio_exceeded", $"归档条目压缩比异常：{normalized}"));
@@ -1895,9 +1897,21 @@ public sealed class HostManagedArchiveGateway : IAdditionArchiveGateway
                     new DateTimeOffset(entry.LastWriteTime.UtcDateTime)));
             }
 
+            var truncated = false;
+            if (entries.Count > MaxListReturnedEntries)
+            {
+                // 大型模组/client.jar（上万个 .class）优先保留 data/、assets/、shaders/、META-INF/ 资源条目，避免超出 2MB IPC 帧上限
+                entries = entries
+                    .OrderByDescending(e => IsHighPriorityResourcePath(e.RelativePath))
+                    .ThenBy(e => e.RelativePath, StringComparer.OrdinalIgnoreCase)
+                    .Take(MaxListReturnedEntries)
+                    .ToList();
+                truncated = true;
+            }
+
             entries.Sort((left, right) => StringComparer.OrdinalIgnoreCase.Compare(left.RelativePath, right.RelativePath));
             return Task.FromResult(Result<string>.Ok(JsonSerializer.Serialize(
-                new { entries = entries, truncated = false },
+                new { entries = entries, truncated },
                 AdditionRuntimeProtocol.JsonOptions)));
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
@@ -2007,6 +2021,14 @@ public sealed class HostManagedArchiveGateway : IAdditionArchiveGateway
                 exception.Message);
         }
     }
+
+    private static bool IsHighPriorityResourcePath(string relativePath) =>
+        relativePath.StartsWith("data/", StringComparison.OrdinalIgnoreCase) ||
+        relativePath.StartsWith("assets/", StringComparison.OrdinalIgnoreCase) ||
+        relativePath.StartsWith("shaders/", StringComparison.OrdinalIgnoreCase) ||
+        relativePath.StartsWith("META-INF/", StringComparison.OrdinalIgnoreCase) ||
+        relativePath.Equals("mcmod.info", StringComparison.OrdinalIgnoreCase) ||
+        relativePath.Equals("fabric.mod.json", StringComparison.OrdinalIgnoreCase);
 
     private static FileStream OpenArchive(string absolutePath)
     {

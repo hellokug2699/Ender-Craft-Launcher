@@ -6,7 +6,6 @@
              xmlns:vm="clr-namespace:Ecl.App.ViewModels"
              xmlns:behaviors="clr-namespace:Ecl.App.Behaviors">
     <UserControl.Resources>
-        <!-- 第三方组件行：只呈现已核对的名称、版本、许可证与版权；缺失许可证文本时明确标记。 -->
         <DataTemplate x:Key="ThirdPartyComponentTemplate" DataType="{x:Type vm:ThirdPartyComponentViewModel}">
             <Border Padding="14,11" Margin="0,0,0,8">
                 <Border.Style>
@@ -73,7 +72,7 @@
             <controls:PageHeader Title="{loc:Loc Key=about.title}"
                                  Subtitle="{loc:Loc Key=about.subtitle}" />
 
-            <!-- 1. 品牌与当前版本：只展示真实版本/频道/构建时间/架构。 -->
+            <!-- 1. 品牌与当前运行版本 -->
             <Border Style="{StaticResource HeroCard}" Padding="22,20" Margin="0,0,0,14">
                 <Grid>
                     <Grid.ColumnDefinitions>
@@ -111,8 +110,201 @@
                 </Grid>
             </Border>
 
-            <Border Style="{StaticResource Card}" Padding="18" Margin="0,0,0,12">
+            <!-- 2. Windows Update 风格更新面板：顶部状态与主操作 + 分行更新偏好 + 当前运行版本信息 -->
+            <Border Style="{StaticResource Card}" Padding="20,18" Margin="0,0,0,12">
                 <StackPanel>
+                    <TextBlock Text="{loc:Loc Key=about.update.section}" Style="{StaticResource SectionText}" />
+
+                    <!-- Windows Update 顶部状态横幅：图标徽章 + 状态标题/上次检查时间 + 右侧主操作按钮 -->
+                    <Grid Margin="0,14,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="14" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Width="48"
+                                Height="48"
+                                CornerRadius="{StaticResource MdShapeMedium}"
+                                Background="{DynamicResource MdPrimaryContainerBrush}"
+                                BorderBrush="{DynamicResource MdOutlinePrimaryBrush}"
+                                BorderThickness="1"
+                                VerticalAlignment="Center">
+                            <TextBlock Text="{Binding UpdateBadgeText}"
+                                       FontSize="18"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource MdPrimaryBrush}"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center" />
+                        </Border>
+
+                        <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                            <TextBlock Text="{Binding UpdateHeadlineText}"
+                                       FontSize="15"
+                                       Style="{StaticResource HeadingText}"
+                                       TextWrapping="Wrap" />
+                            <TextBlock Text="{Binding LastCheckedText}"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                       TextWrapping="Wrap"
+                                       Margin="0,3,0,0" />
+                        </StackPanel>
+
+                        <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                            <Button Content="{loc:Loc Key=about.update.restartNow}"
+                                    Command="{Binding RestartToApplyUpdateCommand}"
+                                    Style="{StaticResource PrimaryButton}"
+                                    Visibility="{Binding IsRestartPending, Converter={StaticResource BoolToVisibility}}" />
+                            <Button Content="{Binding InstallUpdateText}"
+                                    Command="{Binding InstallUpdateCommand}"
+                                    IsEnabled="{Binding CanInstallUpdate}"
+                                    Style="{StaticResource PrimaryButton}"
+                                    Margin="0,0,8,0"
+                                    Visibility="{Binding CanInstallUpdate, Converter={StaticResource BoolToVisibility}}" />
+                            <Button Content="{Binding CheckUpdatesText}"
+                                    Command="{Binding CheckForUpdatesCommand}"
+                                    IsEnabled="{Binding IsUpdateCheckButtonEnabled}"
+                                    Style="{StaticResource PrimaryButton}"
+                                    Visibility="{Binding IsRestartPending, Converter={StaticResource InverseBoolToVisibility}}" />
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- 检查/下载安装进度条 -->
+                    <ProgressBar Height="4"
+                                 Margin="0,12,0,0"
+                                 IsIndeterminate="True"
+                                 Visibility="{Binding IsUpdateBusy, Converter={StaticResource BoolToVisibility}}" />
+
+                    <TextBlock Text="{Binding UpdateStatusText}"
+                               FontSize="11"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                               TextWrapping="Wrap"
+                               Margin="0,10,0,0" />
+                    <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                            BorderBrush="{DynamicResource MdOutlineVariantBrush}"
+                            BorderThickness="1"
+                            CornerRadius="{StaticResource MdShapeSmall}"
+                            Padding="12,9"
+                            Margin="0,8,0,0"
+                            Visibility="{Binding HasUpdateDetail, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="{Binding UpdateDetailText}"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                   TextWrapping="Wrap" />
+                    </Border>
+
+                    <!-- Windows Update 分行设置项 -->
+                    <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                            BorderBrush="{DynamicResource MdOutlineVariantBrush}"
+                            BorderThickness="1"
+                            CornerRadius="{StaticResource MdShapeSmall}"
+                            Margin="0,14,0,0">
+                        <StackPanel>
+                            <!-- 行 1：自动检查更新 -->
+                            <Grid Margin="14,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,16,0">
+                                    <TextBlock Text="{loc:Loc Key=option.launcher.checkUpdates.name}"
+                                               FontSize="12"
+                                               Style="{StaticResource EmphasisText}" />
+                                    <TextBlock Text="{loc:Loc Key=option.launcher.checkUpdates.desc}"
+                                               FontSize="11"
+                                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,2,0,0" />
+                                </StackPanel>
+                                <CheckBox Grid.Column="1"
+                                          IsChecked="{Binding AutoCheckUpdates, Mode=TwoWay}"
+                                          VerticalAlignment="Center"
+                                          AutomationProperties.Name="{loc:Loc Key=option.launcher.checkUpdates.name}" />
+                            </Grid>
+
+                            <Separator Margin="14,0" Background="{DynamicResource MdOutlineVariantBrush}" />
+
+                            <!-- 行 2：发现更新时自动下载并准备安装 -->
+                            <Grid Margin="14,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,16,0">
+                                    <TextBlock Text="{loc:Loc Key=option.launcher.autoUpdate.name}"
+                                               FontSize="12"
+                                               Style="{StaticResource EmphasisText}" />
+                                    <TextBlock Text="{loc:Loc Key=option.launcher.autoUpdate.desc}"
+                                               FontSize="11"
+                                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,2,0,0" />
+                                </StackPanel>
+                                <CheckBox Grid.Column="1"
+                                          IsChecked="{Binding AutoInstallUpdates, Mode=TwoWay}"
+                                          IsEnabled="{Binding CanEditAutoUpdateOptions}"
+                                          VerticalAlignment="Center"
+                                          AutomationProperties.Name="{loc:Loc Key=option.launcher.autoUpdate.name}" />
+                            </Grid>
+
+                            <Separator Margin="14,0" Background="{DynamicResource MdOutlineVariantBrush}" />
+
+                            <!-- 行 3：更新通道（Stable→main / Beta→dev / Nightly→nightly） -->
+                            <Grid Margin="14,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="210" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,16,0">
+                                    <TextBlock Text="{loc:Loc Key=option.launcher.updateChannel.name}"
+                                               FontSize="12"
+                                               Style="{StaticResource EmphasisText}" />
+                                    <TextBlock Text="{loc:Loc Key=option.launcher.updateChannel.desc}"
+                                               FontSize="11"
+                                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,2,0,0" />
+                                </StackPanel>
+                                <ComboBox Grid.Column="1"
+                                          ItemsSource="{Binding UpdateChannelChoices}"
+                                          SelectedItem="{Binding SelectedUpdateChannel, Mode=TwoWay}"
+                                          DisplayMemberPath="DisplayName"
+                                          VerticalAlignment="Center"
+                                          AutomationProperties.Name="{loc:Loc Key=option.launcher.updateChannel.name}" />
+                            </Grid>
+
+                            <Separator Margin="14,0" Background="{DynamicResource MdOutlineVariantBrush}" />
+
+                            <!-- 行 4：自动检查频率 -->
+                            <Grid Margin="14,12">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="210" />
+                                </Grid.ColumnDefinitions>
+                                <StackPanel Margin="0,0,16,0">
+                                    <TextBlock Text="{loc:Loc Key=option.launcher.updateCheckInterval.name}"
+                                               FontSize="12"
+                                               Style="{StaticResource EmphasisText}" />
+                                    <TextBlock Text="{loc:Loc Key=option.launcher.updateCheckInterval.desc}"
+                                               FontSize="11"
+                                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                               TextWrapping="Wrap"
+                                               Margin="0,2,0,0" />
+                                </StackPanel>
+                                <ComboBox Grid.Column="1"
+                                          ItemsSource="{Binding UpdateIntervalChoices}"
+                                          SelectedItem="{Binding SelectedUpdateInterval, Mode=TwoWay}"
+                                          DisplayMemberPath="DisplayName"
+                                          IsEnabled="{Binding CanEditAutoUpdateOptions}"
+                                          VerticalAlignment="Center"
+                                          AutomationProperties.Name="{loc:Loc Key=option.launcher.updateCheckInterval.name}" />
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 当前版本与构建信息 -->
+                    <Separator Margin="0,14,0,12" Background="{DynamicResource MdOutlineVariantBrush}" />
                     <TextBlock Text="{loc:Loc Key=about.version.section}" Style="{StaticResource SectionText}" />
 
                     <UniformGrid Columns="2" Margin="0,10,0,0">
@@ -135,36 +327,10 @@
                             <TextBlock Text="{Binding ArchitectureText}" FontSize="12" />
                         </StackPanel>
                     </UniformGrid>
-
-                    <Separator Margin="0,12,0,10" Background="{DynamicResource MdOutlineVariantBrush}" />
-
-                    <StackPanel Orientation="Horizontal">
-                        <Button Content="{Binding CheckUpdatesText}"
-                                Command="{Binding CheckForUpdatesCommand}"
-                                IsEnabled="{Binding IsUpdateCheckButtonEnabled}"
-                                Style="{StaticResource PrimaryButton}" />
-                        <ProgressBar Width="110"
-                                     Height="4"
-                                     Margin="12,0,0,0"
-                                     IsIndeterminate="True"
-                                     VerticalAlignment="Center"
-                                     Visibility="{Binding IsCheckingUpdates, Converter={StaticResource BoolToVisibility}}" />
-                    </StackPanel>
-                    <TextBlock Text="{Binding UpdateStatusText}"
-                               FontSize="11"
-                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
-                               TextWrapping="Wrap"
-                               Margin="0,8,0,0" />
-                    <TextBlock Text="{Binding UpdateDetailText}"
-                               FontSize="12"
-                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
-                               TextWrapping="Wrap"
-                               Margin="0,4,0,0"
-                               Visibility="{Binding HasUpdateDetail, Converter={StaticResource BoolToVisibility}}" />
                 </StackPanel>
             </Border>
 
-            <!-- 2. 项目信息与项目协作（ADR 0049 原生项目中心，不跳转网页替代）。 -->
+            <!-- 3. 项目信息与项目协作（原生项目中心） -->
             <Border Style="{StaticResource Card}" Padding="18" Margin="0,0,0,12">
                 <StackPanel>
                     <TextBlock Text="{loc:Loc Key=about.links.section}" Style="{StaticResource SectionText}" />
@@ -223,7 +389,7 @@
                 </StackPanel>
             </Border>
 
-            <!-- 3. 开源许可证：以公共仓库 LICENSE 与发布声明为准。 -->
+            <!-- 4. 开源许可证 -->
             <Border Style="{StaticResource Card}" Padding="18" Margin="0,0,0,12">
                 <StackPanel>
                     <TextBlock Text="{loc:Loc Key=about.license.section}" Style="{StaticResource SectionText}" />
@@ -244,7 +410,7 @@
                 </StackPanel>
             </Border>
 
-            <!-- 4. 第三方组件与许可证：只列出实际随包分发且可核对的组件。 -->
+            <!-- 5. 第三方组件与许可证 -->
             <Border Style="{StaticResource Card}" Padding="18" Margin="0,0,0,12">
                 <StackPanel>
                     <TextBlock Text="{loc:Loc Key=about.thirdParty.section}" Style="{StaticResource SectionText}" />
@@ -254,7 +420,7 @@
                 </StackPanel>
             </Border>
 
-            <!-- 5. Contributors：集体署名，不虚构人数或组织。 -->
+            <!-- 6. Contributors -->
             <Border Style="{StaticResource Card}" Padding="18" Margin="0,0,0,12">
                 <StackPanel>
                     <TextBlock Text="{loc:Loc Key=about.contributors.section}" Style="{StaticResource SectionText}" />
@@ -275,7 +441,7 @@
                 </StackPanel>
             </Border>
 
-            <!-- 6. 版权与底部信息。 -->
+            <!-- 7. 版权与底部信息 -->
             <StackPanel Margin="0,2,0,0">
                 <TextBlock Text="{Binding ProjectName}" FontSize="11" Style="{StaticResource EmphasisText}" />
                 <TextBlock Text="{Binding CopyrightText}"
@@ -290,7 +456,6 @@
                            Margin="0,4,0,0" />
             </StackPanel>
 
-            <!-- 页面级状态：只在外部链接或第三方许可证文本打开失败时出现。 -->
             <TextBlock Text="{Binding StatusMessage}"
                        FontSize="12"
                        Foreground="{DynamicResource MdWarningBrush}"

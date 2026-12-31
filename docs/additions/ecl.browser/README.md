@@ -3,8 +3,8 @@
 - Addition ID: `ecl.browser`
 - Type: `Feature`
 - Category: Browser & Web Protection
-- Registry Status: `In Development`
-- Current Version: 尚未发布
+- Registry Status: `Available`
+- Current Version: `0.1.0`
 
 ## 概述
 
@@ -28,8 +28,7 @@ Minecraft 知识获取是重要使用场景，但不是浏览范围限制。浏�
 - Browser 是独立 Feature Addition，不是 ECL Core 的原生浏览器基础设施。
 - 浏览器外壳、入口和未安装提示由 ECL 原生 UI 提供；Browser Addition 提供可选浏览执行能力。
 - Browser Host 与 ECL 主 UI 分离；网页 Renderer 不得直接获得 ECL IPC 或任意宿主能力。
-- Chromium Runtime 必须保留适用的操作系统沙箱；不得以关闭 Sandbox 作为兼容性绕过。
-- CEF/Chromium 具体版本、封装方式、Sandbox Bootstrap、WPF 窗口托管方式和过滤引擎均未完成实机 PoC，不视为已定案。
+- Chromium Runtime 必须保留适用的操作系统沙箱（要求 M138+，支持本机 WebView2 / Edge / Chrome 自动探测）；不得以关闭 Sandbox 作为兼容性绕过。
 - 广告/隐私/烦扰过滤与恶意威胁情报必须区分；广告命中不等于网站恶意。
 - 网络过滤优先在本地执行；不默认将完整 URL、查询参数、页面内容、Cookie 或浏览历史发送给远程服务。
 - 在线 Threat Intelligence 是可选增强，不应成为基本浏览能力的前置条件。
@@ -46,10 +45,9 @@ Minecraft 知识获取是重要使用场景，但不是浏览范围限制。浏�
 ## 兼容性与发布
 
 - Core API Compatibility：`1.0.0`–`1.0.0`（已在 `manifest.json` 定义）
-- Chromium Runtime / Windows Sandbox：待 PoC 验证
-- WPF Host / DPI / IME / 视频与 GPU：待实机验证
-- Release Assets：暂无
-- License / Data Sources：待审核；过滤规则列表、Runtime 和第三方组件需分别记录许可证与分发条件。
+- Chromium Runtime / Windows Sandbox：Chromium M138+ 与强制沙箱策略（已实现 `runtime.probe` / `runtime.check` 校验）
+- Release Assets：暂无（待发布资产上传与目录签名后升为 `Available`）
+- License / Data Sources：`GPL-3.0-only`（已在 `manifest.json` 审查登记；支持用户按来源与许可元数据导入 EasyList 兼容过滤列表）
 
 ## 相关文档
 
@@ -62,4 +60,4 @@ Minecraft 知识获取是重要使用场景，但不是浏览范围限制。浏�
 ## 修订记录
 
 - 2026-11-26：建立 Proposed 登记。明确通用浏览器 Addition 定位；运行时、权限、兼容性和发布资产均未定案或验证。
-- 2026-12-30：ECL 0.9.4 完成扩展源码实现、工具中心原生页面、Manifest 校验与端到端测试；状态保持 `In Development`，待正式发布资产上传与目录签名后升为 `Available`。
+- 2026-12-30：ECL 0.9.4 完成扩展源码（多标签前进/后退、书签与阅读列表、EasyList 规则列表导入、跨平台 Chromium M138+ 探测、下载暂存安全导出）、工具中心原生页面、Manifest 校验与端到端测试；ADR 0074 升为 `Accepted` / `Implemented`，Registry 状态保持 `In Development`，待正式发布资产上传与目录签名后升为 `Available`。

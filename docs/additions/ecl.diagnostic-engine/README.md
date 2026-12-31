@@ -4,7 +4,7 @@
 - Type: `Feature`
 - Category: Diagnostics
 - Registry Status: `Available`
-- Current Version: 0.2.0
+- Current Version: `0.2.0`
 
 ## 概述
 

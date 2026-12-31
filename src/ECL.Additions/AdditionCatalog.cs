@@ -533,6 +533,15 @@ public static class AdditionPackageManifestParser
     }
 }
 
+/// <summary>官方扩展目录与发布资产仓库的默认地址（已迁移至独立 Additions 仓库）。</summary>
+public static class AdditionCatalogDefaults
+{
+    public const string OfficialRepository = "hellokug2699/Ender-Craft-Launcher-Additions";
+    public const string OfficialCatalogUrl = "https://raw.githubusercontent.com/hellokug2699/Ender-Craft-Launcher-Additions/main/catalog.json";
+    public const string OfficialSignatureUrl = "https://raw.githubusercontent.com/hellokug2699/Ender-Craft-Launcher-Additions/main/catalog.json.sig";
+    public const string OfficialReleaseDownloadBaseUrl = "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/";
+}
+
 /// <summary>官方目录的快照；缓存命中时明确标记可能不是最新状态（ADR 0032 §8）。</summary>
 public sealed record AdditionCatalogSnapshot(
     AdditionCatalog Catalog,

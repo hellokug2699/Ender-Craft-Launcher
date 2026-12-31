@@ -25,6 +25,9 @@ public interface IUpdateCheckScheduler
     /// <summary>最近一次检查结论；从未检查或检查失败时保持原值或为 null。</summary>
     UpdateCheckReport? LastReport { get; }
 
+    /// <summary>最近一次自动下载并准备更新的结果（开启自动更新且已准备重启时非空）。</summary>
+    AppUpdateResult? LastAutoUpdateResult => null;
+
     event EventHandler<UpdateCheckReport>? ReportAvailable;
 
     /// <summary>
@@ -64,12 +67,14 @@ public sealed class UpdateCheckScheduler : IUpdateCheckScheduler
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<UpdateCheckScheduler> _logger;
     private readonly ILocalizer? _localizer;
+    private readonly IAppUpdateService? _appUpdate;
     private readonly object _gate = new();
     private readonly CancellationTokenSource _loopCancellation = new();
 
     private Task<UpdateCheckReport?>? _inFlight;
     private Task? _loop;
     private UpdateCheckReport? _lastReport;
+    private AppUpdateResult? _lastAutoUpdateResult;
 
     public UpdateCheckScheduler(
         ISettingsService settings,
@@ -77,7 +82,8 @@ public sealed class UpdateCheckScheduler : IUpdateCheckScheduler
         INotificationService notifications,
         TimeProvider timeProvider,
         ILogger<UpdateCheckScheduler> logger,
-        ILocalizer? localizer = null)
+        ILocalizer? localizer = null,
+        IAppUpdateService? appUpdate = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _updates = updates ?? throw new ArgumentNullException(nameof(updates));
@@ -85,6 +91,7 @@ public sealed class UpdateCheckScheduler : IUpdateCheckScheduler
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _localizer = localizer;
+        _appUpdate = appUpdate;
     }
 
     public UpdateCheckReport? LastReport
@@ -94,6 +101,17 @@ public sealed class UpdateCheckScheduler : IUpdateCheckScheduler
             lock (_gate)
             {
                 return _lastReport;
+            }
+        }
+    }
+
+    public AppUpdateResult? LastAutoUpdateResult
+    {
+        get
+        {
+            lock (_gate)
+            {
+                return _lastAutoUpdateResult;
             }
         }
     }
@@ -195,9 +213,9 @@ public sealed class UpdateCheckScheduler : IUpdateCheckScheduler
     private async Task<UpdateCheckReport?> CheckCoreAsync(bool userInitiated, CancellationToken cancellationToken)
     {
         var channel = ResolveChannel();
-        if (!_settings.Get<bool>(LauncherKeys.CheckUpdates))
+        if (!userInitiated && !_settings.Get<bool>(LauncherKeys.CheckUpdates))
         {
-            // 关闭时绝不触网；返回明确结论而不是“没反应”。
+            // 自动检查关闭时后台绝不触网；用户手动点击“检查更新”仍可即时核对。
             var disabled = new UpdateCheckReport(
                 UpdateCheckOutcome.Disabled,
                 channel,
@@ -206,7 +224,7 @@ public sealed class UpdateCheckScheduler : IUpdateCheckScheduler
                 null,
                 null,
                 "update.disabled",
-                "更新检查已关闭。");
+                "自动更新检查已关闭。");
             PublishReport(disabled);
             return disabled;
         }
@@ -219,7 +237,7 @@ public sealed class UpdateCheckScheduler : IUpdateCheckScheduler
         UpdateCheckReport report;
         try
         {
-            report = await _updates.CheckAsync(cancellationToken).ConfigureAwait(false);
+            report = await _updates.CheckAsync(userInitiated, cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
@@ -246,6 +264,48 @@ public sealed class UpdateCheckScheduler : IUpdateCheckScheduler
         }
 
         PublishReport(report);
+
+        // 开启自动更新时：发现新版本且携带已验证清单包元数据时，自动在后台下载并准备更新。
+        if (report.Outcome == UpdateCheckOutcome.UpdateAvailable &&
+            !userInitiated &&
+            _settings.Get<bool>(LauncherKeys.AutoUpdate) &&
+            _appUpdate is not null &&
+            report.Manifest is not null &&
+            report.PackageUri is not null)
+        {
+            try
+            {
+                var applied = await _appUpdate
+                    .DownloadAndApplyAsync(report, progress: null, cancellationToken)
+                    .ConfigureAwait(false);
+                lock (_gate)
+                {
+                    _lastAutoUpdateResult = applied;
+                }
+
+                if (applied.Success)
+                {
+                    Publish(new AppNotification(
+                        $"update.ready:{channel}:{applied.InstalledVersion}",
+                        AppNotificationCategory.TaskCompleted,
+                        AppNotificationSeverity.Success,
+                        Text("about.update.readyTitle"),
+                        applied.Message ?? Text("about.update.readyRestart", applied.InstalledVersion ?? string.Empty),
+                        _timeProvider.GetUtcNow(),
+                        NavigationDestination: NotificationDestinations.About));
+                    return report;
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception exception)
+            {
+                _logger.LogWarning(exception, "后台自动更新失败：{Channel}", channel);
+            }
+        }
+
         NotifyFor(report, channel);
         return report;
     }
