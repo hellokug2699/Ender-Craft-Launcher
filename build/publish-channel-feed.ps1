@@ -190,12 +190,14 @@ function Add-PackageToStore(
     $fileName = "ECL-$PackageVersion-win-$Architecture-$digest.zip"
     $releaseTag = "$PackageChannel-packages"
     $releaseExists = $false
-    & gh release view $releaseTag --json tagName *> $null
-    if ($LASTEXITCODE -eq 0) {
+    $releaseCheckOutput = @(& gh release view $releaseTag --json tagName 2>&1)
+    $releaseCheckExit = $LASTEXITCODE
+    $releaseCheckText = ($releaseCheckOutput | Out-String).Trim()
+    if ($releaseCheckExit -eq 0) {
         $releaseExists = $true
     }
-    elseif ($LASTEXITCODE -ne 1) {
-        throw "Unable to inspect machine-only Package Release $releaseTag."
+    elseif ($releaseCheckText -notmatch 'release not found|HTTP 404|Not Found') {
+        throw "Unable to inspect machine-only Package Release $releaseTag (exit $releaseCheckExit): $releaseCheckText"
     }
 
     if (-not $releaseExists) {
@@ -658,4 +660,5 @@ Write-Host "All published channel feeds are deployed and verified; unpublished m
 }
 finally {
     Release-FeedLock
+    $global:LASTEXITCODE = 0
 }

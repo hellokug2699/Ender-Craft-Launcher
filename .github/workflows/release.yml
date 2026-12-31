@@ -280,30 +280,54 @@ jobs:
             exit 0
           }
 
-          $head = gh api "repos/$env:GITHUB_REPOSITORY/branches/$env:ECL_CHANNEL" --jq '.commit.sha'
-          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($head)) {
-            throw "Failed to resolve current branch head for $env:ECL_CHANNEL"
+          $headOutput = @(gh api "repos/$env:GITHUB_REPOSITORY/branches/$env:ECL_CHANNEL" --jq '.commit.sha' 2>&1)
+          $headExit = $LASTEXITCODE
+          $headText = ($headOutput | Out-String).Trim()
+          if ($headExit -ne 0 -or [string]::IsNullOrWhiteSpace($headText)) {
+            throw "Failed to resolve current branch head for $env:ECL_CHANNEL (exit $headExit): $headText"
           }
-          $shouldPublish = ($head.Trim() -eq $env:GITHUB_SHA)
+          $shouldPublish = ($headText -eq $env:GITHUB_SHA)
+          Write-Host "Channel=$env:ECL_CHANNEL, BranchHead=$headText, BuildSha=$env:GITHUB_SHA, IsLatest=$shouldPublish"
+
           if ($shouldPublish -and $env:ECL_CHANNEL -eq "main") {
             $stableTag = "v$env:ECL_VERSION"
-            $existingTagRef = gh api "repos/$env:GITHUB_REPOSITORY/git/ref/tags/$stableTag" --jq '.object.sha + "|" + .object.type' 2>$null
-            if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($existingTagRef)) {
-              $tagParts = $existingTagRef.Trim().Split([char[]]@('|'), 2)
+            $tagRefOutput = @(gh api "repos/$env:GITHUB_REPOSITORY/git/ref/tags/$stableTag" --jq '.object.sha + "|" + .object.type' 2>&1)
+            $tagRefExit = $LASTEXITCODE
+            $tagRefText = ($tagRefOutput | Out-String).Trim()
+            if ($tagRefExit -eq 0 -and -not [string]::IsNullOrWhiteSpace($tagRefText)) {
+              $tagParts = $tagRefText.Split([char[]]@('|'), 2)
               $tagSha = $tagParts[0]
-              if ($tagParts[1] -eq "tag") {
-                $tagSha = gh api "repos/$env:GITHUB_REPOSITORY/git/tags/$tagSha" --jq '.object.sha'
+              if ($tagParts.Length -gt 1 -and $tagParts[1] -eq "tag") {
+                $derefOutput = @(gh api "repos/$env:GITHUB_REPOSITORY/git/tags/$tagSha" --jq '.object.sha' 2>&1)
+                $derefExit = $LASTEXITCODE
+                $derefText = ($derefOutput | Out-String).Trim()
+                if ($derefExit -ne 0 -or [string]::IsNullOrWhiteSpace($derefText)) {
+                  throw "Failed to dereference annotated stable tag $stableTag ($tagSha, exit $derefExit): $derefText"
+                }
+                $tagSha = $derefText
               }
               if ($tagSha.Trim() -ne $env:GITHUB_SHA) {
                 $shouldPublish = $false
                 Write-Host "Stable tag $stableTag already points to another commit ($tagSha); bump VersionPrefix in Directory.Build.props to publish a new stable release."
               }
+              else {
+                Write-Host "Stable tag $stableTag already points to this exact commit ($tagSha); allowing idempotent publication."
+              }
+            }
+            elseif ($tagRefText -match 'HTTP 404|Not Found') {
+              Write-Host "Stable tag $stableTag does not exist yet (HTTP 404); proceeding with first publication of $env:ECL_VERSION."
+            }
+            else {
+              throw "Failed to query stable tag $stableTag on $env:GITHUB_REPOSITORY (exit $tagRefExit): $tagRefText"
             }
           }
+
           "publish=$($shouldPublish.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
           if (-not $shouldPublish) {
             Write-Host "Skipping channel publication for $env:GITHUB_SHA on $env:ECL_CHANNEL."
           }
+          $global:LASTEXITCODE = 0
+          exit 0
 
       - name: Publish immutable stable Release
         if: steps.freshness.outputs.publish == 'true' && steps.resolve.outputs.channel == 'main'
@@ -316,52 +340,71 @@ jobs:
           $bootstrapper = Join-Path $dir "ECL.Bootstrapper-$env:ECL_VERSION-win-x64.exe"
           $tag = "v$env:ECL_VERSION"
           $assets = @($installer, $bootstrapper)
-          gh release view $tag --json assets 2>$null
-          $exists = ($LASTEXITCODE -eq 0)
+          $releaseCheckOutput = @(gh release view $tag --json assets 2>&1)
+          $releaseCheckExit = $LASTEXITCODE
+          $releaseCheckText = ($releaseCheckOutput | Out-String).Trim()
+          $exists = ($releaseCheckExit -eq 0)
+          if (-not $exists -and $releaseCheckText -notmatch 'release not found|HTTP 404|Not Found') {
+            throw "Unable to inspect stable Release $tag (exit $releaseCheckExit): $releaseCheckText"
+          }
           if ($exists) {
-            $tagRef = gh api "repos/$env:GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object.sha + "|" + .object.type'
-            if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($tagRef)) {
-              throw "Unable to resolve existing stable tag $tag."
+            $tagRefOutput = @(gh api "repos/$env:GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object.sha + "|" + .object.type' 2>&1)
+            $tagRefExit = $LASTEXITCODE
+            $tagRef = ($tagRefOutput | Out-String).Trim()
+            if ($tagRefExit -ne 0 -or [string]::IsNullOrWhiteSpace($tagRef)) {
+              throw "Unable to resolve existing stable tag $tag (exit $tagRefExit): $tagRef"
             }
-            $tagParts = $tagRef.Trim().Split([char[]]@('|'), 2)
+            $tagParts = $tagRef.Split([char[]]@('|'), 2)
             $tagSha = $tagParts[0]
-            if ($tagParts[1] -eq "tag") {
-              $tagSha = gh api "repos/$env:GITHUB_REPOSITORY/git/tags/$tagSha" --jq '.object.sha'
-              if ($LASTEXITCODE -ne 0) { throw "Unable to dereference annotated stable tag $tag." }
+            if ($tagParts.Length -gt 1 -and $tagParts[1] -eq "tag") {
+              $derefOutput = @(gh api "repos/$env:GITHUB_REPOSITORY/git/tags/$tagSha" --jq '.object.sha' 2>&1)
+              $derefExit = $LASTEXITCODE
+              $tagSha = ($derefOutput | Out-String).Trim()
+              if ($derefExit -ne 0 -or [string]::IsNullOrWhiteSpace($tagSha)) { throw "Unable to dereference annotated stable tag $tag (exit $derefExit): $tagSha" }
             }
             if ($tagSha.Trim() -ne $env:GITHUB_SHA) {
-              throw "Existing stable tag $tag does not point to this exact build commit."
+              throw "Existing stable tag $tag points to $tagSha, not this exact build commit $env:GITHUB_SHA."
             }
             $oldAssets = @(gh release view $tag --json assets --jq '.assets[].name')
-            if ($LASTEXITCODE -ne 0) { throw "Unable to enumerate existing assets for $tag." }
-            gh release upload $tag @assets --clobber
-            if ($LASTEXITCODE -ne 0) { throw "Unable to refresh the two stable EXEs." }
-            gh release edit $tag --title "ECL $env:ECL_VERSION" --notes-file "$env:RUNNER_TEMP/release-notes.md"
-            if ($LASTEXITCODE -ne 0) { throw "Unable to update stable Release notes." }
+            if ($LASTEXITCODE -ne 0) { throw "Unable to enumerate existing assets for $tag (exit $LASTEXITCODE)." }
+            $uploadOutput = @(gh release upload $tag @assets --clobber 2>&1)
+            if ($LASTEXITCODE -ne 0) { throw "Unable to refresh the two stable EXEs for $tag (exit $LASTEXITCODE): $($uploadOutput -join ' ')" }
+            $editOutput = @(gh release edit $tag --title "ECL $env:ECL_VERSION" --notes-file "$env:RUNNER_TEMP/release-notes.md" 2>&1)
+            if ($LASTEXITCODE -ne 0) { throw "Unable to update stable Release notes for $tag (exit $LASTEXITCODE): $($editOutput -join ' ')" }
             $allowed = @("ECL.Installer-$env:ECL_VERSION-win-x64.exe", "ECL.Bootstrapper-$env:ECL_VERSION-win-x64.exe")
             foreach ($oldAsset in $oldAssets) {
               if ($oldAsset -and $oldAsset -notin $allowed) {
-                gh release delete-asset $tag $oldAsset --yes
-                if ($LASTEXITCODE -ne 0) { throw "Unable to remove obsolete stable asset $oldAsset." }
+                $delOutput = @(gh release delete-asset $tag $oldAsset --yes 2>&1)
+                if ($LASTEXITCODE -ne 0) { throw "Unable to remove obsolete stable asset $oldAsset (exit $LASTEXITCODE): $($delOutput -join ' ')" }
               }
             }
           }
           else {
-            $existingTagRef = gh api "repos/$env:GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object.sha + "|" + .object.type' 2>$null
-            if ($LASTEXITCODE -eq 0) {
-              $tagParts = $existingTagRef.Trim().Split([char[]]@('|'), 2)
+            $existingTagOutput = @(gh api "repos/$env:GITHUB_REPOSITORY/git/ref/tags/$tag" --jq '.object.sha + "|" + .object.type' 2>&1)
+            $existingTagExit = $LASTEXITCODE
+            $existingTagRef = ($existingTagOutput | Out-String).Trim()
+            if ($existingTagExit -eq 0 -and -not [string]::IsNullOrWhiteSpace($existingTagRef)) {
+              $tagParts = $existingTagRef.Split([char[]]@('|'), 2)
               $tagSha = $tagParts[0]
-              if ($tagParts[1] -eq "tag") {
-                $tagSha = gh api "repos/$env:GITHUB_REPOSITORY/git/tags/$tagSha" --jq '.object.sha'
-                if ($LASTEXITCODE -ne 0) { throw "Unable to dereference existing stable tag $tag." }
+              if ($tagParts.Length -gt 1 -and $tagParts[1] -eq "tag") {
+                $derefOutput = @(gh api "repos/$env:GITHUB_REPOSITORY/git/tags/$tagSha" --jq '.object.sha' 2>&1)
+                $derefExit = $LASTEXITCODE
+                $tagSha = ($derefOutput | Out-String).Trim()
+                if ($derefExit -ne 0 -or [string]::IsNullOrWhiteSpace($tagSha)) { throw "Unable to dereference existing stable tag $tag (exit $derefExit): $tagSha" }
               }
               if ($tagSha.Trim() -ne $env:GITHUB_SHA) {
-                throw "Stable tag $tag already exists but points to a different commit."
+                throw "Stable tag $tag already exists but points to a different commit ($tagSha != $env:GITHUB_SHA)."
               }
             }
-            gh release create $tag @assets --title "ECL $env:ECL_VERSION" --notes-file "$env:RUNNER_TEMP/release-notes.md" --target $env:GITHUB_SHA
-            if ($LASTEXITCODE -ne 0) { throw "Failed to create immutable stable Release." }
+            elseif ($existingTagRef -notmatch 'HTTP 404|Not Found') {
+              throw "Unable to inspect tag $tag before creating Release (exit $existingTagExit): $existingTagRef"
+            }
+            $createOutput = @(gh release create $tag @assets --title "ECL $env:ECL_VERSION" --notes-file "$env:RUNNER_TEMP/release-notes.md" --target $env:GITHUB_SHA 2>&1)
+            if ($LASTEXITCODE -ne 0) { throw "Failed to create immutable stable Release $tag (exit $LASTEXITCODE): $($createOutput -join ' ')" }
+            Write-Host "Created immutable stable Release ${tag}: $($createOutput -join ' ')"
           }
+          $global:LASTEXITCODE = 0
+          exit 0
 
       - name: Setup Node.js for Wrangler
         if: steps.freshness.outputs.publish == 'true'
@@ -484,39 +527,46 @@ jobs:
             $releaseTitle = $env:ECL_RELEASE_TITLE
           }
 
-          gh release view $tag 2>$null
-          $releaseExists = ($LASTEXITCODE -eq 0)
+          $rollingCheckOutput = @(gh release view $tag --json tagName 2>&1)
+          $rollingCheckExit = $LASTEXITCODE
+          $rollingCheckText = ($rollingCheckOutput | Out-String).Trim()
+          $releaseExists = ($rollingCheckExit -eq 0)
+          if (-not $releaseExists -and $rollingCheckText -notmatch 'release not found|HTTP 404|Not Found') {
+            throw "Failed to inspect rolling Release $tag (exit $rollingCheckExit): $rollingCheckText"
+          }
           $oldAssets = @()
           if ($releaseExists) {
             $oldAssets = @(gh release view $tag --json assets --jq '.assets[].name')
-            if ($LASTEXITCODE -ne 0) { throw "Failed to enumerate existing assets for $tag." }
-            gh release upload $tag @assets --clobber
-            if ($LASTEXITCODE -ne 0) { throw "Failed to upload the two EXEs for $tag." }
+            if ($LASTEXITCODE -ne 0) { throw "Failed to enumerate existing assets for $tag (exit $LASTEXITCODE)." }
+            $uploadOut = @(gh release upload $tag @assets --clobber 2>&1)
+            if ($LASTEXITCODE -ne 0) { throw "Failed to upload the two EXEs for $tag (exit $LASTEXITCODE): $($uploadOut -join ' ')" }
             if ($env:ECL_CHANNEL -eq "main") {
-              gh release edit $tag --title $releaseTitle --notes-file $notes
+              $editOut = @(gh release edit $tag --title $releaseTitle --notes-file $notes 2>&1)
             }
             else {
-              gh release edit $tag --title $releaseTitle --notes-file $notes --prerelease
+              $editOut = @(gh release edit $tag --title $releaseTitle --notes-file $notes --prerelease 2>&1)
             }
-            if ($LASTEXITCODE -ne 0) { throw "Failed to update Release metadata for $tag." }
+            if ($LASTEXITCODE -ne 0) { throw "Failed to update Release metadata for $tag (exit $LASTEXITCODE): $($editOut -join ' ')" }
           }
           else {
             $createArgs = @("release", "create", $tag) + $assets + @("--title", $releaseTitle, "--notes-file", $notes, "--target", $env:GITHUB_SHA)
             if ($env:ECL_CHANNEL -ne "main") { $createArgs += "--prerelease" }
-            gh @createArgs
-            if ($LASTEXITCODE -ne 0) { throw "Failed to create rolling Release $tag." }
+            $createOut = @(gh @createArgs 2>&1)
+            if ($LASTEXITCODE -ne 0) { throw "Failed to create rolling Release $tag (exit $LASTEXITCODE): $($createOut -join ' ')" }
           }
 
-          gh api --method PATCH "repos/$env:GITHUB_REPOSITORY/git/refs/tags/$tag" -f sha="$env:GITHUB_SHA" -F force=true
-          if ($LASTEXITCODE -ne 0) { throw "Failed to move rolling Release tag $tag." }
+          $patchOut = @(gh api --method PATCH "repos/$env:GITHUB_REPOSITORY/git/refs/tags/$tag" -f sha="$env:GITHUB_SHA" -F force=true 2>&1)
+          if ($LASTEXITCODE -ne 0) { throw "Failed to move rolling Release tag $tag (exit $LASTEXITCODE): $($patchOut -join ' ')" }
 
           $allowedNames = @("ECL.Installer-$env:ECL_VERSION-win-x64.exe", "ECL.Bootstrapper-$env:ECL_VERSION-win-x64.exe")
           foreach ($oldAsset in $oldAssets) {
             if ($oldAsset -and $oldAsset -notin $allowedNames) {
-              gh release delete-asset $tag $oldAsset --yes
-              if ($LASTEXITCODE -ne 0) { throw "Failed to remove obsolete Release asset $oldAsset." }
+              $delOut = @(gh release delete-asset $tag $oldAsset --yes 2>&1)
+              if ($LASTEXITCODE -ne 0) { throw "Failed to remove obsolete Release asset $oldAsset (exit $LASTEXITCODE): $($delOut -join ' ')" }
             }
           }
+          $global:LASTEXITCODE = 0
+          exit 0
 
       - name: Remove signing key
         if: always()
