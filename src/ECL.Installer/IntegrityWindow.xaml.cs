@@ -50,7 +50,7 @@ public partial class IntegrityWindow : Window
 
         if (matches)
         {
-            StatusText.Text = "官方摘要与程序计算的本机文件哈希一致。请仍使用 PowerShell 独立计算并逐字符核对后再确认。";
+            StatusText.Text = "官方摘要与本机文件 SHA-256 一致，可以继续安装。";
             StatusText.Foreground = System.Windows.Media.Brushes.LightGreen;
         }
         else if (officialHash.Length > 0)
@@ -81,8 +81,8 @@ public partial class IntegrityWindow : Window
     {
         var accepted = MessageBox.Show(
             this,
-            "你尚未核对本地文件与官方发布摘要。继续安装无法排除下载损坏、传输替换或文件被篡改的风险。\n\n确定跳过并继续吗？",
-            "未验证安装文件",
+            "你尚未核对官方 SHA-256 摘要，确定跳过核对并继续安装吗？",
+            "跳过完整性核对",
             MessageBoxButton.YesNo,
             MessageBoxImage.Warning) == MessageBoxResult.Yes;
         if (!accepted)

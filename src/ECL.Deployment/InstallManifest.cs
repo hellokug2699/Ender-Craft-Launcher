@@ -27,6 +27,8 @@ public sealed record InstallManifest
 
     public IReadOnlyList<string> Directories { get; init; } = [];
 
+    public IReadOnlyList<string> Shortcuts { get; init; } = [];
+
     public string Uninstaller { get; init; } = UninstallerFileName;
 
     public DateTimeOffset CreatedAtUtc { get; init; } = DateTimeOffset.UtcNow;
@@ -57,7 +59,10 @@ public static class InstallManifestStore
     public static string GetPath(string installRoot) =>
         Path.Combine(Path.GetFullPath(installRoot), InstallManifest.FileName);
 
-    public static InstallManifest Create(string installRoot, string version)
+    public static InstallManifest Create(
+        string installRoot,
+        string version,
+        IReadOnlyList<string>? shortcuts = null)
     {
         var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(installRoot));
         var files = new List<InstallManifestFile>();
@@ -81,6 +86,7 @@ public static class InstallManifestStore
             InstallRoot = root,
             Files = files.OrderBy(file => file.Path, StringComparer.Ordinal).ToArray(),
             Directories = directories.OrderBy(path => path, StringComparer.Ordinal).ToArray(),
+            Shortcuts = shortcuts?.Where(path => !string.IsNullOrWhiteSpace(path)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray() ?? [],
             CreatedAtUtc = DateTimeOffset.UtcNow,
         };
     }

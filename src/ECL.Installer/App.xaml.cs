@@ -71,8 +71,15 @@ public partial class App : Application
             return 2;
         }
 
+        var createDesktop = args.Any(argument => string.Equals(argument, "--desktop-shortcut", StringComparison.OrdinalIgnoreCase));
+        var createStartMenu = args.Any(argument => string.Equals(argument, "--start-menu-shortcut", StringComparison.OrdinalIgnoreCase));
+
         var installer = new InstallerService();
-        var result = await installer.InstallAsync(new InstallOptions(installRoot, media.Value!));
+        var result = await installer.InstallAsync(new InstallOptions(
+            installRoot,
+            media.Value!,
+            CreateDesktopShortcut: createDesktop,
+            CreateStartMenuShortcut: createStartMenu));
         if (!result.IsSuccess)
         {
             WriteLog(installRoot, result.Error!.ToString());

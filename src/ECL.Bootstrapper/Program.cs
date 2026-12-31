@@ -446,14 +446,10 @@ internal static class Program
             return Fail(new EclError("update.launch_failed", "无法启动 ECL 主程序。"), log);
         }
 
-        process.WaitForExit();
-        log.Write($"ECL {current.Version} 退出，退出码 {process.ExitCode}。");
-        if (process.ExitCode == 0)
-        {
-            TryCaptureRecoveryCache(layout, current, log);
-        }
-
-        return process.ExitCode;
+        // 不阻塞等待 ECL 主进程退出，避免控制台窗口在 ECL 运行期间持续滞留。
+        // 恢复缓存捕获已整合至 ECL 主程序后台任务与安装/部署阶段。
+        log.Write($"已移交控制权给 ECL {current.Version}（PID {process.Id}），Bootstrapper 立即退出。");
+        return 0;
     }
 
     /// <summary>

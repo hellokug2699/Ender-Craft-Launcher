@@ -77,11 +77,24 @@ public sealed record InstallMedia(
     }
 }
 
-public sealed record InstallOptions(string InstallRoot, InstallMedia Media);
+public sealed record InstallOptions(
+    string InstallRoot,
+    InstallMedia Media,
+    bool CreateDesktopShortcut = false,
+    bool CreateStartMenuShortcut = false,
+    bool TrustCodeSigningCertificate = false,
+    string? ExpectedCertificateSha256 = null);
 
 public sealed record InstallProgress(string Stage, string? Detail = null, int? Percent = null);
 
-public sealed record InstallOutcome(int ExitCode, string? LogPath)
+public sealed record InstallOutcome(
+    int ExitCode,
+    string? LogPath,
+    string? InstalledVersion = null,
+    string? TargetExecutable = null,
+    IReadOnlyList<string>? CreatedShortcuts = null,
+    bool CertificateTrusted = false,
+    string? CertificateNote = null)
 {
     public bool Success => ExitCode == 0;
 
@@ -91,6 +104,6 @@ public sealed record InstallOutcome(int ExitCode, string? LogPath)
         3 => "签名或信任库验证失败，已拒绝安装。",
         4 => "部署失败，当前版本未被替换。",
         5 => "安装成功但启动失败，可使用 ECL.Bootstrapper 回滚。",
-        _ => $"Bootstrapper 以退出码 {ExitCode} 结束。",
+        _ => $"部署进程以退出码 {ExitCode} 结束。",
     };
 }
