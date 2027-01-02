@@ -187,46 +187,55 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <!-- Core 已读取到当前皮肤时显示真实 2D 面部；读取中、不可用或失败时显示回退标记与明确原因。 -->
-                        <Border Width="64"
-                                Height="64"
+                        <!-- Core 已读取到当前完整皮肤时展示可交互 3D 全身皮肤；无完整皮肤时回退至 2D 头像或占位标记。 -->
+                        <Border Width="92"
+                                Height="118"
                                 CornerRadius="{StaticResource MdShapeMedium}"
                                 Background="{DynamicResource MdSurfaceContainerLowBrush}"
                                 BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                                 BorderThickness="1"
                                 ToolTip="{Binding CurrentAvatarHint}">
                             <Grid>
-                                <TextBlock Text="{Binding AvatarPlaceholder}"
-                                           FontSize="26"
-                                           FontWeight="Bold"
-                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
-                                           HorizontalAlignment="Center"
-                                           VerticalAlignment="Center">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Visibility" Value="Collapsed" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding CurrentSkinImage}" Value="{x:Null}">
-                                                    <Setter Property="Visibility" Value="Visible" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                                <Image Source="{Binding CurrentSkinImage}"
-                                       Stretch="Uniform"
-                                       RenderOptions.BitmapScalingMode="NearestNeighbor">
-                                    <Image.Style>
-                                        <Style TargetType="Image">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding CurrentSkinImage}" Value="{x:Null}">
-                                                    <Setter Property="Visibility" Value="Collapsed" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Image.Style>
-                                </Image>
+                                <controls:SkinPreview3DControl SkinSource="{Binding CurrentFullSkinImage}"
+                                                               IsSlimModel="{Binding IsCurrentSkinSlim}"
+                                                               ClickCommand="{Binding OpenAccountManagerCommand}"
+                                                               ToolTip="拖拽可 360° 旋转预览皮肤，单击打开账号管理"
+                                                               Visibility="{Binding HasCurrentFullSkin, Converter={StaticResource BoolToVisibility}}" />
+                                <Grid Visibility="{Binding HasCurrentFullSkin, Converter={StaticResource InverseBoolToVisibility}}">
+                                    <TextBlock Text="{Binding AvatarPlaceholder}"
+                                               FontSize="26"
+                                               FontWeight="Bold"
+                                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding CurrentSkinImage}" Value="{x:Null}">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <Image Source="{Binding CurrentSkinImage}"
+                                           Width="64"
+                                           Height="64"
+                                           Stretch="Uniform"
+                                           RenderOptions.BitmapScalingMode="NearestNeighbor">
+                                        <Image.Style>
+                                            <Style TargetType="Image">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding CurrentSkinImage}" Value="{x:Null}">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Image.Style>
+                                    </Image>
+                                </Grid>
                             </Grid>
                         </Border>
                         <StackPanel Grid.Column="1" Margin="14,0,8,0" VerticalAlignment="Center">
@@ -486,6 +495,7 @@
                     <WrapPanel Grid.Row="2" Margin="0,12,0,0">
                         <Button Content="{Binding HomeMusicToggleText}"
                                 Command="{Binding ToggleHomeMusicCommand}"
+                                Visibility="{Binding ShowHomeMusicToggle, Converter={StaticResource BoolToVisibility}}"
                                 Style="{StaticResource TonalButton}"
                                 Padding="12,5"
                                 MinHeight="30"
@@ -804,12 +814,12 @@
                                                     <ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Text="{Binding TimeText}"
-                                                           FontFamily="Consolas"
+                                                           FontFamily="{DynamicResource UiMonoFontFamily}"
                                                            FontSize="11"
                                                            Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
                                                 <TextBlock Grid.Column="1"
                                                            Text="{Binding LevelText}"
-                                                           FontFamily="Consolas"
+                                                           FontFamily="{DynamicResource UiMonoFontFamily}"
                                                            FontSize="11"
                                                            Margin="8,0,0,0"
                                                            Foreground="{Binding Level, Converter={StaticResource LogLevelBrush}}" />
@@ -1194,7 +1204,8 @@
                 <ContentControl Grid.Row="4" Content="{Binding}" ContentTemplate="{StaticResource MultiplayerCardTemplate}" />
             </Grid>
 
-            <!-- ==================== 4. 主页扩展工作台（性能分析 / 音乐播放 / 常用实例工具） ==================== -->
+            <!-- ==================== 4. 主页扩展工作台（仅在安装了对应扩展时展示，保持新用户主页精简） ==================== -->
+            <StackPanel Visibility="{Binding ShowExtensionsWorkbench, Converter={StaticResource BoolToVisibility}}">
             <TextBlock Text="{loc:Loc Key=home.extensions.section}"
                        Style="{StaticResource SectionText}"
                        Margin="0,18,0,8" />
@@ -1238,6 +1249,7 @@
                 <ContentControl Content="{Binding}" ContentTemplate="{StaticResource HomeProfilerCardTemplate}" Margin="0,0,0,10" />
                 <ContentControl Content="{Binding}" ContentTemplate="{StaticResource HomeMusicCardTemplate}" Margin="0,0,0,10" />
                 <ContentControl Content="{Binding}" ContentTemplate="{StaticResource HomeToolsCardTemplate}" />
+            </StackPanel>
             </StackPanel>
         </StackPanel>
     </ScrollViewer>

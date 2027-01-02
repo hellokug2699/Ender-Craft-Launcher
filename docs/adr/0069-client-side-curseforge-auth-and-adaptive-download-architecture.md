@@ -181,6 +181,8 @@ ECL 下载体系采用统一 Download Coordinator 管理任务生命周期和资
 
 ## 修订记录
 
+- 2027-01-02：客户端 CurseForge 代理域名由 `https://api.wikifactory.top` 迁移至 `https://api.endercraftlauncher.top`；旧域名在迁移窗口内暂作兼容过渡保留。ADR 0069 目标架构与 `Blocked` 状态保持不变。
+
 - 2026-11-10：由于大陆 ECS 域名访问受到 ICP 备案拦截，客户端暂时恢复使用 ADR 0010 的既有代理入口 `https://api.wikifactory.top`，以恢复 CurseForge 功能可用性。ADR 0069 的目标架构与决策不撤销，实施状态保持 `Blocked`；待部署前置条件解决后再重新切换并验收。
 
 - 2026-11-10：本 ADR 的实施阻塞期预计持续至 2027 年 6 月，期间继续使用 ADR 0010 的既有代理链路，不安排客户端重新切换。计划于 2027 年 6 月进行架构复审，重新评估大陆备案进展、可用部署地域、服务成本与网络条件；复审不代表阻塞自动解除，只有部署前置条件满足并完成端到端验收后，才能将实施状态调整为 `In Progress` 或 `Verified`。

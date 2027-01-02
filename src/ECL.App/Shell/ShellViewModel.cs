@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Windows.Data;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -11,6 +12,7 @@ using Ecl.App.Dialogs;
 using Ecl.App.Dialogs.ViewModels;
 using Ecl.App.Services;
 using Ecl.App.Services.Downloads;
+using Ecl.App.Services.Notifications;
 using Ecl.App.Shell.Inspector;
 using Ecl.App.Shell.Notifications;
 using Ecl.App.Shell.Output;
@@ -23,6 +25,7 @@ using Ecl.Core;
 using Ecl.Core.Localization;
 using Ecl.Core.Storage;
 using Ecl.Core.Workspace;
+using Ecl.Minecraft.Instances;
 using Ecl.Minecraft.Mods;
 using Ecl.Minecraft.Storage;
 using Microsoft.Extensions.Logging;
@@ -42,6 +45,10 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     private readonly IDialogEngine _dialogs;
     private readonly ILocalizer _localizer;
     private readonly ILogger<ShellViewModel> _logger;
+    private readonly INotificationService? _notificationService;
+    private readonly IExternalInstanceImportService? _externalImport;
+    private readonly IAdditionsService? _additionsService;
+    private readonly IExternalLinkService _externalLinks;
     private readonly RunningGamesViewModel? _runningGames;
     private readonly bool _ownsMusicCloud;
     private readonly HomeViewModel _home;
@@ -53,6 +60,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     private readonly ToolsViewModel _tools;
     private readonly StorageViewModel _storage;
     private readonly Ecl.App.ViewModels.Security.SecurityViewModel _security;
+    private readonly AboutViewModel _about;
     private readonly StorageAnalysisService _storageAnalysis;
     private readonly IMemoryPressureMonitor _memoryPressure;
     private readonly InstanceModifyPageFactory _modifyFactory;
@@ -64,6 +72,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     private readonly IReadOnlyList<string> _navigationKeys;
     private readonly IDisposable _workspaceChanges;
     private readonly List<WorkspaceId> _tabHistory = [];
+    private readonly SynchronizationContext? _ownerContext;
     private const int MaxTabHistoryDepth = 32;
     private object? _activePage;
     private WorkspaceId? _previousWorkspaceId;
@@ -102,9 +111,19 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         ILogger<ShellViewModel> logger,
         RunningGamesViewModel? runningGames = null,
         IDownloadTaskManager? downloadTasks = null,
-        MusicCloudViewModel? musicCloud = null)
+        MusicCloudViewModel? musicCloud = null,
+        INotificationService? notificationService = null,
+        IExternalInstanceImportService? externalImport = null,
+        IAdditionsService? additionsService = null,
+        IExternalLinkService? externalLinks = null)
     {
         _home = home;
+        _about = about;
+        _notificationService = notificationService;
+        _externalImport = externalImport;
+        _additionsService = additionsService;
+        _externalLinks = externalLinks ?? new ExternalLinkService();
+        CommandPalette = new CommandPaletteViewModel(BuildCommandPaletteItems);
         _download = download;
         _instances = instances;
         _logs = logSessions;
@@ -180,12 +199,96 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _logs.InspectorSelectionChanged += OnLogsInspectorSelectionChanged;
         // 日志工作区「用诊断引擎分析此会话」：只传实例与会话标识，不传日志正文。
         _logs.OpenDiagnosis = (instanceId, sessionId) => _ = OpenDiagnosisForSessionAsync(instanceId, sessionId);
+        // 日志工作区崩溃自动诊断的一键修复跳转委托。
+        _logs.OpenInstanceRuntimeSettings = instanceId => OpenInstanceSubPage(instanceId, InstanceWorkspacePageKeys.BasicInfo);
+        _logs.OpenJavaSettings = () =>
+        {
+            ActivateDestination("settings");
+            _settings.Navigation.TryActivate(SettingsPageKeys.Java);
+        };
+        _logs.OpenInstanceModsBisect = instanceId => OpenInstanceSubPage(instanceId, InstanceWorkspacePageKeys.Mods);
+        _logs.OpenDependencySearch = OpenModBrowser;
+        _logs.OpenInstanceShaders = instanceId => OpenInstanceSubPage(instanceId, InstanceWorkspacePageKeys.Shaders);
+        // 配方图鉴导出的模块化机械 .nbt 一键直达投影预览扩展并检查结构。
+        foreach (var tool in _tools.Tools)
+        {
+            if (tool.Content is RecipeExplorerPageViewModel recipeExplorer)
+            {
+                recipeExplorer.OpenInSchematicPreview = (instanceId, relativePath) =>
+                    _ = OpenSchematicFromRecipeExplorerAsync(instanceId, relativePath);
+            }
+        }
         // home.md §5.3：Multiplayer 卡片的管理入口进入设置 → 扩展管理。
         _home.OpenAdditionsManagement = OpenAdditionsManagement;
         // 主页扩展快捷卡片进入统一工具中心并自动带入当前选中实例上下文。
         _home.OpenToolForInstance = (toolKey, instanceId) => _ = OpenToolByKeyInWorkspaceAsync(toolKey, instanceId);
-        // tools 目的地的扩展区域与管理入口进入设置 → 扩展管理，不自行导航或安装扩展。
+        _instances.OpenWebUrlAsync = OpenWebUrlAsync;
+        // tools 目的地的扩展区域与管理入口进入设置 → 扩展管理；打开工具直接进独立中央 Workspace 标签。
         _tools.OpenAdditionsManagement = OpenAdditionsManagement;
+        _tools.OpenAdditionInManagement = OpenAdditionInManagement;
+        _tools.OpenToolInWorkspace = OpenToolInWorkspaceAsync;
+        if (_settings.AdditionsPage is { } settingsAdditions)
+        {
+            settingsAdditions.CanOpenToolByAdditionId = addId =>
+                _tools.Tools.Any(t => string.Equals(t.AdditionId, addId, StringComparison.OrdinalIgnoreCase));
+            settingsAdditions.OpenInstalledToolByAdditionId = addId =>
+            {
+                var found = _tools.Tools.FirstOrDefault(t => string.Equals(t.AdditionId, addId, StringComparison.OrdinalIgnoreCase));
+                if (found is not null)
+                {
+                    _ = OpenToolInWorkspaceAsync(found);
+                }
+            };
+        }
+        foreach (var tool in _tools.Tools)
+        {
+            if (tool.Content is Stage2AdditionPageViewModel stage2)
+            {
+                var targetId = stage2.AdditionId.Value;
+                stage2.OpenAdditionsManagement = () => OpenAdditionInManagement(targetId);
+            }
+            else if (tool.Content is VanillaToolkitPageViewModel toolkitPage)
+            {
+                var targetId = tool.AdditionId ?? VanillaToolkitPageViewModel.DataAdditionId.Value;
+                toolkitPage.OpenAdditionsManagement = () => OpenAdditionInManagement(targetId);
+            }
+            else if (tool.Content is DiagnosticEnginePageViewModel diagPage)
+            {
+                diagPage.OpenAdditionsManagement = () => OpenAdditionInManagement(DiagnosticEnginePageViewModel.EngineAdditionId.Value);
+            }
+            else if (tool.Content is KnowledgeBasePageViewModel kbPage)
+            {
+                kbPage.OpenAdditionsManagement = () => OpenAdditionInManagement(KnowledgeBasePageViewModel.DataAdditionId.Value);
+            }
+            else if (tool.Content is PerformanceMonitorPageViewModel perfMonPage)
+            {
+                perfMonPage.OpenAdditionsManagement = () => OpenAdditionInManagement(PerformanceMonitorPageViewModel.MonitorAdditionId.Value);
+            }
+            else if (tool.Content is PerformanceProfilerPageViewModel perfProfPage)
+            {
+                perfProfPage.OpenAdditionsManagement = () => OpenAdditionInManagement(PerformanceProfilerPageViewModel.ProfilerAdditionId.Value);
+            }
+            else if (tool.Content is NetworkDiagnosticsPageViewModel netDiagPage)
+            {
+                netDiagPage.OpenAdditionsManagement = () => OpenAdditionInManagement(NetworkDiagnosticsPageViewModel.NetworkAdditionId.Value);
+            }
+            else if (tool.Content is NbtExplorerPageViewModel nbtPage)
+            {
+                nbtPage.OpenAdditionsManagement = () => OpenAdditionInManagement(NbtExplorerPageViewModel.NbtAdditionId.Value);
+            }
+            else if (tool.Content is GitHubProjectCenterPageViewModel ghPage)
+            {
+                ghPage.OpenAdditionsManagement = () => OpenAdditionInManagement(GitHubProjectCenterPageViewModel.GitHubAdditionId.Value);
+                ghPage.NotifyAuthConnected = statusText =>
+                {
+                    PublishToast(
+                        _localizer.Get("additions.github.auth.title"),
+                        statusText,
+                        AppNotificationSeverity.Success);
+                    BringMainWindowToFront?.Invoke();
+                };
+            }
+        }
         // 关于页的「项目协作」未安装扩展时同样进入扩展管理，不跳转 GitHub 网页替代。
         about.OpenAdditionsManagement = OpenAdditionsManagement;
         instances.GetModHealthSummary = modsFactory.DescribeHealthAsync;
@@ -212,6 +315,14 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         {
             // 设置 → 常规页的「打开 ECL 更新」跳转到关于页 Windows Update 面板。
             generalSettingsPage.OpenAboutUpdates = () => ActivateDestination("about");
+            generalSettingsPage.OpenCrossBorderConsent = startOnDeclineWarning =>
+            {
+                if (System.Windows.Application.Current is App app)
+                {
+                    app.ShowCrossBorderConsentDialog(startOnDeclineWarning);
+                    generalSettingsPage.RefreshCrossBorderStatus();
+                }
+            };
         }
 
         _settings.Navigation.PropertyChanged += OnSubPageNavigationChanged;
@@ -242,6 +353,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _workspaceChanges = workspaces.Subscribe(OnWorkspaceChanged);
         _workspaceService.Changed += OnWorkspaceServiceChanged;
         _instances.PropertyChanged += OnInstancesPropertyChanged;
+        _ownerContext = SynchronizationContext.Current;
+        Ecl.Minecraft.Instances.InstanceChangeEvents.InstanceUpdated += OnExternalInstanceUpdated;
         OpenDestination(_selectedNavigationItem);
 
         // 全局运行中实例监视：启动即扫描（含 ECL 上次退出后遗留的游戏进程）。
@@ -278,6 +391,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     /// <summary>应用内通知宿主；由主窗口右下角呈现，点击只做导航。</summary>
     public NotificationHostViewModel Notifications { get; }
+
+    /// <summary>全局命令面板（Ctrl+K）：快速直达导航页、实例、25 个扩展工具与设置子页。</summary>
+    public CommandPaletteViewModel CommandPalette { get; }
 
     [ObservableProperty]
     private ShellNavigationItem? _selectedNavigationItem;
@@ -632,11 +748,104 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// 全局拖拽入口（instances.md §5.2）：只接收 .zip / .mrpack，并走与主动选择相同的解析流程。
-    /// 其它文件类型不触发任何导入，也不改变当前页面。
+    /// 全局智能拖拽入口（instances.md §5.2 增强版）：
+    /// 1) 拖入 Prism/MultiMC 实例目录（含 GTNH）→ 直接导入并提示；
+    /// 2) 拖入 ECL 扩展包 .zip（含 addition.json）→ 跳转扩展管理执行三段安全校验导入；
+    /// 3) 拖入 .jar 模组或 .litematic/.schem/.schematic 投影文件 → 写入当前活跃或选中的实例；
+    /// 4) 拖入 .mrpack / 整合包 .zip → 沿用既有整合包导入流程。
     /// </summary>
     public async Task HandleDroppedFilesAsync(IReadOnlyList<string> files)
     {
+        if (files.Count == 0)
+        {
+            return;
+        }
+
+        // 1. Prism / MultiMC 实例目录拖拽导入（例如 GTNH 2.8.4 Java 17-25）
+        var prismDirectory = files.FirstOrDefault(path =>
+            Directory.Exists(path) && PrismInstanceParser.IsPrismInstanceDirectory(path));
+        if (prismDirectory is not null && _externalImport is not null)
+        {
+            var imported = await _externalImport.ImportPrismDirectoryAsync(prismDirectory).ConfigureAwait(true);
+            if (imported.IsSuccess)
+            {
+                await _instances.InitializeAsync().ConfigureAwait(true);
+                PublishToast(
+                    "已导入 Prism/MultiMC 实例",
+                    $"{imported.Value!.Name}（MC {imported.Value.GameVersion}）已加入实例列表。",
+                    AppNotificationSeverity.Success,
+                    NotificationDestinations.Instances);
+                OpenInstanceWorkspace(imported.Value.Id);
+            }
+            else
+            {
+                PublishToast(
+                    "Prism 实例导入失败",
+                    imported.Error?.Message ?? "无法导入该目录。",
+                    AppNotificationSeverity.Error);
+            }
+
+            return;
+        }
+
+        // 2. ECL 扩展包 .zip（包内含 addition.json）
+        var additionZips = files
+            .Where(path => File.Exists(path) &&
+                           string.Equals(Path.GetExtension(path), ".zip", StringComparison.OrdinalIgnoreCase) &&
+                           IsAdditionPackageZip(path))
+            .ToArray();
+        if (additionZips.Length > 0 && _settings.AdditionsPage is { } additionsPage)
+        {
+            ActivateDestination("settings");
+            _settings.Navigation.SelectedItem = _settings.Navigation.Find(SettingsPageKeys.Additions);
+            additionsPage.Activate();
+            await additionsPage.ImportLocalPackageFilesAsync(additionZips).ConfigureAwait(true);
+            return;
+        }
+
+        // 3. 模组 .jar 或投影文件直接拖入当前实例
+        var modOrSchematicFiles = files
+            .Where(path => File.Exists(path) && IsModOrSchematicFile(path))
+            .ToArray();
+        if (modOrSchematicFiles.Length > 0)
+        {
+            var targetInstance = ResolveActiveOrSelectedInstance();
+            if (targetInstance is not null)
+            {
+                var installedCount = 0;
+                var gameDir = InstancePaths.GetGameDirectory(_paths, targetInstance);
+                foreach (var file in modOrSchematicFiles)
+                {
+                    var ext = Path.GetExtension(file);
+                    var subFolder = string.Equals(ext, ".jar", StringComparison.OrdinalIgnoreCase)
+                        ? "mods"
+                        : "schematics";
+                    var destDir = Path.Combine(gameDir, subFolder);
+                    try
+                    {
+                        Directory.CreateDirectory(destDir);
+                        File.Copy(file, Path.Combine(destDir, Path.GetFileName(file)), overwrite: true);
+                        installedCount++;
+                    }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                    {
+                        _logger.LogWarning(exception, "拖拽复制文件失败：{File}", file);
+                    }
+                }
+
+                if (installedCount > 0)
+                {
+                    PublishToast(
+                        "已通过拖拽添加文件",
+                        $"已将 {installedCount} 个文件放入实例「{targetInstance.Name}」。",
+                        AppNotificationSeverity.Success);
+                }
+
+                return;
+            }
+        }
+
+        // 4. 标准整合包 .mrpack / .zip
         var archive = files.FirstOrDefault(file =>
         {
             var extension = System.IO.Path.GetExtension(file);
@@ -651,6 +860,220 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         }
 
         await _instances.ImportModpackFileAsync(archive).ConfigureAwait(true);
+    }
+
+    private IReadOnlyList<CommandPaletteItem> BuildCommandPaletteItems()
+    {
+        var items = new List<CommandPaletteItem>();
+
+        foreach (var nav in NavigationItems)
+        {
+            var key = nav.Key;
+            items.Add(new CommandPaletteItem(
+                $"nav:{key}",
+                "导航",
+                nav.Title,
+                $"前往「{nav.Title}」页面",
+                $"{key} {nav.Group}",
+                () => ActivateDestination(key)));
+        }
+
+        foreach (var inst in _instances.Instances)
+        {
+            var id = inst.Model.Id;
+            var name = inst.Name;
+            var meta = $"{inst.Model.GameVersion} · {inst.Model.Loader}";
+            items.Add(new CommandPaletteItem(
+                $"inst-open:{id}",
+                "实例工作区",
+                name,
+                $"打开实例详情 · {meta}",
+                $"{id} {meta} instance open",
+                () => OpenInstanceWorkspace(id)));
+            items.Add(new CommandPaletteItem(
+                $"inst-launch:{id}",
+                "快速启动",
+                $"启动 {name}",
+                $"立即启动实例 · {meta}",
+                $"{id} {meta} launch play run 启动",
+                () =>
+                {
+                    _instances.SelectedInstance = inst;
+                    ActivateDestination("home");
+                    if (_instances.LaunchCommand.CanExecute(null))
+                    {
+                        _instances.LaunchCommand.Execute(null);
+                    }
+                }));
+        }
+
+        foreach (var tool in _tools.Tools)
+        {
+            var entry = tool;
+            items.Add(new CommandPaletteItem(
+                $"tool:{entry.Key}",
+                "工具中心",
+                entry.Title,
+                entry.Description,
+                $"{entry.Key} tool 扩展",
+                () =>
+                {
+                    ActivateDestination("tools");
+                    if (_tools.OpenToolCommand.CanExecute(entry))
+                    {
+                        _tools.OpenToolCommand.Execute(entry);
+                    }
+                }));
+        }
+
+        foreach (var pageItem in _settings.Navigation.Items)
+        {
+            var key = pageItem.Key;
+            var title = pageItem.Title;
+            items.Add(new CommandPaletteItem(
+                $"settings:{key}",
+                "设置",
+                $"设置 · {title}",
+                $"打开设置分类「{title}」",
+                $"{key} settings 设置",
+                () =>
+                {
+                    ActivateDestination("settings");
+                    _settings.Navigation.SelectedItem = _settings.Navigation.Find(key);
+                }));
+        }
+
+        items.Add(new CommandPaletteItem(
+            "action:downloads-window",
+            "快捷操作",
+            "打开下载任务窗口",
+            "查看全部并行下载进度、重试或取消任务",
+            "download task queue window 下载任务 进度",
+            () => OpenDownloadTasksWindow()));
+        items.Add(new CommandPaletteItem(
+            "action:toggle-output",
+            "快捷操作",
+            "切换底部输出日志面板",
+            "展开或收起全局运行输出与扩展日志栏",
+            "output log console panel 输出 日志 面板",
+            () => ToggleOutput()));
+        items.Add(new CommandPaletteItem(
+            "action:account-manager",
+            "快捷操作",
+            "打开账号管理",
+            "切换、新增或管理 Microsoft / 离线 / 外置登录账号",
+            "account login microsoft authlib 账号 登录",
+            () =>
+            {
+                ActivateDestination("home");
+                if (_home.OpenAccountManagerCommand.CanExecute(null))
+                {
+                    _home.OpenAccountManagerCommand.Execute(null);
+                }
+            }));
+        items.Add(new CommandPaletteItem(
+            "action:import-modpack",
+            "快捷操作",
+            "导入本地整合包",
+            "选择 .mrpack 或 CurseForge .zip 整合包并进入部署流程",
+            "import modpack zip mrpack 导入 整合包",
+            () =>
+            {
+                ActivateDestination("instances");
+                if (_instances.ImportModpackCommand.CanExecute(null))
+                {
+                    _instances.ImportModpackCommand.Execute(null);
+                }
+            }));
+        items.Add(new CommandPaletteItem(
+            "action:check-updates",
+            "快捷操作",
+            "检查 ECL 应用更新",
+            "打开关于页并触发 Windows Update 风格版本检查",
+            "update version check release 更新 检查版本",
+            () =>
+            {
+                ActivateDestination("about");
+                if (_about.CheckForUpdatesCommand.CanExecute(null))
+                {
+                    _about.CheckForUpdatesCommand.Execute(null);
+                }
+            }));
+
+        return items;
+    }
+
+    private void OpenInstanceSubPage(string instanceId, string pageKey)
+    {
+        if (!OpenInstanceWorkspace(instanceId))
+        {
+            return;
+        }
+
+        if (_activePage is InstanceDetailPageViewModel detail && !string.IsNullOrWhiteSpace(pageKey))
+        {
+            detail.Navigation.TryActivate(pageKey);
+        }
+    }
+
+    private async Task OpenSchematicFromRecipeExplorerAsync(string instanceId, string relativePath)
+    {
+        await OpenToolByKeyInWorkspaceAsync("schematic-preview", instanceId).ConfigureAwait(true);
+        var schematicTool = _tools.Tools.FirstOrDefault(t => string.Equals(t.Key, "schematic-preview", StringComparison.Ordinal));
+        if (schematicTool?.Content is SchematicPreviewPageViewModel schematicPage)
+        {
+            await schematicPage.OpenAndInspectSchematicAsync(instanceId, relativePath).ConfigureAwait(true);
+        }
+    }
+
+    private GameInstance? ResolveActiveOrSelectedInstance()
+    {
+        if (_activePage is InstanceDetailPageViewModel detail)
+        {
+            return detail.State.Model;
+        }
+
+        return _instances.SelectedInstance?.Model;
+    }
+
+    private void PublishToast(
+        string title,
+        string message,
+        AppNotificationSeverity severity = AppNotificationSeverity.Info,
+        string? destination = null)
+    {
+        _notificationService?.Publish(new AppNotification(
+            $"shell-toast:{Guid.NewGuid():N}",
+            severity == AppNotificationSeverity.Error ? AppNotificationCategory.TaskFailed : AppNotificationCategory.TaskCompleted,
+            severity,
+            title,
+            message,
+            DateTimeOffset.UtcNow,
+            NavigationDestination: destination));
+    }
+
+    private static bool IsAdditionPackageZip(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false);
+            return archive.Entries.Any(entry =>
+                string.Equals(entry.FullName.Replace('\\', '/').TrimStart('/'), "addition.json", StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsModOrSchematicFile(string path)
+    {
+        var ext = Path.GetExtension(path);
+        return string.Equals(ext, ".jar", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(ext, ".litematic", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(ext, ".schem", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(ext, ".schematic", StringComparison.OrdinalIgnoreCase);
     }
 
     private async Task OpenModBrowserAsync(string instanceId, string? query)
@@ -742,6 +1165,22 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
         if (target.IsDestination)
         {
+            if (toolId.StartsWith("tool.", StringComparison.Ordinal))
+            {
+                var toolKey = toolId["tool.".Length..];
+                var foundTool = _tools.Tools.FirstOrDefault(t => string.Equals(t.Key, toolKey, StringComparison.Ordinal));
+                if (foundTool is null)
+                {
+                    return false;
+                }
+
+                page = foundTool.Content;
+                toolDisplayName = _localizer.Get("nav.tools");
+                workspaceTitle = string.IsNullOrWhiteSpace(title) ? foundTool.Title : title;
+                _ = ActivateToolSafeAsync(foundTool);
+                return true;
+            }
+
             if (NavigationItems.FirstOrDefault(item =>
                     string.Equals(item.ToolId, toolId, StringComparison.Ordinal)) is not { } destination)
             {
@@ -781,7 +1220,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
                 _schematicFactory,
                 _exportFactory,
                 _localizer,
-                openToolForInstance: (toolKey, instanceId) => _ = OpenToolByKeyInWorkspaceAsync(toolKey, instanceId));
+                openToolForInstance: (toolKey, instanceId) => _ = OpenToolByKeyInWorkspaceAsync(toolKey, instanceId),
+                additions: _additionsService);
             _ = InitializeInstancePageAsync(detail);
             page = detail;
             toolDisplayName = _localizer.Get("nav.instances");
@@ -1022,18 +1462,83 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         }
     }
 
-    /// <summary>
-    /// Rail 的 Tools 模式只启动/激活中央 Workspace（ADR 0056 §2）：先确保工具中心工作区
-    /// 已打开或激活，再由工具条目自己完成激活；Rail 不复制工具主界面。
-    /// </summary>
-    private async Task OpenToolInWorkspaceAsync(ToolsCenterTool tool)
+    /// <summary>打开设置 → 扩展管理并自动筛选定位到指定扩展 ID。</summary>
+    private void OpenAdditionInManagement(string additionId)
     {
-        ActivateDestination("tools");
-        await _tools.OpenToolCommand.ExecuteAsync(tool).ConfigureAwait(true);
+        OpenAdditionsManagement();
+        _settings.AdditionsPage?.FocusAddition(additionId);
+    }
+
+    private async Task ActivateToolSafeAsync(ToolsCenterTool tool)
+    {
+        try
+        {
+            await tool.ActivateAsync().ConfigureAwait(true);
+        }
+        catch (Exception exception)
+        {
+            _logger.LogWarning(exception, "打开扩展工作区时激活失败：{ToolKey}", tool.Key);
+        }
     }
 
     /// <summary>
-    /// 按工具键直接打开工具中心指定工具，并可选将当前实例上下文预选到支持实例作用域的扩展页。
+    /// Rail 与工具中心打开工具时均在中央 Workspace 创建/激活独立 <c>tool.&lt;key&gt;</c> 标签页，
+    /// 原生支持多标签并存、分屏对照与分离独立窗口（ADR 0055 / 0056）。
+    /// </summary>
+    /// <summary>
+    /// 打开指定网页：优先使用已安装并就绪的内置浏览器扩展（ecl.browser），
+    /// 未安装或未就绪时自动回退至系统默认浏览器。
+    /// </summary>
+    public async Task<WebOpenDestination> OpenWebUrlAsync(string url)
+    {
+        if (!Uri.TryCreate(url?.Trim(), UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+        {
+            return WebOpenDestination.Failed;
+        }
+
+        var browserTool = _tools.Tools.FirstOrDefault(item => item.Content is BrowserPageViewModel);
+        if (browserTool?.Content is BrowserPageViewModel browserPage)
+        {
+            try
+            {
+                if (await browserPage.TryOpenUrlAsync(uri.AbsoluteUri).ConfigureAwait(true))
+                {
+                    await OpenToolInWorkspaceAsync(browserTool).ConfigureAwait(true);
+                    return WebOpenDestination.BuiltInBrowser;
+                }
+            }
+            catch (Exception exception)
+            {
+                _logger.LogWarning(exception, "内置浏览器打开网页失败，回退系统浏览器：{Host}", uri.Host);
+            }
+        }
+
+        return _externalLinks.Open(uri.AbsoluteUri)
+            ? WebOpenDestination.SystemBrowser
+            : WebOpenDestination.Failed;
+    }
+
+    private Task OpenToolInWorkspaceAsync(ToolsCenterTool tool)
+    {
+        if (tool.NeedsInstallOrEnable && !string.IsNullOrWhiteSpace(tool.AdditionId))
+        {
+            OpenAdditionInManagement(tool.AdditionId);
+            return Task.CompletedTask;
+        }
+
+        if (WorkspaceToolId.IsValid($"tool.{tool.Key}"))
+        {
+            OpenWorkspace($"tool.{tool.Key}", targetResource: null, tool.Title);
+            return Task.CompletedTask;
+        }
+
+        ActivateDestination("tools");
+        return _tools.OpenToolCommand.ExecuteAsync(tool);
+    }
+
+    /// <summary>
+    /// 按工具键直接打开独立工具工作区标签，并可选将当前实例上下文预选到支持实例作用域的扩展页。
     /// </summary>
     public async Task OpenToolByKeyInWorkspaceAsync(string toolKey, string? instanceId = null)
     {
@@ -1048,15 +1553,19 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             return;
         }
 
-        ActivateDestination("tools");
-        try
+        var tool = _tools.Tools.FirstOrDefault(t => string.Equals(t.Key, toolKey, StringComparison.Ordinal));
+        if (tool is null)
         {
-            await _tools.OpenToolByKeyAsync(toolKey, instanceId).ConfigureAwait(true);
+            ActivateDestination("tools");
+            return;
         }
-        catch (Exception exception)
+
+        if (!string.IsNullOrWhiteSpace(instanceId) && tool.Content is IInstanceScopedToolPage scoped)
         {
-            _logger.LogWarning(exception, "打开扩展工具失败：{ToolKey}", toolKey);
+            scoped.FocusInstance(instanceId);
         }
+
+        await OpenToolInWorkspaceAsync(tool).ConfigureAwait(true);
     }
 
     private async Task ActivateDownloadAsync(DownloadViewModel download)
@@ -1222,8 +1731,22 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         }
     }
 
+    private void OnExternalInstanceUpdated(object? sender, string instanceId)
+    {
+        void Reload() => _ = _instances.ReloadInstanceAsync(instanceId);
+        if (_ownerContext is null || ReferenceEquals(SynchronizationContext.Current, _ownerContext))
+        {
+            Reload();
+        }
+        else
+        {
+            _ownerContext.Post(_ => Reload(), null);
+        }
+    }
+
     public void Dispose()
     {
+        Ecl.Minecraft.Instances.InstanceChangeEvents.InstanceUpdated -= OnExternalInstanceUpdated;
         DisposeWorkspaceDirtySources();
         _runningGames?.Dispose();
         if (_ownsMusicCloud)

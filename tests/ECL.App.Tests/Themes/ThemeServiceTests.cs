@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 using System.IO;
+using System.Text.RegularExpressions;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using System.Xml.Linq;
 using Ecl.App.Services;
@@ -382,6 +385,11 @@ public sealed class ThemeServiceTests
             ("OnStatusTextColor", "WarningColor"),
             ("OnStatusTextColor", "DangerColor"),
             ("OnStatusTextColor", "ModUnknownColor"),
+            ("OnStatusTextColor", "SuccessHoverColor"),
+            ("OnStatusTextColor", "SuccessPressedColor"),
+            ("DangerColor", "DangerHoverColor"),
+            ("DangerColor", "DangerPressedColor"),
+            ("OnSecondaryContainerColor", "SecondaryContainerColor"),
             ("OnLightTextColor", "StatusCircleFillColor"),
         ]);
         foreach (var status in new[] { "DangerColor", "WarningColor", "SuccessColor", "ModUnknownColor" })
@@ -460,6 +468,190 @@ public sealed class ThemeServiceTests
                 }
             }
         }
+    }
+
+    [Fact]
+    public void SharedThemeDefinesModernControlTemplatesWithoutSynthesizedSemiBoldOrMicroFonts()
+    {
+        var theme = ReadSource("src/ECL.App/Themes/Theme.xaml");
+        Assert.Contains("TargetType=\"ProgressBar\"", theme, StringComparison.Ordinal);
+        Assert.Contains("TargetType=\"Slider\"", theme, StringComparison.Ordinal);
+        Assert.Contains("TargetType=\"Expander\"", theme, StringComparison.Ordinal);
+        Assert.Contains("TargetType=\"TreeView\"", theme, StringComparison.Ordinal);
+        Assert.Contains("TargetType=\"TreeViewItem\"", theme, StringComparison.Ordinal);
+        Assert.Contains("x:Key=\"SuccessButtonTemplate\"", theme, StringComparison.Ordinal);
+        Assert.Contains("x:Key=\"ToolbarDangerButton\"", theme, StringComparison.Ordinal);
+        Assert.Contains("x:Key=\"UiMonoFontFamily\"", theme, StringComparison.Ordinal);
+        Assert.Contains("MdStateHoverOpacity", theme, StringComparison.Ordinal);
+        Assert.Contains("MdStateDisabledOpacity", theme, StringComparison.Ordinal);
+        Assert.Contains("MdFocusRingThickness", theme, StringComparison.Ordinal);
+
+        foreach (var dir in new[] { "src/ECL.App", "src/ECL.Installer", "src/ECL.Uninstaller" })
+        {
+            var rootDir = new DirectoryInfo(Path.GetDirectoryName(ReadSourceFile("src/ECL.App/App.xaml"))!).Parent!;
+            var fullDir = Path.Combine(rootDir.Parent!.FullName, dir.Replace('/', Path.DirectorySeparatorChar));
+            foreach (var xaml in Directory.EnumerateFiles(fullDir, "*.xaml", SearchOption.AllDirectories))
+            {
+                if (xaml.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase) ||
+                    xaml.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var text = File.ReadAllText(xaml);
+                Assert.DoesNotContain("FontWeight=\"SemiBold\"", text, StringComparison.Ordinal);
+                Assert.DoesNotMatch("Property=\"FontSize\"\\s+Value=\"(9|10)\"", text);
+            }
+        }
+
+        var uninstallerMain = ReadSource("src/ECL.Uninstaller/MainWindow.xaml");
+        Assert.DoesNotMatch("\\{StaticResource Md[A-Za-z0-9]+Brush\\}", uninstallerMain);
+
+        var integrityCode = ReadSource("src/ECL.Installer/IntegrityWindow.xaml.cs");
+        Assert.DoesNotContain("Brushes.LightGreen", integrityCode, StringComparison.Ordinal);
+        Assert.DoesNotContain("Brushes.OrangeRed", integrityCode, StringComparison.Ordinal);
+        Assert.DoesNotContain("Color.FromRgb", integrityCode, StringComparison.Ordinal);
+
+        var recipeView = ReadSource("src/ECL.App/Views/RecipeExplorerView.xaml");
+        var tokens = ReadSource("src/ECL.App/Themes/Material3Tokens.xaml");
+        Assert.Contains("MdSecondaryContainerBrush", recipeView, StringComparison.Ordinal);
+        Assert.Contains("x:Key=\"MdSecondaryContainerBrush\"", tokens, StringComparison.Ordinal);
+        Assert.Contains("x:Key=\"MdOnSecondaryContainerBrush\"", tokens, StringComparison.Ordinal);
+        Assert.Contains("x:Key=\"MdProgressTrackBrush\"", tokens, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CoreThemeControlTemplatesApplyAndMeasureWithoutTypeMismatch()
+    {
+        var tokensDoc = XDocument.Load(ReadSourceFile("src/ECL.App/Themes/Material3Tokens.xaml"));
+        XNamespace x = "http://schemas.microsoft.com/winfx/2006/xaml";
+        var tokenElements = tokensDoc.Root!.Elements()
+            .Where(el => el.Attribute(x + "Key") is not null)
+            .ToDictionary(el => el.Attribute(x + "Key")!.Value, el => el.Name.LocalName, StringComparer.Ordinal);
+
+        Assert.Equal("Thickness", tokenElements["MdFocusRingThickness"]);
+        Assert.Equal("Double", tokenElements["MdFocusRingStrokeWidth"]);
+
+        var doubleKeys = tokenElements
+            .Where(kv => kv.Value == "Double")
+            .Select(kv => kv.Key)
+            .ToHashSet(StringComparer.Ordinal);
+        var thicknessKeys = tokenElements
+            .Where(kv => kv.Value == "Thickness")
+            .Select(kv => kv.Key)
+            .ToHashSet(StringComparer.Ordinal);
+
+        var borderDynamicRegex = new Regex(
+            "(?:BorderThickness\\s*=\\s*\"\\{DynamicResource\\s+([^}\\s]+)\\}\"|Property\\s*=\\s*\"BorderThickness\"\\s+Value\\s*=\\s*\"\\{DynamicResource\\s+([^}\\s]+)\\}\")",
+            RegexOptions.Compiled);
+        var strokeDynamicRegex = new Regex(
+            "(?:StrokeThickness\\s*=\\s*\"\\{DynamicResource\\s+([^}\\s]+)\\}\"|Property\\s*=\\s*\"StrokeThickness\"\\s+Value\\s*=\\s*\"\\{DynamicResource\\s+([^}\\s]+)\\}\")",
+            RegexOptions.Compiled);
+
+        var solutionRoot = new DirectoryInfo(Path.GetDirectoryName(ReadSourceFile("src/ECL.App/App.xaml"))!).Parent!.Parent!;
+        foreach (var dir in new[] { "src/ECL.App", "src/ECL.Installer", "src/ECL.Uninstaller" })
+        {
+            var fullDir = Path.Combine(solutionRoot.FullName, dir.Replace('/', Path.DirectorySeparatorChar));
+            foreach (var xaml in Directory.EnumerateFiles(fullDir, "*.xaml", SearchOption.AllDirectories))
+            {
+                if (xaml.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase) ||
+                    xaml.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var text = File.ReadAllText(xaml);
+                foreach (Match match in borderDynamicRegex.Matches(text))
+                {
+                    var key = match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value;
+                    Assert.False(doubleKeys.Contains(key), $"{xaml}: BorderThickness 引用了 Double 令牌 '{key}'");
+                }
+
+                foreach (Match match in strokeDynamicRegex.Matches(text))
+                {
+                    var key = match.Groups[1].Success ? match.Groups[1].Value : match.Groups[2].Value;
+                    Assert.False(thicknessKeys.Contains(key), $"{xaml}: StrokeThickness 引用了 Thickness 令牌 '{key}'");
+                }
+            }
+        }
+
+        using var ui = new UiThread();
+        ui.Invoke(() =>
+        {
+            TestApplication.Ensure();
+            var host = new Grid();
+            foreach (var uri in new[]
+            {
+                "pack://application:,,,/ECL;component/Themes/ThemeColors.Dark.xaml",
+                "pack://application:,,,/ECL;component/Themes/Theme.xaml",
+                "pack://application:,,,/ECL;component/Themes/Material3Tokens.xaml",
+            })
+            {
+                host.Resources.MergedDictionaries.Add(new ResourceDictionary
+                {
+                    Source = new Uri(uri, UriKind.Absolute),
+                });
+            }
+
+            Assert.IsType<Thickness>(host.FindResource("MdFocusRingThickness"));
+            Assert.IsType<double>(host.FindResource("MdFocusRingStrokeWidth"));
+
+            var panel = new StackPanel();
+            host.Children.Add(panel);
+
+            panel.Children.Add(new Button { Content = "Default" });
+            foreach (var styleKey in new[]
+            {
+                "PrimaryButton",
+                "TonalButton",
+                "GhostButton",
+                "DangerButton",
+                "SuccessButton",
+                "ToolbarButton",
+                "ToolbarDangerButton",
+                "ResourceRowButton",
+                "RailToolButton",
+                "TabCloseButton",
+            })
+            {
+                var button = new Button
+                {
+                    Content = styleKey,
+                    Style = (Style)host.FindResource(styleKey),
+                };
+                panel.Children.Add(button);
+            }
+
+            panel.Children.Add(new TextBox { Text = "Sample" });
+            panel.Children.Add(new PasswordBox());
+            panel.Children.Add(new ComboBox { Items = { "A", "B" }, SelectedIndex = 0 });
+            panel.Children.Add(new CheckBox { Content = "Check", IsChecked = true });
+            panel.Children.Add(new RadioButton { Content = "Radio", IsChecked = true });
+            panel.Children.Add(new ToggleButton { Content = "Toggle", IsChecked = true });
+
+            var tabControl = new TabControl();
+            tabControl.Items.Add(new TabItem { Header = "Tab 1", Content = new TextBlock { Text = "Body" } });
+            panel.Children.Add(tabControl);
+
+            var listBox = new ListBox();
+            listBox.Items.Add(new ListBoxItem { Content = "Item 1" });
+            panel.Children.Add(listBox);
+
+            panel.Children.Add(new ProgressBar { Value = 50, Maximum = 100 });
+            panel.Children.Add(new Slider { Value = 50, Maximum = 100 });
+            panel.Children.Add(new Expander { Header = "Expander", IsExpanded = true, Content = new TextBlock { Text = "Inner" } });
+
+            host.Measure(new Size(480, 1200));
+            host.Arrange(new Rect(0, 0, 480, 1200));
+            host.UpdateLayout();
+
+            foreach (var child in panel.Children.OfType<Control>())
+            {
+                child.ApplyTemplate();
+                child.Measure(new Size(480, 1200));
+                child.Arrange(new Rect(0, 0, 480, 1200));
+            }
+        });
     }
 
     private static double ContrastRatio(string foreground, string background)

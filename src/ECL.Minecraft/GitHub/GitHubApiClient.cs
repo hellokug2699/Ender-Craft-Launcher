@@ -9,6 +9,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Ecl.Core;
 using Ecl.Core.Json;
+using Ecl.Core.Privacy;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -58,9 +59,11 @@ public interface IGitHubApiTransport
 public sealed class HttpGitHubApiTransport : IGitHubApiTransport, IDisposable
 {
     private readonly HttpClient _http;
+    private readonly ICrossBorderTransferPolicy? _crossBorderPolicy;
 
-    public HttpGitHubApiTransport()
+    public HttpGitHubApiTransport(ICrossBorderTransferPolicy? crossBorderPolicy = null)
     {
+        _crossBorderPolicy = crossBorderPolicy;
         var handler = new SocketsHttpHandler
         {
             AllowAutoRedirect = false,
@@ -83,6 +86,11 @@ public sealed class HttpGitHubApiTransport : IGitHubApiTransport, IDisposable
         CancellationToken cancellationToken = default)
     {
         var uri = request.RequestUri ?? throw new InvalidOperationException("请求缺少 URI。");
+        if (_crossBorderPolicy?.IsRestricted == true)
+        {
+            throw new HttpRequestException(CrossBorderErrors.DeclinedMessage);
+        }
+
         if (!GitHubRepositoryPolicy.IsAllowedApiUri(uri))
         {
             throw new InvalidOperationException("GitHub API 请求越出固定仓库边界。");

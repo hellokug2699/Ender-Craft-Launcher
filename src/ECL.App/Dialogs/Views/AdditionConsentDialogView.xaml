@@ -3,6 +3,50 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="clr-namespace:Ecl.App.Localization">
     <StackPanel Margin="{StaticResource DialogBodyMargin}">
+        <!-- C 档：离线未验签风险警示横幅（高显著性，无法检验扩展完整性与安全性） -->
+        <Border Background="{DynamicResource MdErrorContainerBrush}"
+                BorderBrush="{DynamicResource MdErrorBrush}"
+                BorderThickness="1"
+                CornerRadius="{StaticResource MdShapeSmall}"
+                Padding="12,10"
+                Margin="0,0,0,10"
+                Visibility="{Binding IsOfflineUnverified, Converter={StaticResource BoolToVisibility}}">
+            <StackPanel>
+                <TextBlock Text="{Binding VerificationBannerTitle}"
+                           FontSize="13"
+                           FontFamily="{DynamicResource UiMediumFontFamily}"
+                           Foreground="{DynamicResource MdOnErrorContainerBrush}"
+                           TextWrapping="Wrap" />
+                <TextBlock Text="{Binding VerificationBannerDetail}"
+                           FontSize="12"
+                           Foreground="{DynamicResource MdOnErrorContainerBrush}"
+                           TextWrapping="Wrap"
+                           Margin="0,4,0,0" />
+            </StackPanel>
+        </Border>
+
+        <!-- B 档：本地 .zip 已通过官方签名目录 SHA-256 核验 -->
+        <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                BorderBrush="{DynamicResource MdPrimaryBrush}"
+                BorderThickness="1"
+                CornerRadius="{StaticResource MdShapeSmall}"
+                Padding="12,9"
+                Margin="0,0,0,10"
+                Visibility="{Binding IsLocalCatalogVerified, Converter={StaticResource BoolToVisibility}}">
+            <StackPanel>
+                <TextBlock Text="{Binding VerificationBannerTitle}"
+                           FontSize="12"
+                           FontFamily="{DynamicResource UiMediumFontFamily}"
+                           Foreground="{DynamicResource MdPrimaryBrush}"
+                           TextWrapping="Wrap" />
+                <TextBlock Text="{Binding VerificationBannerDetail}"
+                           FontSize="11"
+                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                           TextWrapping="Wrap"
+                           Margin="0,3,0,0" />
+            </StackPanel>
+        </Border>
+
         <TextBlock Text="{Binding Subtitle}"
                    TextWrapping="Wrap"
                    FontSize="12"
@@ -58,7 +102,7 @@
                                     <StackPanel>
                                         <TextBlock Text="{Binding ProcessModificationWarningHeadline}"
                                                    FontSize="14"
-                                                   FontWeight="SemiBold"
+                                                   FontFamily="{DynamicResource UiMediumFontFamily}"
                                                    Foreground="{DynamicResource MdOnErrorContainerBrush}"
                                                    TextWrapping="Wrap" />
                                         <TextBlock Text="{Binding ProcessModificationWarningDetail}"
@@ -203,6 +247,7 @@
             <Button x:Name="ApproveButton"
                     Content="{Binding ApproveText}"
                     Command="{Binding ApproveCommand}"
+                    Style="{StaticResource PrimaryButton}"
                     IsEnabled="{Binding CanApprove}"
                     ToolTip="{Binding BufferNotice}"
                     ToolTipService.ShowOnDisabled="True" />

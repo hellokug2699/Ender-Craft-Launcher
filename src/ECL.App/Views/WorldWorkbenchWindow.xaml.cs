@@ -16,10 +16,11 @@ public partial class WorldWorkbenchWindow : Window
         WorldWorkbenchService service,
         IDialogService dialogs,
         string instanceId,
-        string instanceName)
+        string instanceName,
+        Func<Ecl.Minecraft.Launch.QuickPlayTarget, Task>? launchQuickPlay = null)
     {
         InitializeComponent();
-        _viewModel = new WorldWorkbenchViewModel(service, dialogs, instanceId, instanceName);
+        _viewModel = new WorldWorkbenchViewModel(service, dialogs, instanceId, instanceName, launchQuickPlay);
         DataContext = _viewModel;
         Loaded += async (_, _) => await _viewModel.InitializeAsync();
     }

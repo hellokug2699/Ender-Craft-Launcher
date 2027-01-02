@@ -119,6 +119,120 @@ public sealed class AdditionTests
     }
 
     [Fact]
+    public void PlannerRefusesSilentDowngradeForExplicitTarget()
+    {
+        var catalog = AdditionsTestData.CreateCatalog(
+            AdditionsTestData.CreateEntry("ecl.feature", version: "1.0.0"));
+        var installed = new[]
+        {
+            AdditionsTestData.CreateInstalled("ecl.feature", "1.2.0", AdditionType.Feature),
+        };
+
+        var plan = new AdditionPlanner().Plan(
+            catalog,
+            installed,
+            [AdditionId.Parse("ecl.feature")],
+            ReleaseVersion.Parse("1.0.0"),
+            "windows");
+
+        Assert.False(plan.IsSuccess);
+        Assert.Equal("additions.downgrade_refused", plan.Error?.Code);
+    }
+
+    [Fact]
+    public async Task InstallerRollbackVerifiesPreviousFilesRestoresCapabilitiesAndInvokesBeforeMutate()
+    {
+        using var fixture = new AdditionFixture();
+
+        var capV1 = new AdditionCapabilityDeclaration(
+            AdditionCapabilityCatalog.SelfDataRead,
+            "1.0.0",
+            Required: true,
+            "read");
+        var capV2 = new AdditionCapabilityDeclaration(
+            AdditionCapabilityCatalog.NetworkHttpRequest,
+            "1.0.0",
+            Required: false,
+            "net");
+
+        var v1 = AdditionsTestData.CreatePackage(
+            fixture.PackageDirectory,
+            "ecl.demo",
+            "1.0.0",
+            capabilities: [capV1]);
+        var v2 = AdditionsTestData.CreatePackage(
+            fixture.PackageDirectory,
+            "ecl.demo",
+            "2.0.0",
+            capabilities: [capV1, capV2]);
+
+        var deactivated = new List<string>();
+        var installer = new AdditionInstaller(
+            new LocalAdditionPackageProvider(fixture.PackageDirectory),
+            fixture.StateStore,
+            fixture.AdditionsRoot,
+            logger: null,
+            beforeMutate: (id, _) =>
+            {
+                deactivated.Add(id.Value);
+                return Task.CompletedTask;
+            });
+
+        Assert.True((await installer.InstallAsync(v1.Entry, publisherKeyId: "k1")).IsSuccess);
+        Assert.True((await installer.InstallAsync(v2.Entry, publisherKeyId: "k1")).IsSuccess);
+        Assert.Equal(2, deactivated.Count);
+
+        var rolled = await installer.RollbackAsync(AdditionId.Parse("ecl.demo"));
+        Assert.True(rolled.IsSuccess, rolled.Error?.ToString());
+        Assert.Equal("1.0.0", rolled.Value!.Version.ToString());
+        Assert.Single(rolled.Value.Capabilities);
+        Assert.Equal(AdditionCapabilityCatalog.SelfDataRead, rolled.Value.Capabilities[0].Id);
+        Assert.Equal(
+            AdditionCapabilityCatalog.ComputePermissionsDigest([capV1]),
+            rolled.Value.PermissionsDigest);
+        Assert.Equal(3, deactivated.Count);
+
+        // 篡改上一版本（2.0.0）文件后再次回滚必须被拒绝。
+        var v2Dir = installer.GetVersionDirectory(AdditionId.Parse("ecl.demo"), ReleaseVersion.Parse("2.0.0"));
+        var anyFile = Directory.EnumerateFiles(v2Dir).First(path => !path.EndsWith("addition.json", StringComparison.OrdinalIgnoreCase));
+        await File.WriteAllTextAsync(anyFile, "corrupted");
+
+        var tamperedRollback = await installer.RollbackAsync(AdditionId.Parse("ecl.demo"));
+        Assert.False(tamperedRollback.IsSuccess);
+        Assert.True(
+            tamperedRollback.Error?.Code is "additions.package_file_size_mismatch" or "additions.package_file_hash_mismatch",
+            tamperedRollback.Error?.ToString());
+    }
+
+    [Fact]
+    public async Task InstallerUninstallRemoveDataDeletesDataDirectoryAndRemoveGrantsCleansRecords()
+    {
+        using var fixture = new AdditionFixture();
+
+        var cap = new AdditionCapabilityDeclaration(AdditionCapabilityCatalog.SelfDataRead, "1.0.0", Required: true, "read");
+        var pkg = AdditionsTestData.CreatePackage(fixture.PackageDirectory, "ecl.clean", "1.0.0", capabilities: [cap]);
+        var installer = fixture.CreateInstaller();
+        var installed = await installer.InstallAsync(pkg.Entry, publisherKeyId: "k1");
+        Assert.True(installed.IsSuccess);
+
+        var dataDir = installer.DataDirectory(pkg.Entry.Id);
+        Directory.CreateDirectory(dataDir);
+        await File.WriteAllTextAsync(Path.Combine(dataDir, "user.json"), "{}");
+
+        var capabilities = fixture.CreateCapabilityManager();
+        AdditionsTestData.GrantAll(capabilities, pkg.Entry, installed.Value!, "k1");
+
+        var uninstall = await installer.UninstallAsync(pkg.Entry.Id, force: false, removeData: true);
+        Assert.True(uninstall.IsSuccess, uninstall.Error?.ToString());
+        Assert.False(Directory.Exists(dataDir));
+
+        Assert.True(capabilities.RemoveGrants(pkg.Entry.Id).IsSuccess);
+        var grants = capabilities.GrantStore.Load();
+        Assert.Empty(grants.Document.Consents);
+        Assert.Empty(grants.Document.Grants);
+    }
+
+    [Fact]
     public void PlannerOrdersUpdatesDependenciesFirst()
     {
         var catalog = AdditionsTestData.CreateCatalog(

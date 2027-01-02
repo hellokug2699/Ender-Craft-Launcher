@@ -13,6 +13,52 @@ internal sealed class ResolveVersionStep(IVersionResolver versionResolver, ILoca
 
     public async Task<LaunchStepResult> ExecuteAsync(LaunchContext context, CancellationToken cancellationToken = default)
     {
+        // Prism / MultiMC 特殊实例（如 GTNH Java 17-25 + LWJGL3ify）：优先通过 mmc-pack.json 与 patches/*.json 解析。
+        var prismCandidate = context.Instance.PrismInstanceRoot;
+        if (string.IsNullOrWhiteSpace(prismCandidate) && !string.IsNullOrWhiteSpace(context.Instance.GameDirectory))
+        {
+            var gameDir = context.Instance.GameDirectory;
+            if (Instances.PrismInstanceParser.IsPrismInstanceDirectory(gameDir))
+            {
+                prismCandidate = gameDir;
+            }
+            else if (Directory.GetParent(gameDir)?.FullName is { } parentDir &&
+                     Instances.PrismInstanceParser.IsPrismInstanceDirectory(parentDir))
+            {
+                prismCandidate = parentDir;
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(prismCandidate))
+        {
+            var prismResult = Instances.PrismInstanceParser.TryParseDirectory(prismCandidate);
+            if (prismResult.IsSuccess)
+            {
+                var prism = prismResult.Value!;
+                context.PrismInfo = prism;
+                context.Version = prism.ResolvedVersion;
+                context.ExtraClasspathEntries.AddRange(prism.LocalLibraryPaths);
+                context.ExtraPrismJvmArguments.AddRange(prism.ExtraPatchJvmArgs);
+                context.ExtraTweakers.AddRange(prism.Tweakers);
+                var existingUserArgs = context.Settings.Get<string?>("instance.java.extraArguments", context.Instance.Id);
+                if (string.IsNullOrWhiteSpace(existingUserArgs) && !string.IsNullOrWhiteSpace(prism.ExtraJvmArgs))
+                {
+                    var existingSet = new HashSet<string>(context.ExtraPrismJvmArguments, StringComparer.Ordinal);
+                    foreach (var arg in CommandLineBuilder.SplitArguments(prism.ExtraJvmArgs))
+                    {
+                        if (!string.IsNullOrWhiteSpace(arg) && existingSet.Add(arg))
+                        {
+                            context.ExtraPrismJvmArguments.Add(arg);
+                        }
+                    }
+                }
+                return new LaunchStepResult(
+                    Id,
+                    LaunchStepStatus.Success,
+                    $"已解析 Prism/MultiMC 实例补丁：{prism.DisplayName}（MC {prism.GameVersion}，本地库 {prism.LocalLibraryPaths.Count} 个）");
+            }
+        }
+
         var result = await versionResolver.ResolveAsync(context.Instance.VersionId, cancellationToken).ConfigureAwait(false);
         if (!result.IsSuccess)
         {

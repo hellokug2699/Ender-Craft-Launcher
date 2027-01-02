@@ -16,9 +16,10 @@ public interface IExecutableLocator
 }
 
 /// <summary>
-/// 安装布局优先：<c>&lt;install&gt;\ECL.Bootstrapper.exe</c> 是升级与回滚期间始终存在的入口，
-/// 因此比 <c>versions\&lt;version&gt;\ECL.exe</c> 更稳定。找不到 Bootstrapper 时回退到当前进程
-/// 可执行文件（便携版 / 单文件发布），仍然拒绝 dotnet 宿主。
+/// 安装布局优先直达 <c>ECL.exe</c>（<c>current.json</c> 指向的激活版本或当前运行的 <c>ECL.exe</c>），
+/// 不再绕道独立控制台 Bootstrapper，避免开机自启闪黑框和二次冷启延迟；
+/// 升级后由 <c>AppUpdateService</c> 同步刷新自启路径，旧版本启动时也会由主程序无缝转交到新版本。
+/// 仍然拒绝 <c>dotnet.exe</c> 宿主。
 /// </summary>
 public sealed class InstallExecutableLocator : IExecutableLocator
 {
@@ -56,6 +57,42 @@ public sealed class InstallExecutableLocator : IExecutableLocator
         var directory = SafeFullPath(_baseDirectory);
         for (var depth = 0; depth <= MaxParentDepth && !string.IsNullOrEmpty(directory); depth++)
         {
+            var currentFile = Path.Combine(directory, "current.json");
+            if (_fileExists(currentFile))
+            {
+                try
+                {
+                    var layout = new UpdateLayout(directory);
+                    var current = layout.ReadCurrentAsync().GetAwaiter().GetResult();
+                    if (current.IsSuccess && current.Value?.ParsedVersion is { } version)
+                    {
+                        var activeExe = Path.Combine(
+                            layout.GetVersionDirectory(version),
+                            current.Value.Executable.Replace('/', Path.DirectorySeparatorChar));
+                        if (_fileExists(activeExe))
+                        {
+                            return SafeFullPath(activeExe);
+                        }
+                    }
+                }
+                catch (Exception)
+                {
+                    // current.json 不可读时回退到当前进程可执行文件。
+                }
+            }
+
+            var parent = Path.GetDirectoryName(directory);
+            directory = string.IsNullOrEmpty(parent) ? string.Empty : parent;
+        }
+
+        if (!string.IsNullOrWhiteSpace(_processPath))
+        {
+            return SafeFullPath(_processPath);
+        }
+
+        directory = SafeFullPath(_baseDirectory);
+        for (var depth = 0; depth <= MaxParentDepth && !string.IsNullOrEmpty(directory); depth++)
+        {
             var candidate = Path.Combine(directory, BootstrapperFileName);
             if (_fileExists(candidate))
             {
@@ -66,7 +103,7 @@ public sealed class InstallExecutableLocator : IExecutableLocator
             directory = string.IsNullOrEmpty(parent) ? string.Empty : parent;
         }
 
-        return string.IsNullOrWhiteSpace(_processPath) ? null : SafeFullPath(_processPath);
+        return null;
     }
 
     private static string? SafeFullPath(string? path)

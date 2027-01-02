@@ -24,10 +24,12 @@ using Ecl.App.Workspace.ViewModels;
 using Ecl.Auth;
 using Ecl.Configuration;
 using Ecl.Configuration.Network;
+using Ecl.Configuration.Privacy;
 using Ecl.Configuration.Settings;
 using Ecl.Core;
 using Ecl.Core.Localization;
 using Ecl.Core.Logging;
+using Ecl.Core.Privacy;
 using Ecl.Core.Runtime;
 using Ecl.Core.Storage;
 using Ecl.Core.Workspace;
@@ -52,6 +54,8 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
+
+        WaitForPreviousProcessIfRequested(e.Args);
 
         var elevation = ProcessElevationGuard.InspectCurrentProcess();
         if (ProcessElevationGuard.GetRejectionMessage(elevation) is { } elevationMessage)
@@ -78,10 +82,13 @@ public partial class App : Application
         try
         {
             var paths = AppPaths.Create();
+            InstallDataMigration.MigrateLegacyIfNeeded(paths);
+            Ecl.App.Controls.NativeUi.Voxel3DPreviewControl.ConfigurePreferenceFile(paths.ConfigDirectory);
 
             // ADR 0073：Splash 在 DI 容器建立前显示，必须先按持久化模式与系统偏好
-            // 选择颜色字典，避免启动窗口先以默认主题出现再切换。
-            ThemeBootstrap.ApplyInitial(SettingsBootstrap.ReadGlobalString(paths, LauncherKeys.ThemeMode));
+            // 选择颜色字典并同步 Windows 原生标题栏深浅色，避免启动窗口闪烁或标题栏割裂。
+            var initialVariant = ThemeBootstrap.ApplyInitial(SettingsBootstrap.ReadGlobalString(paths, LauncherKeys.ThemeMode));
+            WindowTitleBarTheme.Initialize(initialVariant == ThemeVariant.Dark);
 
             splash = new SplashWindow();
             splash.Show();
@@ -111,6 +118,12 @@ public partial class App : Application
 
             services.AddEclCore(paths, culture);
             services.AddEclConfiguration();
+            services.AddSingleton<ICrossBorderConsentService>(provider =>
+                new CrossBorderConsentService(
+                    provider.GetRequiredService<ISettingsService>(),
+                    () => InstallManifestStore.TryReadInstallInstanceId(AppContext.BaseDirectory)));
+            services.AddSingleton<ICrossBorderTransferPolicy>(provider =>
+                provider.GetRequiredService<ICrossBorderConsentService>());
             services.AddEclDownload();
             services.AddEclAuth();
             services.AddEclJava();
@@ -122,7 +135,11 @@ public partial class App : Application
             // 关于页的外部链接与只读更新检查：只读取并校验，不下载或替换程序文件。
             services.AddSingleton<IExternalLinkService, ExternalLinkService>();
             services.AddSingleton<IUpdateCheckService, UpdateCheckService>();
-            services.AddSingleton<IAppUpdateService, AppUpdateService>();
+            services.AddSingleton<IAppUpdateService>(provider => new AppUpdateService(
+                provider.GetRequiredService<IHttpClientProvider>(),
+                logger: provider.GetService<ILogger<AppUpdateService>>(),
+                loggerFactory: provider.GetService<ILoggerFactory>(),
+                downloadTasks: provider.GetService<Ecl.App.Services.Downloads.IDownloadTaskManager>()));
             // F-12：登录启动注册、通知中心、更新调度、确认策略、关闭协调与会话恢复的唯一组合根。
             services.AddEclDeploymentStartup();
             // 领域服务允许缺省系统时钟；组合根显式登记一次，使所有时间相关服务共享同一来源。
@@ -138,7 +155,8 @@ public partial class App : Application
                 provider.GetRequiredService<TimeProvider>(),
                 provider.GetRequiredService<ILogger<UpdateCheckScheduler>>(),
                 provider.GetService<ILocalizer>(),
-                provider.GetService<IAppUpdateService>()));
+                provider.GetService<IAppUpdateService>(),
+                provider.GetService<Ecl.App.Services.IAdditionsService>()));
             services.AddSingleton<IConfirmationPolicy, ConfirmationPolicy>();
             // 结果弹窗复用统一弹窗引擎；宿主不可用时回退到兼容对话框，不吞掉结论。
             services.AddSingleton<IResultDialogService>(provider => new ResultDialogService(
@@ -198,7 +216,16 @@ public partial class App : Application
             services.AddSingleton<Ecl.App.ViewModels.Settings.SettingsJavaPageViewModel>();
             services.AddSingleton<LogSessionsViewModel>();
             // 扩展生命周期与目录读取收敛到领域入口；设置 → 扩展管理页只做呈现与确认。
-            services.AddSingleton<Ecl.App.Services.IAdditionsService, Ecl.App.Services.AdditionsService>();
+            services.AddSingleton<Ecl.App.Services.IAdditionsService>(provider =>
+                new Ecl.App.Services.AdditionsService(
+                    provider.GetRequiredService<IAppPaths>(),
+                    provider.GetRequiredService<IDownloadService>(),
+                    provider.GetRequiredService<IHttpClientProvider>(),
+                    provider.GetService<ILogger<Ecl.App.Services.AdditionsService>>(),
+                    provider.GetService<Ecl.Minecraft.Instances.IInstanceService>(),
+                    provider.GetService<ILoggerFactory>(),
+                    provider.GetService<Ecl.App.Services.Downloads.IDownloadTaskManager>(),
+                    (id, ct) => provider.GetRequiredService<IAdditionFeatureService>().DeactivateAsync(id, ct)));
             // 隔离扩展运行时使用的受控领域网关：网络走现有下载代理配置，实例走实例引擎与事务，凭据只走脱敏代理。
             services.AddSingleton<IAdditionNetworkGateway>(provider =>
                 new HostManagedNetworkGateway(provider.GetRequiredService<IHttpClientProvider>()));
@@ -206,7 +233,8 @@ public partial class App : Application
                 new HostManagedInstanceGateway(
                     provider.GetRequiredService<Ecl.Minecraft.Instances.IInstanceService>(),
                     provider.GetRequiredService<Ecl.Minecraft.Engine.Files.InstanceFileAccessService>(),
-                    provider.GetRequiredService<Ecl.Minecraft.Engine.Transactions.IInstanceTransactionService>()));
+                    provider.GetRequiredService<Ecl.Minecraft.Engine.Transactions.IInstanceTransactionService>(),
+                    provider.GetRequiredService<IAppPaths>()));
             services.AddSingleton<IAdditionCredentialGateway>(provider =>
                 new HostManagedCredentialGateway(provider.GetRequiredService<IAccountService>()));
             services.AddSingleton<IAdditionProfilerGateway>(provider =>
@@ -381,6 +409,26 @@ public partial class App : Application
             var lifecycle = _services.GetRequiredService<IApplicationLifecycle>();
             lifecycle.BeginStart();
 
+            // 跨境数据传输告知与单独同意（首次启动、覆盖重装或告知书版本变化时征询）。
+            // 必须在工作区引导、主窗口与任何后台网络任务启动之前完成决策。
+            var crossBorderConsent = _services.GetRequiredService<ICrossBorderConsentService>();
+            if (crossBorderConsent.NeedsPrompt)
+            {
+                splash?.Close();
+                splash = null;
+                var consentDialog = new CrossBorderConsentWindow(
+                    new CrossBorderConsentViewModel(
+                        crossBorderConsent,
+                        _services.GetRequiredService<ILocalizer>(),
+                        isMandatoryFirstRun: true));
+                if (consentDialog.ShowDialog() != true)
+                {
+                    _logger.LogInformation("用户在跨境数据传输告知书未作出选择并关闭窗口，启动器已安全退出。");
+                    Shutdown(0);
+                    return;
+                }
+            }
+
             // ADR 0018：首次启动必须先确认 Minecraft 工作区，之后才允许创建实例或下载。
             var workspace = _services.GetRequiredService<IWorkspaceService>();
             if (!workspace.IsConfigured)
@@ -464,6 +512,13 @@ public partial class App : Application
             await RunStartupRestoreAsync(provider, shell);
             // 询问结束后才开始记录新快照，避免覆盖“上次退出”的会话。
             provider.GetRequiredService<WorkspaceSessionTracker>().EnableCapture();
+
+            // 桌面直启实例快捷方式（--launch-instance <id>）：直接定位并触发启动。
+            var directLaunchId = ReadCommandLineValue(e.Args, "--launch-instance");
+            if (!string.IsNullOrWhiteSpace(directLaunchId))
+            {
+                await TriggerDirectInstanceLaunchAsync(provider, directLaunchId);
+            }
         }
         catch (Exception exception)
         {
@@ -514,6 +569,39 @@ public partial class App : Application
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
             Shutdown(-1);
+        }
+    }
+
+    /// <summary>
+    /// 应用内更新/回滚重启交接：若启动参数携带 <c>--wait-pid &lt;pid&gt;</c>，先短时等待旧进程退出，
+    /// 避免新旧实例并发读写配置、日志与托盘图标。
+    /// </summary>
+    private static void WaitForPreviousProcessIfRequested(string[] args)
+    {
+        for (var i = 0; i < args.Length - 1; i++)
+        {
+            if (!string.Equals(args[i], "--wait-pid", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (!int.TryParse(args[i + 1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var pid) ||
+                pid <= 0 || pid == Environment.ProcessId)
+            {
+                return;
+            }
+
+            try
+            {
+                using var process = System.Diagnostics.Process.GetProcessById(pid);
+                process.WaitForExit(5000);
+            }
+            catch (Exception)
+            {
+                // 旧进程已退出或无访问权限时直接继续启动。
+            }
+
+            return;
         }
     }
 
@@ -617,6 +705,16 @@ public partial class App : Application
             if (captured.IsSuccess)
             {
                 logger.LogInformation("已后台保存当前版本恢复缓存：{Version}（{Count} 个文件）。", current.Value.Version, captured.Value!.FileCount);
+            }
+
+            // 稳定启动后自动回收超出保留策略（当前 + 上一可回滚版本）的更早旧目录。
+            var retained = new UpdateInstaller(layout).CleanupOldVersions(maxRetainedVersions: 2);
+            if (retained.RemovedVersionDirectories > 0 || retained.RemovedRecoveryDirectories > 0)
+            {
+                logger.LogInformation(
+                    "启动后台已回收旧版本目录 {Versions} 个、恢复缓存 {Recovery} 个。",
+                    retained.RemovedVersionDirectories,
+                    retained.RemovedRecoveryDirectories);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -748,6 +846,79 @@ public partial class App : Application
     /// F-12 启动恢复询问：只在有效快照存在时询问；用户拒绝或没有快照时按
     /// <c>launcher.showHomeOnStartup</c> 决定落点。恢复目标由 Shell 导航实现。
     /// </summary>
+    private static string? ReadCommandLineValue(string[] args, string flag)
+    {
+        for (var index = 0; index < args.Length - 1; index++)
+        {
+            if (string.Equals(args[index], flag, StringComparison.OrdinalIgnoreCase))
+            {
+                return args[index + 1]?.Trim();
+            }
+        }
+
+        return null;
+    }
+
+    private static async Task TriggerDirectInstanceLaunchAsync(IServiceProvider services, string instanceId)
+    {
+        var logger = services.GetRequiredService<ILogger<App>>();
+        var notifications = services.GetService<INotificationService>();
+        var instances = services.GetRequiredService<InstancesViewModel>();
+        var target = instances.Instances.FirstOrDefault(item =>
+            string.Equals(item.Model.Id, instanceId, StringComparison.OrdinalIgnoreCase));
+        if (target is null)
+        {
+            var message = $"未找到实例（ID：{instanceId}），可能已被删除或移除。";
+            logger.LogWarning("桌面快捷方式直启失败：{Message}", message);
+            if (notifications is not null)
+            {
+                notifications.Publish(new AppNotification(
+                    $"shortcut-launch:{instanceId}:missing",
+                    AppNotificationCategory.TaskFailed,
+                    AppNotificationSeverity.Error,
+                    "桌面快捷方式启动失败",
+                    message,
+                    DateTimeOffset.UtcNow,
+                    NavigationDestination: NotificationDestinations.Instances,
+                    IsMandatory: true));
+            }
+            else
+            {
+                MessageBox.Show(message, "Ender Craft Launcher", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+
+            return;
+        }
+
+        instances.SelectedInstance = target;
+        if (!instances.LaunchCommand.CanExecute(null))
+        {
+            var message = $"实例「{target.Name}」当前无法自动启动，请检查账号登录与工作区配置。";
+            logger.LogWarning("桌面快捷方式直启被阻止：{Message}", message);
+            if (notifications is not null)
+            {
+                notifications.Publish(new AppNotification(
+                    $"shortcut-launch:{target.Model.Id}:blocked",
+                    AppNotificationCategory.TaskFailed,
+                    AppNotificationSeverity.Warning,
+                    "无法自动启动实例",
+                    message,
+                    DateTimeOffset.UtcNow,
+                    NavigationDestination: NotificationDestinations.Instances,
+                    IsMandatory: true));
+            }
+            else
+            {
+                MessageBox.Show(message, "Ender Craft Launcher", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+
+            return;
+        }
+
+        logger.LogInformation("桌面快捷方式正在直启实例：{Name}（{InstanceId}）。", target.Name, target.Model.Id);
+        await instances.LaunchCommand.ExecuteAsync(null);
+    }
+
     private static async Task RunStartupRestoreAsync(IServiceProvider services, ShellViewModel shell)
     {
         var logger = services.GetRequiredService<ILogger<App>>();
@@ -864,6 +1035,27 @@ public partial class App : Application
         }
 
         base.OnExit(e);
+    }
+
+    public bool ShowCrossBorderConsentDialog(bool startOnDeclineWarning = false)
+    {
+        if (_services is null)
+        {
+            return false;
+        }
+
+        var dialog = new CrossBorderConsentWindow(
+            new CrossBorderConsentViewModel(
+                _services.GetRequiredService<ICrossBorderConsentService>(),
+                _services.GetRequiredService<ILocalizer>(),
+                isMandatoryFirstRun: false,
+                startOnDeclineWarning: startOnDeclineWarning));
+        if (MainWindow is { IsVisible: true } owner)
+        {
+            dialog.Owner = owner;
+        }
+
+        return dialog.ShowDialog() == true;
     }
 
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)

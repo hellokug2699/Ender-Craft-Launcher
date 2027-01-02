@@ -4,8 +4,10 @@ using System.Globalization;
 using Ecl.Additions;
 using Ecl.App.Dialogs;
 using Ecl.App.Dialogs.ViewModels;
+using Ecl.App.Services;
 using Ecl.App.Tests.Support;
 using Ecl.Core.Localization;
+using Ecl.Deployment;
 using Xunit;
 
 namespace Ecl.App.Tests.Settings;
@@ -82,6 +84,68 @@ public sealed class AdditionsConsentTests
         Assert.Equal(DialogOutcome.Cancel, session.Result?.Outcome);
         Assert.Null(session.Result?.Value);
         Assert.False(viewModel.IsCountingDown);
+    }
+
+    [Fact]
+    public async Task OfflineUnverifiedTierShowsWarningBannerAndFiveSecondCountdownBeforeInstall()
+    {
+        var clock = new FakeTimeProvider();
+        var entry = new AdditionEntry(
+            AdditionId.Parse("ecl.offline-custom"),
+            AdditionType.Feature,
+            "Offline Custom",
+            "Offline manually downloaded package",
+            ReleaseVersion.Parse("1.0.0"),
+            new AdditionPackage("https://local-import.invalid/ecl.offline-custom-1.0.0.zip", 1024, new string('b', 64)),
+            new AdditionCoreApiRange(ReleaseVersion.Parse("1.0.0"), ReleaseVersion.Parse("1.0.0")),
+            [],
+            [],
+            DataSchemaVersion: null,
+            [],
+            Withdrawn: false);
+        var prompt = new AdditionConsentPrompt(
+        [
+            new AdditionConsentPromptEntry(
+                entry,
+                "local-import",
+                SignatureVerified: false,
+                IsUpdate: false,
+                RequiresAuthorization: true,
+                Capabilities: []),
+        ]);
+
+        var viewModel = new AdditionConsentDialogViewModel(
+            prompt,
+            Localizer,
+            clock,
+            verificationMode: AdditionInstallVerificationMode.OfflineUnverified);
+        var session = new FakeDialogSession();
+        ((IDialogSessionAware)viewModel).Attach(session);
+
+        Assert.True(viewModel.IsOfflineUnverified);
+        Assert.Contains("无法检验扩展完整性和安全性", viewModel.VerificationBannerTitle);
+        Assert.Contains("已知风险，继续安装（5s）", viewModel.ApproveText);
+        Assert.False(viewModel.CanApprove);
+
+        // 倒计时未完成前点击安装无效。
+        viewModel.ApproveCommand.Execute(null);
+        Assert.Null(session.Result);
+
+        for (var i = 0; i < 5; i++)
+        {
+            await AdvanceSecondAsync(clock, viewModel, 1);
+        }
+
+        await WaitUntilAsync(() => viewModel.SecondsRemaining == 0);
+        Assert.Equal("已知风险，继续安装", viewModel.ApproveText);
+        Assert.True(viewModel.CanApprove);
+        Assert.Null(session.Result);
+
+        viewModel.ApproveCommand.Execute(null);
+        Assert.Equal(DialogOutcome.Primary, session.Result?.Outcome);
+        var decision = Assert.IsType<AdditionConsentDecision>(session.Result?.Value);
+        Assert.Equal([entry.Id], decision.ApprovedAdditions);
+        Assert.Empty(decision.ApprovedCapabilities);
     }
 
     [Fact]

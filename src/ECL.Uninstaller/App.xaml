@@ -3,81 +3,299 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
   <Application.Resources>
     <FontFamily x:Key="MdUiFont">pack://application:,,,/Fonts/#HarmonyOS Sans SC</FontFamily>
-    <SolidColorBrush x:Key="MdSurfaceBrush" Color="#101116"/>
-    <SolidColorBrush x:Key="MdSurfaceContainerLowBrush" Color="#191B23"/>
-    <SolidColorBrush x:Key="MdSurfaceContainerHighBrush" Color="#222530"/>
-    <SolidColorBrush x:Key="MdSurfaceContainerHighestBrush" Color="#2C3040"/>
-    <SolidColorBrush x:Key="MdOnSurfaceBrush" Color="#F2F3F7"/>
-    <SolidColorBrush x:Key="MdOnSurfaceVariantBrush" Color="#969BAA"/>
-    <SolidColorBrush x:Key="MdPrimaryBrush" Color="#A78BFA"/>
-    <SolidColorBrush x:Key="MdOnPrimaryBrush" Color="#171321"/>
-    <SolidColorBrush x:Key="MdOutlineBrush" Color="#5F6577"/>
-    <SolidColorBrush x:Key="MdOutlineVariantBrush" Color="#303440"/>
-    <SolidColorBrush x:Key="MdErrorBrush" Color="#EF6B73"/>
-    <SolidColorBrush x:Key="MdErrorHoverBrush" Color="#F58289"/>
-    <SolidColorBrush x:Key="MdErrorPressedBrush" Color="#D95760"/>
-    <SolidColorBrush x:Key="MdOnErrorBrush" Color="#1A0B0D"/>
-    <SolidColorBrush x:Key="MdErrorContainerBrush" Color="#2C181C"/>
-    <SolidColorBrush x:Key="MdOutlineErrorBrush" Color="#582A31"/>
-    <SolidColorBrush x:Key="MdSuccessBrush" Color="#52C48A"/>
+    <FontFamily x:Key="MdUiMediumFont">pack://application:,,,/Fonts/#HarmonyOS Sans SC Medium</FontFamily>
+    <FontFamily x:Key="MdUiMonoFont">Consolas, Cascadia Mono, Courier New</FontFamily>
+
+    <SolidColorBrush x:Key="MdBackgroundBrush" Color="#0F0E14"/>
+    <SolidColorBrush x:Key="MdSurfaceBrush" Color="#0F0E14"/>
+    <SolidColorBrush x:Key="MdSurfaceContainerLowBrush" Color="#17151F"/>
+    <SolidColorBrush x:Key="MdSurfaceContainerHighBrush" Color="#252131"/>
+    <SolidColorBrush x:Key="MdSurfaceContainerHighestBrush" Color="#2C2639"/>
+    <SolidColorBrush x:Key="MdProgressTrackBrush" Color="#38324B"/>
+    <SolidColorBrush x:Key="MdInputBrush" Color="#1B1824"/>
+    <SolidColorBrush x:Key="MdOnSurfaceBrush" Color="#F3F2F7"/>
+    <SolidColorBrush x:Key="MdOnSurfaceVariantBrush" Color="#A6A2B5"/>
+    <SolidColorBrush x:Key="MdPrimaryBrush" Color="#A87EFF"/>
+    <SolidColorBrush x:Key="MdOnPrimaryBrush" Color="#150B26"/>
+    <SolidColorBrush x:Key="MdOutlineBrush" Color="#7C7692"/>
+    <SolidColorBrush x:Key="MdOutlineHoverBrush" Color="#938EA7"/>
+    <SolidColorBrush x:Key="MdOutlineVariantBrush" Color="#2B2539"/>
+    <SolidColorBrush x:Key="MdErrorBrush" Color="#F4797F"/>
+    <SolidColorBrush x:Key="MdErrorHoverBrush" Color="#F8989D"/>
+    <SolidColorBrush x:Key="MdErrorPressedBrush" Color="#DE5F66"/>
+    <SolidColorBrush x:Key="MdOnErrorBrush" Color="#150B26"/>
+    <SolidColorBrush x:Key="MdErrorContainerBrush" Color="#2E1A21"/>
+    <SolidColorBrush x:Key="MdOutlineErrorBrush" Color="#4E2731"/>
+    <SolidColorBrush x:Key="MdSuccessBrush" Color="#4BDA9F"/>
     <SolidColorBrush x:Key="MdSuccessContainerBrush" Color="#162920"/>
     <SolidColorBrush x:Key="MdOutlineSuccessBrush" Color="#29523D"/>
     <SolidColorBrush x:Key="MdWarningBrush" Color="#E9B949"/>
-    <SolidColorBrush x:Key="MdWarningContainerBrush" Color="#2C2515"/>
-    <SolidColorBrush x:Key="MdOutlineWarningBrush" Color="#574723"/>
+    <SolidColorBrush x:Key="MdWarningContainerBrush" Color="#33290F"/>
+    <SolidColorBrush x:Key="MdOutlineWarningBrush" Color="#5C4A1F"/>
+    <SolidColorBrush x:Key="MdScrollThumbBrush" Color="#9A94AD"/>
+    <SolidColorBrush x:Key="MdScrollThumbHoverBrush" Color="#AAA4BD"/>
+
+    <CornerRadius x:Key="MdShapeExtraSmall">4</CornerRadius>
     <CornerRadius x:Key="MdShapeSmall">8</CornerRadius>
     <CornerRadius x:Key="MdShapeMedium">12</CornerRadius>
     <CornerRadius x:Key="MdShapeLarge">16</CornerRadius>
+    <CornerRadius x:Key="MdShapeFull">999</CornerRadius>
 
     <Style TargetType="TextBlock">
-      <Setter Property="Foreground" Value="{StaticResource MdOnSurfaceBrush}"/>
-      <Setter Property="FontFamily" Value="{StaticResource MdUiFont}"/>
+      <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceBrush}"/>
+      <Setter Property="FontFamily" Value="{DynamicResource MdUiFont}"/>
       <Setter Property="FontSize" Value="13"/>
+      <Setter Property="LineHeight" Value="20"/>
       <Setter Property="TextWrapping" Value="Wrap"/>
     </Style>
 
-    <Style TargetType="CheckBox">
-      <Setter Property="FontFamily" Value="{StaticResource MdUiFont}"/>
-      <Setter Property="Foreground" Value="{StaticResource MdOnSurfaceBrush}"/>
-      <Setter Property="FontSize" Value="13"/>
-      <Setter Property="VerticalContentAlignment" Value="Center"/>
-      <Setter Property="Cursor" Value="Hand"/>
-      <Style.Triggers>
-        <Trigger Property="IsEnabled" Value="False">
-          <Setter Property="Opacity" Value="0.5"/>
-          <Setter Property="Cursor" Value="Arrow"/>
-        </Trigger>
-      </Style.Triggers>
-    </Style>
-
-    <Style TargetType="Button">
-      <Setter Property="FontFamily" Value="{StaticResource MdUiFont}"/>
-      <Setter Property="Foreground" Value="{StaticResource MdOnSurfaceBrush}"/>
-      <Setter Property="Background" Value="{StaticResource MdSurfaceContainerHighBrush}"/>
-      <Setter Property="BorderBrush" Value="{StaticResource MdOutlineBrush}"/>
+    <Style TargetType="TextBox">
+      <Setter Property="FontFamily" Value="{DynamicResource MdUiFont}"/>
+      <Setter Property="Background" Value="{DynamicResource MdInputBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource MdOutlineBrush}"/>
       <Setter Property="BorderThickness" Value="1"/>
-      <Setter Property="Padding" Value="14,9"/>
-      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="CaretBrush" Value="{DynamicResource MdOnSurfaceBrush}"/>
+      <Setter Property="SelectionBrush" Value="{DynamicResource MdPrimaryBrush}"/>
+      <Setter Property="Padding" Value="10,7"/>
+      <Setter Property="SnapsToDevicePixels" Value="True"/>
       <Setter Property="Template">
         <Setter.Value>
-          <ControlTemplate TargetType="Button">
+          <ControlTemplate TargetType="TextBox">
             <Border x:Name="Bd"
                     Background="{TemplateBinding Background}"
                     BorderBrush="{TemplateBinding BorderBrush}"
                     BorderThickness="{TemplateBinding BorderThickness}"
-                    CornerRadius="{StaticResource MdShapeSmall}"
+                    CornerRadius="{StaticResource MdShapeMedium}"
                     Padding="{TemplateBinding Padding}">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+              <ScrollViewer x:Name="PART_ContentHost"/>
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Bd" Property="Background" Value="{StaticResource MdSurfaceContainerHighestBrush}"/>
+                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource MdOutlineHoverBrush}"/>
               </Trigger>
-              <Trigger Property="IsPressed" Value="True">
-                <Setter TargetName="Bd" Property="Opacity" Value="0.86"/>
+              <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource MdPrimaryBrush}"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
-                <Setter TargetName="Bd" Property="Opacity" Value="0.42"/>
+                <Setter TargetName="Bd" Property="Opacity" Value="0.45"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style TargetType="CheckBox">
+      <Setter Property="FontFamily" Value="{DynamicResource MdUiFont}"/>
+      <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceBrush}"/>
+      <Setter Property="FontSize" Value="13"/>
+      <Setter Property="VerticalContentAlignment" Value="Center"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CheckBox">
+            <StackPanel Orientation="Horizontal" Background="Transparent">
+              <Border x:Name="Box"
+                      Width="18"
+                      Height="18"
+                      CornerRadius="{StaticResource MdShapeExtraSmall}"
+                      Background="{DynamicResource MdInputBrush}"
+                      BorderBrush="{DynamicResource MdOutlineBrush}"
+                      BorderThickness="1.4"
+                      VerticalAlignment="Center">
+                <Path x:Name="Check"
+                      Width="10"
+                      Height="8"
+                      Stretch="Uniform"
+                      Data="M0,4 L3.4,7.2 L9,1"
+                      Stroke="{DynamicResource MdOnPrimaryBrush}"
+                      StrokeThickness="2"
+                      StrokeStartLineCap="Round"
+                      StrokeEndLineCap="Round"
+                      Visibility="Collapsed"/>
+              </Border>
+              <ContentPresenter x:Name="ContentSite" Margin="9,0,0,0" VerticalAlignment="Center"/>
+            </StackPanel>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource MdPrimaryBrush}"/>
+              </Trigger>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Box" Property="Background" Value="{DynamicResource MdPrimaryBrush}"/>
+                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource MdPrimaryBrush}"/>
+                <Setter TargetName="Check" Property="Visibility" Value="Visible"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource MdPrimaryBrush}"/>
+                <Setter TargetName="Box" Property="BorderThickness" Value="2"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="Box" Property="Opacity" Value="0.38"/>
+                <Setter TargetName="ContentSite" Property="Opacity" Value="0.5"/>
+                <Setter Property="Cursor" Value="Arrow"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style TargetType="ProgressBar">
+      <Setter Property="Height" Value="6"/>
+      <Setter Property="Background" Value="{DynamicResource MdProgressTrackBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource MdErrorBrush}"/>
+      <Setter Property="BorderThickness" Value="0"/>
+      <Setter Property="SnapsToDevicePixels" Value="True"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ProgressBar">
+            <Border x:Name="PART_Track"
+                    Background="{TemplateBinding Background}"
+                    CornerRadius="{StaticResource MdShapeFull}"
+                    ClipToBounds="True">
+              <Grid>
+                <Border x:Name="PART_Indicator"
+                        HorizontalAlignment="Left"
+                        Background="{TemplateBinding Foreground}"
+                        CornerRadius="{StaticResource MdShapeFull}"/>
+                <Border x:Name="IndeterminateBar"
+                        HorizontalAlignment="Left"
+                        Width="120"
+                        Background="{TemplateBinding Foreground}"
+                        CornerRadius="{StaticResource MdShapeFull}"
+                        Visibility="Collapsed">
+                  <Border.RenderTransform>
+                    <TranslateTransform X="-120"/>
+                  </Border.RenderTransform>
+                </Border>
+              </Grid>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsIndeterminate" Value="True">
+                <Setter TargetName="PART_Indicator" Property="Visibility" Value="Collapsed"/>
+                <Setter TargetName="IndeterminateBar" Property="Visibility" Value="Visible"/>
+                <Trigger.EnterActions>
+                  <BeginStoryboard x:Name="IndeterminateLoop">
+                    <Storyboard RepeatBehavior="Forever">
+                      <DoubleAnimation Storyboard.TargetName="IndeterminateBar"
+                                       Storyboard.TargetProperty="(UIElement.RenderTransform).(TranslateTransform.X)"
+                                       From="-120"
+                                       To="720"
+                                       Duration="0:0:1.4">
+                        <DoubleAnimation.EasingFunction>
+                          <CubicEase EasingMode="EaseInOut"/>
+                        </DoubleAnimation.EasingFunction>
+                      </DoubleAnimation>
+                    </Storyboard>
+                  </BeginStoryboard>
+                </Trigger.EnterActions>
+                <Trigger.ExitActions>
+                  <StopStoryboard BeginStoryboardName="IndeterminateLoop"/>
+                </Trigger.ExitActions>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style x:Key="ScrollBarThumbStyle" TargetType="Thumb">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Thumb">
+            <Border x:Name="ThumbBd" Background="{DynamicResource MdScrollThumbBrush}" CornerRadius="{StaticResource MdShapeExtraSmall}" Margin="1,2"/>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="ThumbBd" Property="Background" Value="{DynamicResource MdScrollThumbHoverBrush}"/>
+              </Trigger>
+              <Trigger Property="IsDragging" Value="True">
+                <Setter TargetName="ThumbBd" Property="Background" Value="{DynamicResource MdPrimaryBrush}"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style TargetType="ScrollBar">
+      <Setter Property="Width" Value="9"/>
+      <Setter Property="MinWidth" Value="9"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="ScrollBar">
+            <Grid Background="Transparent">
+              <Track x:Name="PART_Track" Orientation="{TemplateBinding Orientation}" IsDirectionReversed="True">
+                <Track.Thumb>
+                  <Thumb Style="{StaticResource ScrollBarThumbStyle}"/>
+                </Track.Thumb>
+                <Track.DecreaseRepeatButton>
+                  <RepeatButton Command="ScrollBar.PageUpCommand" Opacity="0" Focusable="False"/>
+                </Track.DecreaseRepeatButton>
+                <Track.IncreaseRepeatButton>
+                  <RepeatButton Command="ScrollBar.PageDownCommand" Opacity="0" Focusable="False"/>
+                </Track.IncreaseRepeatButton>
+              </Track>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="Orientation" Value="Horizontal">
+                <Setter Property="Width" Value="Auto"/>
+                <Setter Property="MinWidth" Value="0"/>
+                <Setter Property="Height" Value="9"/>
+                <Setter Property="MinHeight" Value="9"/>
+                <Setter TargetName="PART_Track" Property="IsDirectionReversed" Value="False"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+
+    <Style TargetType="Button">
+      <Setter Property="FontFamily" Value="{DynamicResource MdUiMediumFont}"/>
+      <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceBrush}"/>
+      <Setter Property="Background" Value="{DynamicResource MdSurfaceContainerHighBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource MdOutlineBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Padding" Value="16,9"/>
+      <Setter Property="MinHeight" Value="36"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+      <Setter Property="SnapsToDevicePixels" Value="True"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Grid>
+              <Border x:Name="Bd"
+                      Background="{TemplateBinding Background}"
+                      BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}"
+                      CornerRadius="{StaticResource MdShapeMedium}"
+                      Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>
+              </Border>
+              <Border x:Name="FocusRing"
+                      BorderBrush="{DynamicResource MdPrimaryBrush}"
+                      BorderThickness="2"
+                      CornerRadius="{StaticResource MdShapeMedium}"
+                      Visibility="Collapsed"
+                      IsHitTestVisible="False"/>
+            </Grid>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource MdSurfaceContainerHighestBrush}"/>
+                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource MdOutlineHoverBrush}"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource MdOutlineVariantBrush}"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="FocusRing" Property="Visibility" Value="Visible"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="Bd" Property="Opacity" Value="0.38"/>
                 <Setter Property="Cursor" Value="Arrow"/>
               </Trigger>
             </ControlTemplate.Triggers>
@@ -87,32 +305,43 @@
     </Style>
 
     <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-      <Setter Property="Background" Value="{StaticResource MdErrorBrush}"/>
-      <Setter Property="Foreground" Value="{StaticResource MdOnErrorBrush}"/>
-      <Setter Property="BorderThickness" Value="0"/>
-      <Setter Property="FontWeight" Value="SemiBold"/>
+      <Setter Property="Background" Value="{DynamicResource MdErrorBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource MdOnErrorBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource MdErrorBrush}"/>
+      <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="Template">
         <Setter.Value>
           <ControlTemplate TargetType="Button">
-            <Border x:Name="Bd"
-                    Background="{TemplateBinding Background}"
-                    BorderBrush="{TemplateBinding BorderBrush}"
-                    BorderThickness="{TemplateBinding BorderThickness}"
-                    CornerRadius="{StaticResource MdShapeSmall}"
-                    Padding="{TemplateBinding Padding}">
-              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
-            </Border>
+            <Grid>
+              <Border x:Name="Bd"
+                      Background="{TemplateBinding Background}"
+                      BorderBrush="{TemplateBinding BorderBrush}"
+                      BorderThickness="{TemplateBinding BorderThickness}"
+                      CornerRadius="{StaticResource MdShapeMedium}"
+                      Padding="{TemplateBinding Padding}">
+                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="{TemplateBinding Foreground}"/>
+              </Border>
+              <Border x:Name="FocusRing"
+                      BorderBrush="{DynamicResource MdOnSurfaceBrush}"
+                      BorderThickness="2"
+                      CornerRadius="{StaticResource MdShapeMedium}"
+                      Visibility="Collapsed"
+                      IsHitTestVisible="False"/>
+            </Grid>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Bd" Property="Background" Value="{StaticResource MdErrorHoverBrush}"/>
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource MdErrorHoverBrush}"/>
+                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource MdErrorHoverBrush}"/>
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
-                <Setter TargetName="Bd" Property="Background" Value="{StaticResource MdErrorPressedBrush}"/>
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource MdErrorPressedBrush}"/>
+                <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource MdErrorPressedBrush}"/>
+              </Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter TargetName="FocusRing" Property="Visibility" Value="Visible"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
-                <Setter TargetName="Bd" Property="Background" Value="{StaticResource MdSurfaceContainerHighestBrush}"/>
-                <Setter Property="Foreground" Value="{StaticResource MdOnSurfaceVariantBrush}"/>
-                <Setter TargetName="Bd" Property="Opacity" Value="0.65"/>
+                <Setter TargetName="Bd" Property="Opacity" Value="0.38"/>
                 <Setter Property="Cursor" Value="Arrow"/>
               </Trigger>
             </ControlTemplate.Triggers>

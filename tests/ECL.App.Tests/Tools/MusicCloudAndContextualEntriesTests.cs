@@ -38,13 +38,36 @@ public sealed class MusicCloudAndContextualEntriesTests
         Assert.True(cloud.IsInstalled);
         Assert.Equal(localizer.Get("music.cloud.state.stopped"), cloud.StateBadgeText);
 
-        audio.Publish(new CoreAudioPlaybackSnapshot("playing", "C418 - Sweden", 0.65, 30_000, 120_000, true));
+        audio.Publish(new CoreAudioPlaybackSnapshot(
+            "playing",
+            "C418 - Sweden",
+            0.65,
+            30_000,
+            120_000,
+            true,
+            CanPrevious: true,
+            CanNext: true,
+            QueueCount: 3,
+            QueueIndex: 1));
         Assert.True(cloud.IsPlaying);
+        Assert.True(cloud.CanSeek);
+        Assert.True(cloud.CanPrevious);
+        Assert.True(cloud.CanNext);
+        Assert.Equal("2 / 3", cloud.QueueBadgeText);
         Assert.Equal("C418 - Sweden", cloud.PillText);
         Assert.Equal("00:30 / 02:00", cloud.TimeText);
         Assert.Equal(25.0, cloud.ProgressPercent);
         Assert.Equal(65.0, cloud.VolumePercent);
         Assert.Equal("⏸", cloud.PlayPauseSymbol);
+
+        cloud.ProgressPercent = 50;
+        Assert.Equal(60_000, audio.LastSeekPositionMs);
+
+        await cloud.NextTrackCommand.ExecuteAsync(null);
+        Assert.Equal(1, audio.NextTrackCount);
+
+        await cloud.PreviousTrackCommand.ExecuteAsync(null);
+        Assert.Equal(1, audio.PreviousTrackCount);
 
         await cloud.TogglePlayPauseCommand.ExecuteAsync(null);
         Assert.True(cloud.IsPaused);
@@ -219,6 +242,12 @@ public sealed class MusicCloudAndContextualEntriesTests
 
         public double LastRequestedVolume { get; private set; } = 0.8;
 
+        public long LastSeekPositionMs { get; private set; }
+
+        public int NextTrackCount { get; private set; }
+
+        public int PreviousTrackCount { get; private set; }
+
         public event EventHandler<CoreAudioPlaybackSnapshot>? StateChanged;
 
         public CoreAudioPlaybackSnapshot GetSnapshot() => _snapshot;
@@ -261,6 +290,25 @@ public sealed class MusicCloudAndContextualEntriesTests
         {
             LastRequestedVolume = volume;
             Publish(_snapshot with { Volume = volume });
+            return Task.FromResult(Result<CoreAudioPlaybackSnapshot>.Ok(_snapshot));
+        }
+
+        public Task<Result<CoreAudioPlaybackSnapshot>> SeekAsync(long positionMs, CancellationToken cancellationToken = default)
+        {
+            LastSeekPositionMs = positionMs;
+            Publish(_snapshot with { PositionMs = positionMs });
+            return Task.FromResult(Result<CoreAudioPlaybackSnapshot>.Ok(_snapshot));
+        }
+
+        public Task<Result<CoreAudioPlaybackSnapshot>> NextTrackAsync(CancellationToken cancellationToken = default)
+        {
+            NextTrackCount++;
+            return Task.FromResult(Result<CoreAudioPlaybackSnapshot>.Ok(_snapshot));
+        }
+
+        public Task<Result<CoreAudioPlaybackSnapshot>> PreviousTrackAsync(CancellationToken cancellationToken = default)
+        {
+            PreviousTrackCount++;
             return Task.FromResult(Result<CoreAudioPlaybackSnapshot>.Ok(_snapshot));
         }
     }

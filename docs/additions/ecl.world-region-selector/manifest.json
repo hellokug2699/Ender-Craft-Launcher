@@ -4,7 +4,7 @@
   "name": "World Region Selector",
   "type": "Feature",
   "category": "World Management",
-  "summary": "ECL 自研的世界地图与 Region/Chunk 选择管理工具，提供 MCA Selector 类工作流，但不依赖或封装 MCA Selector。",
+  "summary": "世界地图与 Region/Chunk 只读浏览工具，支持文件头完整性检查与预览。",
   "registryStatus": "Available",
   "currentVersion": "0.1.0",
   "coreApiCompatibility": {
@@ -83,8 +83,8 @@
     {
       "version": "0.1.0",
       "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.world-region-selector-0.1.0/ecl.world-region-selector-0.1.0.zip",
-      "size": 42852,
-      "sha256": "3d41185d78fb2ce162a45e7b2daf34e7f1762a501fdce1d7785ebbed582317a8",
+      "size": 42809,
+      "sha256": "f096456e9a1fb303fd881eb8e1e18f002013e5e16486114654313fe55562d5f5",
       "publishedAtUtc": "2026-12-30T15:28:46Z",
       "signature": {
         "scheme": "catalog-detached-signature",

@@ -41,7 +41,8 @@ public sealed record JavaRequirementSource(
     int? MinimumMajor = null,
     int? MaximumMajor = null,
     string? Component = null,
-    bool IsHard = true)
+    bool IsHard = true,
+    int? PreferredMajor = null)
 {
     public bool HasVersionConstraint => MinimumMajor.HasValue || MaximumMajor.HasValue;
 
@@ -99,6 +100,22 @@ public sealed class EffectiveJavaRequirements
             .ToArray();
         MaximumMajor = maximums.Length == 0 ? null : maximums.Min();
 
+        var preferredCandidate = sources
+            .Where(source => source.PreferredMajor.HasValue)
+            .OrderByDescending(source => source.Kind == JavaRequirementKind.Instance ? 3 : source.Kind == JavaRequirementKind.Loader ? 2 : 1)
+            .Select(source => source.PreferredMajor!.Value)
+            .FirstOrDefault();
+        if (preferredCandidate > 0)
+        {
+            var clamped = Math.Max(MinimumMajor, preferredCandidate);
+            if (MaximumMajor is { } maxCap)
+            {
+                clamped = Math.Min(clamped, maxCap);
+            }
+
+            PreferredMajor = clamped;
+        }
+
         var minimumSource = hard
             .Where(source => source.MinimumMajor == MinimumMajor && !string.IsNullOrWhiteSpace(source.Component))
             .OrderBy(source => source.Kind == JavaRequirementKind.Mod ? 1 : 0)
@@ -134,6 +151,9 @@ public sealed class EffectiveJavaRequirements
     public int MinimumMajor { get; }
 
     public int? MaximumMajor { get; }
+
+    /// <summary>在兼容区间内最推荐精准匹配的 Java 主版本（如 1.20.1 优先 17、GTNH 优先 21）。</summary>
+    public int? PreferredMajor { get; }
 
     public string? Component => _componentMinimum == MinimumMajor ? _component : null;
 

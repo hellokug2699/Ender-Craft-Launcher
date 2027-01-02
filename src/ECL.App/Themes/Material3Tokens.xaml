@@ -17,7 +17,11 @@
     <SolidColorBrush x:Key="MdPrimaryGlowBrush" po:Freeze="False" Color="{Binding [AccentGlowColor], Source={x:Static services:ThemePalette.Current}}" />
     <SolidColorBrush x:Key="MdOnPrimaryBrush" po:Freeze="False" Color="{Binding [AccentTextColor], Source={x:Static services:ThemePalette.Current}}" />
     <SolidColorBrush x:Key="MdPrimaryContainerBrush" po:Freeze="False" Color="{Binding [AccentSoftColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="MdPrimaryContainerPressedBrush" po:Freeze="False" Color="{Binding [AccentSoftPressedColor], Source={x:Static services:ThemePalette.Current}}" />
     <SolidColorBrush x:Key="MdOnPrimaryContainerBrush" po:Freeze="False" Color="{Binding [TextPrimaryColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="MdSecondaryContainerBrush" po:Freeze="False" Color="{Binding [SecondaryContainerColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="MdOnSecondaryContainerBrush" po:Freeze="False" Color="{Binding [OnSecondaryContainerColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="MdProgressTrackBrush" po:Freeze="False" Color="{Binding [ProgressTrackColor], Source={x:Static services:ThemePalette.Current}}" />
     <SolidColorBrush x:Key="MdSurfaceBrush" po:Freeze="False" Color="{Binding [SurfaceColor], Source={x:Static services:ThemePalette.Current}}" />
     <SolidColorBrush x:Key="MdSidebarBrush" po:Freeze="False" Color="{Binding [SidebarColor], Source={x:Static services:ThemePalette.Current}}" />
     <SolidColorBrush x:Key="MdSurfaceContainerLowestBrush" po:Freeze="False" Color="{Binding [InputColor], Source={x:Static services:ThemePalette.Current}}" />
@@ -34,6 +38,8 @@
     <SolidColorBrush x:Key="MdOutlineStrongBrush" po:Freeze="False" Color="{Binding [BorderStrongColor], Source={x:Static services:ThemePalette.Current}}" />
     <SolidColorBrush x:Key="MdOutlinePrimaryBrush" po:Freeze="False" Color="{Binding [AccentBorderColor], Source={x:Static services:ThemePalette.Current}}" />
     <SolidColorBrush x:Key="MdSuccessBrush" po:Freeze="False" Color="{Binding [SuccessColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="MdSuccessHoverBrush" po:Freeze="False" Color="{Binding [SuccessHoverColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="MdSuccessPressedBrush" po:Freeze="False" Color="{Binding [SuccessPressedColor], Source={x:Static services:ThemePalette.Current}}" />
     <SolidColorBrush x:Key="MdWarningBrush" po:Freeze="False" Color="{Binding [WarningColor], Source={x:Static services:ThemePalette.Current}}" />
     <SolidColorBrush x:Key="MdWarningContainerBrush" po:Freeze="False" Color="{Binding [WarningSoftColor], Source={x:Static services:ThemePalette.Current}}" />
     <SolidColorBrush x:Key="MdOutlineWarningBrush" po:Freeze="False" Color="{Binding [WarningBorderColor], Source={x:Static services:ThemePalette.Current}}" />
@@ -41,6 +47,7 @@
     <SolidColorBrush x:Key="MdErrorBrush" po:Freeze="False" Color="{Binding [DangerColor], Source={x:Static services:ThemePalette.Current}}" />
     <SolidColorBrush x:Key="MdErrorContainerBrush" po:Freeze="False" Color="{Binding [DangerSoftColor], Source={x:Static services:ThemePalette.Current}}" />
     <SolidColorBrush x:Key="MdErrorHoverBrush" po:Freeze="False" Color="{Binding [DangerHoverColor], Source={x:Static services:ThemePalette.Current}}" />
+    <SolidColorBrush x:Key="MdErrorPressedBrush" po:Freeze="False" Color="{Binding [DangerPressedColor], Source={x:Static services:ThemePalette.Current}}" />
     <SolidColorBrush x:Key="MdOutlineErrorBrush" po:Freeze="False" Color="{Binding [DangerBorderColor], Source={x:Static services:ThemePalette.Current}}" />
     <SolidColorBrush x:Key="MdOnErrorContainerBrush" po:Freeze="False" Color="{Binding [TextPrimaryColor], Source={x:Static services:ThemePalette.Current}}" />
     <SolidColorBrush x:Key="MdOnStatusBrush" po:Freeze="False" Color="{Binding [OnStatusTextColor], Source={x:Static services:ThemePalette.Current}}" />
@@ -77,23 +84,29 @@
     <sys:Double x:Key="MdStateFocusOpacity">0.12</sys:Double>
     <sys:Double x:Key="MdStatePressedOpacity">0.12</sys:Double>
     <sys:Double x:Key="MdStateDisabledOpacity">0.38</sys:Double>
-    <sys:Double x:Key="MdFocusRingThickness">2</sys:Double>
+    <Thickness x:Key="MdFocusRingThickness">2</Thickness>
+    <sys:Double x:Key="MdFocusRingStrokeWidth">2</sys:Double>
 
     <!-- 排版角色：与 WPF DIP 对应的 sp 近似值；运行时字号档位仍统一缩放这些值。 -->
     <Style x:Key="MdTitleLargeText" TargetType="TextBlock" BasedOn="{StaticResource TitleText}">
         <Setter Property="FontSize" Value="22" />
+        <Setter Property="LineHeight" Value="30" />
     </Style>
     <Style x:Key="MdTitleMediumText" TargetType="TextBlock" BasedOn="{StaticResource SectionText}">
         <Setter Property="FontSize" Value="16" />
+        <Setter Property="LineHeight" Value="24" />
     </Style>
     <Style x:Key="MdTitleSmallText" TargetType="TextBlock" BasedOn="{StaticResource SectionText}">
         <Setter Property="FontSize" Value="14" />
+        <Setter Property="LineHeight" Value="21" />
     </Style>
     <Style x:Key="MdBodyLargeText" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
         <Setter Property="FontSize" Value="16" />
+        <Setter Property="LineHeight" Value="24" />
     </Style>
     <Style x:Key="MdBodyMediumText" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
         <Setter Property="FontSize" Value="14" />
+        <Setter Property="LineHeight" Value="22" />
     </Style>
     <Style x:Key="MdLabelLargeText" TargetType="TextBlock" BasedOn="{StaticResource EmphasisText}">
         <Setter Property="FontSize" Value="14" />
@@ -104,6 +117,7 @@
     <Style x:Key="MdSupportingText" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
         <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceVariantBrush}" />
         <Setter Property="FontSize" Value="12" />
+        <Setter Property="LineHeight" Value="19" />
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
 </ResourceDictionary>

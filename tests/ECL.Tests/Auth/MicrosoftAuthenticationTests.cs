@@ -72,9 +72,91 @@ public sealed class MicrosoftAuthenticationTests
         Assert.Equal(0, handler.RequestCount);
     }
 
+    [Theory]
+    [InlineData(2148916227UL, "auth.account_banned")]
+    [InlineData(2148916233UL, "auth.xsts_no_xbox_account")]
+    [InlineData(2148916235UL, "auth.xsts_region_unavailable")]
+    [InlineData(2148916236UL, "auth.xsts_adult_verification")]
+    [InlineData(2148916237UL, "auth.xsts_adult_verification")]
+    [InlineData(2148916238UL, "auth.xsts_child_account")]
+    public async Task RefreshAsync_MapsXboxXErrToSpecificErrorCode(ulong xerr, string expectedCode)
+    {
+        var handler = new FakeAuthenticationHandler
+        {
+            XstsOverride = _ => new HttpResponseMessage(HttpStatusCode.Unauthorized)
+            {
+                Content = new StringContent(
+                    JsonSerializer.Serialize(new { XErr = xerr, Message = "xsts error" }),
+                    System.Text.Encoding.UTF8,
+                    "application/json"),
+            },
+        };
+        using var client = new HttpClient(handler);
+        var service = new MicrosoftAuthenticationService(client);
+
+        var result = await service.RefreshAsync(
+            new MicrosoftAuthenticationOptions { ClientId = "a1e97b44-9c00-4a60-8e32-1119fefe7aab" },
+            "refresh-token");
+
+        Assert.False(result.IsSuccess);
+        Assert.Equal(expectedCode, result.Error!.Code);
+    }
+
+    [Fact]
+    public async Task RefreshAsync_MapsServerUnavailableTimeoutAndTlsFailure()
+    {
+        var serverErrorHandler = new FakeAuthenticationHandler
+        {
+            XstsOverride = _ => new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+            {
+                Content = new StringContent("<html>maintenance</html>", System.Text.Encoding.UTF8, "text/html"),
+            },
+        };
+        using (var client = new HttpClient(serverErrorHandler))
+        {
+            var service = new MicrosoftAuthenticationService(client);
+            var res = await service.RefreshAsync(
+                new MicrosoftAuthenticationOptions { ClientId = "a1e97b44-9c00-4a60-8e32-1119fefe7aab" },
+                "refresh-token");
+            Assert.False(res.IsSuccess);
+            Assert.Equal("auth.server_unavailable", res.Error!.Code);
+        }
+
+        var timeoutHandler = new FakeAuthenticationHandler
+        {
+            XstsOverride = _ => throw new TaskCanceledException("timeout"),
+        };
+        using (var client = new HttpClient(timeoutHandler))
+        {
+            var service = new MicrosoftAuthenticationService(client);
+            var res = await service.RefreshAsync(
+                new MicrosoftAuthenticationOptions { ClientId = "a1e97b44-9c00-4a60-8e32-1119fefe7aab" },
+                "refresh-token");
+            Assert.False(res.IsSuccess);
+            Assert.Equal("auth.timeout", res.Error!.Code);
+        }
+
+        var tlsHandler = new FakeAuthenticationHandler
+        {
+            XstsOverride = _ => throw new HttpRequestException(
+                "The SSL connection could not be established.",
+                new System.Security.Authentication.AuthenticationException("handshake failed")),
+        };
+        using (var client = new HttpClient(tlsHandler))
+        {
+            var service = new MicrosoftAuthenticationService(client);
+            var res = await service.RefreshAsync(
+                new MicrosoftAuthenticationOptions { ClientId = "a1e97b44-9c00-4a60-8e32-1119fefe7aab" },
+                "refresh-token");
+            Assert.False(res.IsSuccess);
+            Assert.Equal("auth.network_unstable", res.Error!.Code);
+        }
+    }
+
     private sealed class FakeAuthenticationHandler : HttpMessageHandler
     {
         public bool RotateRefreshToken { get; init; } = true;
+        public Func<HttpRequestMessage, HttpResponseMessage>? XstsOverride { get; init; }
         public int RequestCount { get; private set; }
         public string? RefreshTokenReceived { get; private set; }
         public string? ScopeReceived { get; private set; }
@@ -123,6 +205,11 @@ public sealed class MicrosoftAuthenticationTests
 
             if (request.RequestUri == new Uri("https://xsts.auth.xboxlive.com/xsts/authorize"))
             {
+                if (XstsOverride is not null)
+                {
+                    return XstsOverride(request);
+                }
+
                 var json = await request.Content!.ReadAsStringAsync(cancellationToken);
                 using var document = JsonDocument.Parse(json);
                 XstsRequestWasPascalCase = document.RootElement.TryGetProperty("Properties", out var properties)

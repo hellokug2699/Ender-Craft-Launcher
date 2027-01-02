@@ -23,26 +23,33 @@
     <Color x:Key="TextPrimaryColor">#292536</Color>
     <!-- 白色实心区域（安全状态圆、圆形操作按钮）上的深色文字；两种主题都保持深色。 -->
     <Color x:Key="OnLightTextColor">#1A1725</Color>
-    <Color x:Key="TextSecondaryColor">#625C6F</Color>
+    <Color x:Key="TextSecondaryColor">#4B4559</Color>
     <Color x:Key="TextMutedColor">#665F73</Color>
     <Color x:Key="AccentColor">#7046B8</Color>
     <Color x:Key="AccentHoverColor">#60399F</Color>
     <Color x:Key="AccentPressedColor">#4F2E87</Color>
     <Color x:Key="AccentSoftColor">#EEE7F8</Color>
+    <Color x:Key="AccentSoftPressedColor">#DDD0F3</Color>
     <Color x:Key="AccentGlowColor">#E3D7F7</Color>
     <Color x:Key="AccentBorderColor">#D4C4ED</Color>
     <Color x:Key="AccentTextColor">#FFFFFF</Color>
     <!-- 强状态色填充上的文字：浅色主题用白色文字。 -->
     <Color x:Key="OnStatusTextColor">#FFFFFF</Color>
     <Color x:Key="SuccessColor">#187A55</Color>
+    <Color x:Key="SuccessHoverColor">#136747</Color>
+    <Color x:Key="SuccessPressedColor">#0F563B</Color>
+    <Color x:Key="SecondaryContainerColor">#EAE4F5</Color>
+    <Color x:Key="OnSecondaryContainerColor">#3A334B</Color>
+    <Color x:Key="ProgressTrackColor">#D5CEE4</Color>
     <Color x:Key="WarningColor">#8A5E00</Color>
     <Color x:Key="WarningSoftColor">#FFF6DD</Color>
     <Color x:Key="WarningBorderColor">#E8CD8A</Color>
     <Color x:Key="ModUnknownColor">#9E5212</Color>
-    <Color x:Key="DangerColor">#C03A45</Color>
+    <Color x:Key="DangerColor">#B02835</Color>
     <Color x:Key="DangerSoftColor">#FDECEE</Color>
     <Color x:Key="DangerBorderColor">#F0C2C6</Color>
     <Color x:Key="DangerHoverColor">#FADDE1</Color>
+    <Color x:Key="DangerPressedColor">#F4CCD2</Color>
     <Color x:Key="ScrollThumbColor">#807A8F</Color>
     <Color x:Key="ScrollThumbHoverColor">#6A6478</Color>
     <Color x:Key="LoaderForgeColor">#C03A45</Color>

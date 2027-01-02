@@ -19,6 +19,15 @@ public interface IAppPaths
 {
     string Root { get; }
 
+    /// <summary>
+    /// 扩展（Additions）根目录（含 <c>packages/</c>、<c>data/</c>、<c>catalog/</c>、<c>imports/</c>、<c>installed.json</c> 与 <c>grants.json</c>）。
+    /// 正式安装版默认位于 <c>&lt;InstallRoot&gt;\additions</c>（与 <c>versions\</c> 平级）；开发或自定义目录模式默认位于 <c>&lt;Root&gt;\additions</c>。
+    /// </summary>
+    string AdditionsDirectory => Path.Combine(Root, "additions");
+
+    /// <summary>若当前进程运行于 ECL 正式安装布局（<c>&lt;InstallRoot&gt;\versions\&lt;ver&gt;\</c> 或 <c>&lt;InstallRoot&gt;\</c>），返回安装根目录；否则为 <c>null</c>。</summary>
+    string? InstallRoot => null;
+
     /// <summary>实例与 .minecraft 文件所在的根目录（当前主工作区）。</summary>
     string GameRoot { get; }
 
@@ -95,8 +104,13 @@ public sealed partial class AppPaths : IAppPaths
     public const string PortableMarkerFileName = "portable.flag";
     public const string DataDirectoryEnvironmentVariable = "ECL_DATA_DIR";
     public const string GameDirectoryEnvironmentVariable = "ECL_GAME_DIR";
+    public const string AdditionsDirectoryEnvironmentVariable = "ECL_ADDITIONS_DIR";
 
     public string Root { get; }
+
+    public string AdditionsDirectory { get; }
+
+    public string? InstallRoot { get; }
 
     public string GameRoot { get; private set; }
 
@@ -118,7 +132,11 @@ public sealed partial class AppPaths : IAppPaths
     public string AuthServersFile => Path.Combine(AccountsDirectory, "authservers.json");
     public string InjectorDirectory => Path.Combine(Root, "injector");
 
-    public AppPaths(string root, string? gameRoot = null)
+    public AppPaths(
+        string root,
+        string? gameRoot = null,
+        string? additionsDirectory = null,
+        string? installRoot = null)
     {
         if (string.IsNullOrWhiteSpace(root))
         {
@@ -126,44 +144,130 @@ public sealed partial class AppPaths : IAppPaths
         }
 
         Root = Path.GetFullPath(root);
+        InstallRoot = string.IsNullOrWhiteSpace(installRoot)
+            ? null
+            : Path.TrimEndingDirectorySeparator(Path.GetFullPath(installRoot));
+        AdditionsDirectory = NormalizeOptionalPath(additionsDirectory)
+            ?? Path.Combine(Root, "additions");
         GameRoot = NormalizeGameRoot(gameRoot) ?? Root;
         WorkspaceConfigured = NormalizeGameRoot(gameRoot) is not null;
     }
 
     /// <summary>
-    /// 优先级：显式参数 &gt; ECL_DATA_DIR &gt; 便携模式 &gt; 用户本地数据目录。
-    /// 游戏目录额外支持 ECL_GAME_DIR，便于测试与高级用户隔离存档。
+    /// 优先级：显式参数 &gt; ECL_DATA_DIR &gt; 便携模式 &gt; 正式安装目录（&lt;InstallRoot&gt;\data + &lt;InstallRoot&gt;\additions）&gt; 用户本地数据目录。
+    /// 游戏目录支持 ECL_GAME_DIR，扩展目录支持 ECL_ADDITIONS_DIR 单独覆写。
     /// </summary>
-    public static AppPaths Create(string? root = null)
+    public static AppPaths Create(string? root = null, string? baseDirectory = null)
     {
+        var gameDir = Environment.GetEnvironmentVariable(GameDirectoryEnvironmentVariable);
+        var additionsOverride = NormalizeOptionalPath(
+            Environment.GetEnvironmentVariable(AdditionsDirectoryEnvironmentVariable));
+
         if (!string.IsNullOrWhiteSpace(root))
         {
-            return new AppPaths(root, Environment.GetEnvironmentVariable(GameDirectoryEnvironmentVariable));
+            return new AppPaths(root, gameDir, additionsOverride);
         }
 
         var fromEnvironment = Environment.GetEnvironmentVariable(DataDirectoryEnvironmentVariable);
         if (!string.IsNullOrWhiteSpace(fromEnvironment))
         {
-            return new AppPaths(fromEnvironment, Environment.GetEnvironmentVariable(GameDirectoryEnvironmentVariable));
+            return new AppPaths(fromEnvironment, gameDir, additionsOverride);
         }
 
-        var portableMarker = Path.Combine(AppContext.BaseDirectory, PortableMarkerFileName);
+        var effectiveBaseDir = string.IsNullOrWhiteSpace(baseDirectory)
+            ? AppContext.BaseDirectory
+            : Path.GetFullPath(baseDirectory);
+
+        var portableMarker = Path.Combine(effectiveBaseDir, PortableMarkerFileName);
         if (File.Exists(portableMarker))
         {
             return new AppPaths(
-                Path.Combine(AppContext.BaseDirectory, "data"),
-                Environment.GetEnvironmentVariable(GameDirectoryEnvironmentVariable));
+                Path.Combine(effectiveBaseDir, "data"),
+                gameDir,
+                additionsOverride ?? Path.Combine(effectiveBaseDir, "additions"));
         }
 
+        // ECL.Installer 拒绝在需要提权的只读目录中安装，因此正式安装目录始终对当前用户可写：
+        // 将运行数据收拢到 <InstallRoot>\data，扩展收拢到 <InstallRoot>\additions，避免撑爆系统盘。
+        var installRoot = TryDetectInstallRoot(effectiveBaseDir);
+        if (!string.IsNullOrWhiteSpace(installRoot))
+        {
+            return new AppPaths(
+                Path.Combine(installRoot, "data"),
+                gameDir,
+                additionsOverride ?? Path.Combine(installRoot, "additions"),
+                installRoot);
+        }
+
+        var legacyRoot = GetLegacyLocalAppDataRoot(effectiveBaseDir);
+        return new AppPaths(legacyRoot, gameDir, additionsOverride);
+    }
+
+    /// <summary>
+    /// 检测给定运行目录是否属于 ECL 正式安装布局（<c>&lt;InstallRoot&gt;\versions\&lt;ver&gt;\</c> 或 <c>&lt;InstallRoot&gt;\</c>）。
+    /// </summary>
+    public static string? TryDetectInstallRoot(string? baseDirectory = null)
+    {
+        try
+        {
+            var effective = string.IsNullOrWhiteSpace(baseDirectory)
+                ? AppContext.BaseDirectory
+                : baseDirectory;
+            if (string.IsNullOrWhiteSpace(effective))
+            {
+                return null;
+            }
+
+            var current = Path.TrimEndingDirectorySeparator(Path.GetFullPath(effective));
+            if (HasInstallMarker(current))
+            {
+                return current;
+            }
+
+            var parent = Directory.GetParent(current);
+            if (parent is not null &&
+                string.Equals(parent.Name, "versions", StringComparison.OrdinalIgnoreCase) &&
+                parent.Parent is { } grandParent &&
+                HasInstallMarker(grandParent.FullName))
+            {
+                return Path.TrimEndingDirectorySeparator(grandParent.FullName);
+            }
+        }
+        catch (Exception exception) when (exception is ArgumentException or IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return null;
+        }
+
+        return null;
+    }
+
+    /// <summary>返回传统用户级应用数据根目录（<c>%LOCALAPPDATA%\EnderCraftLauncher</c>），供开发运行与旧版数据迁移使用。</summary>
+    public static string GetLegacyLocalAppDataRoot(string? fallbackBaseDirectory = null)
+    {
         var localData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
         if (string.IsNullOrWhiteSpace(localData))
         {
-            localData = Path.Combine(AppContext.BaseDirectory, "data");
+            var fallback = string.IsNullOrWhiteSpace(fallbackBaseDirectory)
+                ? AppContext.BaseDirectory
+                : fallbackBaseDirectory;
+            return Path.GetFullPath(Path.Combine(fallback, "data"));
         }
 
-        return new AppPaths(
-            Path.Combine(localData, ProductDirectoryName),
-            Environment.GetEnvironmentVariable(GameDirectoryEnvironmentVariable));
+        return Path.GetFullPath(Path.Combine(localData, ProductDirectoryName));
+    }
+
+    private static bool HasInstallMarker(string directory) =>
+        File.Exists(Path.Combine(directory, "current.json")) ||
+        File.Exists(Path.Combine(directory, "install-manifest.json"));
+
+    private static string? NormalizeOptionalPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path))
+        {
+            return null;
+        }
+
+        return Path.GetFullPath(Environment.ExpandEnvironmentVariables(path.Trim()));
     }
 
     public void SetGameRoot(string? path)
@@ -251,6 +355,7 @@ public sealed partial class AppPaths : IAppPaths
     public void EnsureCreated()
     {
         Directory.CreateDirectory(Root);
+        Directory.CreateDirectory(AdditionsDirectory);
         Directory.CreateDirectory(ConfigDirectory);
         Directory.CreateDirectory(AccountsDirectory);
         Directory.CreateDirectory(LogsDirectory);

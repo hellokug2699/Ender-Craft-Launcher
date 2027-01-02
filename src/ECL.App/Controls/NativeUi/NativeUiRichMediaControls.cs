@@ -176,13 +176,19 @@ public sealed class NativeUiCanvasControl : Border
 
                 case "line":
                     {
+                        var defaultTextColor = Ecl.App.Services.ThemePalette.Current["TextPrimaryColor"];
+                        if (defaultTextColor.A == 0)
+                        {
+                            defaultTextColor = (TryFindResource("MdOnSurfaceBrush") as SolidColorBrush)?.Color ?? Color.FromRgb(0xF3, 0xF2, 0xF7);
+                        }
+
                         var line = new Line
                         {
                             X1 = primitive.X1 ?? 0d,
                             Y1 = primitive.Y1 ?? 0d,
                             X2 = primitive.X2 ?? 0d,
                             Y2 = primitive.Y2 ?? 0d,
-                            Stroke = NativeUiMediaParser.CreateBrush(primitive.Stroke, Colors.White),
+                            Stroke = NativeUiMediaParser.CreateBrush(primitive.Stroke, defaultTextColor),
                             StrokeThickness = primitive.StrokeWidth ?? 1d,
                         };
                         _canvas.Children.Add(line);
@@ -191,13 +197,15 @@ public sealed class NativeUiCanvasControl : Border
 
                 case "text":
                     {
+                        var fallbackBrush = TryFindResource("MdOnSurfaceBrush") as Brush ?? Brushes.Gray;
+                        var fallbackColor = (fallbackBrush as SolidColorBrush)?.Color ?? Color.FromRgb(0xF3, 0xF2, 0xF7);
                         var label = new TextBlock
                         {
                             Text = primitive.Text ?? string.Empty,
                             FontSize = Math.Clamp(primitive.Size ?? 12d, 11d, 256d),
                             Foreground = primitive.Fill is not null
-                                ? NativeUiMediaParser.CreateBrush(primitive.Fill, Colors.White)
-                                : (Brush)(TryFindResource("MdOnSurfaceBrush") ?? Brushes.White),
+                                ? NativeUiMediaParser.CreateBrush(primitive.Fill, fallbackColor)
+                                : fallbackBrush,
                         };
                         Canvas.SetLeft(label, primitive.X);
                         Canvas.SetTop(label, primitive.Y);
@@ -270,6 +278,27 @@ public sealed class NativeUiWaveformControl : Border
         private int _positionMs;
         private int _durationMs = 1;
 
+        public WaveformCanvas()
+        {
+            Loaded += OnLoaded;
+            Unloaded += OnUnloaded;
+        }
+
+        private void OnLoaded(object sender, RoutedEventArgs e)
+        {
+            Ecl.App.Services.ThemePalette.Current.PropertyChanged -= OnThemeChanged;
+            Ecl.App.Services.ThemePalette.Current.PropertyChanged += OnThemeChanged;
+            InvalidateVisual();
+        }
+
+        private void OnUnloaded(object sender, RoutedEventArgs e)
+        {
+            Ecl.App.Services.ThemePalette.Current.PropertyChanged -= OnThemeChanged;
+        }
+
+        private void OnThemeChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) =>
+            Dispatcher.BeginInvoke(InvalidateVisual);
+
         public void Update(IReadOnlyList<double> peaks, int positionMs, int durationMs)
         {
             Peaks = peaks;
@@ -289,7 +318,7 @@ public sealed class NativeUiWaveformControl : Border
             }
 
             var activeBrush = TryFindResource("MdPrimaryBrush") as Brush ?? Brushes.MediumPurple;
-            var inactiveBrush = TryFindResource("MdOutlineVariantBrush") as Brush ?? Brushes.Gray;
+            var inactiveBrush = TryFindResource("MdProgressTrackBrush") as Brush ?? Brushes.Gray;
             var progress = Math.Clamp((double)_positionMs / _durationMs, 0d, 1d);
             var playheadX = progress * width;
             var count = Math.Min(Peaks.Count, (int)Math.Max(2, width / 3));
@@ -331,7 +360,7 @@ public sealed class MapRegionViewControl : Border
     private const double TilePixelSize = 48d;
 
     private readonly Grid _root = new();
-    private readonly Border _viewport = new() { ClipToBounds = true, Height = 300 };
+    private readonly Border _viewport = new() { ClipToBounds = true, Height = 300, Cursor = Cursors.Hand };
     private readonly Canvas _canvas = new();
     private readonly ScaleTransform _scale = new(1d, 1d);
     private readonly TranslateTransform _translate = new(0d, 0d);
@@ -412,7 +441,8 @@ public sealed class MapRegionViewControl : Border
 
         var selectedBrush = TryFindResource("MdPrimaryBrush") as Brush ?? Brushes.MediumPurple;
         var borderBrush = TryFindResource("MdOutlineVariantBrush") as Brush ?? Brushes.Gray;
-        var textBrush = TryFindResource("MdOnSurfaceBrush") as Brush ?? Brushes.White;
+        var textBrush = TryFindResource("MdOnSurfaceBrush") as Brush ?? Brushes.Black;
+        var labelScrim = TryFindResource("MdPreviewOverlayBrush") as Brush ?? Brushes.Transparent;
 
         foreach (var tile in block.Tiles)
         {
@@ -438,15 +468,23 @@ public sealed class MapRegionViewControl : Border
             var labelText = string.IsNullOrWhiteSpace(tile.Label)
                 ? $"{tile.X},{tile.Z}"
                 : tile.Label;
-            content.Children.Add(new TextBlock
+            var labelBadge = new Border
+            {
+                Background = labelScrim,
+                Padding = new Thickness(4, 1, 4, 1),
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(2),
+            };
+            labelBadge.SetResourceReference(CornerRadiusProperty, "MdShapeExtraSmall");
+            labelBadge.Child = new TextBlock
             {
                 Text = labelText,
                 FontSize = 11,
                 Foreground = textBrush,
-                HorizontalAlignment = HorizontalAlignment.Center,
-                VerticalAlignment = VerticalAlignment.Center,
                 TextTrimming = TextTrimming.CharacterEllipsis,
-            });
+            };
+            content.Children.Add(labelBadge);
             tileHost.Child = content;
             Canvas.SetLeft(tileHost, tile.X * TilePixelSize);
             Canvas.SetTop(tileHost, tile.Z * TilePixelSize);

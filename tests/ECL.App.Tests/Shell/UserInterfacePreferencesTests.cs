@@ -156,6 +156,33 @@ public sealed class UserInterfacePreferencesTests
     }
 
     [Fact]
+    public void TextScalerScalesAndRestoresExplicitLineHeightsProportionally()
+    {
+        using var ui = new UiThread();
+        ui.Invoke(() =>
+        {
+            TestApplication.Run(() =>
+            {
+                var panel = new StackPanel();
+                var text = new TextBlock { Text = "line height", FontSize = 12, LineHeight = 18 };
+                panel.Children.Add(text);
+                panel.Measure(new Size(200, 200));
+
+                using var scaler = new UiTextScaler(panel);
+                scaler.Apply(1.25);
+
+                Assert.Equal(15, text.FontSize);
+                Assert.Equal(22.5, text.LineHeight);
+
+                scaler.Apply(1.0);
+
+                Assert.Equal(12, text.FontSize);
+                Assert.Equal(18, text.LineHeight);
+            });
+        });
+    }
+
+    [Fact]
     public void PreferencesApplyLayoutScaleFontResourcesAndTheMotionPreference()
     {
         using var environment = new PreferencesEnvironment();

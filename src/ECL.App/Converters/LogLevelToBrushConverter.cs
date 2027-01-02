@@ -20,7 +20,7 @@ public sealed class LogLevelToBrushConverter : IValueConverter
             _ => "MdOnSurfaceVariantBrush",
         };
 
-        return System.Windows.Application.Current?.TryFindResource(key) as Brush ?? Brushes.Gray;
+        return System.Windows.Application.Current?.TryFindResource(key) as Brush ?? Brushes.Transparent;
     }
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>

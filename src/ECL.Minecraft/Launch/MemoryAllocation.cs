@@ -78,7 +78,42 @@ public static class MemoryAllocationPolicy
             _ => 24576,
         };
     }
+
+    /// <summary>
+    /// 结合实例已装模组数量与系统当前可用物理内存，给出智能内存建议（始终为系统预留安全余量，不爆物理内存）。
+    /// </summary>
+    public static SmartMemoryRecommendation RecommendForModCount(int modCount, long availablePhysicalMb)
+    {
+        var baseTargetMb = modCount switch
+        {
+            <= 0 => 2048,
+            <= 30 => 4096,
+            <= 120 => 6144,
+            <= 280 => 8192,
+            <= 450 => 10240,
+            _ => 12288,
+        };
+
+        if (availablePhysicalMb <= 0)
+        {
+            return new SmartMemoryRecommendation(
+                baseTargetMb,
+                $"检测到约 {modCount} 个模组，建议分配 {baseTargetMb} MB。");
+        }
+
+        // 为操作系统与 ECL 至少保留 2048 MB（低内存机器保留 1024 MB）。
+        var reserveMb = availablePhysicalMb >= 6144 ? 2048L : 1024L;
+        var safeCeiling = Math.Max(MinimumMemoryMb, (int)Math.Min(MaximumMemoryMb, availablePhysicalMb - reserveMb));
+        var recommended = Math.Clamp(Math.Min(baseTargetMb, safeCeiling), MinimumMemoryMb, MaximumMemoryMb);
+        var reason = recommended < baseTargetMb
+            ? $"检测到约 {modCount} 个模组（理想 {baseTargetMb} MB），受当前可用物理内存（{availablePhysicalMb} MB）限制，建议分配 {recommended} MB。"
+            : $"检测到约 {modCount} 个模组，当前可用物理内存 {availablePhysicalMb} MB，建议分配 {recommended} MB。";
+        return new SmartMemoryRecommendation(recommended, reason);
+    }
 }
+
+/// <summary>结合模组体量与当前可用内存生成的智能内存分配建议。</summary>
+public sealed record SmartMemoryRecommendation(int RecommendedMb, string Reason);
 
 public interface IMemoryAllocationService
 {

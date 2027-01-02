@@ -52,7 +52,7 @@
                                FontSize="12" />
                     <TextBlock Grid.Column="1"
                                Text="{Binding FingerprintText}"
-                               FontFamily="Consolas"
+                               FontFamily="{DynamicResource UiMonoFontFamily}"
                                Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                FontSize="12"
                                TextWrapping="Wrap" />
@@ -79,7 +79,7 @@
                             IsEnabled="{Binding CanTrust}" />
                     <Button Content="{Binding RevokeText}"
                             Command="{Binding RevokeCommand}"
-                            Style="{StaticResource GhostButton}"
+                            Style="{StaticResource DangerButton}"
                             IsEnabled="{Binding IsTrusted}"
                             Margin="8,0,0,0" />
                 </StackPanel>

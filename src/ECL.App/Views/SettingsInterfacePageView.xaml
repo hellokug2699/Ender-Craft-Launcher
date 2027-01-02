@@ -28,7 +28,7 @@
         <TextBlock Grid.Row="0"
                    Text="{Binding StatusMessage}"
                    Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
-                   FontSize="11"
+                   FontSize="12"
                    TextWrapping="Wrap"
                    Margin="0,0,0,10"
                    Visibility="{Binding StatusMessage, Converter={StaticResource StringToVisibility}}" />
@@ -40,13 +40,13 @@
                       behaviors:WheelScroll.IsEnabled="True">
             <StackPanel>
                 <!-- 主题：ADR 0073 的 System/Light/Dark；切换由应用级主题服务立即应用。 -->
-                <ContentControl Content="{Binding ThemeGroup}" Margin="0,0,0,14" />
+                <ContentControl Content="{Binding ThemeGroup}" Margin="{StaticResource SectionSpacing}" />
 
                 <!-- 字体与文字：界面字体（只列随包且已验证的字体族）与字号档位。 -->
-                <ContentControl Content="{Binding FontGroup}" Margin="0,0,0,14" />
+                <ContentControl Content="{Binding FontGroup}" Margin="{StaticResource SectionSpacing}" />
 
                 <!-- 界面缩放：滑块 + 当前百分比 + 恢复默认；窗口尺寸不变，Windows 显示缩放不受影响。 -->
-                <StackPanel Margin="0,0,0,14">
+                <StackPanel Margin="{StaticResource SectionSpacing}">
                     <TextBlock Text="{Binding UiScaleTitle}"
                                Style="{StaticResource SectionText}"
                                Margin="0,0,0,8" />
@@ -64,6 +64,8 @@
                                         Minimum="80"
                                         Maximum="150"
                                         TickFrequency="5"
+                                        TickPlacement="BottomRight"
+                                        IsMoveToPointEnabled="True"
                                         IsSnapToTickEnabled="True"
                                         VerticalAlignment="Center"
                                         Value="{Binding UiScalePercent, Mode=TwoWay}"
@@ -73,7 +75,7 @@
                                 <TextBlock Grid.Column="1"
                                            Text="{Binding UiScaleValueText}"
                                            FontSize="12"
-                                           Width="64"
+                                           MinWidth="56"
                                            Margin="12,0,0,0"
                                            TextAlignment="Right"
                                            VerticalAlignment="Center" />
@@ -99,6 +101,7 @@
                             <TextBlock Text="{Binding UiScaleDefaultText}"
                                        Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                        FontSize="12"
+                                       TextWrapping="Wrap"
                                        Margin="0,6,0,0" />
                         </StackPanel>
                     </Border>

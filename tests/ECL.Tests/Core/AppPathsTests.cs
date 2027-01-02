@@ -46,4 +46,61 @@ public sealed class AppPathsTests
 
         Assert.Equal(Path.GetFullPath(root), paths.GameRoot);
     }
+
+    [Fact]
+    public void CreateDetectsInstalledLayoutAndPlacesDataAndAdditionsInInstallRoot()
+    {
+        var installRoot = Path.Combine(Path.GetTempPath(), "ecl-installed-paths", Guid.NewGuid().ToString("N"));
+        var versionDir = Path.Combine(installRoot, "versions", "0.9.4");
+        Directory.CreateDirectory(versionDir);
+        try
+        {
+            File.WriteAllText(Path.Combine(installRoot, "current.json"), "{}");
+
+            var paths = AppPaths.Create(baseDirectory: versionDir);
+
+            Assert.Equal(Path.TrimEndingDirectorySeparator(Path.GetFullPath(installRoot)), paths.InstallRoot);
+            Assert.Equal(Path.GetFullPath(Path.Combine(installRoot, "data")), paths.Root);
+            Assert.Equal(Path.GetFullPath(Path.Combine(installRoot, "additions")), paths.AdditionsDirectory);
+
+            var fromRoot = AppPaths.Create(baseDirectory: installRoot);
+            Assert.Equal(paths.InstallRoot, fromRoot.InstallRoot);
+            Assert.Equal(paths.Root, fromRoot.Root);
+            Assert.Equal(paths.AdditionsDirectory, fromRoot.AdditionsDirectory);
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(installRoot, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
+    [Fact]
+    public void CreateFallsBackToLegacyAppDataWhenOutsideInstalledLayout()
+    {
+        var devBin = Path.Combine(Path.GetTempPath(), "ecl-dev-bin", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(devBin);
+        try
+        {
+            var paths = AppPaths.Create(baseDirectory: devBin);
+
+            Assert.Null(paths.InstallRoot);
+            Assert.Equal(Path.Combine(paths.Root, "additions"), paths.AdditionsDirectory);
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(devBin, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
 }

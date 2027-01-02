@@ -189,7 +189,7 @@ public sealed class AuxiliaryRailTests
         Assert.Contains("Rail.IsToolsSelected", xaml, StringComparison.Ordinal);
         Assert.Contains("Rail.IsInspectorPanelVisible", xaml, StringComparison.Ordinal);
         Assert.Contains("Rail.IsToolsPanelVisible", xaml, StringComparison.Ordinal);
-        Assert.Contains("{Binding Rail.Tools}", xaml, StringComparison.Ordinal);
+        Assert.Contains("{Binding Rail.VisibleTools}", xaml, StringComparison.Ordinal);
         Assert.Contains("RailIconWidth", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("IsInspectorOpen", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("<TabControl", xaml, StringComparison.Ordinal);

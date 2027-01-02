@@ -45,6 +45,33 @@ public sealed record GameInstance
 
     public DateTimeOffset? LastPlayedAt { get; init; }
 
+    /// <summary>累计游玩时长（秒）；导入 Prism/MultiMC 实例时自动继承 <c>totalTimePlayed</c>。</summary>
+    public long TotalPlayTimeSeconds { get; init; }
+
+    /// <summary>累计启动次数。</summary>
+    public int LaunchCount { get; init; }
+
+    /// <summary>自定义实例分组名（例如“重型科技”“原版生电”）；为空表示未分组。</summary>
+    public string? GroupName { get; init; }
+
+    /// <summary>自定义实例图标本地路径（例如 Prism 实例附带的 <c>gtnh_icon.png</c>）。</summary>
+    public string? IconPath { get; init; }
+
+    /// <summary>若该实例来自 Prism / MultiMC 布局（含 GTNH LWJGL3ify），指向包含 <c>mmc-pack.json</c> 与 <c>patches/</c> 的根目录。</summary>
+    public string? PrismInstanceRoot { get; init; }
+
+    /// <summary>启动前自定义 Hook 命令（在启动游戏进程前执行）。</summary>
+    public string? PreLaunchCommand { get; init; }
+
+    /// <summary>游戏退出后自定义 Hook 命令。</summary>
+    public string? PostExitCommand { get; init; }
+
+    /// <summary>自定义游戏窗口标题（用于多开区分）。</summary>
+    public string? CustomWindowTitle { get; init; }
+
+    /// <summary>实例级自定义环境变量（如强制独显或代理覆盖）。</summary>
+    public Dictionary<string, string>? CustomEnvironmentVariables { get; init; }
+
     public string? Notes { get; init; }
 }
 

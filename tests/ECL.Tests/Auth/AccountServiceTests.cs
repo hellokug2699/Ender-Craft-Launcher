@@ -108,4 +108,24 @@ public sealed class AccountServiceTests
         Assert.Single(accounts);
         Assert.Equal("Steve", accounts[0].Name);
     }
+
+    [Fact]
+    public async Task OfflineAccountSupportsOptionalCustomUuidAndRejectsInvalidOrDuplicateUuid()
+    {
+        using var environment = new TestEnvironment();
+        await using var provider = environment.CreateServices();
+        var accounts = provider.GetRequiredService<IAccountService>();
+
+        var invalid = await accounts.AddOfflineAsync("CustomOne", "not-a-uuid");
+        Assert.False(invalid.IsSuccess);
+        Assert.Equal("account.invalid_uuid", invalid.Error?.Code);
+
+        var createdCompact = await accounts.AddOfflineAsync("CustomOne", "0123456789ABCDEF0123456789ABCDEF");
+        Assert.True(createdCompact.IsSuccess, createdCompact.Error?.ToString());
+        Assert.Equal("01234567-89ab-cdef-0123-456789abcdef", createdCompact.Value!.Uuid);
+
+        var duplicateUuid = await accounts.AddOfflineAsync("CustomTwo", "01234567-89ab-cdef-0123-456789abcdef");
+        Assert.False(duplicateUuid.IsSuccess);
+        Assert.Equal("account.duplicate_uuid", duplicateUuid.Error?.Code);
+    }
 }

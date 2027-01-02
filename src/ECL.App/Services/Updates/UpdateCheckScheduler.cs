@@ -68,10 +68,12 @@ public sealed class UpdateCheckScheduler : IUpdateCheckScheduler
     private readonly ILogger<UpdateCheckScheduler> _logger;
     private readonly ILocalizer? _localizer;
     private readonly IAppUpdateService? _appUpdate;
+    private readonly IAdditionsService? _additions;
     private readonly object _gate = new();
     private readonly CancellationTokenSource _loopCancellation = new();
 
     private Task<UpdateCheckReport?>? _inFlight;
+    private bool _inFlightUserInitiated;
     private Task? _loop;
     private UpdateCheckReport? _lastReport;
     private AppUpdateResult? _lastAutoUpdateResult;
@@ -83,7 +85,8 @@ public sealed class UpdateCheckScheduler : IUpdateCheckScheduler
         TimeProvider timeProvider,
         ILogger<UpdateCheckScheduler> logger,
         ILocalizer? localizer = null,
-        IAppUpdateService? appUpdate = null)
+        IAppUpdateService? appUpdate = null,
+        IAdditionsService? additions = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _updates = updates ?? throw new ArgumentNullException(nameof(updates));
@@ -92,6 +95,7 @@ public sealed class UpdateCheckScheduler : IUpdateCheckScheduler
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
         _localizer = localizer;
         _appUpdate = appUpdate;
+        _additions = additions;
     }
 
     public UpdateCheckReport? LastReport
@@ -138,7 +142,8 @@ public sealed class UpdateCheckScheduler : IUpdateCheckScheduler
         TaskCompletionSource<UpdateCheckReport?> completion;
         lock (_gate)
         {
-            if (_inFlight is { } running)
+            if (_inFlight is { } running &&
+                !(userInitiated && !_inFlightUserInitiated && !_settings.Get<bool>(LauncherKeys.CheckUpdates)))
             {
                 // 单飞：并发的第二次调用复用同一个网络请求，不产生第二份流量与第二组通知。
                 return running;
@@ -147,6 +152,7 @@ public sealed class UpdateCheckScheduler : IUpdateCheckScheduler
             completion = new TaskCompletionSource<UpdateCheckReport?>(
                 TaskCreationOptions.RunContinuationsAsynchronously);
             _inFlight = completion.Task;
+            _inFlightUserInitiated = userInitiated;
         }
 
         // 槽位已经登记，再来一次调用一定会复用；检查本身在锁外执行。
@@ -295,6 +301,16 @@ public sealed class UpdateCheckScheduler : IUpdateCheckScheduler
                         NavigationDestination: NotificationDestinations.About));
                     return report;
                 }
+
+                Publish(new AppNotification(
+                    $"update.auto.failed:{channel}:{applied.ErrorCode}",
+                    AppNotificationCategory.TaskFailed,
+                    AppNotificationSeverity.Error,
+                    Text("notification.update.failed.title"),
+                    applied.Message ?? Text("notification.update.failed.message", applied.ErrorCode ?? string.Empty),
+                    _timeProvider.GetUtcNow(),
+                    NavigationDestination: NotificationDestinations.About));
+                return report;
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -303,11 +319,74 @@ public sealed class UpdateCheckScheduler : IUpdateCheckScheduler
             catch (Exception exception)
             {
                 _logger.LogWarning(exception, "后台自动更新失败：{Channel}", channel);
+                Publish(new AppNotification(
+                    $"update.auto.failed:{channel}:{exception.GetType().Name}",
+                    AppNotificationCategory.TaskFailed,
+                    AppNotificationSeverity.Error,
+                    Text("notification.update.failed.title"),
+                    Text("notification.update.failed.message", exception.Message),
+                    _timeProvider.GetUtcNow(),
+                    NavigationDestination: NotificationDestinations.About));
+                return report;
             }
+        }
+
+        if (!userInitiated && _additions is not null && _settings.Get<bool>(LauncherKeys.CheckUpdates))
+        {
+            await CheckAdditionsUpdatesQuietlyAsync(cancellationToken).ConfigureAwait(false);
         }
 
         NotifyFor(report, channel);
         return report;
+    }
+
+    private async Task CheckAdditionsUpdatesQuietlyAsync(CancellationToken cancellationToken)
+    {
+        if (_additions is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var state = _additions.LoadState();
+            if (state.IsCorrupt || state.Document.Additions.Count == 0)
+            {
+                return;
+            }
+
+            var catalog = await _additions.GetCatalogAsync(refresh: true, cancellationToken).ConfigureAwait(false);
+            if (!catalog.IsSuccess || catalog.Value!.FromCache)
+            {
+                return;
+            }
+
+            var availableById = catalog.Value.Catalog.Additions
+                .Where(entry => !entry.Withdrawn)
+                .ToDictionary(entry => entry.Id);
+            var updatableCount = state.Document.Additions.Count(installed =>
+                availableById.TryGetValue(installed.Id, out var entry) &&
+                entry.Version.CompareTo(installed.Version) > 0);
+            if (updatableCount > 0)
+            {
+                Publish(new AppNotification(
+                    $"additions.update.available:{updatableCount}",
+                    AppNotificationCategory.BackgroundTask,
+                    AppNotificationSeverity.Info,
+                    Text("notification.additions.updateAvailable.title"),
+                    Text("notification.additions.updateAvailable.message", updatableCount),
+                    _timeProvider.GetUtcNow(),
+                    NavigationDestination: NotificationDestinations.Settings));
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            _logger.LogDebug(exception, "后台扩展更新检查跳过。");
+        }
     }
 
     private bool IsDue(bool userInitiated, string channel)

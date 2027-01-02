@@ -99,6 +99,12 @@ public sealed class StorageInventoryService(
             roots.Add(new ScanRoot(paths.Root, ClassifyEclRoot, []));
         }
 
+        if (Directory.Exists(paths.AdditionsDirectory) &&
+            !IsSubPathOrSame(paths.Root, paths.AdditionsDirectory))
+        {
+            roots.Add(new ScanRoot(paths.AdditionsDirectory, ClassifyAdditionsRoot, []));
+        }
+
         // F-07：生命周期材料（隔离区/退休区/迁移 staging/事务材料/已分离数据）单独列出，
         // 只报告占用，不接受普通清理；删除必须走删除计划或生命周期恢复入口。
         var lifecycleTargets = BuildLifecycleTargets(allInstances);
@@ -1021,6 +1027,45 @@ public sealed class StorageInventoryService(
         }
 
         return null;
+    }
+
+    private static ClassifiedPath ClassifyAdditionsRoot(string fullPath, string additionsRoot)
+    {
+        var relative = Path.GetRelativePath(additionsRoot, fullPath).Replace('\\', '/');
+        var lower = relative.ToLowerInvariant();
+        var segments = lower.Split('/');
+        var owner = segments.Length > 0 ? segments[0] : null;
+        string? category = lower switch
+        {
+            _ when lower.Contains("/cache/", StringComparison.Ordinal) ||
+                   lower.StartsWith("cache/", StringComparison.Ordinal) => "additions.cache",
+            _ when lower.Contains("/tmp/", StringComparison.Ordinal) ||
+                   lower.Contains("/temp/", StringComparison.Ordinal) ||
+                   lower.StartsWith("tmp/", StringComparison.Ordinal) ||
+                   lower.StartsWith("temp/", StringComparison.Ordinal) => "additions.temp",
+            _ => null,
+        };
+        return new ClassifiedPath(
+            category,
+            StorageGroup.Additions,
+            additionsRoot,
+            owner,
+            null,
+            null);
+    }
+
+    private static bool IsSubPathOrSame(string root, string candidate)
+    {
+        var normalizedRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        var normalizedCandidate = Path.TrimEndingDirectorySeparator(Path.GetFullPath(candidate));
+        if (string.Equals(normalizedRoot, normalizedCandidate, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return normalizedCandidate.StartsWith(
+            normalizedRoot + Path.DirectorySeparatorChar,
+            StringComparison.OrdinalIgnoreCase);
     }
 
     private static ClassifiedPath? ClassifyEclRoot(string fullPath, string root)

@@ -16,9 +16,13 @@ public sealed record CoreAudioPlaybackSnapshot(
     double Volume,
     long PositionMs,
     long DurationMs,
-    bool HasTrack);
+    bool HasTrack,
+    bool CanPrevious = false,
+    bool CanNext = false,
+    int QueueCount = 0,
+    int QueueIndex = -1);
 
-/// <summary>Core 托管音频服务：可在扩展 UI 不可见时直接响应快速暂停与停止。</summary>
+/// <summary>Core 托管音频服务：可在扩展 UI 不可见时直接响应播放/暂停/停止/拖动进度/切歌。</summary>
 public interface ICoreAudioPlaybackService : IAdditionAudioPlaybackGateway
 {
     event EventHandler<CoreAudioPlaybackSnapshot>? StateChanged;
@@ -33,6 +37,15 @@ public interface ICoreAudioPlaybackService : IAdditionAudioPlaybackGateway
 
     Task<Result<CoreAudioPlaybackSnapshot>> SetVolumeAsync(double volume, CancellationToken cancellationToken = default) =>
         Task.FromResult(Result<CoreAudioPlaybackSnapshot>.Ok(GetSnapshot()));
+
+    Task<Result<CoreAudioPlaybackSnapshot>> SeekAsync(long positionMs, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result<CoreAudioPlaybackSnapshot>.Ok(GetSnapshot()));
+
+    Task<Result<CoreAudioPlaybackSnapshot>> NextTrackAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result<CoreAudioPlaybackSnapshot>.Ok(GetSnapshot()));
+
+    Task<Result<CoreAudioPlaybackSnapshot>> PreviousTrackAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result<CoreAudioPlaybackSnapshot>.Ok(GetSnapshot()));
 }
 
 /// <summary>
@@ -42,9 +55,11 @@ public interface ICoreAudioPlaybackService : IAdditionAudioPlaybackGateway
 /// </summary>
 public sealed class HostManagedAudioPlaybackGateway : ICoreAudioPlaybackService, IDisposable
 {
+    private const int MaxQueueSize = 100;
     private readonly Dispatcher _dispatcher;
     private readonly HostManagedAudioBridgeGateway? _bridge;
     private readonly object _gate = new();
+    private readonly List<(string Path, string Title)> _queue = [];
     private MediaPlayer? _player;
     private DispatcherTimer? _positionTimer;
     private string _state = "stopped";
@@ -53,6 +68,7 @@ public sealed class HostManagedAudioPlaybackGateway : ICoreAudioPlaybackService,
     private double _volume = 0.8;
     private long _positionMs;
     private long _durationMs;
+    private int _queueIndex = -1;
 
     public HostManagedAudioPlaybackGateway(
         Dispatcher dispatcher,
@@ -69,13 +85,19 @@ public sealed class HostManagedAudioPlaybackGateway : ICoreAudioPlaybackService,
     {
         lock (_gate)
         {
+            var canPrev = _queueIndex > 0 && _queue.Count > 1;
+            var canNext = _queueIndex >= 0 && _queueIndex + 1 < _queue.Count;
             return new CoreAudioPlaybackSnapshot(
                 _state,
                 _trackTitle,
                 _volume,
                 _positionMs,
                 _durationMs,
-                !string.IsNullOrWhiteSpace(_trackPath));
+                !string.IsNullOrWhiteSpace(_trackPath),
+                canPrev,
+                canNext,
+                _queue.Count,
+                _queueIndex);
         }
     }
 
@@ -101,6 +123,43 @@ public sealed class HostManagedAudioPlaybackGateway : ICoreAudioPlaybackService,
     {
         var result = await ExecuteInternalAsync("volume", null, volume, null, null, cancellationToken).ConfigureAwait(false);
         return result.IsSuccess ? Result<CoreAudioPlaybackSnapshot>.Ok(GetSnapshot()) : Result<CoreAudioPlaybackSnapshot>.Fail(result.Error!);
+    }
+
+    public async Task<Result<CoreAudioPlaybackSnapshot>> SeekAsync(long positionMs, CancellationToken cancellationToken = default)
+    {
+        var result = await ExecuteInternalAsync("seek", null, null, Math.Max(0, positionMs), null, cancellationToken).ConfigureAwait(false);
+        return result.IsSuccess ? Result<CoreAudioPlaybackSnapshot>.Ok(GetSnapshot()) : Result<CoreAudioPlaybackSnapshot>.Fail(result.Error!);
+    }
+
+    public Task<Result<CoreAudioPlaybackSnapshot>> NextTrackAsync(CancellationToken cancellationToken = default) =>
+        SwitchQueueTrackAsync(+1, cancellationToken);
+
+    public Task<Result<CoreAudioPlaybackSnapshot>> PreviousTrackAsync(CancellationToken cancellationToken = default) =>
+        SwitchQueueTrackAsync(-1, cancellationToken);
+
+    private async Task<Result<CoreAudioPlaybackSnapshot>> SwitchQueueTrackAsync(int delta, CancellationToken cancellationToken)
+    {
+        (string Path, string Title)? target = null;
+        lock (_gate)
+        {
+            var nextIndex = _queueIndex + delta;
+            if (nextIndex >= 0 && nextIndex < _queue.Count)
+            {
+                _queueIndex = nextIndex;
+                target = _queue[nextIndex];
+            }
+        }
+
+        if (target is null)
+        {
+            return Result<CoreAudioPlaybackSnapshot>.Fail("audio.queue_boundary", "没有可切换的上一首或下一首曲目。");
+        }
+
+        var result = await ExecuteInternalAsync("play", target.Value.Path, null, null, target.Value.Title, cancellationToken)
+            .ConfigureAwait(false);
+        return result.IsSuccess
+            ? Result<CoreAudioPlaybackSnapshot>.Ok(GetSnapshot())
+            : Result<CoreAudioPlaybackSnapshot>.Fail(result.Error!);
     }
 
     public Task<Result<string>> ExecuteAsync(
@@ -141,15 +200,35 @@ public sealed class HostManagedAudioPlaybackGateway : ICoreAudioPlaybackService,
                 }, cancellationToken).ConfigureAwait(false);
 
                 var duration = TryProbeWavDurationMs(resolvedAbsoluteAudioPath);
+                var normalizedPath = Path.GetFullPath(resolvedAbsoluteAudioPath);
+                var resolvedTitle = string.IsNullOrWhiteSpace(trackTitle)
+                    ? Path.GetFileName(resolvedAbsoluteAudioPath)
+                    : trackTitle.Trim();
                 lock (_gate)
                 {
-                    _trackPath = Path.GetFullPath(resolvedAbsoluteAudioPath);
-                    _trackTitle = string.IsNullOrWhiteSpace(trackTitle)
-                        ? Path.GetFileName(resolvedAbsoluteAudioPath)
-                        : trackTitle.Trim();
+                    _trackPath = normalizedPath;
+                    _trackTitle = resolvedTitle;
                     _durationMs = duration;
                     _positionMs = 0;
                     _state = "paused";
+
+                    var existingIndex = _queue.FindIndex(item =>
+                        string.Equals(item.Path, normalizedPath, StringComparison.OrdinalIgnoreCase));
+                    if (existingIndex >= 0)
+                    {
+                        _queueIndex = existingIndex;
+                        _queue[existingIndex] = (normalizedPath, resolvedTitle);
+                    }
+                    else
+                    {
+                        if (_queue.Count >= MaxQueueSize)
+                        {
+                            _queue.RemoveAt(0);
+                        }
+
+                        _queue.Add((normalizedPath, resolvedTitle));
+                        _queueIndex = _queue.Count - 1;
+                    }
                 }
 
                 NotifyAndSyncBridgeAsync(1.0);
@@ -289,10 +368,21 @@ public sealed class HostManagedAudioPlaybackGateway : ICoreAudioPlaybackService,
         _player.MediaEnded += (_, _) =>
         {
             StopPositionTimer();
+            var hasNext = false;
             lock (_gate)
             {
-                _state = "stopped";
-                _positionMs = 0;
+                hasNext = _queueIndex >= 0 && _queueIndex + 1 < _queue.Count;
+                if (!hasNext)
+                {
+                    _state = "stopped";
+                    _positionMs = 0;
+                }
+            }
+
+            if (hasNext)
+            {
+                _ = NextTrackAsync();
+                return;
             }
 
             NotifyAndSyncBridgeAsync(1.0);

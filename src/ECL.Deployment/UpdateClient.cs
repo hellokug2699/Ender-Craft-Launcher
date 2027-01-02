@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -7,11 +8,19 @@ using Ecl.Core;
 
 namespace Ecl.Deployment;
 
+public sealed record UpdateDownloadProgress(
+    long BytesDownloaded,
+    long TotalBytes,
+    double? Percentage,
+    double BytesPerSecond);
+
 public sealed record UpdateCheckResult(
     UpdateManifest Manifest,
     Uri ManifestUri,
     Uri SignatureUri,
-    Uri PackageUri);
+    Uri PackageUri,
+    byte[]? ManifestBytes = null,
+    byte[]? SignatureBytes = null);
 
 public static class UpdateFeed
 {
@@ -120,14 +129,17 @@ public sealed class UpdateClient(HttpClient http, UpdateSignatureVerifier verifi
             parsed.Value!,
             manifestUri,
             signatureUri,
-            UpdateFeed.GetPackageUri(manifestUri, parsed.Value!.Package)));
+            UpdateFeed.GetPackageUri(manifestUri, parsed.Value!.Package),
+            manifestBytes.Value!,
+            signature.Value!));
     }
 
     public async Task<Result> DownloadPackageAsync(
         UpdateManifest manifest,
         Uri packageUri,
         string destination,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IProgress<UpdateDownloadProgress>? progress = null)
     {
         if (packageUri.Scheme != Uri.UriSchemeHttps ||
             (manifest.Package.IsAbsoluteUrl &&
@@ -147,36 +159,109 @@ public sealed class UpdateClient(HttpClient http, UpdateSignatureVerifier verifi
         var temporary = destination + ".part";
         try
         {
-            using var response = await SendPackageRequestAsync(packageUri, cancellationToken)
-                .ConfigureAwait(false);
-            if (!response.IsSuccessStatusCode)
-            {
-                return Result.Fail(
-                    "update.package_download_failed",
-                    "下载更新包失败。",
-                    $"HTTP {(int)response.StatusCode} {response.ReasonPhrase}");
-            }
+            const int maxResumeAttempts = 3;
+            long downloaded = 0;
+            var stopwatch = Stopwatch.StartNew();
+            var lastReportMs = -200L;
 
-            if (response.Content.Headers.ContentLength is { } contentLength &&
-                contentLength != manifest.Package.Size)
+            for (var attempt = 0; attempt < maxResumeAttempts; attempt++)
             {
-                return Result.Fail(
-                    "update.package_size_mismatch",
-                    "更新包大小与清单不符。",
-                    $"期望 {manifest.Package.Size}，实际 {contentLength}。");
-            }
+                try
+                {
+                    var rangeFrom = downloaded > 0 ? downloaded : (long?)null;
+                    using var response = await SendPackageRequestAsync(packageUri, rangeFrom, cancellationToken)
+                        .ConfigureAwait(false);
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        if (attempt + 1 < maxResumeAttempts && (int)response.StatusCode >= 500)
+                        {
+                            await Task.Delay(TimeSpan.FromMilliseconds(300 * (attempt + 1)), cancellationToken)
+                                .ConfigureAwait(false);
+                            continue;
+                        }
 
-            await using (var source = await response.Content.ReadAsStreamAsync(cancellationToken)
-                             .ConfigureAwait(false))
-            await using (var output = new FileStream(
-                             temporary,
-                             FileMode.Create,
-                             FileAccess.Write,
-                             FileShare.None,
-                             bufferSize: 1024 * 128,
-                             FileOptions.Asynchronous | FileOptions.SequentialScan))
-            {
-                await source.CopyToAsync(output, 1024 * 128, cancellationToken).ConfigureAwait(false);
+                        return Result.Fail(
+                            "update.package_download_failed",
+                            "下载更新包失败。",
+                            $"HTTP {(int)response.StatusCode} {response.ReasonPhrase}");
+                    }
+
+                    var isPartial = rangeFrom is not null && response.StatusCode == HttpStatusCode.PartialContent;
+                    if (!isPartial)
+                    {
+                        downloaded = 0;
+                        if (response.Content.Headers.ContentLength is { } contentLength &&
+                            contentLength != manifest.Package.Size)
+                        {
+                            return Result.Fail(
+                                "update.package_size_mismatch",
+                                "更新包大小与清单不符。",
+                                $"期望 {manifest.Package.Size}，实际 {contentLength}。");
+                        }
+                    }
+
+                    var totalBytes = manifest.Package.Size > 0
+                        ? manifest.Package.Size
+                        : (downloaded + (response.Content.Headers.ContentLength ?? 0));
+
+                    var fileMode = isPartial ? FileMode.Append : FileMode.Create;
+                    await using (var source = await response.Content.ReadAsStreamAsync(cancellationToken)
+                                     .ConfigureAwait(false))
+                    await using (var output = new FileStream(
+                                     temporary,
+                                     fileMode,
+                                     FileAccess.Write,
+                                     FileShare.None,
+                                     bufferSize: 1024 * 128,
+                                     FileOptions.Asynchronous | FileOptions.SequentialScan))
+                    {
+                        var buffer = new byte[1024 * 128];
+                        if (!isPartial)
+                        {
+                            progress?.Report(new UpdateDownloadProgress(0, totalBytes, totalBytes > 0 ? 0 : null, 0));
+                        }
+
+                        int read;
+                        while ((read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+                        {
+                            await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                            downloaded += read;
+
+                            if (progress is not null)
+                            {
+                                var elapsedMs = stopwatch.ElapsedMilliseconds;
+                                if (elapsedMs - lastReportMs >= 150)
+                                {
+                                    lastReportMs = elapsedMs;
+                                    var speed = elapsedMs > 0 ? downloaded * 1000.0 / elapsedMs : 0;
+                                    double? pct = totalBytes > 0 ? Math.Clamp(downloaded * 100.0 / totalBytes, 0, 100) : null;
+                                    progress.Report(new UpdateDownloadProgress(downloaded, totalBytes, pct, speed));
+                                }
+                            }
+                        }
+                    }
+
+                    if (progress is not null)
+                    {
+                        var totalElapsed = Math.Max(1L, stopwatch.ElapsedMilliseconds);
+                        var avgSpeed = downloaded * 1000.0 / totalElapsed;
+                        progress.Report(new UpdateDownloadProgress(
+                            downloaded,
+                            totalBytes > 0 ? totalBytes : downloaded,
+                            100,
+                            avgSpeed));
+                    }
+
+                    break;
+                }
+                catch (Exception exception) when (
+                    attempt + 1 < maxResumeAttempts &&
+                    exception is HttpRequestException or IOException &&
+                    !cancellationToken.IsCancellationRequested)
+                {
+                    await Task.Delay(TimeSpan.FromMilliseconds(300 * (attempt + 1)), cancellationToken)
+                        .ConfigureAwait(false);
+                }
             }
 
             var verification = await UpdatePackageVerifier
@@ -235,12 +320,18 @@ public sealed class UpdateClient(HttpClient http, UpdateSignatureVerifier verifi
 
     private async Task<HttpResponseMessage> SendPackageRequestAsync(
         Uri packageUri,
+        long? rangeFrom,
         CancellationToken cancellationToken)
     {
         var current = packageUri;
         for (var redirectCount = 0; redirectCount <= 5; redirectCount++)
         {
             using var request = CreateRequest(current);
+            if (rangeFrom is > 0)
+            {
+                request.Headers.Range = new RangeHeaderValue(rangeFrom.Value, null);
+            }
+
             var response = await http.SendAsync(
                     request,
                     HttpCompletionOption.ResponseHeadersRead,
@@ -298,43 +389,66 @@ public sealed class UpdateClient(HttpClient http, UpdateSignatureVerifier verifi
         int maxBytes,
         CancellationToken cancellationToken)
     {
-        using var request = CreateRequest(uri);
-        request.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true, NoStore = true };
-        using var response = await http
-            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
-            .ConfigureAwait(false);
-        if ((int)response.StatusCode is >= 300 and < 400 ||
-            response.RequestMessage?.RequestUri is { } finalUri && finalUri != uri)
+        int[] retryDelaysMs = [300, 900];
+        for (var attempt = 0; attempt <= retryDelaysMs.Length; attempt++)
         {
-            return Result<byte[]>.Fail("update.feed_redirect_rejected", "更新源发生未授权重定向，已拒绝。");
-        }
-        if (!response.IsSuccessStatusCode)
-        {
-            return Result<byte[]>.Fail(
-                response.StatusCode == HttpStatusCode.NotFound ? "update.feed_not_found" : "update.feed_failed",
-                response.StatusCode == HttpStatusCode.NotFound ? "更新源没有该通道的清单。" : "读取更新清单失败。",
-                $"HTTP {(int)response.StatusCode} {response.ReasonPhrase}");
-        }
-
-        if (response.Content.Headers.ContentLength is { } length && length > maxBytes)
-        {
-            return Result<byte[]>.Fail("update.feed_too_large", "更新清单超过大小限制。");
-        }
-
-        await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
-        using var buffer = new MemoryStream();
-        var chunk = new byte[16 * 1024];
-        int read;
-        while ((read = await stream.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) > 0)
-        {
-            if (buffer.Length + read > maxBytes)
+            try
             {
-                return Result<byte[]>.Fail("update.feed_too_large", "更新清单超过大小限制。");
-            }
+                using var request = CreateRequest(uri);
+                request.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true, NoStore = true };
+                using var response = await http
+                    .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                    .ConfigureAwait(false);
+                if ((int)response.StatusCode is >= 300 and < 400 ||
+                    response.RequestMessage?.RequestUri is { } finalUri && finalUri != uri)
+                {
+                    return Result<byte[]>.Fail("update.feed_redirect_rejected", "更新源发生未授权重定向，已拒绝。");
+                }
 
-            buffer.Write(chunk, 0, read);
+                if ((int)response.StatusCode >= 500 && attempt < retryDelaysMs.Length)
+                {
+                    await Task.Delay(retryDelaysMs[attempt], cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    return Result<byte[]>.Fail(
+                        response.StatusCode == HttpStatusCode.NotFound ? "update.feed_not_found" : "update.feed_failed",
+                        response.StatusCode == HttpStatusCode.NotFound ? "更新源没有该通道的清单。" : "读取更新清单失败。",
+                        $"HTTP {(int)response.StatusCode} {response.ReasonPhrase}");
+                }
+
+                if (response.Content.Headers.ContentLength is { } length && length > maxBytes)
+                {
+                    return Result<byte[]>.Fail("update.feed_too_large", "更新清单超过大小限制。");
+                }
+
+                await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+                using var buffer = new MemoryStream();
+                var chunk = new byte[16 * 1024];
+                int read;
+                while ((read = await stream.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) > 0)
+                {
+                    if (buffer.Length + read > maxBytes)
+                    {
+                        return Result<byte[]>.Fail("update.feed_too_large", "更新清单超过大小限制。");
+                    }
+
+                    buffer.Write(chunk, 0, read);
+                }
+
+                return Result<byte[]>.Ok(buffer.ToArray());
+            }
+            catch (Exception exception) when (
+                attempt < retryDelaysMs.Length &&
+                exception is HttpRequestException or IOException &&
+                !cancellationToken.IsCancellationRequested)
+            {
+                await Task.Delay(retryDelaysMs[attempt], cancellationToken).ConfigureAwait(false);
+            }
         }
 
-        return Result<byte[]>.Ok(buffer.ToArray());
+        return Result<byte[]>.Fail("update.feed_failed", "读取更新清单失败。");
     }
 }

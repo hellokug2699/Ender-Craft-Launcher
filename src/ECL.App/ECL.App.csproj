@@ -76,8 +76,16 @@
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>
-    <!-- ADR 0032：Additions 官方目录公钥用于验证目录签名；本地 build 输出也必须随带，避免扩展管理误报缺少公钥。 -->
+    <!-- ADR 0032：Additions 官方目录公钥与已签名目录镜像随客户端部署，支持在线校验与断网离线发现全部 25 个官方扩展。 -->
     <Content Include="..\..\build\additions-trust.json" Link="additions-trust.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="..\..\additions\catalog.json" Link="additions-catalog\catalog.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+      <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
+    </Content>
+    <Content Include="..\..\additions\catalog.json.sig" Link="additions-catalog\catalog.json.sig">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
       <CopyToPublishDirectory>PreserveNewest</CopyToPublishDirectory>
     </Content>

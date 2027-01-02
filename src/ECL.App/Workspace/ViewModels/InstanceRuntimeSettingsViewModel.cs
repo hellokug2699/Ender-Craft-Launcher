@@ -39,6 +39,9 @@ public sealed partial class InstanceRuntimeSettingsViewModel : ObservableObject,
     private readonly IDownloadController _downloads;
     private readonly IDialogService _dialogs;
     private readonly ILocalizer _localizer;
+    private readonly IInstanceService? _instanceService;
+    private readonly Ecl.Core.IAppPaths? _paths;
+    private readonly IMemoryPressureMonitor? _memoryPressure;
     private GameInstance _instance;
     private bool _suppressJavaSelection;
     private bool _isDownloadingJava;
@@ -53,7 +56,10 @@ public sealed partial class InstanceRuntimeSettingsViewModel : ObservableObject,
         IVersionResolver versionResolver,
         IDownloadController downloads,
         IDialogService dialogs,
-        ILocalizer localizer)
+        ILocalizer localizer,
+        IInstanceService? instanceService = null,
+        Ecl.Core.IAppPaths? paths = null,
+        IMemoryPressureMonitor? memoryPressure = null)
     {
         ArgumentNullException.ThrowIfNull(instance);
         _instance = instance;
@@ -66,6 +72,9 @@ public sealed partial class InstanceRuntimeSettingsViewModel : ObservableObject,
         _downloads = downloads;
         _dialogs = dialogs;
         _localizer = localizer;
+        _instanceService = instanceService;
+        _paths = paths;
+        _memoryPressure = memoryPressure;
 
         PresetOptions =
         [
@@ -80,6 +89,7 @@ public sealed partial class InstanceRuntimeSettingsViewModel : ObservableObject,
         _selectedJavaOption = JavaOptions[0];
 
         LoadSavedValues();
+        LoadHookValuesFromInstance(_instance);
         _javaTile = JavaTilePresentation.Unknown(_localizer);
     }
 
@@ -108,6 +118,15 @@ public sealed partial class InstanceRuntimeSettingsViewModel : ObservableObject,
 
     [ObservableProperty]
     private string _jvmArguments = string.Empty;
+
+    [ObservableProperty]
+    private string _preLaunchCommand = string.Empty;
+
+    [ObservableProperty]
+    private string _postExitCommand = string.Empty;
+
+    [ObservableProperty]
+    private string _environmentVariablesText = string.Empty;
 
     [ObservableProperty]
     private string _memoryMbText = string.Empty;
@@ -173,6 +192,7 @@ public sealed partial class InstanceRuntimeSettingsViewModel : ObservableObject,
         }
 
         _instance = instance;
+        LoadHookValuesFromInstance(instance);
         OnPropertyChanged(nameof(InstanceId));
         _ = UpdateJavaStatusAsync();
     }
@@ -267,10 +287,136 @@ public sealed partial class InstanceRuntimeSettingsViewModel : ObservableObject,
         }
 
         RefreshGlobalMemoryText();
+        if (_instanceService is not null)
+        {
+            var envVars = ParseEnvironmentVariables(EnvironmentVariablesText);
+            _ = PersistLaunchHooksAsync(PreLaunchCommand, PostExitCommand, envVars);
+        }
+
         StatusMessage = UseGlobalMemory
             ? _localizer.Get("instances.memory.savedGlobal")
             : _localizer.Get("instances.memory.saved");
     }
+
+    [RelayCommand]
+    private void ApplySmartMemoryRecommendation()
+    {
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        var modCount = CountInstanceMods();
+        var availableBytes = _memoryPressure?.ReadSample()?.AvailablePhysicalBytes
+                             ?? GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
+        var availableMb = Math.Max(0L, availableBytes / (1024L * 1024L));
+        var recommendation = MemoryAllocationPolicy.RecommendForModCount(modCount, availableMb);
+
+        UseGlobalMemory = false;
+        MemoryMbText = recommendation.RecommendedMb.ToString(CultureInfo.InvariantCulture);
+        StatusMessage = $"{recommendation.Reason}（点击「保存设置」生效）";
+    }
+
+    private int CountInstanceMods()
+    {
+        try
+        {
+            var gameDir = _paths is not null
+                ? InstancePaths.GetGameDirectory(_paths, _instance)
+                : _instance.GameDirectory;
+            if (string.IsNullOrWhiteSpace(gameDir))
+            {
+                return 0;
+            }
+
+            var modsDir = Path.Combine(gameDir, "mods");
+            return Directory.Exists(modsDir)
+                ? Directory.EnumerateFiles(modsDir, "*.jar", SearchOption.TopDirectoryOnly).Count()
+                : 0;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return 0;
+        }
+    }
+
+    private void LoadHookValuesFromInstance(GameInstance instance)
+    {
+        PreLaunchCommand = instance.PreLaunchCommand ?? string.Empty;
+        PostExitCommand = instance.PostExitCommand ?? string.Empty;
+        EnvironmentVariablesText = FormatEnvironmentVariables(instance.CustomEnvironmentVariables);
+    }
+
+    private async Task PersistLaunchHooksAsync(
+        string? preLaunch,
+        string? postExit,
+        IReadOnlyDictionary<string, string>? envVars)
+    {
+        if (_instanceService is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var saved = await _instanceService
+                .UpdateLaunchHooksAsync(InstanceId, preLaunch, postExit, envVars)
+                .ConfigureAwait(true);
+            if (saved.IsSuccess && !IsDisposed)
+            {
+                _instance = saved.Value!;
+            }
+            else if (!saved.IsSuccess && !IsDisposed)
+            {
+                StatusMessage = $"启动钩子保存失败：{saved.Error?.Message}";
+            }
+        }
+        catch (Exception exception)
+        {
+            if (!IsDisposed)
+            {
+                StatusMessage = $"启动钩子保存失败：{exception.Message}";
+            }
+        }
+    }
+
+    public static Dictionary<string, string>? ParseEnvironmentVariables(string? rawText)
+    {
+        if (string.IsNullOrWhiteSpace(rawText))
+        {
+            return null;
+        }
+
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var line in rawText.Split(["\r\n", "\n"], StringSplitOptions.RemoveEmptyEntries))
+        {
+            var trimmed = line.Trim();
+            if (trimmed.Length == 0 || trimmed.StartsWith('#'))
+            {
+                continue;
+            }
+
+            var eq = trimmed.IndexOf('=');
+            if (eq <= 0)
+            {
+                continue;
+            }
+
+            var key = trimmed[..eq].Trim();
+            var value = trimmed[(eq + 1)..];
+            if (key.Length > 0)
+            {
+                result[key] = value;
+            }
+        }
+
+        return result.Count == 0 ? null : result;
+    }
+
+    public static string FormatEnvironmentVariables(IReadOnlyDictionary<string, string>? variables) =>
+        variables is { Count: > 0 }
+            ? string.Join(Environment.NewLine, variables.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => $"{p.Key}={p.Value}"))
+            : string.Empty;
 
     /// <summary>
     /// 清除本实例专属 JVM 参数与预设，恢复「遵循全局设置」（§4.2「还原」）。

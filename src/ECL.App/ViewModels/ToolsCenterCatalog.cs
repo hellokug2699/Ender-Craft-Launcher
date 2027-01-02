@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+using CommunityToolkit.Mvvm.ComponentModel;
 using Ecl.Core.Localization;
 
 namespace Ecl.App.ViewModels;
@@ -14,7 +15,7 @@ namespace Ecl.App.ViewModels;
 /// 入口清单元数据与布局：工具内容仍在工具中心内以“打开 / 返回”方式呈现，不新造工作区身份。
 /// 规格完成后把内容迁移到独立工具工作区时，条目契约保持不变。
 /// </remarks>
-public sealed class ToolsCenterTool
+public sealed partial class ToolsCenterTool : ObservableObject
 {
     private readonly Func<Task>? _activateAsync;
 
@@ -25,7 +26,9 @@ public sealed class ToolsCenterTool
         string statusText,
         string? note,
         object content,
-        Func<Task>? activateAsync = null)
+        Func<Task>? activateAsync = null,
+        string? additionId = null,
+        bool isInternalDependency = false)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(key);
         ArgumentNullException.ThrowIfNull(content);
@@ -34,9 +37,12 @@ public sealed class ToolsCenterTool
         Title = title;
         Description = description;
         StatusText = statusText;
+        _runtimeStatusBadge = string.IsNullOrWhiteSpace(additionId) ? "内置" : statusText;
         Note = note;
         Content = content;
         _activateAsync = activateAsync;
+        AdditionId = string.IsNullOrWhiteSpace(additionId) ? null : additionId;
+        IsInternalDependency = isInternalDependency;
     }
 
     public string Key { get; }
@@ -45,14 +51,80 @@ public sealed class ToolsCenterTool
 
     public string Description { get; }
 
+    /// <summary>工具卡片与侧边栏使用的轻量图标字形。</summary>
+    public string IconGlyph => Key switch
+    {
+        "engine-tools" => "⚙",
+        "diagnostics" or "diagnostic-engine-addition" => "🩺",
+        "diagnostic-knowledge-base" => "📚",
+        "vanilla-toolkit" or "vanilla-toolkit-data" => "⛏",
+        "performance-monitor-addition" => "📈",
+        "performance-profiler-addition" => "🔥",
+        "network-diagnostics-addition" => "🌐",
+        "nbt-explorer-addition" => "🧩",
+        "github-project-center" => "🐙",
+        "world-region-selector" => "🗺",
+        "schematic-preview" => "📐",
+        "resource-pack-studio" => "🎨",
+        "appearance-enhance" => "👤",
+        "map-art-studio" => "🖼",
+        "music-player" => "♫",
+        "media-engine" => "🎬",
+        "player-workspace" => "📋",
+        "world-generation-analysis" => "🧭",
+        "ai-agent-runtime" => "🤖",
+        "ecl-ai" => "✦",
+        "ecl-multiplayer" => "🔗",
+        "shader-studio" => "✨",
+        "publisher-trust-database" => "🛡",
+        "ecl-browser" => "🧭",
+        "recipe-explorer" => "⚒",
+        _ => "◆",
+    };
+
     /// <summary>当前真实可用状态；只陈述已核实的能力，不表示“已实现”之外的承诺。</summary>
     public string StatusText { get; }
+
+    /// <summary>若由可选扩展提供，记录其规范扩展 ID；内置工具为 <c>null</c>。</summary>
+    public string? AdditionId { get; }
+
+    /// <summary>是否为仅服务于其他扩展的底层依赖包（默认不在工具中心与 Rail 货架突出展示）。</summary>
+    public bool IsInternalDependency { get; }
+
+    [ObservableProperty]
+    private string _runtimeStatusBadge;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PrimaryActionLabel))]
+    [NotifyPropertyChangedFor(nameof(NeedsInstallOrEnable))]
+    private bool _isAdditionInstalled;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PrimaryActionLabel))]
+    [NotifyPropertyChangedFor(nameof(NeedsInstallOrEnable))]
+    private bool _isAdditionEnabled;
+
+    public bool NeedsInstallOrEnable =>
+        !string.IsNullOrWhiteSpace(AdditionId) && (!IsAdditionInstalled || !IsAdditionEnabled);
+
+    public string PrimaryActionLabel =>
+        string.IsNullOrWhiteSpace(AdditionId)
+            ? "打开"
+            : IsAdditionInstalled
+                ? (IsAdditionEnabled ? "打开" : "去启用")
+                : "安装";
 
     /// <summary>限制、承载位置或后续迁移说明；没有时保持 null，页面不显示空行。</summary>
     public string? Note { get; }
 
     /// <summary>工具界面的数据上下文；由工具 Entry 自己持有生命周期与订阅。</summary>
     public object Content { get; }
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(FavoriteButtonText))]
+    private bool _isFavorite;
+
+    public string FavoriteButtonText => IsFavorite ? "★ 已收藏" : "☆ 收藏";
 
     public Task ActivateAsync() => _activateAsync?.Invoke() ?? Task.CompletedTask;
 }
@@ -126,7 +198,17 @@ public sealed class NativeToolsCenterCatalog(
             localizer.Get("tools.entry.status.addition"),
             localizer.Get("tools.entry.toolkit.note"),
             toolkit,
-            toolkit.ActivateAsync),
+            toolkit.ActivateAsync,
+            additionId: "ecl.vanilla-toolkit-data"),
+        new ToolsCenterTool(
+            "vanilla-toolkit",
+            "原版规则计算器",
+            "提供坐标/区块换算、经验等级计算、铁砧惩罚与版本化指令语法辅助。",
+            localizer.Get("tools.entry.status.addition"),
+            null,
+            toolkit,
+            toolkit.ActivateAsync,
+            additionId: "ecl.vanilla-toolkit"),
         new ToolsCenterTool(
             "diagnostic-engine-addition",
             localizer.Get("tools.entry.diagnostic-engine.title"),
@@ -134,7 +216,8 @@ public sealed class NativeToolsCenterCatalog(
             localizer.Get("tools.entry.status.addition"),
             localizer.Get("tools.entry.diagnostic-engine.note"),
             diagnosticEngine,
-            diagnosticEngine.ActivateAsync),
+            diagnosticEngine.ActivateAsync,
+            additionId: "ecl.diagnostic-engine"),
         new ToolsCenterTool(
             "diagnostic-knowledge-base",
             localizer.Get("tools.entry.knowledge-base.title"),
@@ -142,7 +225,9 @@ public sealed class NativeToolsCenterCatalog(
             localizer.Get("tools.entry.status.addition"),
             localizer.Get("tools.entry.knowledge-base.note"),
             knowledgeBase,
-            knowledgeBase.ActivateAsync),
+            knowledgeBase.ActivateAsync,
+            additionId: "ecl.diagnostic-knowledge-base",
+            isInternalDependency: true),
         new ToolsCenterTool(
             "performance-monitor-addition",
             localizer.Get("tools.entry.performance-monitor.title"),
@@ -150,7 +235,8 @@ public sealed class NativeToolsCenterCatalog(
             localizer.Get("tools.entry.status.addition"),
             localizer.Get("tools.entry.performance-monitor.note"),
             performanceMonitor,
-            performanceMonitor.ActivateAsync),
+            performanceMonitor.ActivateAsync,
+            additionId: "ecl.performance-monitor"),
         new ToolsCenterTool(
             "performance-profiler-addition",
             localizer.Get("tools.entry.performance-profiler.title"),
@@ -158,7 +244,8 @@ public sealed class NativeToolsCenterCatalog(
             localizer.Get("tools.entry.status.addition"),
             localizer.Get("tools.entry.performance-profiler.note"),
             performanceProfiler,
-            performanceProfiler.ActivateAsync),
+            performanceProfiler.ActivateAsync,
+            additionId: "ecl.performance-profiler"),
         new ToolsCenterTool(
             "network-diagnostics-addition",
             localizer.Get("tools.entry.network-diagnostics.title"),
@@ -166,7 +253,8 @@ public sealed class NativeToolsCenterCatalog(
             localizer.Get("tools.entry.status.addition"),
             localizer.Get("tools.entry.network-diagnostics.note"),
             networkDiagnostics,
-            networkDiagnostics.ActivateAsync),
+            networkDiagnostics.ActivateAsync,
+            additionId: "ecl.network-diagnostics"),
         new ToolsCenterTool(
             "nbt-explorer-addition",
             localizer.Get("tools.entry.nbt-explorer.title"),
@@ -174,7 +262,8 @@ public sealed class NativeToolsCenterCatalog(
             localizer.Get("tools.entry.status.addition"),
             localizer.Get("tools.entry.nbt-explorer.note"),
             nbtExplorer,
-            nbtExplorer.ActivateAsync),
+            nbtExplorer.ActivateAsync,
+            additionId: "ecl.nbt-explorer"),
         new ToolsCenterTool(
             "github-project-center",
             localizer.Get("tools.entry.github-project-center.title"),
@@ -182,7 +271,8 @@ public sealed class NativeToolsCenterCatalog(
             localizer.Get("tools.entry.status.addition"),
             localizer.Get("tools.entry.github-project-center.note"),
             githubProjectCenter,
-            githubProjectCenter.ActivateAsync),
+            githubProjectCenter.ActivateAsync,
+            additionId: "ecl.github-project-center"),
         new ToolsCenterTool(
             "world-region-selector",
             localizer.Get("tools.entry.world-region-selector.title"),
@@ -190,7 +280,8 @@ public sealed class NativeToolsCenterCatalog(
             localizer.Get("tools.entry.status.addition"),
             localizer.Get("tools.entry.world-region-selector.note"),
             worldRegionSelector,
-            worldRegionSelector.ActivateAsync),
+            worldRegionSelector.ActivateAsync,
+            additionId: "ecl.world-region-selector"),
         new ToolsCenterTool(
             "schematic-preview",
             localizer.Get("tools.entry.schematic-preview.title"),
@@ -198,7 +289,8 @@ public sealed class NativeToolsCenterCatalog(
             localizer.Get("tools.entry.status.addition"),
             localizer.Get("tools.entry.schematic-preview.note"),
             schematicPreview,
-            schematicPreview.ActivateAsync),
+            schematicPreview.ActivateAsync,
+            additionId: "ecl.schematic-preview"),
         new ToolsCenterTool(
             "resource-pack-studio",
             localizer.Get("tools.entry.resource-pack-studio.title"),
@@ -206,7 +298,8 @@ public sealed class NativeToolsCenterCatalog(
             localizer.Get("tools.entry.status.addition"),
             localizer.Get("tools.entry.resource-pack-studio.note"),
             resourcePackStudio,
-            resourcePackStudio.ActivateAsync),
+            resourcePackStudio.ActivateAsync,
+            additionId: "ecl.resource-pack-studio"),
         new ToolsCenterTool(
             "appearance-enhance",
             localizer.Get("tools.entry.appearance-enhance.title"),
@@ -214,7 +307,8 @@ public sealed class NativeToolsCenterCatalog(
             localizer.Get("tools.entry.status.addition"),
             localizer.Get("tools.entry.appearance-enhance.note"),
             appearanceEnhance,
-            appearanceEnhance.ActivateAsync),
+            appearanceEnhance.ActivateAsync,
+            additionId: "ecl.appearance-enhance"),
         new ToolsCenterTool(
             "map-art-studio",
             localizer.Get("tools.entry.map-art-studio.title"),
@@ -222,7 +316,8 @@ public sealed class NativeToolsCenterCatalog(
             localizer.Get("tools.entry.status.addition"),
             localizer.Get("tools.entry.map-art-studio.note"),
             mapArtStudio,
-            mapArtStudio.ActivateAsync),
+            mapArtStudio.ActivateAsync,
+            additionId: "ecl.map-art-studio"),
         new ToolsCenterTool(
             "music-player",
             localizer.Get("tools.entry.music-player.title"),
@@ -230,7 +325,8 @@ public sealed class NativeToolsCenterCatalog(
             localizer.Get("tools.entry.status.addition"),
             localizer.Get("tools.entry.music-player.note"),
             musicPlayer,
-            musicPlayer.ActivateAsync),
+            musicPlayer.ActivateAsync,
+            additionId: "ecl.music-player"),
         new ToolsCenterTool(
             "media-engine",
             localizer.Get("tools.entry.media-engine.title"),
@@ -238,7 +334,8 @@ public sealed class NativeToolsCenterCatalog(
             localizer.Get("tools.entry.status.addition"),
             localizer.Get("tools.entry.media-engine.note"),
             mediaEngine,
-            mediaEngine.ActivateAsync),
+            mediaEngine.ActivateAsync,
+            additionId: "ecl.media-engine"),
         new ToolsCenterTool(
             "player-workspace",
             localizer.Get("tools.entry.player-workspace.title"),
@@ -246,7 +343,8 @@ public sealed class NativeToolsCenterCatalog(
             localizer.Get("tools.entry.status.addition"),
             localizer.Get("tools.entry.player-workspace.note"),
             playerWorkspace,
-            playerWorkspace.ActivateAsync),
+            playerWorkspace.ActivateAsync,
+            additionId: "ecl.player-workspace"),
         new ToolsCenterTool(
             "world-generation-analysis",
             localizer.Get("tools.entry.world-generation-analysis.title"),
@@ -254,7 +352,8 @@ public sealed class NativeToolsCenterCatalog(
             localizer.Get("tools.entry.status.addition"),
             localizer.Get("tools.entry.world-generation-analysis.note"),
             worldGenerationAnalysis,
-            worldGenerationAnalysis.ActivateAsync),
+            worldGenerationAnalysis.ActivateAsync,
+            additionId: "ecl.world-generation-analysis"),
         new ToolsCenterTool(
             "ai-agent-runtime",
             localizer.Get("tools.entry.ai-agent-runtime.title"),
@@ -262,7 +361,9 @@ public sealed class NativeToolsCenterCatalog(
             localizer.Get("tools.entry.status.addition"),
             localizer.Get("tools.entry.ai-agent-runtime.note"),
             aiAgentRuntime,
-            aiAgentRuntime.ActivateAsync),
+            aiAgentRuntime.ActivateAsync,
+            additionId: "ecl.ai-agent-runtime",
+            isInternalDependency: true),
         new ToolsCenterTool(
             "ecl-ai",
             localizer.Get("tools.entry.ai.title"),
@@ -270,7 +371,8 @@ public sealed class NativeToolsCenterCatalog(
             localizer.Get("tools.entry.status.addition"),
             localizer.Get("tools.entry.ai.note"),
             ai,
-            ai.ActivateAsync),
+            ai.ActivateAsync,
+            additionId: "ecl.ai"),
         new ToolsCenterTool(
             "ecl-multiplayer",
             localizer.Get("tools.entry.multiplayer.title"),
@@ -278,7 +380,8 @@ public sealed class NativeToolsCenterCatalog(
             localizer.Get("tools.entry.status.addition"),
             localizer.Get("tools.entry.multiplayer.note"),
             multiplayer,
-            multiplayer.ActivateAsync),
+            multiplayer.ActivateAsync,
+            additionId: "ecl.multiplayer"),
         new ToolsCenterTool(
             "shader-studio",
             localizer.Get("tools.entry.shader-studio.title"),
@@ -286,7 +389,8 @@ public sealed class NativeToolsCenterCatalog(
             localizer.Get("tools.entry.status.addition"),
             localizer.Get("tools.entry.shader-studio.note"),
             shaderStudio,
-            shaderStudio.ActivateAsync),
+            shaderStudio.ActivateAsync,
+            additionId: "ecl.shader-studio"),
         new ToolsCenterTool(
             "publisher-trust-database",
             localizer.Get("tools.entry.publisher-trust-database.title"),
@@ -294,7 +398,9 @@ public sealed class NativeToolsCenterCatalog(
             localizer.Get("tools.entry.status.addition"),
             localizer.Get("tools.entry.publisher-trust-database.note"),
             publisherTrustDatabase,
-            publisherTrustDatabase.ActivateAsync),
+            publisherTrustDatabase.ActivateAsync,
+            additionId: "ecl.publisher-trust-database",
+            isInternalDependency: true),
         new ToolsCenterTool(
             "ecl-browser",
             localizer.Get("tools.entry.browser.title"),
@@ -302,7 +408,8 @@ public sealed class NativeToolsCenterCatalog(
             localizer.Get("tools.entry.status.addition"),
             localizer.Get("tools.entry.browser.note"),
             browser,
-            browser.ActivateAsync),
+            browser.ActivateAsync,
+            additionId: "ecl.browser"),
         new ToolsCenterTool(
             "recipe-explorer",
             localizer.Get("tools.entry.recipe-explorer.title"),
@@ -310,6 +417,7 @@ public sealed class NativeToolsCenterCatalog(
             localizer.Get("tools.entry.status.addition"),
             localizer.Get("tools.entry.recipe-explorer.note"),
             recipeExplorer,
-            recipeExplorer.ActivateAsync),
+            recipeExplorer.ActivateAsync,
+            additionId: "ecl.recipe-explorer"),
     ];
 }

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ecl.Additions;
@@ -23,8 +25,7 @@ namespace Ecl.App.ViewModels.Settings;
 /// - 状态只用能准确判断的四种：已启用 / 已禁用 / 依赖缺失 / Core API 不兼容；
 /// - 启用前检查必需依赖与 Core API 范围，禁用不删除任何文件或用户数据；
 /// - 安装与更新先展示计划、再次确认后执行，不使用假的进度或成功路径；
-/// - Markdown 规格要求的“声明能力 / 宿主授予能力 / 权限撤销 / 沙箱隔离”属于 ADR 0053 与
-///   ADR 0054，实现均未开始，因此本页如实列出这些缺失，不显示权限清单、不提供“完全信任”开关。
+/// - 声明能力、授权弹窗、权限查看与撤销均已接入，安装与更新先展示计划并经用户确认后执行。
 ///
 /// 进入页面只读取本地安装记录（无网络、无扫描）；官方目录只在用户点「检查目录更新」时读取。
 /// </summary>
@@ -44,6 +45,7 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
     private AdditionCatalogSnapshot? _catalog;
     private EclError? _catalogError;
     private AdditionInstallPlan? _currentPlan;
+    private CancellationTokenSource? _operationCts;
 
     public SettingsAdditionsPageViewModel(
         IAdditionsService additions,
@@ -158,6 +160,9 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
 
     public bool HasPlan => Plan is not null;
 
+    /// <summary>尚未读取官方扩展目录且未发生错误时显示引导条，明确给出在线检查目录与离线导入 .zip 两种渠道。</summary>
+    public bool ShowCatalogPromptBanner => _catalog is null && _catalogError is null;
+
     public string FilterLabel => _text.Get("filter.label");
 
     public string SearchPlaceholder => _text.Get("search.placeholder");
@@ -166,6 +171,9 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
 
     public string RefreshText => _text.Get("refresh");
     public string CheckCatalogText => _text.Get("catalog.check");
+    public string ImportLocalPackageText => _text.Get("localImport.action");
+    public string OpenImportsFolderText => _text.Get("localImport.openFolder");
+    public string CatalogPromptBannerText => _text.Get("catalog.promptBanner");
 
     public bool HasFilterText => FilterText.Length > 0;
 
@@ -185,6 +193,44 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
     /// </summary>
     public void ResetToDefaults()
     {
+    }
+
+    /// <summary>打开指定已安装扩展的工具工作区（由 Shell 注入）。</summary>
+    public Action<string>? OpenInstalledToolByAdditionId { get; set; }
+
+    /// <summary>判断指定扩展 ID 是否具有可打开的工具工作区。</summary>
+    public Func<string, bool>? CanOpenToolByAdditionId { get; set; }
+
+    /// <summary>从工具中心或未安装扩展页跳入时自动筛选到指定扩展，未装时自动刷新目录。</summary>
+    public void FocusAddition(string additionId)
+    {
+        if (string.IsNullOrWhiteSpace(additionId))
+        {
+            return;
+        }
+
+        Activate();
+        FilterText = additionId.Trim();
+        if (StatusFilters.FirstOrDefault() is { } allFilter)
+        {
+            SelectedStatusFilter = allFilter;
+        }
+
+        if (_catalog is null && !IsBusy)
+        {
+            _ = CheckCatalogAsync();
+        }
+    }
+
+    [RelayCommand]
+    private void OpenAddition(InstalledAdditionRowViewModel? row)
+    {
+        if (row is not { CanOpen: true })
+        {
+            return;
+        }
+
+        OpenInstalledToolByAdditionId?.Invoke(row.IdText);
     }
 
     /// <summary>进入页面只读本地安装记录；官方目录需要用户显式检查。</summary>
@@ -224,11 +270,13 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
             {
                 _catalogError = snapshot.Error;
                 CatalogStatus = Describe(snapshot.Error);
+                OnPropertyChanged(nameof(ShowCatalogPromptBanner));
                 return;
             }
 
             _catalog = snapshot.Value!;
             _catalogError = null;
+            OnPropertyChanged(nameof(ShowCatalogPromptBanner));
             var warnings = string.Join(' ', _catalog.Warnings);
             CatalogStatus = _catalog.FromCache
                 ? _text.Get("catalog.status.cached", warnings).TrimEnd()
@@ -238,6 +286,183 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
         finally
         {
             IsBusy = false;
+        }
+    }
+
+    /// <summary>
+    /// 离线导入一个或多个手动下载的 <c>.zip</c> 扩展包（无需联网）：
+    /// 逐包校验 <c>addition.json</c> 清单与本地签名目录哈希，走完整授权弹窗后安装到 <c>additions/packages/</c>。
+    /// </summary>
+    [RelayCommand]
+    private async Task ImportLocalPackageAsync()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        if (IsStateCorrupt)
+        {
+            StatusMessage = _text.Get("blocked.corrupt");
+            return;
+        }
+
+        var files = _dialogs.PickOpenFiles(
+            _text.Get("localImport.pickerTitle"),
+            _text.Get("localImport.pickerFilter"));
+        if (files.Count == 0)
+        {
+            return;
+        }
+
+        await ImportLocalPackageFilesAsync(files).ConfigureAwait(true);
+    }
+
+    /// <summary>供文件选择与主窗口全局拖拽共用的本地 .zip 扩展包导入入口（执行完整 A/B/C 三段安全校验）。</summary>
+    public async Task ImportLocalPackageFilesAsync(IReadOnlyList<string> files)
+    {
+        if (IsBusy || files.Count == 0)
+        {
+            return;
+        }
+
+        if (IsStateCorrupt)
+        {
+            StatusMessage = _text.Get("blocked.corrupt");
+            return;
+        }
+
+        IsBusy = true;
+        var installedCount = 0;
+        var failures = new List<string>();
+        try
+        {
+            foreach (var file in files)
+            {
+                var inspected = await _additions.InspectLocalPackageAsync(file).ConfigureAwait(true);
+                if (!inspected.IsSuccess)
+                {
+                    failures.Add($"{Path.GetFileName(file)}：{Describe(inspected.Error)}");
+                    continue;
+                }
+
+                var inspection = inspected.Value!;
+                var prompt = inspection.ConsentPrompt;
+                AdditionConsentDecision? decision = null;
+                var requiresConsentDialog =
+                    prompt.RequiresConsent ||
+                    inspection.VerificationMode == AdditionInstallVerificationMode.OfflineUnverified;
+
+                if (requiresConsentDialog)
+                {
+                    if (_dialogEngine is not { IsAvailable: true })
+                    {
+                        StatusMessage = _text.Get("consent.dialogUnavailable");
+                        return;
+                    }
+
+                    IReadOnlyList<GameInstance>? managedInstances = null;
+                    if (prompt.Entries.Any(entry => entry.Capabilities.Any(cap => cap.Definition.RequiresProcessModificationWarning)))
+                    {
+                        try
+                        {
+                            managedInstances = await _additions.GetManagedInstancesForAbaRecommendationAsync().ConfigureAwait(true);
+                        }
+                        catch (Exception)
+                        {
+                            managedInstances = null;
+                        }
+                    }
+
+                    var consentView = new AdditionConsentDialogViewModel(
+                        prompt,
+                        _localizer,
+                        managedInstances: managedInstances,
+                        verificationMode: inspection.VerificationMode);
+                    var dialogResult = await _dialogEngine.ShowAsync(new DialogRequest
+                    {
+                        Title = consentView.Title,
+                        Content = consentView,
+                        IsModal = true,
+                        CanClose = true,
+                        CloseOutcome = DialogOutcome.Cancel,
+                        InitialFocus = DialogInitialFocus.Cancel,
+                        MinWidth = 460,
+                        MaxWidth = 560,
+                        MaxHeight = 640,
+                    }).ConfigureAwait(true);
+                    if (!dialogResult.IsPrimary || dialogResult.Value is not AdditionConsentDecision acceptedDecision)
+                    {
+                        failures.Add($"{inspection.Entry.Name}：{_text.Get("status.cancelled")}");
+                        continue;
+                    }
+
+                    decision = acceptedDecision;
+                }
+                else
+                {
+                    var verifyNote = _text.Get("localImport.verify.matched");
+                    var accepted = _dialogs.Confirm(
+                        _text.Get("localImport.confirmTitle"),
+                        _text.Get(
+                            "localImport.confirmMessage",
+                            inspection.Entry.Name,
+                            inspection.Entry.Version.ToString(),
+                            verifyNote),
+                        acknowledgementToken: null);
+                    if (!accepted)
+                    {
+                        failures.Add($"{inspection.Entry.Name}：{_text.Get("status.cancelled")}");
+                        continue;
+                    }
+                }
+
+                var installed = await _additions.InstallLocalPackageAsync(inspection, decision).ConfigureAwait(true);
+                if (!installed.IsSuccess)
+                {
+                    failures.Add($"{inspection.Entry.Name}：{Describe(installed.Error)}");
+                    continue;
+                }
+
+                installedCount++;
+            }
+
+            if (installedCount > 0)
+            {
+                ReloadInstalled();
+            }
+
+            StatusMessage = (installedCount, failures.Count) switch
+            {
+                ( > 0, 0) => _text.Get("localImport.status.success", installedCount),
+                ( > 0, > 0) => _text.Get("localImport.status.partial", installedCount, string.Join("；", failures)),
+                (0, > 0) => string.Join("；", failures),
+                _ => _text.Get("status.cancelled"),
+            };
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>打开本地扩展包导入目录（<c>additions/imports</c>），便于用户归档离线下载的 <c>.zip</c> 扩展包。</summary>
+    [RelayCommand]
+    private void OpenImportsFolder()
+    {
+        try
+        {
+            var directory = _additions.GetImportsDirectory();
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = directory,
+                UseShellExecute = true,
+            });
+            StatusMessage = _text.Get("localImport.folderOpened", directory);
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = _text.Get("localImport.folderOpenFailed", exception.Message);
         }
     }
 
@@ -403,7 +628,11 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
                 }
             }
 
-            var consentView = new AdditionConsentDialogViewModel(prompt, _localizer, managedInstances: managedInstances);
+            var consentView = new AdditionConsentDialogViewModel(
+                prompt,
+                _localizer,
+                managedInstances: managedInstances,
+                verificationMode: AdditionInstallVerificationMode.OnlineCatalogVerified);
             var result = await _dialogEngine.ShowAsync(new DialogRequest
             {
                 Title = consentView.Title,
@@ -441,9 +670,11 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
         }
 
         IsBusy = true;
+        using var cts = new CancellationTokenSource();
+        _operationCts = cts;
         try
         {
-            var applied = await _additions.ApplyPlanAsync(plan, decision).ConfigureAwait(true);
+            var applied = await _additions.ApplyPlanAsync(plan, decision, cts.Token).ConfigureAwait(true);
             if (!applied.IsSuccess)
             {
                 StatusMessage = Describe(applied.Error);
@@ -456,11 +687,23 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
             ReloadInstalled();
             StatusMessage = _text.Get("status.installed", plan.All.Count);
         }
+        catch (OperationCanceledException)
+        {
+            StatusMessage = _text.Get("status.cancelled");
+        }
         finally
         {
+            if (ReferenceEquals(_operationCts, cts))
+            {
+                _operationCts = null;
+            }
+
             IsBusy = false;
         }
     }
+
+    [RelayCommand]
+    private void CancelOperation() => _operationCts?.Cancel();
 
     /// <summary>查看已安装扩展的声明能力、实际授予状态，并支持撤销/重新授权。</summary>
     [RelayCommand]
@@ -562,7 +805,7 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
         IsBusy = true;
         try
         {
-            var result = await _additions.UninstallAsync(row.Id).ConfigureAwait(true);
+            var result = await _additions.UninstallAsync(row.Id, removeData: false).ConfigureAwait(true);
             if (!result.IsSuccess)
             {
                 StatusMessage = Describe(result.Error);
@@ -571,6 +814,48 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
 
             ReloadInstalled();
             StatusMessage = _text.Get("status.removed", row.Name);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task RemoveWithDataAsync(InstalledAdditionRowViewModel? row)
+    {
+        if (IsBusy || row is null)
+        {
+            return;
+        }
+
+        if (!row.CanRemove)
+        {
+            StatusMessage = row.RemoveBlockedReason;
+            return;
+        }
+
+        var accepted = _dialogs.Confirm(
+            _text.Get("remove.withData.title"),
+            _text.Get("remove.withData.message", row.Name, row.VersionText, row.IdText),
+            acknowledgementToken: null);
+        if (!accepted)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await _additions.UninstallAsync(row.Id, removeData: true).ConfigureAwait(true);
+            if (!result.IsSuccess)
+            {
+                StatusMessage = Describe(result.Error);
+                return;
+            }
+
+            ReloadInstalled();
+            StatusMessage = _text.Get("status.removedWithData", row.Name);
         }
         finally
         {
@@ -746,7 +1031,8 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
             record.Enabled ? _text.Get("action.toggle.disable") : _text.Get("action.toggle.enable"),
             enableBlocked,
             removeBlocked,
-            isReadOnly: IsStateCorrupt);
+            isReadOnly: IsStateCorrupt,
+            canOpen: CanOpenToolByAdditionId?.Invoke(record.Id.Value) ?? false);
     }
 
     private AvailableAdditionRowViewModel BuildAvailableRow(AdditionEntry entry)

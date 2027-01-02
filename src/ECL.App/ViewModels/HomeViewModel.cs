@@ -132,6 +132,9 @@ public sealed partial class HomeViewModel : ObservableObject
     private string _homeMusicToggleText = string.Empty;
 
     [ObservableProperty]
+    private bool _showHomeMusicToggle;
+
+    [ObservableProperty]
     private string _homeMusicInstalledBadgeText = string.Empty;
 
     /// <summary>
@@ -158,6 +161,12 @@ public sealed partial class HomeViewModel : ObservableObject
     public string CurrentAccountTypeText => Launcher.SelectedAccount?.TypeText ?? string.Empty;
 
     public ImageSource? CurrentSkinImage => Launcher.SelectedAccount?.SkinImage;
+
+    public ImageSource? CurrentFullSkinImage => Launcher.SelectedAccount?.FullSkinImage;
+
+    public bool HasCurrentFullSkin => CurrentFullSkinImage is not null;
+
+    public bool IsCurrentSkinSlim => Launcher.SelectedAccount?.SkinModel == Ecl.Auth.AccountSkinModel.Slim;
 
     public string CurrentAvatarHint => Launcher.SelectedAccount?.AvatarHint
                                        ?? _localizer.Get("home.account.avatar.noAccount");
@@ -355,6 +364,9 @@ public sealed partial class HomeViewModel : ObservableObject
         }
     }
 
+    [ObservableProperty]
+    private bool _showExtensionsWorkbench;
+
     private void RefreshExtensionHighlights()
     {
         var profilerReady = false;
@@ -404,6 +416,7 @@ public sealed partial class HomeViewModel : ObservableObject
         HomeMusicInstalledBadgeText = musicReady
             ? _localizer.Get("home.extensions.status.ready")
             : _localizer.Get("home.extensions.status.notInstalled");
+        ShowExtensionsWorkbench = profilerReady || monitorReady || musicReady;
 
         ApplyAudioSnapshot(_audioPlayback?.GetSnapshot() ?? new CoreAudioPlaybackSnapshot("stopped", null, 0.8, 0, 0, false));
     }
@@ -425,6 +438,7 @@ public sealed partial class HomeViewModel : ObservableObject
             : snapshot.HasTrack
                 ? _localizer.Get("music.cloud.play")
                 : _localizer.Get("home.extensions.music.openPlayer");
+        ShowHomeMusicToggle = playing || snapshot.HasTrack;
     }
 
     private void OnLauncherPropertyChanged(object? sender, PropertyChangedEventArgs e)
@@ -456,6 +470,9 @@ public sealed partial class HomeViewModel : ObservableObject
         OnPropertyChanged(nameof(CurrentAccountName));
         OnPropertyChanged(nameof(CurrentAccountTypeText));
         OnPropertyChanged(nameof(CurrentSkinImage));
+        OnPropertyChanged(nameof(CurrentFullSkinImage));
+        OnPropertyChanged(nameof(HasCurrentFullSkin));
+        OnPropertyChanged(nameof(IsCurrentSkinSlim));
         OnPropertyChanged(nameof(CurrentAvatarHint));
         OnPropertyChanged(nameof(HasAccounts));
     }
@@ -482,6 +499,8 @@ public sealed partial class HomeViewModel : ObservableObject
     private void OnSelectedAccountPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(AccountItemViewModel.SkinImage)
+            or nameof(AccountItemViewModel.FullSkinImage)
+            or nameof(AccountItemViewModel.SkinModel)
             or nameof(AccountItemViewModel.AvatarHint)
             or nameof(AccountItemViewModel.IsDefault))
         {

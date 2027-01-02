@@ -71,6 +71,15 @@ public interface IInstanceService
 
     Task TouchLastPlayedAsync(string instanceId, CancellationToken cancellationToken = default);
 
+    /// <summary>更新实例的启动前/退出后 Hook 与自定义环境变量。</summary>
+    Task<Result<GameInstance>> UpdateLaunchHooksAsync(
+        string instanceId,
+        string? preLaunchCommand,
+        string? postExitCommand,
+        IReadOnlyDictionary<string, string>? customEnvironmentVariables,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result<GameInstance>.Fail("instance.hooks_unsupported", "当前服务不支持更新启动钩子。"));
+
     /// <summary>
     /// 把实例重新关联到新目录，保留 InstanceId。目标目录必须存在，且其中的身份标记（若有）必须属于同一实例；
     /// 不会移动文件或静默接受身份冲突。

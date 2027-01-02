@@ -32,9 +32,9 @@ public partial class IntegrityWindow : Window
         UpdateIntegrityState();
         if (integrity.State == InstallerIntegrityState.Mismatch)
         {
-            StatusBorder.Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x2E, 0x1A, 0x21));
-            StatusBorder.BorderBrush = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0x4E, 0x27, 0x31));
-            StatusText.Foreground = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(0xF4, 0x79, 0x7F));
+            StatusBorder.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "MdErrorContainerBrush");
+            StatusBorder.SetResourceReference(System.Windows.Controls.Border.BorderBrushProperty, "MdOutlineErrorBrush");
+            StatusText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "MdErrorBrush");
         }
     }
 
@@ -51,18 +51,34 @@ public partial class IntegrityWindow : Window
         if (matches)
         {
             StatusText.Text = "官方摘要与本机文件 SHA-256 一致，可以继续安装。";
-            StatusText.Foreground = System.Windows.Media.Brushes.LightGreen;
+            StatusBorder.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "MdSuccessContainerBrush");
+            StatusBorder.SetResourceReference(System.Windows.Controls.Border.BorderBrushProperty, "MdOutlineSuccessBrush");
+            StatusText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "MdSuccessBrush");
         }
         else if (officialHash.Length > 0)
         {
             StatusText.Text = validFormat
                 ? "摘要不匹配。请取消安装并重新从官方 Release 下载。"
                 : "摘要格式无效：需要 64 位十六进制 SHA-256。";
-            StatusText.Foreground = System.Windows.Media.Brushes.OrangeRed;
+            StatusBorder.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "MdErrorContainerBrush");
+            StatusBorder.SetResourceReference(System.Windows.Controls.Border.BorderBrushProperty, "MdOutlineErrorBrush");
+            StatusText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "MdErrorBrush");
         }
         else
         {
             StatusText.Text = _integrity.Message;
+            if (_integrity.State == InstallerIntegrityState.Mismatch)
+            {
+                StatusBorder.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "MdErrorContainerBrush");
+                StatusBorder.SetResourceReference(System.Windows.Controls.Border.BorderBrushProperty, "MdOutlineErrorBrush");
+                StatusText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "MdErrorBrush");
+            }
+            else
+            {
+                StatusBorder.SetResourceReference(System.Windows.Controls.Border.BackgroundProperty, "MdPrimaryContainerBrush");
+                StatusBorder.SetResourceReference(System.Windows.Controls.Border.BorderBrushProperty, "MdOutlinePrimaryBrush");
+                StatusText.SetResourceReference(System.Windows.Controls.TextBlock.ForegroundProperty, "MdOnSurfaceBrush");
+            }
         }
     }
 

@@ -7,8 +7,11 @@
         MinWidth="700"
         MinHeight="640"
         WindowStartupLocation="CenterScreen"
-        Background="{StaticResource MdSurfaceBrush}"
-        FontFamily="{StaticResource MdUiFont}"
+        Background="{DynamicResource MdSurfaceBrush}"
+        Foreground="{DynamicResource MdOnSurfaceBrush}"
+        FontFamily="{DynamicResource MdUiFont}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True"
         Icon="/ECL.ico">
   <Grid Margin="28">
     <Grid.RowDefinitions>
@@ -20,26 +23,26 @@
     <!-- 顶栏 -->
     <Grid>
       <StackPanel>
-        <TextBlock Text="ENDER CRAFT LAUNCHER" FontSize="12" FontWeight="Bold" Foreground="{StaticResource MdErrorBrush}" />
-        <TextBlock Text="卸载 Ender Craft Launcher" FontSize="25" FontWeight="SemiBold" Margin="0,6,0,4"/>
+        <TextBlock Text="ENDER CRAFT LAUNCHER" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource MdErrorBrush}" />
+        <TextBlock Text="卸载 Ender Craft Launcher" FontSize="25" FontFamily="{DynamicResource MdUiMediumFont}" Margin="0,6,0,4"/>
         <TextBlock x:Name="SubtitleText"
                    Text="彻底清除 ECL 自身文件、配置与全部已安装扩展（Additions），并完整保留你的 Minecraft 数据。"
-                   Foreground="{StaticResource MdOnSurfaceVariantBrush}"
+                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                    FontSize="12"/>
       </StackPanel>
       <Border HorizontalAlignment="Right"
               VerticalAlignment="Top"
-              Background="{StaticResource MdSurfaceContainerHighBrush}"
+              Background="{DynamicResource MdSurfaceContainerHighBrush}"
               CornerRadius="{StaticResource MdShapeMedium}"
               Padding="11,7">
-        <TextBlock x:Name="VersionBadgeText" Text="UNINSTALLER" FontSize="12" Foreground="{StaticResource MdOnSurfaceVariantBrush}"/>
+        <TextBlock x:Name="VersionBadgeText" Text="UNINSTALLER" FontSize="12" Foreground="{DynamicResource MdOnSurfaceVariantBrush}"/>
       </Border>
     </Grid>
 
     <!-- 主内容卡片 -->
     <Border Grid.Row="1"
-            Background="{StaticResource MdSurfaceContainerLowBrush}"
-            BorderBrush="{StaticResource MdOutlineVariantBrush}"
+            Background="{DynamicResource MdSurfaceContainerLowBrush}"
+            BorderBrush="{DynamicResource MdOutlineVariantBrush}"
             BorderThickness="1"
             CornerRadius="{StaticResource MdShapeLarge}"
             Padding="22"
@@ -54,12 +57,12 @@
         </Grid.RowDefinitions>
 
         <!-- 路径摘要 -->
-        <Border Background="{StaticResource MdSurfaceContainerHighBrush}"
+        <Border Background="{DynamicResource MdSurfaceContainerHighBrush}"
                 CornerRadius="{StaticResource MdShapeMedium}"
                 Padding="13,10">
           <StackPanel>
-            <TextBlock x:Name="InstallRootText" FontFamily="Consolas" FontSize="12"/>
-            <TextBlock x:Name="AppDataRootText" FontFamily="Consolas" FontSize="11" Foreground="{StaticResource MdOnSurfaceVariantBrush}" Margin="0,4,0,0"/>
+            <TextBlock x:Name="InstallRootText" FontFamily="{DynamicResource MdUiMonoFont}" FontSize="12"/>
+            <TextBlock x:Name="AppDataRootText" FontFamily="{DynamicResource MdUiMonoFont}" FontSize="11" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" Margin="0,4,0,0"/>
           </StackPanel>
         </Border>
 
@@ -71,13 +74,13 @@
             <ColumnDefinition Width="*"/>
           </Grid.ColumnDefinitions>
 
-          <Border Background="{StaticResource MdErrorContainerBrush}"
-                  BorderBrush="{StaticResource MdOutlineErrorBrush}"
+          <Border Background="{DynamicResource MdErrorContainerBrush}"
+                  BorderBrush="{DynamicResource MdOutlineErrorBrush}"
                   BorderThickness="1"
                   CornerRadius="{StaticResource MdShapeMedium}"
                   Padding="14,12">
             <StackPanel>
-              <TextBlock Text="将被彻底移除" FontWeight="SemiBold" FontSize="13" Foreground="{StaticResource MdErrorBrush}"/>
+              <TextBlock Text="将被彻底移除" FontFamily="{DynamicResource MdUiMediumFont}" FontSize="13" Foreground="{DynamicResource MdErrorBrush}"/>
               <TextBlock Text="• 安装目录中的全部 ECL 程序、版本、安装清单、更新记录、恢复缓存与日志" FontSize="12" Margin="0,6,0,0"/>
               <TextBlock Text="• ECL 自身配置、缓存、日志与全部已安装扩展（Additions）" FontSize="12" Margin="0,4,0,0"/>
               <TextBlock Text="• 桌面/开始菜单快捷方式、开机自启项与卸载注册表项" FontSize="12" Margin="0,4,0,0"/>
@@ -85,13 +88,13 @@
           </Border>
 
           <Border Grid.Column="2"
-                  Background="{StaticResource MdSuccessContainerBrush}"
-                  BorderBrush="{StaticResource MdOutlineSuccessBrush}"
+                  Background="{DynamicResource MdSuccessContainerBrush}"
+                  BorderBrush="{DynamicResource MdOutlineSuccessBrush}"
                   BorderThickness="1"
                   CornerRadius="{StaticResource MdShapeMedium}"
                   Padding="14,12">
             <StackPanel>
-              <TextBlock Text="将保留的用户数据" FontWeight="SemiBold" FontSize="13" Foreground="{StaticResource MdSuccessBrush}"/>
+              <TextBlock Text="将保留的用户数据" FontFamily="{DynamicResource MdUiMediumFont}" FontSize="13" Foreground="{DynamicResource MdSuccessBrush}"/>
               <TextBlock Text="• 所有 Minecraft 实例、世界存档、模组、材质包、光影与截图" FontSize="12" Margin="0,6,0,0"/>
               <TextBlock Text="• 你的 .minecraft 游戏工作区与非空 Java 运行时目录" FontSize="12" Margin="0,4,0,0"/>
               <TextBlock Text="• 安装目录之外的任何用户自定义文件" FontSize="12" Margin="0,4,0,0"/>
@@ -103,8 +106,8 @@
         <Border x:Name="RunningWarningBanner"
                 Grid.Row="2"
                 Visibility="Collapsed"
-                Background="{StaticResource MdWarningContainerBrush}"
-                BorderBrush="{StaticResource MdOutlineWarningBrush}"
+                Background="{DynamicResource MdWarningContainerBrush}"
+                BorderBrush="{DynamicResource MdOutlineWarningBrush}"
                 BorderThickness="1"
                 CornerRadius="{StaticResource MdShapeMedium}"
                 Padding="13,10"
@@ -115,7 +118,7 @@
               <ColumnDefinition Width="Auto"/>
             </Grid.ColumnDefinitions>
             <TextBlock Text="检测到 ECL 进程仍在运行。请先关闭启动器再卸载，以免程序文件被占用。"
-                       Foreground="{StaticResource MdWarningBrush}"
+                       Foreground="{DynamicResource MdWarningBrush}"
                        FontSize="12"
                        VerticalAlignment="Center"/>
             <Button x:Name="CloseRunningButton"
@@ -151,14 +154,13 @@
                        Minimum="0"
                        Maximum="100"
                        Visibility="Collapsed"
-                       Background="{StaticResource MdSurfaceContainerHighBrush}"
-                       Foreground="{StaticResource MdErrorBrush}"
+                       Background="{DynamicResource MdProgressTrackBrush}" Foreground="{DynamicResource MdErrorBrush}"
                        BorderThickness="0"/>
 
           <TextBlock x:Name="StatusText"
                      Grid.Row="1"
                      Text="确认以上范围后，点击「开始卸载」。"
-                     Foreground="{StaticResource MdOnSurfaceVariantBrush}"
+                     Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                      FontSize="12"
                      Margin="0,8,0,6"/>
 
@@ -169,11 +171,11 @@
                    TextWrapping="Wrap"
                    VerticalScrollBarVisibility="Auto"
                    HorizontalScrollBarVisibility="Disabled"
-                   Background="{StaticResource MdSurfaceContainerHighBrush}"
-                   Foreground="{StaticResource MdOnSurfaceBrush}"
-                   BorderBrush="{StaticResource MdOutlineVariantBrush}"
+                   Background="{DynamicResource MdSurfaceContainerHighBrush}"
+                   Foreground="{DynamicResource MdOnSurfaceBrush}"
+                   BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                    Padding="10,8"
-                   FontFamily="Consolas"
+                   FontFamily="{DynamicResource MdUiMonoFont}"
                    FontSize="11"/>
         </Grid>
       </Grid>
@@ -182,7 +184,7 @@
     <!-- 底栏操作 -->
     <Grid Grid.Row="2">
       <TextBlock Text="卸载完成后，卸载程序本体与空安装目录将在关闭窗口后自动清理。"
-                 Foreground="{StaticResource MdOnSurfaceVariantBrush}"
+                 Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                  FontSize="11"
                  VerticalAlignment="Center"/>
       <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">

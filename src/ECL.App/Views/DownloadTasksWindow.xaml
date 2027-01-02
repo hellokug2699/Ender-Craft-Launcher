@@ -11,7 +11,8 @@
         MinWidth="460"
         MinHeight="340"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource MdSurfaceBrush}"
+        Background="{DynamicResource MdBackgroundBrush}"
+        Foreground="{DynamicResource MdOnSurfaceBrush}"
         FontFamily="{DynamicResource UiFontFamily}"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True">
@@ -134,7 +135,22 @@
                                      Minimum="0"
                                      Maximum="100"
                                      Value="{Binding ProgressValue}"
-                                     IsIndeterminate="{Binding IsProgressIndeterminate}" />
+                                     IsIndeterminate="{Binding IsProgressIndeterminate}"
+                                     Background="{DynamicResource MdProgressTrackBrush}">
+                            <ProgressBar.Style>
+                                <Style TargetType="ProgressBar" BasedOn="{StaticResource {x:Type ProgressBar}}">
+                                    <Setter Property="Foreground" Value="{DynamicResource MdWarningBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsSucceeded}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource MdSuccessBrush}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsFailed}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource MdErrorBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ProgressBar.Style>
+                        </ProgressBar>
 
                         <TextBlock Text="{Binding ProgressText}"
                                    FontSize="11"
@@ -157,15 +173,33 @@
                         </TextBlock>
                     </StackPanel>
 
-                    <!-- 右侧操作：取消下载按钮 + 实例任务最右侧朝右三角箭头 -->
+                    <!-- 右侧操作：失败重试/换源重试 + 取消下载按钮 + 实例任务最右侧朝右三角箭头 -->
                     <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
-                        <Button Content="{loc:Loc Key=downloads.tasks.cancel}"
-                                Command="{Binding CancelCommand}"
-                                Style="{StaticResource GhostButton}"
-                                Foreground="{DynamicResource MdErrorBrush}"
+                        <Button Content="重试"
+                                Command="{Binding RetryCommand}"
+                                Style="{StaticResource TonalButton}"
                                 Padding="9,4"
                                 MinHeight="0"
                                 FontSize="11"
+                                Margin="0,0,4,0"
+                                VerticalAlignment="Center"
+                                Visibility="{Binding CanRetry, Converter={StaticResource BoolToVisibility}}"
+                                AutomationProperties.Name="重试下载" />
+
+                        <Button Content="换源重试"
+                                Command="{Binding SwitchMirrorRetryCommand}"
+                                Style="{StaticResource GhostButton}"
+                                Padding="9,4"
+                                MinHeight="0"
+                                FontSize="11"
+                                Margin="0,0,4,0"
+                                VerticalAlignment="Center"
+                                Visibility="{Binding CanSwitchMirrorRetry, Converter={StaticResource BoolToVisibility}}"
+                                AutomationProperties.Name="切换下载源并重试" />
+
+                        <Button Content="{loc:Loc Key=downloads.tasks.cancel}"
+                                Command="{Binding CancelCommand}"
+                                Style="{StaticResource ToolbarDangerButton}"
                                 VerticalAlignment="Center"
                                 Visibility="{Binding CanCancel, Converter={StaticResource BoolToVisibility}}"
                                 AutomationProperties.Name="{loc:Loc Key=downloads.tasks.cancel}" />

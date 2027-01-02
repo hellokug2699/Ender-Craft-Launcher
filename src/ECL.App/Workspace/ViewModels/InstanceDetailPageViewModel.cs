@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ecl.App.Services;
 using Ecl.App.ViewModels;
 using Ecl.Core.Localization;
+using Ecl.Deployment;
 using Ecl.Minecraft.Mods;
 using Ecl.Minecraft.Storage;
 using Microsoft.Extensions.Logging;
@@ -15,7 +17,14 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace Ecl.App.Workspace.ViewModels;
 
 /// <summary>实例工作区侧边栏的上下文扩展快捷入口，点击后自动带入当前实例 ID。</summary>
-public sealed record InstanceExtensionShortcut(string ToolKey, string Title, string AdditionId);
+public sealed record InstanceExtensionShortcut(
+    string ToolKey,
+    string Title,
+    string AdditionId,
+    bool IsInstalled = false)
+{
+    public string DisplayLabel => IsInstalled ? Title : $"{Title}（未装）";
+}
 
 /// <summary>
 /// 实例工作区页面的数据上下文：持有该工作区自有的身份快照、实例级操作状态、
@@ -55,7 +64,8 @@ public sealed partial class InstanceDetailPageViewModel : ObservableObject, IDis
         ExportPageFactory exportFactory,
         ILocalizer localizer,
         Microsoft.Extensions.Logging.ILogger<InstanceDetailPageViewModel>? logger = null,
-        Action<string, string>? openToolForInstance = null)
+        Action<string, string>? openToolForInstance = null,
+        IAdditionsService? additions = null)
     {
         State = state;
         Instances = instances;
@@ -63,6 +73,7 @@ public sealed partial class InstanceDetailPageViewModel : ObservableObject, IDis
         Runtime = runtime;
         _logger = logger ?? NullLogger<InstanceDetailPageViewModel>.Instance;
         _openToolForInstance = openToolForInstance;
+        _additions = additions;
         Operations = new InstanceOperationsViewModel(instances, state);
         Storage = new InstanceStorageViewModel(
             state.Model,
@@ -81,12 +92,16 @@ public sealed partial class InstanceDetailPageViewModel : ObservableObject, IDis
         Modify.WorkspaceRefresh = RefreshAfterModifyAsync;
         ResourcePacks = contentPackFactory.Create(state.InstanceId, ContentPackKind.ResourcePack);
         Shaders = contentPackFactory.Create(state.InstanceId, ContentPackKind.ShaderPack);
+        Shaders.OpenShaderStudio = id => _openToolForInstance?.Invoke("shader-studio", id);
         DataPacks = dataPackFactory.Create(state.InstanceId);
         ResourcePacks.UnsavedChangesChanged += OnChildUnsavedChangesChanged;
         Shaders.UnsavedChangesChanged += OnChildUnsavedChangesChanged;
         DataPacks.UnsavedChangesChanged += OnChildUnsavedChangesChanged;
+        _ownerContext = SynchronizationContext.Current;
+        Ecl.Minecraft.Instances.InstanceChangeEvents.InstanceUpdated += OnExternalInstanceUpdated;
         Screenshots = screenshotFactory.Create(state.InstanceId);
         Schematics = schematicFactory.Create(state.InstanceId);
+        Schematics.OpenSchematicPreview = (id, _) => _openToolForInstance?.Invoke("schematic-preview", id);
         Export = exportFactory.Create(state.InstanceId);
 
         Navigation = InstanceWorkspaceNavigationFactory.Create(
@@ -117,10 +132,97 @@ public sealed partial class InstanceDetailPageViewModel : ObservableObject, IDis
             new("diagnostic-engine-addition", localizer.Get("instance.extensions.diagnostics"), "ecl.diagnostic-engine"),
             new("shader-studio", localizer.Get("instance.extensions.shaderStudio"), "ecl.shader-studio"),
         ];
+        if (_additions is not null)
+        {
+            _additions.StateChanged += OnAdditionsStateChanged;
+        }
+
+        RefreshExtensionShortcuts();
     }
 
-    /// <summary>实例上下文相关的扩展快捷入口（点击后在工具中心自动预选当前实例）。</summary>
+    private readonly IAdditionsService? _additions;
+
+    /// <summary>实例上下文相关的全部扩展快捷定义。</summary>
     public IReadOnlyList<InstanceExtensionShortcut> ExtensionShortcuts { get; }
+
+    /// <summary>实际展示的扩展快捷入口：优先只显示已安装且启用的扩展；一个都没装时展示 3 个推荐入口并标注“（未装）”。</summary>
+    public ObservableCollection<InstanceExtensionShortcut> VisibleExtensionShortcuts { get; } = [];
+
+    private void OnAdditionsStateChanged(object? sender, EventArgs e)
+    {
+        if (State.IsDisposed)
+        {
+            return;
+        }
+
+        if (_ownerContext is null || ReferenceEquals(SynchronizationContext.Current, _ownerContext))
+        {
+            RefreshExtensionShortcuts();
+        }
+        else
+        {
+            _ownerContext.Post(_ =>
+            {
+                if (!State.IsDisposed)
+                {
+                    RefreshExtensionShortcuts();
+                }
+            }, null);
+        }
+    }
+
+    private void RefreshExtensionShortcuts()
+    {
+        var enabledIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (_additions is not null)
+        {
+            try
+            {
+                var load = _additions.LoadState();
+                if (!load.IsCorrupt)
+                {
+                    foreach (var add in load.Document.Additions)
+                    {
+                        if (add.Enabled)
+                        {
+                            enabledIds.Add(add.Id.Value);
+                        }
+                    }
+                }
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        VisibleExtensionShortcuts.Clear();
+        var installed = ExtensionShortcuts
+            .Where(s => enabledIds.Contains(s.AdditionId))
+            .Select(s => s with { IsInstalled = true })
+            .ToArray();
+
+        if (installed.Length > 0)
+        {
+            foreach (var item in installed)
+            {
+                VisibleExtensionShortcuts.Add(item);
+            }
+        }
+        else if (_additions is null)
+        {
+            foreach (var item in ExtensionShortcuts)
+            {
+                VisibleExtensionShortcuts.Add(item with { IsInstalled = false });
+            }
+        }
+        else
+        {
+            foreach (var item in ExtensionShortcuts.Take(3))
+            {
+                VisibleExtensionShortcuts.Add(item with { IsInstalled = false });
+            }
+        }
+    }
 
     [RelayCommand]
     private void OpenExtensionShortcut(InstanceExtensionShortcut? shortcut)
@@ -288,6 +390,80 @@ public sealed partial class InstanceDetailPageViewModel : ObservableObject, IDis
 
     public bool IsDisposed => State.IsDisposed;
 
+    /// <summary>累计游玩时长与启动次数摘要。</summary>
+    public string PlayTimeText
+    {
+        get
+        {
+            var seconds = State.Model.TotalPlayTimeSeconds;
+            if (seconds <= 0)
+            {
+                return State.Model.LaunchCount > 0 ? $"已启动 {State.Model.LaunchCount} 次" : "尚未记录游玩时长";
+            }
+
+            var span = TimeSpan.FromSeconds(seconds);
+            var durationText = span.TotalHours >= 1
+                ? $"{span.TotalHours:0.0} 小时"
+                : $"{Math.Max(1, (int)Math.Round(span.TotalMinutes))} 分钟";
+            return State.Model.LaunchCount > 0
+                ? $"累计游玩 {durationText} · {State.Model.LaunchCount} 次"
+                : $"累计游玩 {durationText}";
+        }
+    }
+
+    [ObservableProperty]
+    private string _quickActionStatus = string.Empty;
+
+    /// <summary>一键打开实例游戏目录或其常用子目录（mods / config / saves / logs / screenshots）。</summary>
+    [RelayCommand]
+    private void OpenSubFolder(string? relativeSubFolder)
+    {
+        try
+        {
+            var baseDir = State.Item.PathText;
+            if (string.IsNullOrWhiteSpace(baseDir))
+            {
+                return;
+            }
+
+            var target = string.IsNullOrWhiteSpace(relativeSubFolder)
+                ? baseDir
+                : Path.Combine(baseDir, relativeSubFolder);
+            Directory.CreateDirectory(target);
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = target,
+                UseShellExecute = true,
+            });
+            QuickActionStatus = $"已打开目录：{Path.GetFileName(target)}";
+        }
+        catch (Exception exception)
+        {
+            QuickActionStatus = $"打开目录失败：{exception.Message}";
+        }
+    }
+
+    /// <summary>在桌面创建双击直启当前实例的快捷方式（通过 --launch-instance 直达游戏）。</summary>
+    [RelayCommand]
+    private void CreateDesktopShortcut()
+    {
+        var exe = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(exe) || !File.Exists(exe))
+        {
+            QuickActionStatus = "无法定位 ECL 可执行文件，未创建快捷方式。";
+            return;
+        }
+
+        var result = ShortcutService.CreateInstanceDesktopShortcut(
+            State.Model.Name,
+            State.Model.Id,
+            exe,
+            State.Model.IconPath);
+        QuickActionStatus = result.IsSuccess
+            ? $"已在桌面创建直启快捷方式：{Path.GetFileName(result.Value!)}"
+            : result.Error?.Message ?? "创建快捷方式失败。";
+    }
+
     /// <summary>
     /// 受控变更成功后重新读取实例并刷新工作区身份（B2 步骤 3b-4b）：
     /// 只替换实例列表中的目标项与页面身份快照，InstanceId 不变；基本信息的身份文本与
@@ -312,11 +488,61 @@ public sealed partial class InstanceDetailPageViewModel : ObservableObject, IDis
         Runtime.RebindInstance(item.Model);
         OnPropertyChanged(nameof(InstanceName));
         OnPropertyChanged(nameof(InstanceMeta));
+        OnPropertyChanged(nameof(PlayTimeText));
         await Storage.RefreshAsync().ConfigureAwait(true);
+    }
+
+    private readonly SynchronizationContext? _ownerContext;
+
+    private void OnExternalInstanceUpdated(object? sender, string instanceId)
+    {
+        if (State.IsDisposed || !string.Equals(instanceId, State.InstanceId, StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        void Refresh()
+        {
+            if (!State.IsDisposed)
+            {
+                _ = RefreshIdentityAfterExternalChangeAsync();
+            }
+        }
+
+        if (_ownerContext is null || ReferenceEquals(SynchronizationContext.Current, _ownerContext))
+        {
+            Refresh();
+        }
+        else
+        {
+            _ownerContext.Post(_ => Refresh(), null);
+        }
+    }
+
+    private async Task RefreshIdentityAfterExternalChangeAsync()
+    {
+        var item = await Instances.ReloadInstanceAsync(State.InstanceId).ConfigureAwait(true);
+        if (item is null || State.IsDisposed)
+        {
+            return;
+        }
+
+        State.ReplaceItem(item);
+        BasicInfo.RefreshIdentity();
+        Runtime.RebindInstance(item.Model);
+        OnPropertyChanged(nameof(InstanceName));
+        OnPropertyChanged(nameof(InstanceMeta));
+        OnPropertyChanged(nameof(PlayTimeText));
     }
 
     public void Dispose()
     {
+        if (_additions is not null)
+        {
+            _additions.StateChanged -= OnAdditionsStateChanged;
+        }
+
+        Ecl.Minecraft.Instances.InstanceChangeEvents.InstanceUpdated -= OnExternalInstanceUpdated;
         Navigation.PropertyChanged -= OnNavigationPropertyChanged;
         Navigation.Dispose();
         Modify.Dispose();

@@ -26,7 +26,7 @@ public sealed class PlayerModel3DControl : Border
         new PropertyMetadata(null, OnBlockChanged));
 
     private readonly Grid _root = new();
-    private readonly Border _viewportHost = new() { Height = 300, ClipToBounds = true };
+    private readonly Border _viewportHost = new() { Height = 300, ClipToBounds = true, Cursor = Cursors.Hand };
     private readonly Viewport3D _viewport = new();
     private readonly Model3DGroup _scene = new();
     private readonly AxisAngleRotation3D _yawRotation = new(new Vector3D(0, 1, 0), 0);
@@ -318,11 +318,11 @@ public sealed class Voxel3DPreviewControl : Border
     private readonly DockPanel _backendBar = new() { Margin = new Thickness(0, 0, 0, 6) };
     private readonly TextBlock _backendStatus = new() { FontSize = 11, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
     private readonly StackPanel _backendButtons = new() { Orientation = Orientation.Horizontal };
-    private readonly Button _autoBackendButton = new() { Content = "自动", FontSize = 11, Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(4, 0, 0, 0) };
-    private readonly Button _vulkanBackendButton = new() { Content = "Vulkan", FontSize = 11, Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(4, 0, 0, 0) };
-    private readonly Button _openGlBackendButton = new() { Content = "OpenGL", FontSize = 11, Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(4, 0, 0, 0) };
-    private readonly Button _wpfBackendButton = new() { Content = "WPF 3D", FontSize = 11, Padding = new Thickness(8, 2, 8, 2), Margin = new Thickness(4, 0, 0, 0) };
-    private readonly Border _viewportHost = new() { Height = 320, ClipToBounds = true };
+    private readonly Button _autoBackendButton = new() { Content = "自动", FontSize = 11, MinHeight = 28, Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(4, 0, 0, 0) };
+    private readonly Button _vulkanBackendButton = new() { Content = "Vulkan", FontSize = 11, MinHeight = 28, Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(4, 0, 0, 0) };
+    private readonly Button _openGlBackendButton = new() { Content = "OpenGL", FontSize = 11, MinHeight = 28, Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(4, 0, 0, 0) };
+    private readonly Button _wpfBackendButton = new() { Content = "WPF 3D", FontSize = 11, MinHeight = 28, Padding = new Thickness(10, 4, 10, 4), Margin = new Thickness(4, 0, 0, 0) };
+    private readonly Border _viewportHost = new() { Height = 320, ClipToBounds = true, Cursor = Cursors.Hand };
     private readonly Grid _viewportLayer = new();
     private readonly Viewport3D _viewport = new();
     private readonly Image _hardwareImage = new() { Stretch = Stretch.Fill, Visibility = Visibility.Collapsed };
@@ -336,7 +336,42 @@ public sealed class Voxel3DPreviewControl : Border
     private double _dragStartPitch;
     private double _baseDistance = 18d;
     private double _zoom = 1d;
-    private GraphicsBackendKind _preferredBackend = GraphicsBackendKind.Auto;
+    private static string? _preferenceFilePath;
+    private static GraphicsBackendKind _sharedPreferredBackend = GraphicsBackendKind.Auto;
+    private static readonly object PreferenceLock = new();
+
+    public static event EventHandler<GraphicsBackendKind>? SharedPreferredBackendChanged;
+
+    /// <summary>配置全局 3D 渲染后端偏好文件（如 <c>&lt;ConfigDir&gt;/graphics-backend.txt</c>），并立即加载。</summary>
+    public static void ConfigurePreferenceFile(string configDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(configDirectory))
+        {
+            return;
+        }
+
+        var path = System.IO.Path.Combine(configDirectory, "graphics-backend.txt");
+        lock (PreferenceLock)
+        {
+            _preferenceFilePath = path;
+            try
+            {
+                if (System.IO.File.Exists(path))
+                {
+                    var raw = System.IO.File.ReadAllText(path).Trim();
+                    if (Enum.TryParse<GraphicsBackendKind>(raw, ignoreCase: true, out var parsed))
+                    {
+                        _sharedPreferredBackend = parsed;
+                    }
+                }
+            }
+            catch (Exception)
+            {
+            }
+        }
+    }
+
+    private GraphicsBackendKind _preferredBackend = _sharedPreferredBackend;
     private GraphicsBackendSelection _graphicsSelection;
     private List<HardwareVoxelRenderer.VoxelFaceQuad> _cachedQuads = [];
     private WriteableBitmap? _hardwareBitmap;
@@ -359,6 +394,27 @@ public sealed class Voxel3DPreviewControl : Border
             GraphicsCapabilityProbe.ProbeCached(),
             GraphicsWorkloadKind.General3D,
             _preferredBackend);
+        SharedPreferredBackendChanged += OnSharedPreferenceChanged;
+        Unloaded += (_, _) =>
+        {
+            SharedPreferredBackendChanged -= OnSharedPreferenceChanged;
+            Ecl.App.Services.ThemePalette.Current.PropertyChanged -= OnThemePaletteChanged;
+        };
+        Loaded += (_, _) =>
+        {
+            SharedPreferredBackendChanged -= OnSharedPreferenceChanged;
+            SharedPreferredBackendChanged += OnSharedPreferenceChanged;
+            Ecl.App.Services.ThemePalette.Current.PropertyChanged -= OnThemePaletteChanged;
+            Ecl.App.Services.ThemePalette.Current.PropertyChanged += OnThemePaletteChanged;
+            if (_preferredBackend != _sharedPreferredBackend)
+            {
+                ApplyPreferenceLocal(_sharedPreferredBackend);
+            }
+            else
+            {
+                RedrawActiveBackend();
+            }
+        };
 
         ConfigureBackendButton(_autoBackendButton, GraphicsBackendKind.Auto);
         ConfigureBackendButton(_vulkanBackendButton, GraphicsBackendKind.Vulkan);
@@ -412,6 +468,43 @@ public sealed class Voxel3DPreviewControl : Border
     public GraphicsBackendSelection GraphicsSelection => _graphicsSelection;
 
     public void SelectGraphicsBackend(GraphicsBackendKind preference)
+    {
+        lock (PreferenceLock)
+        {
+            _sharedPreferredBackend = preference;
+            if (!string.IsNullOrWhiteSpace(_preferenceFilePath))
+            {
+                try
+                {
+                    var dir = System.IO.Path.GetDirectoryName(_preferenceFilePath);
+                    if (!string.IsNullOrEmpty(dir))
+                    {
+                        System.IO.Directory.CreateDirectory(dir);
+                    }
+
+                    System.IO.File.WriteAllText(_preferenceFilePath, preference.ToString());
+                }
+                catch (Exception)
+                {
+                }
+            }
+        }
+
+        ApplyPreferenceLocal(preference);
+        SharedPreferredBackendChanged?.Invoke(this, preference);
+    }
+
+    private void OnSharedPreferenceChanged(object? sender, GraphicsBackendKind preference)
+    {
+        if (ReferenceEquals(sender, this) || _preferredBackend == preference)
+        {
+            return;
+        }
+
+        Dispatcher.BeginInvoke(() => ApplyPreferenceLocal(preference));
+    }
+
+    private void ApplyPreferenceLocal(GraphicsBackendKind preference)
     {
         _preferredBackend = preference;
         _graphicsSelection = GraphicsBackendSelector.Select(
@@ -546,6 +639,9 @@ public sealed class Voxel3DPreviewControl : Border
         button.Click += (_, _) => SelectGraphicsBackend(target);
     }
 
+    private void OnThemePaletteChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e) =>
+        Dispatcher.BeginInvoke(RedrawActiveBackend);
+
     private void RefreshBackendControls()
     {
         _vulkanBackendButton.IsEnabled = _graphicsSelection.VulkanSelectable;
@@ -558,8 +654,22 @@ public sealed class Voxel3DPreviewControl : Border
             ? "切换到 OpenGL 图形后端"
             : _graphicsSelection.OpenGlUnavailableReason;
 
+        ApplyBackendButtonStyle(_autoBackendButton, _preferredBackend == GraphicsBackendKind.Auto);
+        ApplyBackendButtonStyle(_vulkanBackendButton, _preferredBackend == GraphicsBackendKind.Vulkan);
+        ApplyBackendButtonStyle(_openGlBackendButton, _preferredBackend == GraphicsBackendKind.OpenGL);
+        ApplyBackendButtonStyle(_wpfBackendButton, _preferredBackend == GraphicsBackendKind.WpfSoftwareFallback);
+
         _backendStatus.Text = $"图形后端：{_graphicsSelection.ActiveBackend} · {_graphicsSelection.ActiveAdapterName}";
         _backendStatus.ToolTip = _graphicsSelection.SummaryNote;
+    }
+
+    private void ApplyBackendButtonStyle(Button button, bool isActive)
+    {
+        var key = isActive ? "TonalButton" : "GhostButton";
+        if (TryFindResource(key) is Style style)
+        {
+            button.Style = style;
+        }
     }
 
     private void RedrawActiveBackend()
@@ -571,7 +681,9 @@ public sealed class Voxel3DPreviewControl : Border
             return;
         }
 
-        var bg = (_viewportHost.Background as SolidColorBrush)?.Color ?? Color.FromRgb(22, 22, 30);
+        var surfaceColor = Ecl.App.Services.ThemePalette.Current["SurfaceColor"];
+        var bg = (_viewportHost.Background as SolidColorBrush)?.Color
+                 ?? (surfaceColor.A > 0 ? surfaceColor : Color.FromRgb(0x17, 0x15, 0x1F));
         var distance = _baseDistance / Math.Clamp(_zoom, 0.25d, 4d);
         var ok = _graphicsSelection.ActiveBackend switch
         {

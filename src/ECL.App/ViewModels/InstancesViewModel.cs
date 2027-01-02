@@ -69,6 +69,7 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
     private readonly Ecl.App.Services.SecurityRiskConsent _securityConsent;
     private readonly Ecl.Minecraft.Engine.Lifecycle.IInstanceDeletionService _deletions;
     private readonly IResultDialogService? _resultDialogs;
+    private readonly IExternalInstanceImportService? _externalImport;
     private readonly Microsoft.Extensions.Logging.ILogger<InstancesViewModel>? _logger;
     private readonly IAccountAppearanceService? _appearances;
     private readonly IAccountSkinImageLoader? _skinImages;
@@ -124,8 +125,67 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private AccountItemViewModel? _selectedAccount;
 
+    /// <summary>打开网页的统一回调（由 Shell 注入：优先内置浏览器扩展，未安装则回退系统浏览器）。</summary>
+    public Func<string, Task<WebOpenDestination>>? OpenWebUrlAsync { get; set; }
+
     [ObservableProperty]
     private string _statusMessage = string.Empty;
+
+    [ObservableProperty]
+    private string _statusActionText = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasStatusAction))]
+    private string _statusActionUrl = string.Empty;
+
+    public bool HasStatusAction => !string.IsNullOrWhiteSpace(StatusActionUrl);
+
+    [RelayCommand]
+    private async Task OpenStatusActionAsync()
+    {
+        if (string.IsNullOrWhiteSpace(StatusActionUrl))
+        {
+            return;
+        }
+
+        await OpenWebUrlCoreAsync(StatusActionUrl).ConfigureAwait(true);
+    }
+
+    private Task<WebOpenDestination> OpenWebUrlCoreAsync(string url)
+    {
+        if (OpenWebUrlAsync is not null)
+        {
+            return OpenWebUrlAsync(url);
+        }
+
+        return Task.FromResult(_links.Open(url) ? WebOpenDestination.SystemBrowser : WebOpenDestination.Failed);
+    }
+
+    private void ClearStatusAction()
+    {
+        StatusActionText = string.Empty;
+        StatusActionUrl = string.Empty;
+    }
+
+    private void SetMicrosoftStatusAction(string? errorCode)
+    {
+        (string TextKey, string Url)? action = errorCode switch
+        {
+            "auth.no_entitlement" => ("instances.microsoftAction.buyMinecraft", OfflineAccountDialogViewModel.OfficialMinecraftWebsiteUrl),
+            "auth.no_minecraft_profile" => ("instances.microsoftAction.createProfile", "https://www.minecraft.net/msaprofile"),
+            "auth.xsts_no_xbox_account" or "auth.xsts_adult_verification" or "auth.xsts_child_account"
+                => ("instances.microsoftAction.openXbox", "https://www.xbox.com/"),
+            "auth.microsoft_denied" or "auth.microsoft_token"
+                => ("instances.microsoftAction.recoverPassword", "https://account.live.com/password/reset"),
+            _ => null,
+        };
+
+        if (action is { } value)
+        {
+            StatusActionText = _localizer.Get(value.TextKey);
+            StatusActionUrl = value.Url;
+        }
+    }
 
     [ObservableProperty]
     private bool _isBusy;
@@ -246,9 +306,11 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
         IAccountSkinImageLoader? skinImages = null,
         Ecl.Core.Storage.Discovery.IInstanceDiscoveryService? discovery = null,
         IResultDialogService? resultDialogs = null,
-        Microsoft.Extensions.Logging.ILogger<InstancesViewModel>? logger = null)
+        Microsoft.Extensions.Logging.ILogger<InstancesViewModel>? logger = null,
+        IExternalInstanceImportService? externalImport = null)
     {
         _instances = instances;
+        _externalImport = externalImport;
         _accounts = accounts;
         _authServers = authServers;
         _microsoftLoginSessions = microsoftLoginSessions;
@@ -424,6 +486,100 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
         }
 
         await ImportModpackFileAsync(archive).ConfigureAwait(true);
+    }
+
+    /// <summary>直接导入 Prism Launcher / MultiMC 实例目录（含 GTNH Java 17-25 + LWJGL3ify）。</summary>
+    [RelayCommand]
+    private async Task ImportPrismInstanceAsync()
+    {
+        if (_externalImport is null)
+        {
+            StatusMessage = "当前环境未启用 Prism 实例导入服务。";
+            return;
+        }
+
+        var folder = _dialogs.PickFolder("选择 Prism / MultiMC 实例目录（包含 mmc-pack.json 或 instance.cfg）");
+        if (string.IsNullOrWhiteSpace(folder))
+        {
+            return;
+        }
+
+        var imported = await _externalImport.ImportPrismDirectoryAsync(folder).ConfigureAwait(true);
+        if (!imported.IsSuccess)
+        {
+            StatusMessage = imported.Error?.Message ?? "导入 Prism 实例失败。";
+            _dialogs.ShowError("导入 Prism/MultiMC 实例失败", StatusMessage);
+            return;
+        }
+
+        await RefreshAsync().ConfigureAwait(true);
+        StatusMessage = $"已导入 Prism/MultiMC 实例：{imported.Value!.Name}（MC {imported.Value.GameVersion}）。";
+        NavigateToDetails?.Invoke(imported.Value.Id);
+    }
+
+    /// <summary>为指定实例在桌面创建双击直启快捷方式。</summary>
+    [RelayCommand]
+    private void CreateInstanceShortcut(InstanceItemViewModel? item)
+    {
+        var target = item ?? SelectedInstance;
+        if (target is null)
+        {
+            return;
+        }
+
+        var exe = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(exe) || !File.Exists(exe))
+        {
+            StatusMessage = "无法定位 ECL 可执行文件，未创建快捷方式。";
+            return;
+        }
+
+        var result = Ecl.Deployment.ShortcutService.CreateInstanceDesktopShortcut(
+            target.Model.Name,
+            target.Model.Id,
+            exe,
+            target.Model.IconPath);
+        StatusMessage = result.IsSuccess
+            ? $"已在桌面创建直启快捷方式：{Path.GetFileName(result.Value!)}"
+            : result.Error?.Message ?? "创建快捷方式失败。";
+    }
+
+    /// <summary>在文件资源管理器中打开指定实例的游戏目录。</summary>
+    [RelayCommand]
+    private void OpenInstanceDirectory(InstanceItemViewModel? item)
+    {
+        var target = item ?? SelectedInstance;
+        if (target is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var dir = InstancePaths.GetGameDirectory(_paths, target.Model);
+            Directory.CreateDirectory(dir);
+            Process.Start(new ProcessStartInfo { FileName = dir, UseShellExecute = true });
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = $"打开实例目录失败：{exception.Message}";
+        }
+    }
+
+    /// <summary>直接启动指定实例（供实例卡片右键菜单调用）。</summary>
+    [RelayCommand]
+    private async Task LaunchSpecificInstanceAsync(InstanceItemViewModel? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        SelectedInstance = item;
+        if (LaunchCommand.CanExecute(null))
+        {
+            await LaunchCommand.ExecuteAsync(null).ConfigureAwait(true);
+        }
     }
 
     /// <summary>主动选择与全局拖拽共用的解析入口。</summary>
@@ -820,6 +976,68 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>补全/修复指定实例：确认后走与安装相同的受控流程。</summary>
+    internal Task UpdateModpackInPlaceForAsync(InstanceItemViewModel? item, InstanceOperationState state)
+    {
+        if (item is null)
+        {
+            StatusMessage = _localizer.Get("instances.selectFirst");
+            return Task.CompletedTask;
+        }
+
+        var archivePath = _dialogs.PickOpenFile(
+            "选择新版整合包归档",
+            "整合包 (*.mrpack;*.zip)|*.mrpack;*.zip|所有文件 (*.*)|*.*");
+        if (string.IsNullOrWhiteSpace(archivePath))
+        {
+            return Task.CompletedTask;
+        }
+
+        var gameDir = InstancePaths.GetGameDirectory(_paths, item.Model);
+        var planResult = Ecl.Minecraft.Content.ModpackInPlaceUpdater.BuildPlan(gameDir, archivePath);
+        if (!planResult.IsSuccess)
+        {
+            state.DiagnosticStatus = $"原地升级计划失败：{planResult.Error?.Message}";
+            _logger?.LogWarning("实例 {Instance} 构建原地升级计划失败：{Error}", item.Name, planResult.Error?.Message);
+            _dialogs.ShowInfo("无法原地升级整合包", planResult.Error?.Message ?? "无法解析该整合包归档。");
+            return Task.CompletedTask;
+        }
+
+        var plan = planResult.Value!;
+        var versionLabel = string.IsNullOrWhiteSpace(plan.NewPackVersion) ? string.Empty : $"（{plan.NewPackVersion}）";
+        var summary =
+            $"即将把实例「{item.Name}」原地升级至 {plan.NewPackName}{versionLabel}：\n\n" +
+            $"• 清单新增托管模组：{plan.AddedManagedFiles.Count} 个\n" +
+            $"• 清单移除旧托管模组：{plan.RemovedManagedFiles.Count} 个\n" +
+            $"• 覆写配置文件：{plan.UpdatedOverrideFiles.Count} 个\n" +
+            $"• 保留玩家自加模组：{plan.PreservedUserMods.Count} 个\n" +
+            "• 所有世界存档（saves/）将严格保留，不会被覆盖。\n\n" +
+            "注：新增的远端托管模组可通过「下载中心」或手动补充；现在先移除旧托管模组、应用覆写并更新托管清单。是否继续？";
+
+        if (!_dialogs.Confirm("确认原地升级整合包", summary))
+        {
+            return Task.CompletedTask;
+        }
+
+        var applyResult = Ecl.Minecraft.Content.ModpackInPlaceUpdater.ApplyOverridesAndRecordManifest(
+            gameDir,
+            archivePath,
+            plan);
+        if (!applyResult.IsSuccess)
+        {
+            state.DiagnosticStatus = $"原地升级失败：{applyResult.Error?.Message}";
+            _logger?.LogWarning("实例 {Instance} 原地升级失败：{Error}", item.Name, applyResult.Error?.Message);
+            _dialogs.ShowInfo("原地升级失败", applyResult.Error?.Message ?? "应用覆写时出错。");
+            return Task.CompletedTask;
+        }
+
+        var message = $"已完成原地升级至 {plan.NewPackName}{versionLabel}：已处理 {applyResult.Value} 项移除/覆写，保留 {plan.PreservedUserMods.Count} 个自加模组与全部存档。";
+        state.DiagnosticStatus = message;
+        StatusMessage = message;
+        _logger?.LogInformation("实例 {Instance}：{Message}", item.Name, message);
+        _dialogs.ShowInfo("原地升级完成", message);
+        return Task.CompletedTask;
+    }
+
     internal async Task RepairForAsync(InstanceItemViewModel? item, InstanceOperationState state)
     {
         if (item is null)
@@ -1017,7 +1235,12 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
             var result = await _dialogsEngine.ShowAsync(new DialogRequest
             {
                 Title = _localizer.Get("home.account.offline.title"),
-                Content = new OfflineAccountDialogViewModel(_accounts, _localizer, makeDefault: Accounts.Count == 0),
+                Content = new OfflineAccountDialogViewModel(
+                    _accounts,
+                    _localizer,
+                    makeDefault: Accounts.Count == 0,
+                    existingAccounts: Accounts.Select(item => item.Model).ToArray(),
+                    openWebUrl: OpenWebUrlCoreAsync),
                 MinWidth = 420,
                 MaxWidth = 520,
                 InitialFocus = DialogInitialFocus.Primary,
@@ -1056,6 +1279,7 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
         }
 
         IsBusy = true;
+        ClearStatusAction();
         StatusMessage = _localizer.Get("instances.microsoftSigningIn");
         try
         {
@@ -1066,6 +1290,7 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
             if (!started.IsSuccess)
             {
                 StatusMessage = DescribeMicrosoftSignInStartFailure(started.Error!);
+                SetMicrosoftStatusAction(started.Error?.Code);
                 return;
             }
 
@@ -1089,6 +1314,7 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
             if (!session.TryCommit() || outcome.Account is null)
             {
                 StatusMessage = DescribeMicrosoftSignInOutcome(outcome);
+                SetMicrosoftStatusAction(outcome.Error?.Code);
                 return;
             }
 
@@ -1147,7 +1373,9 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
             _localizer.Get("instances.microsoftSignInSecurityHint")),
         MicrosoftLoginStopReason.TokenExchangeFailed => _localizer.Get(
             "instances.microsoftSignInTokenFailed",
-            outcome.Error?.Message ?? _localizer.Get("instances.microsoftSignInTerminated")),
+            outcome.Error is { Code.Length: > 0 } error
+                ? $"{error.Code}：{error.Message}"
+                : outcome.Error?.Message ?? _localizer.Get("instances.microsoftSignInTerminated")),
         MicrosoftLoginStopReason.ListenerUnavailable => _localizer.Get("instances.microsoftSignInListenerUnavailable"),
         _ => _localizer.Get("instances.microsoftSignInTerminated"),
     };
@@ -1172,7 +1400,8 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
                     _authServers,
                     _accounts,
                     _links,
-                    _localizer),
+                    _localizer,
+                    openWebUrl: OpenWebUrlCoreAsync),
                 MinWidth = 460,
                 MaxWidth = 560,
             }).ConfigureAwait(true);
@@ -1228,7 +1457,8 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
                     _links,
                     _localizer,
                     server,
-                    account),
+                    account,
+                    openWebUrl: OpenWebUrlCoreAsync),
                 MinWidth = 460,
                 MaxWidth = 560,
             }).ConfigureAwait(true);
@@ -1446,7 +1676,8 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
             _worldWorkbench,
             _dialogs,
             item.Model.Id,
-            item.Name)
+            item.Name,
+            launchQuickPlay: target => LaunchForAsync(item, Operation, dryRun: false, quickPlay: target))
         {
             Owner = Application.Current.MainWindow,
         };
@@ -1693,7 +1924,9 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
             _versionResolver,
             _downloads,
             _dialogs,
-            _localizer);
+            _localizer,
+            _instances,
+            _paths);
 
     private async Task RefreshJavaSelectionAsync() => await UpdateJavaStatusAsync().ConfigureAwait(true);
 
@@ -1734,7 +1967,8 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
         InstanceItemViewModel? item,
         InstanceOperationState state,
         bool dryRun,
-        IProgress<LaunchStepProgress>? progress = null)
+        IProgress<LaunchStepProgress>? progress = null,
+        Ecl.Minecraft.Launch.QuickPlayTarget? quickPlay = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         if (item is null)
@@ -1771,6 +2005,7 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
                     dryRun,
                     acceptJavaRisk: false,
                     acceptSecurityRisk: false,
+                    quickPlay: quickPlay,
                     cancellationToken: default,
                     progress: progress,
                     // 启动前安全检查发现未接受的风险时由界面披露并取回决定（ADR 0043 §6）；
@@ -1890,8 +2125,16 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
         }
     }
 
+    private int _reconciliationInFlight;
+    private bool _disposed;
+
     private async void OnInstanceReconciliationTick(object? sender, EventArgs e)
     {
+        if (_disposed || Interlocked.CompareExchange(ref _reconciliationInFlight, 1, 0) != 0)
+        {
+            return;
+        }
+
         try
         {
             await RefreshInstancesAsync(showLoading: false).ConfigureAwait(true);
@@ -1900,10 +2143,15 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
         {
             _logger?.LogWarning(exception, "主页运行期间对账实例列表失败。");
         }
+        finally
+        {
+            Interlocked.Exchange(ref _reconciliationInFlight, 0);
+        }
     }
 
     public void Dispose()
     {
+        _disposed = true;
         _instanceReconciliationTimer.Stop();
         _instanceReconciliationTimer.Tick -= OnInstanceReconciliationTick;
         _appearanceGeneration++;
@@ -2027,16 +2275,19 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
         }
 
         ImageSource? image = null;
+        ImageSource? fullSkinImage = null;
         if (appearance.State == AccountAppearanceState.Available && appearance.SkinPng is { Length: > 0 } png)
         {
             image = _skinImages?.Load(png);
+            fullSkinImage = _skinImages?.LoadFullSkin(png);
             if (image is null)
             {
                 appearance = AccountAppearance.Failed(source, "appearance.invalid_texture");
+                fullSkinImage = null;
             }
         }
 
-        item.ApplyAppearance(appearance, image, _localizer);
+        item.ApplyAppearance(appearance, image, _localizer, fullSkinImage);
     }
 
     private async Task SetDefaultAccountAsync(string accountId)
@@ -2231,6 +2482,14 @@ public sealed partial class AccountItemViewModel : ObservableObject
     [ObservableProperty]
     private ImageSource? _skinImage;
 
+    /// <summary>当前读取到的完整 64×64 或 64×32 皮肤贴图；供主页 3D 人物皮肤预览使用。</summary>
+    [ObservableProperty]
+    private ImageSource? _fullSkinImage;
+
+    /// <summary>皮肤模型体型（Classic / Slim）。</summary>
+    [ObservableProperty]
+    private AccountSkinModel _skinModel = AccountSkinModel.Unknown;
+
     /// <summary>明确的读取中 / 已显示 / 不可用 / 失败状态，不以空白代替。</summary>
     [ObservableProperty]
     private string _avatarHint = string.Empty;
@@ -2240,13 +2499,23 @@ public sealed partial class AccountItemViewModel : ObservableObject
 
     public bool HasSkinImage => SkinImage is not null;
 
+    public bool HasFullSkinImage => FullSkinImage is not null;
+
+    public bool IsSlimModel => SkinModel == AccountSkinModel.Slim;
+
     [ObservableProperty]
     private bool _isDefault;
 
-    internal void ApplyAppearance(AccountAppearance appearance, ImageSource? image, ILocalizer localizer)
+    internal void ApplyAppearance(
+        AccountAppearance appearance,
+        ImageSource? image,
+        ILocalizer localizer,
+        ImageSource? fullSkinImage = null)
     {
         AppearanceState = appearance.State;
         SkinImage = appearance.State == AccountAppearanceState.Available ? image : null;
+        FullSkinImage = appearance.State == AccountAppearanceState.Available ? fullSkinImage : null;
+        SkinModel = appearance.State == AccountAppearanceState.Available ? appearance.Model : AccountSkinModel.Unknown;
         AvatarHint = appearance.State switch
         {
             AccountAppearanceState.Available => localizer.Get("home.account.avatar.available"),
@@ -2254,13 +2523,27 @@ public sealed partial class AccountItemViewModel : ObservableObject
                 appearance.ReasonCode,
                 "appearance.offline",
                 StringComparison.Ordinal) => localizer.Get("home.account.avatar.offline"),
+            AccountAppearanceState.Unavailable when string.Equals(
+                appearance.ReasonCode,
+                "appearance.cross_border_declined",
+                StringComparison.Ordinal) => localizer.Get("home.account.avatar.crossBorderDeclined"),
             AccountAppearanceState.Unavailable => localizer.Get("home.account.avatar.noSkin"),
             AccountAppearanceState.Loading => localizer.Get("home.account.avatar.loading"),
-            _ => localizer.Get("home.account.avatar.failed"),
+            _ => appearance.ReasonCode switch
+            {
+                "appearance.texture_url_rejected" => localizer.Get("home.account.avatar.failedRejected"),
+                "appearance.profile_unavailable" or "appearance.texture_unavailable" or "appearance.server_unavailable"
+                    => localizer.Get("home.account.avatar.failedUnavailable"),
+                "appearance.invalid_texture" or "appearance.invalid_profile"
+                    => localizer.Get("home.account.avatar.failedInvalidTexture"),
+                _ => localizer.Get("home.account.avatar.failed"),
+            },
         };
     }
 
     partial void OnSkinImageChanged(ImageSource? value) => OnPropertyChanged(nameof(HasSkinImage));
+
+    partial void OnFullSkinImageChanged(ImageSource? value) => OnPropertyChanged(nameof(HasFullSkinImage));
 }
 
 public sealed class AuthServerItemViewModel

@@ -221,6 +221,85 @@ public sealed class AccountAppearanceTests
         Assert.Single(handler.Requests);
     }
 
+    [Fact]
+    public async Task ThirdPartySupportsHdSkinHttpUpgradeServerHostFallbackAndHttpsRedirect()
+    {
+        using var environment = new TestEnvironment();
+        using var provider = environment.CreateServices(services =>
+            services.AddSingleton<ISecureCredentialStore, InMemoryCredentialStore>());
+        var accounts = provider.GetRequiredService<IAccountService>();
+        var account = new Account
+        {
+            Id = "third-party-hd",
+            Type = AccountType.ThirdParty,
+            Name = "HdPlayer",
+            Uuid = "00000000-0000-0000-0000-000000000040",
+            AuthServerId = "server-hd",
+        };
+        var added = await accounts.AddThirdPartyAsync(
+            account,
+            new AccountCredentials { MinecraftAccessToken = "token", AuthlibClientToken = "client" });
+        Assert.True(added.IsSuccess);
+
+        // 返回 http:// 且域名是认证服务器自身主机（即使 skinDomains 未显式列出）
+        var skinJson = JsonSerializer.Serialize(new
+        {
+            textures = new
+            {
+                SKIN = new { url = "http://auth.example.test/textures/hd-skin.png", metadata = new { model = "slim" } },
+            },
+        });
+        var hdPng = CreatePng(128, 128);
+        var handler = new StubHandler(request =>
+        {
+            if (request.RequestUri!.AbsolutePath.Contains("/profile/", StringComparison.Ordinal))
+            {
+                return JsonResponse(new
+                {
+                    id = account.Uuid.Replace("-", string.Empty),
+                    name = account.Name,
+                    properties = new[] { new { name = "textures", value = Convert.ToBase64String(Encoding.UTF8.GetBytes(skinJson)) } },
+                });
+            }
+
+            if (request.RequestUri == new Uri("https://auth.example.test/textures/hd-skin.png"))
+            {
+                var redirect = new HttpResponseMessage(HttpStatusCode.Found);
+                redirect.Headers.Location = new Uri("https://cdn.example.net/hd-skin.png");
+                return redirect;
+            }
+
+            if (request.RequestUri == new Uri("https://cdn.example.net/hd-skin.png"))
+            {
+                return BytesResponse(hdPng);
+            }
+
+            return new HttpResponseMessage(HttpStatusCode.NotFound);
+        });
+        var servers = new FakeAuthServerService();
+        servers.Servers.Add(new AuthServer
+        {
+            Id = "server-hd",
+            Url = "https://auth.example.test/api/yggdrasil",
+            Name = "HD Server",
+            SkinDomains = [],
+        });
+        var service = new AccountAppearanceService(
+            accounts,
+            servers,
+            NullLogger<AccountAppearanceService>.Instance,
+            new HttpClient(handler));
+
+        var appearance = await service.GetCurrentAsync(added.Value!);
+
+        Assert.Equal(AccountAppearanceState.Available, appearance.State);
+        Assert.Equal(AccountSkinModel.Slim, appearance.Model);
+        Assert.Equal(hdPng, appearance.SkinPng);
+        Assert.Equal(3, handler.Requests.Count);
+        Assert.Equal(new Uri("https://auth.example.test/textures/hd-skin.png"), handler.Requests[1].Uri);
+        Assert.Equal(new Uri("https://cdn.example.net/hd-skin.png"), handler.Requests[2].Uri);
+    }
+
     [Theory]
     [InlineData("http://textures.example.test/skin.png", false)]
     [InlineData("https://textures.example.test/skin.png", true)]

@@ -54,6 +54,7 @@ internal static class Program
 
         var app = new App();
         app.InitializeComponent();
+        SystemThemeHelper.ApplySystemTheme(app.Resources);
         var window = new MainWindow(installRoot, dataDir);
         return app.Run(window);
     }
@@ -84,7 +85,7 @@ internal static class Program
 
         var options = new UninstallOptions
         {
-            AppDataRoot = keepConfig ? null : (explicitDataDir ?? AppPaths.Create().Root),
+            AppDataRoot = keepConfig ? null : (explicitDataDir ?? AppPaths.GetLegacyLocalAppDataRoot()),
             RemoveEclAppData = !keepConfig,
             RemoveShortcuts = true,
             RemoveAutoStart = true,

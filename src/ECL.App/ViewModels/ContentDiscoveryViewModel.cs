@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 using System.Collections.ObjectModel;
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ecl.App.Dialogs;
@@ -42,6 +43,7 @@ public sealed partial class ContentDiscoveryViewModel : ObservableObject
     private readonly IDialogEngine _dialogEngine;
     private readonly IDialogService _dialogs;
     private readonly ILocalizer _localizer;
+    private readonly ISettingsService _settings;
     private readonly IShaderSupportService _shaderSupport;
     private readonly IDatapackService _datapacks;
     private readonly IDownloadTaskManager? _globalTasks;
@@ -79,6 +81,7 @@ public sealed partial class ContentDiscoveryViewModel : ObservableObject
         _dialogEngine = dialogEngine;
         _dialogs = dialogs;
         _localizer = localizer;
+        _settings = settings;
         _shaderSupport = shaderSupport;
         _datapacks = datapacks;
         _globalTasks = downloadTasks;
@@ -1041,18 +1044,42 @@ public sealed partial class ContentDiscoveryViewModel : ObservableObject
         StatusMessage = _localizer.Get("downloads.discovery.queued", row.Version.VersionName);
         var cts = new CancellationTokenSource();
         var globalTask = _globalTasks?.RegisterContentTask(row.Hit.Name, row.VersionText, targetSummary, cts);
+        if (globalTask is not null)
+        {
+            globalTask.RetryAction = () => QueueRowAction(row, targetSummary, action, successText);
+            globalTask.SwitchMirrorRetryAction = () =>
+            {
+                ToggleDownloadMirror();
+                QueueRowAction(row, targetSummary, action, successText);
+            };
+        }
+
         _downloadTasks.RemoveAll(task => task.IsCompleted);
-        _downloadTasks.Add(RunRowActionAsync(row, action, successText, globalTask, cts));
+        _downloadTasks.Add(RunRowActionAsync(row, targetSummary, action, successText, globalTask, cts));
+    }
+
+    private void ToggleDownloadMirror()
+    {
+        var current = _settings.GetRawString("network.downloadSource")?.Trim();
+        var next = string.Equals(current, "mirror-first", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(current, "mirror-only", StringComparison.OrdinalIgnoreCase)
+            ? "official-first"
+            : "mirror-first";
+        _settings.TrySetRaw("network.downloadSource", next, null, out _);
     }
 
     private async Task RunRowActionAsync<T>(
         ContentVersionRowViewModel row,
+        string targetSummary,
         Func<IProgress<ContentProgress>?, CancellationToken, Task<Result<T>>> action,
         string successText,
         DownloadTaskItem? globalTask,
         CancellationTokenSource cts)
     {
         var acquired = false;
+        var dependencyTasks = new Dictionary<string, DownloadTaskItem>(StringComparer.OrdinalIgnoreCase);
+        DownloadTaskItem? activeDependencyTask = null;
+        string? activeDependencyFile = null;
         try
         {
             await _downloadGate.WaitAsync(cts.Token).ConfigureAwait(true);
@@ -1063,19 +1090,97 @@ public sealed partial class ContentDiscoveryViewModel : ObservableObject
             {
                 row.ApplyProgress(update);
                 globalTask?.ApplyContentProgress(update);
+
+                // 当下载进度切换到主 Mod 文件之外的必需前置依赖时，为其登记独立全局下载任务条目，
+                // 让用户在全局「下载任务」状态栏直观看到每个自动拉取的前置模组与进度。
+                if (_globalTasks is not null && !string.IsNullOrWhiteSpace(update.CurrentFile))
+                {
+                    var currentFileName = Path.GetFileName(update.CurrentFile);
+                    var isDependencyFile = update.IsDependency ||
+                                           (!string.IsNullOrWhiteSpace(row.Version.FileName) &&
+                                            !string.Equals(currentFileName, row.Version.FileName, StringComparison.OrdinalIgnoreCase));
+                    if (isDependencyFile && !string.IsNullOrWhiteSpace(currentFileName))
+                    {
+                        if (!string.Equals(activeDependencyFile, currentFileName, StringComparison.OrdinalIgnoreCase))
+                        {
+                            activeDependencyTask?.MarkSucceeded("前置依赖已下载");
+                            activeDependencyFile = currentFileName;
+                            if (!dependencyTasks.TryGetValue(currentFileName, out activeDependencyTask))
+                            {
+                                activeDependencyTask = _globalTasks.RegisterContentTask(
+                                    $"前置依赖 · {currentFileName}",
+                                    $"属于 {row.Hit.Name}",
+                                    targetSummary,
+                                    cts);
+                                dependencyTasks[currentFileName] = activeDependencyTask;
+                            }
+                        }
+
+                        activeDependencyTask?.ApplyContentProgress(update);
+                    }
+                    else if (activeDependencyTask is not null)
+                    {
+                        activeDependencyTask.MarkSucceeded("前置依赖已下载");
+                        activeDependencyTask = null;
+                        activeDependencyFile = null;
+                    }
+                }
             });
             var result = await action(progress, cts.Token).ConfigureAwait(true);
             if (result.IsSuccess)
             {
-                row.MarkCompleted(successText);
-                globalTask?.MarkSucceeded(successText);
-                StatusMessage = successText;
+                var dependencyCount = 0;
+                if (result.Value is ContentInstallReport report && report.Files.Count > 1)
+                {
+                    foreach (var file in report.Files)
+                    {
+                        var fileName = Path.GetFileName(file);
+                        if (string.IsNullOrWhiteSpace(fileName) ||
+                            string.Equals(fileName, report.PrimaryFile, StringComparison.OrdinalIgnoreCase))
+                        {
+                            continue;
+                        }
+
+                        dependencyCount++;
+                        if (dependencyTasks.TryGetValue(fileName, out var depTask))
+                        {
+                            depTask.MarkSucceeded($"已随 {row.Hit.Name} 安装到 {targetSummary}");
+                        }
+                        else if (_globalTasks is not null)
+                        {
+                            var createdDep = _globalTasks.RegisterContentTask(
+                                $"前置依赖 · {fileName}",
+                                $"属于 {row.Hit.Name}",
+                                targetSummary,
+                                cts);
+                            createdDep.MarkSucceeded($"已随 {row.Hit.Name} 安装到 {targetSummary}");
+                            dependencyTasks[fileName] = createdDep;
+                        }
+                    }
+                }
+
+                foreach (var remainingDep in dependencyTasks.Values.Where(t => t.IsRunning))
+                {
+                    remainingDep.MarkSucceeded($"已随 {row.Hit.Name} 安装");
+                }
+
+                var finalSuccess = dependencyCount > 0
+                    ? $"{successText}（含 {dependencyCount} 个自动安装的前置模组）"
+                    : successText;
+                row.MarkCompleted(finalSuccess);
+                globalTask?.MarkSucceeded(finalSuccess);
+                StatusMessage = finalSuccess;
                 return;
             }
 
             var message = UserFacingErrorText.Format(_localizer, result.Error, _localizer.Get("downloads.failed"));
             row.MarkFailed(message);
             globalTask?.MarkFailed(message);
+            foreach (var depTask in dependencyTasks.Values.Where(t => t.IsRunning))
+            {
+                depTask.MarkFailed(message);
+            }
+
             StatusMessage = _localizer.Get("downloads.discovery.failed", message);
         }
         catch (OperationCanceledException)
@@ -1083,11 +1188,20 @@ public sealed partial class ContentDiscoveryViewModel : ObservableObject
             var cancelled = _localizer.Get("downloads.discovery.cancelled");
             row.MarkFailed(cancelled);
             globalTask?.MarkCancelled(cancelled);
+            foreach (var depTask in dependencyTasks.Values.Where(t => t.IsRunning))
+            {
+                depTask.MarkCancelled(cancelled);
+            }
         }
         catch (Exception exception)
         {
             row.MarkFailed(exception.Message);
             globalTask?.MarkFailed(exception.Message);
+            foreach (var depTask in dependencyTasks.Values.Where(t => t.IsRunning))
+            {
+                depTask.MarkFailed(exception.Message);
+            }
+
             StatusMessage = _localizer.Get("downloads.discovery.failed", exception.Message);
         }
         finally

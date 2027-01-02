@@ -4,7 +4,7 @@
   "name": "ECL AI",
   "type": "Feature",
   "category": "AI & Assistance",
-  "summary": "统一 AI 功能扩展，提供通用 Chat、Minecraft Knowledge 和 Diagnostic 三种工作模式，支持可替换推理后端与受控联网搜索。",
+  "summary": "统一 AI 功能扩展，提供对话、Minecraft 知识检索与日志诊断三种模式，支持自备模型接口与联网搜索。",
   "registryStatus": "Available",
   "currentVersion": "0.1.0",
   "coreApiCompatibility": {
@@ -62,11 +62,16 @@
         "id": "ecl.network.http.request",
         "version": "1.0.0",
         "required": false,
-        "purpose": "在用户显式开启受控联网搜索时访问声明的公开 Minecraft 资料站点。",
+        "purpose": "在用户开启联网搜索或远程推理时访问声明的 Wiki、Modrinth 或大模型 API 端点。",
         "targets": [
           "https://zh.minecraft.wiki",
           "https://minecraft.wiki",
-          "https://api.modrinth.com"
+          "https://api.modrinth.com",
+          "https://api.openai.com",
+          "https://api.anthropic.com",
+          "https://generativelanguage.googleapis.com",
+          "https://api.deepseek.com",
+          "https://openrouter.ai"
         ]
       },
       {
@@ -90,8 +95,8 @@
     {
       "version": "0.1.0",
       "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.ai-0.1.0/ecl.ai-0.1.0.zip",
-      "size": 34621,
-      "sha256": "c3b7369bc5d7681e33b8b550c6538cf46a22dc7e9f5a120a23095a05df09d096",
+      "size": 36821,
+      "sha256": "a1e532f4243ad4a38b6f411f95f53ca374b64171d1edbf480adbc2d15f226ef2",
       "publishedAtUtc": "2026-12-30T15:28:46Z",
       "signature": {
         "scheme": "catalog-detached-signature",

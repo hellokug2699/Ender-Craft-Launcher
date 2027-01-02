@@ -29,6 +29,11 @@
                                 Command="{Binding ImportModpackCommand}"
                                 Style="{StaticResource TonalButton}"
                                 Margin="8,0,0,0" />
+                        <Button Content="导入 Prism/GTNH"
+                                Command="{Binding ImportPrismInstanceCommand}"
+                                Style="{StaticResource TonalButton}"
+                                Margin="8,0,0,0"
+                                ToolTip="导入 Prism Launcher / MultiMC / GTNH Java 17-25 实例目录" />
                         <Button Content="{loc:Loc Key=common.refresh}"
                                 Command="{Binding RefreshCommand}"
                                 Style="{StaticResource GhostButton}"
@@ -106,7 +111,28 @@
                 <ListBox.ItemsPanel><ItemsPanelTemplate><UniformGrid Columns="2" /></ItemsPanelTemplate></ListBox.ItemsPanel>
                 <ListBox.ItemTemplate>
                     <DataTemplate>
-                        <Border Padding="18" Margin="0,0,10,10">
+                        <Border Padding="18" Margin="0,0,10,10" Tag="{Binding DataContext, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}">
+                            <Border.ContextMenu>
+                                <ContextMenu>
+                                    <MenuItem Header="立即启动"
+                                              Command="{Binding PlacementTarget.Tag.LaunchSpecificInstanceCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                              CommandParameter="{Binding}" />
+                                    <MenuItem Header="打开实例工作区"
+                                              Command="{Binding PlacementTarget.Tag.OpenWorkspaceCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                              CommandParameter="{Binding}" />
+                                    <Separator />
+                                    <MenuItem Header="创建桌面直启快捷方式"
+                                              Command="{Binding PlacementTarget.Tag.CreateInstanceShortcutCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                              CommandParameter="{Binding}" />
+                                    <MenuItem Header="打开游戏目录"
+                                              Command="{Binding PlacementTarget.Tag.OpenInstanceDirectoryCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                              CommandParameter="{Binding}" />
+                                    <Separator />
+                                    <MenuItem Header="删除实例"
+                                              Command="{Binding PlacementTarget.Tag.DeleteInstanceCommand, RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                              CommandParameter="{Binding}" />
+                                </ContextMenu>
+                            </Border.ContextMenu>
                             <Border.Style>
                                 <Style TargetType="Border" BasedOn="{StaticResource Card}">
                                     <Style.Triggers>

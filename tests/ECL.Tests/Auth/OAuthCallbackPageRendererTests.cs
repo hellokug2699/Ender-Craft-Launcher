@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 using Ecl.Core.Auth;
-using Ecl.Minecraft.GitHub;
 using Xunit;
 
 namespace Ecl.Tests.Auth;
@@ -36,15 +35,18 @@ public sealed class OAuthCallbackPageRendererTests
     }
 
     [Fact]
-    public void GitHubCallbackPageEscapesUntrustedOAuthErrorFieldsAndRendersGitHubIdentity()
+    public void MicrosoftErrorPageEscapesUntrustedOAuthErrorFields()
     {
-        var html = GitHubOAuthCallbackPage.RenderError(
-            errorCode: "access_denied",
-            errorDescription: "<script>alert('xss')</script>",
-            loopbackHost: "127.0.0.1");
+        var html = OAuthCallbackPageRenderer.Render(new OAuthCallbackPageModel(
+            OAuthCallbackProvider.Microsoft,
+            OAuthCallbackStatus.AuthError,
+            200,
+            ErrorCode: "access_denied",
+            ErrorDescription: "<script>alert('xss')</script>",
+            LoopbackHost: "127.0.0.1"));
 
-        Assert.Contains("GitHub · ECL 项目协作授权", html, StringComparison.Ordinal);
-        Assert.Contains("你已取消本次 GitHub 授权", html, StringComparison.Ordinal);
+        Assert.Contains("Microsoft · Minecraft 正版授权", html, StringComparison.Ordinal);
+        Assert.Contains("你已取消本次 Microsoft 授权", html, StringComparison.Ordinal);
         Assert.Contains("access_denied", html, StringComparison.Ordinal);
         Assert.DoesNotContain("<script>alert('xss')</script>", html, StringComparison.Ordinal);
         Assert.Contains("&lt;script&gt;alert(&#39;xss&#39;)&lt;/script&gt;", html, StringComparison.Ordinal);
@@ -53,7 +55,11 @@ public sealed class OAuthCallbackPageRendererTests
     [Fact]
     public void InvalidRequestAndNotFoundPagesRenderDistinctWarningAndMutedStates()
     {
-        var invalid = GitHubOAuthCallbackPage.RenderInvalidRequest("localhost");
+        var invalid = OAuthCallbackPageRenderer.Render(new OAuthCallbackPageModel(
+            OAuthCallbackProvider.Microsoft,
+            OAuthCallbackStatus.InvalidRequest,
+            400,
+            LoopbackHost: "localhost"));
         var notFound = OAuthCallbackPageRenderer.Render(new OAuthCallbackPageModel(
             OAuthCallbackProvider.Microsoft,
             OAuthCallbackStatus.NotFound,

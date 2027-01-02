@@ -68,6 +68,7 @@
                                 Height="30"
                                 HorizontalAlignment="Right"
                                 VerticalAlignment="Center"
+                                FocusVisualStyle="{x:Null}"
                                 Command="{Binding DataContext.DownloadVersionCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                 CommandParameter="{Binding}"
                                 IsEnabled="{Binding CanDownload}"
@@ -75,30 +76,46 @@
                                 AutomationProperties.Name="{Binding DownloadAutomationName}">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
-                                    <Border x:Name="Bd"
-                                            Width="30"
-                                            Height="30"
-                                            CornerRadius="{StaticResource MdShapeLarge}"
-                                            Background="{DynamicResource MdPrimaryContainerBrush}"
-                                            BorderBrush="{DynamicResource MdOutlinePrimaryBrush}"
-                                            BorderThickness="1">
-                                        <Path Data="M 8 4 L 8 12 M 5 9 L 8 12 L 11 9 M 4 15 L 12 15"
-                                              Width="16"
-                                              Height="16"
-                                              Stretch="Uniform"
-                                              Stroke="{DynamicResource MdPrimaryBrush}"
-                                              StrokeThickness="1.5"
-                                              StrokeStartLineCap="Round"
-                                              StrokeEndLineCap="Round"
-                                              HorizontalAlignment="Center"
-                                              VerticalAlignment="Center" />
-                                    </Border>
+                                    <Grid>
+                                        <Border x:Name="Bd"
+                                                Width="30"
+                                                Height="30"
+                                                CornerRadius="{StaticResource MdShapeFull}"
+                                                Background="{DynamicResource MdPrimaryContainerBrush}"
+                                                BorderBrush="{DynamicResource MdOutlinePrimaryBrush}"
+                                                BorderThickness="1">
+                                            <Path Data="M 8 4 L 8 12 M 5 9 L 8 12 L 11 9 M 4 15 L 12 15"
+                                                  Width="16"
+                                                  Height="16"
+                                                  Stretch="Uniform"
+                                                  Stroke="{DynamicResource MdPrimaryBrush}"
+                                                  StrokeThickness="1.5"
+                                                  StrokeStartLineCap="Round"
+                                                  StrokeEndLineCap="Round"
+                                                  HorizontalAlignment="Center"
+                                                  VerticalAlignment="Center" />
+                                        </Border>
+                                        <Border x:Name="FocusRing"
+                                                BorderBrush="{DynamicResource MdPrimaryBrush}"
+                                                BorderThickness="{DynamicResource MdFocusRingThickness}"
+                                                CornerRadius="{StaticResource MdShapeFull}"
+                                                Visibility="Collapsed"
+                                                IsHitTestVisible="False" />
+                                    </Grid>
                                     <ControlTemplate.Triggers>
                                         <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource MdPrimaryGlowBrush}" />
                                             <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource MdPrimaryBrush}" />
                                         </Trigger>
+                                        <Trigger Property="IsPressed" Value="True">
+                                            <Setter TargetName="Bd" Property="Background" Value="{DynamicResource MdPrimaryContainerPressedBrush}" />
+                                        </Trigger>
+                                        <Trigger Property="IsKeyboardFocused" Value="True">
+                                            <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
+                                        </Trigger>
                                         <Trigger Property="IsEnabled" Value="False">
-                                            <Setter TargetName="Bd" Property="Opacity" Value="0.3" />
+                                            <Setter TargetName="Bd" Property="Opacity" Value="{DynamicResource MdStateDisabledOpacity}" />
+                                            <Setter Property="Cursor" Value="Arrow" />
                                         </Trigger>
                                     </ControlTemplate.Triggers>
                                 </ControlTemplate>
@@ -119,7 +136,7 @@
                                          Value="{Binding ProgressValue}"
                                          IsIndeterminate="{Binding IsProgressIndeterminate}"
                                          Foreground="{Binding Status, Converter={StaticResource ContentVersionStatusBrush}}"
-                                         Background="{DynamicResource MdSurfaceContainerLowestBrush}"
+                                         Background="{DynamicResource MdProgressTrackBrush}"
                                          VerticalAlignment="Center" />
                             <TextBlock Grid.Column="1"
                                        Text="{Binding StatusText}"

@@ -4,7 +4,7 @@
   "name": "NBT Explorer",
   "type": "Feature",
   "category": "World Data",
-  "summary": "Minecraft NBT 结构浏览、检索与受控编辑；复用 Native World Engine 的格式解析与安全写入能力。",
+  "summary": "Minecraft NBT 文件浏览、检索与安全编辑工具。",
   "registryStatus": "Available",
   "currentVersion": "0.1.0",
   "coreApiCompatibility": {
@@ -53,8 +53,8 @@
     {
       "version": "0.1.0",
       "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.nbt-explorer-0.1.0/ecl.nbt-explorer-0.1.0.zip",
-      "size": 39151,
-      "sha256": "611c1dac269a11ff8e721a006a19b55e9db2848526c73fccf5a23854eea6754f",
+      "size": 39153,
+      "sha256": "a3b0fb953981bf49e8cb2ef92af5c0bc9fd9b523170fc67410695bc6225d4b6c",
       "publishedAtUtc": "2026-12-30T15:28:46Z",
       "signature": {
         "scheme": "catalog-detached-signature",

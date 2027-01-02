@@ -9,6 +9,7 @@ using System.Text;
 using System.Text.Json;
 using Ecl.Core;
 using Ecl.Core.Json;
+using Ecl.Core.Privacy;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
@@ -412,6 +413,7 @@ public sealed class GitHubAppAuthService : IGitHubAuthService, IDisposable
     private readonly HttpClient _http;
     private readonly string _clientId;
     private readonly Func<DateTimeOffset> _utcNow;
+    private readonly ICrossBorderTransferPolicy? _crossBorderPolicy;
     private readonly SemaphoreSlim _gate = new(1, 1);
     private PendingDeviceFlow? _pending;
 
@@ -420,13 +422,15 @@ public sealed class GitHubAppAuthService : IGitHubAuthService, IDisposable
         ILogger<GitHubAppAuthService>? logger = null,
         string? clientId = null,
         HttpMessageHandler? messageHandler = null,
-        Func<DateTimeOffset>? utcNow = null)
+        Func<DateTimeOffset>? utcNow = null,
+        ICrossBorderTransferPolicy? crossBorderPolicy = null)
     {
         ArgumentNullException.ThrowIfNull(credentials);
         _credentials = credentials;
         _logger = logger ?? NullLogger<GitHubAppAuthService>.Instance;
         _clientId = string.IsNullOrWhiteSpace(clientId) ? GitHubAppDefaults.ClientId : clientId.Trim();
         _utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
+        _crossBorderPolicy = crossBorderPolicy;
         var handler = messageHandler ?? new SocketsHttpHandler
         {
             AllowAutoRedirect = false,
@@ -446,6 +450,13 @@ public sealed class GitHubAppAuthService : IGitHubAuthService, IDisposable
     public async Task<Result<GitHubDeviceAuthorization>> StartDeviceAuthorizationAsync(
         CancellationToken cancellationToken = default)
     {
+        if (_crossBorderPolicy?.IsRestricted == true)
+        {
+            return Result<GitHubDeviceAuthorization>.Fail(
+                CrossBorderErrors.DeclinedCode,
+                CrossBorderErrors.DeclinedMessage);
+        }
+
         if (!_credentials.IsSupported)
         {
             return Result<GitHubDeviceAuthorization>.Fail(
@@ -529,6 +540,13 @@ public sealed class GitHubAppAuthService : IGitHubAuthService, IDisposable
     public async Task<Result<GitHubAuthorizationPollResult>> PollAuthorizationAsync(
         CancellationToken cancellationToken = default)
     {
+        if (_crossBorderPolicy?.IsRestricted == true)
+        {
+            return Result<GitHubAuthorizationPollResult>.Fail(
+                CrossBorderErrors.DeclinedCode,
+                CrossBorderErrors.DeclinedMessage);
+        }
+
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
@@ -644,6 +662,11 @@ public sealed class GitHubAppAuthService : IGitHubAuthService, IDisposable
 
     public async Task<string?> GetValidAccessTokenAsync(CancellationToken cancellationToken = default)
     {
+        if (_crossBorderPolicy?.IsRestricted == true)
+        {
+            return null;
+        }
+
         var loaded = await _credentials.ReadAsync(cancellationToken).ConfigureAwait(false);
         if (!loaded.IsSuccess)
         {

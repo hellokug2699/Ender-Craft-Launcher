@@ -171,6 +171,86 @@ public static class JavaSelectionPlanner
         JavaRuntime? selected = null;
         var selectedIndex = -1;
 
+        // 当存在明确的首选主版本且用户未配置自定义全局优先级列表时，在全部严格兼容候选中优先精准命中 PreferredMajor
+        // （避免在 17–21 或 17–25 等合法区间内盲目选择不稳定的非目标版本）。
+        if (effective.PreferredMajor is int preferredMajor &&
+            configuredPriorityCount == 0 &&
+            !effective.IsUnknown)
+        {
+            var bestIndex = -1;
+            var bestScore = int.MaxValue;
+            for (var index = 0; index < priorityCandidates.Count; index++)
+            {
+                var candidate = priorityCandidates[index];
+                if (candidate.IsKnown32Bit || candidate.Version is null)
+                {
+                    continue;
+                }
+
+                if (MapStatus(effective.Evaluate(candidate).Status) != JavaCandidateStatus.Selected)
+                {
+                    continue;
+                }
+
+                var major = candidate.Version.Major;
+                var distance = Math.Abs(major - preferredMajor);
+                var isLts = major is 8 or 11 or 17 or 21 or 25;
+                var score = distance * 10 + (isLts ? 0 : 5);
+                if (score < bestScore)
+                {
+                    bestScore = score;
+                    bestIndex = index;
+                }
+            }
+
+            if (bestIndex >= 0)
+            {
+                selected = priorityCandidates[bestIndex];
+                selectedIndex = bestIndex;
+                for (var index = 0; index < priorityCandidates.Count; index++)
+                {
+                    var runtime = priorityCandidates[index];
+                    if (index == selectedIndex)
+                    {
+                        candidates.Add(new JavaCandidateEvaluation(
+                            runtime,
+                            JavaCandidateStatus.Selected,
+                            DescribeCandidateStatus(JavaCandidateStatus.Selected, runtime, effective)));
+                    }
+                    else
+                    {
+                        var status = runtime.IsKnown32Bit
+                            ? JavaCandidateStatus.Unsupported32Bit
+                            : runtime.Version is null
+                                ? JavaCandidateStatus.UnknownVersion
+                                : MapStatus(effective.Evaluate(runtime).Status) switch
+                                {
+                                    JavaCandidateStatus.Selected => JavaCandidateStatus.CompatibleButNotPreferred,
+                                    var other => other,
+                                };
+                        candidates.Add(new JavaCandidateEvaluation(
+                            runtime,
+                            status,
+                            status == JavaCandidateStatus.CompatibleButNotPreferred
+                                ? $"兼容，但优先匹配推荐目标 Java {preferredMajor}。"
+                                : DescribeCandidateStatus(status, runtime, effective)));
+                    }
+                }
+
+                return new JavaSelectionDecision(
+                    selected,
+                    JavaSelectionReason.DiscoveryDefault,
+                    JavaSelectionFailure.None,
+                    effective,
+                    candidates,
+                    IsExplicitOverride: false,
+                    RequiresRiskAcknowledgement: false,
+                    IsBlocked: false,
+                    RiskIdentity: null,
+                    Explanation: $"按推荐目标 Java {preferredMajor} 选择：{selected.ExecutablePath}；{effective.Describe()}。");
+            }
+        }
+
         for (var index = 0; index < priorityCandidates.Count; index++)
         {
             var runtime = priorityCandidates[index];

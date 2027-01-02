@@ -56,7 +56,8 @@ public sealed class InstalledAdditionRowViewModel(
     string toggleText,
     string enableBlockedReason,
     string removeBlockedReason,
-    bool isReadOnly = false)
+    bool isReadOnly = false,
+    bool canOpen = false)
 {
     public AdditionId Id { get; } = record.Id;
 
@@ -129,6 +130,8 @@ public sealed class InstalledAdditionRowViewModel(
     public bool CanRollback { get; } = !isReadOnly && record.PreviousVersion is not null;
 
     public bool CanRemove { get; } = !isReadOnly && string.IsNullOrEmpty(removeBlockedReason);
+
+    public bool CanOpen { get; } = canOpen && record.Enabled && !isReadOnly && string.IsNullOrEmpty(enableBlockedReason);
 
     public bool IsReadOnly { get; } = isReadOnly;
 

@@ -32,6 +32,16 @@ public interface IExternalInstanceImportService
         string discoveryId,
         ExternalImportOptions? options = null,
         CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// 直接导入 Prism Launcher / MultiMC 实例目录（含 GTNH Java 17-25 + LWJGL3ify）：
+    /// 解析 <c>mmc-pack.json</c>、<c>instance.cfg</c> 与 <c>patches/*.json</c>，保留外部目录零写入并继承游玩时长与图标。
+    /// </summary>
+    Task<Result<GameInstance>> ImportPrismDirectoryAsync(
+        string prismDirectory,
+        ExternalImportOptions? options = null,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result<GameInstance>.Fail("prism.import_unsupported", "当前服务未实现 Prism 实例导入。"));
 }
 
 /// <summary>
@@ -47,6 +57,7 @@ public sealed partial class ExternalInstanceImportService : IExternalInstanceImp
     private readonly InstanceIdentityService _identity;
     private readonly IInstanceWriteGate _gate;
     private readonly IAppPaths _paths;
+    private readonly Ecl.Configuration.Settings.ISettingsService? _settings;
     private readonly ILogger<ExternalInstanceImportService> _logger;
 
     public ExternalInstanceImportService(
@@ -55,13 +66,15 @@ public sealed partial class ExternalInstanceImportService : IExternalInstanceImp
         InstanceIdentityService identity,
         IInstanceWriteGate gate,
         IAppPaths paths,
-        ILogger<ExternalInstanceImportService>? logger = null)
+        ILogger<ExternalInstanceImportService>? logger = null,
+        Ecl.Configuration.Settings.ISettingsService? settings = null)
     {
         _discovery = discovery;
         _store = store;
         _identity = identity;
         _gate = gate;
         _paths = paths;
+        _settings = settings;
         _logger = logger ?? NullLogger<ExternalInstanceImportService>.Instance;
     }
 
@@ -93,6 +106,26 @@ public sealed partial class ExternalInstanceImportService : IExternalInstanceImp
         if (directory is null || !Directory.Exists(directory))
         {
             return Result<GameInstance>.Fail("instance.directory_missing", "发现条目指向的游戏目录不存在。");
+        }
+
+        // 若该发现条目对应 Prism/MultiMC 实例（如 GTNH 2.8.4 Java 17-25），走 Prism 解析路径。
+        var prismCandidate = PrismInstanceParser.IsPrismInstanceDirectory(directory)
+            ? directory
+            : Directory.GetParent(directory)?.FullName is { } parent &&
+              PrismInstanceParser.IsPrismInstanceDirectory(parent)
+                ? parent
+                : null;
+        if (!string.IsNullOrWhiteSpace(prismCandidate))
+        {
+            var prismImport = await ImportPrismDirectoryAsync(prismCandidate, options, cancellationToken)
+                .ConfigureAwait(false);
+            if (prismImport.IsSuccess)
+            {
+                await _discovery.MarkImportedAsync(discoveryId, prismImport.Value!.Id, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            return prismImport;
         }
 
         var manifest = ReadManifest(entry, directory);
@@ -234,6 +267,138 @@ public sealed partial class ExternalInstanceImportService : IExternalInstanceImp
             instance.Name,
             instance.Id,
             directory);
+        return Result<GameInstance>.Ok(instance);
+    }
+
+    public async Task<Result<GameInstance>> ImportPrismDirectoryAsync(
+        string prismDirectory,
+        ExternalImportOptions? options = null,
+        CancellationToken cancellationToken = default)
+    {
+        options ??= new ExternalImportOptions();
+        var parsed = PrismInstanceParser.TryParseDirectory(prismDirectory);
+        if (!parsed.IsSuccess)
+        {
+            _logger.LogWarning(
+                "导入 Prism/MultiMC 实例失败（{Directory}）：{Code} {Message}",
+                prismDirectory,
+                parsed.Error?.Code,
+                parsed.Error?.Message);
+            return Result<GameInstance>.Fail(parsed.Error!);
+        }
+
+        var prism = parsed.Value!;
+        var displayName = string.IsNullOrWhiteSpace(options.DisplayName)
+            ? prism.DisplayName
+            : options.DisplayName.Trim();
+        if (displayName.Length > 48)
+        {
+            displayName = displayName[..48].Trim();
+        }
+
+        if (displayName.Length == 0)
+        {
+            return Result<GameInstance>.Fail("instance.invalid_name", "实例名称不能为空。");
+        }
+
+        var all = await _store.ListAsync(cancellationToken).ConfigureAwait(false);
+        var sameDirectory = all.FirstOrDefault(existing =>
+            PathsEqual(GetGameDirectory(existing), prism.GameDirectory) ||
+            (!string.IsNullOrWhiteSpace(existing.PrismInstanceRoot) &&
+             PathsEqual(existing.PrismInstanceRoot, prism.InstanceRoot)));
+        if (sameDirectory is not null)
+        {
+            return Result<GameInstance>.Fail(
+                "instance.already_imported",
+                "该 Prism/MultiMC 实例已经存在，无需重复导入。",
+                sameDirectory.Id);
+        }
+
+        if (all.Any(existing => string.Equals(existing.Name, displayName, StringComparison.OrdinalIgnoreCase)))
+        {
+            return Result<GameInstance>.Fail("instance.duplicate_name", $"已存在同名实例：{displayName}");
+        }
+
+        var instanceId = CreateUniqueId(displayName, all);
+        var leaseResult = await _gate.AcquireAsync(instanceId, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+        if (!leaseResult.IsSuccess)
+        {
+            return Result<GameInstance>.Fail(leaseResult.Error!);
+        }
+
+        await using var lease = leaseResult.Value!;
+        var instance = new GameInstance
+        {
+            Id = instanceId,
+            Name = displayName,
+            GameVersion = prism.GameVersion,
+            VersionId = prism.ResolvedVersion.Id,
+            Loader = prism.Loader,
+            LoaderVersion = prism.LoaderVersion,
+            VersionIsolation = true,
+            GameDirectory = prism.GameDirectory,
+            PrismInstanceRoot = prism.InstanceRoot,
+            IconPath = prism.IconPath,
+            TotalPlayTimeSeconds = prism.TotalPlayTimeSeconds,
+            LastPlayedAt = prism.LastPlayedAt,
+            Notes = prism.Notes,
+            CreatedAt = DateTimeOffset.UtcNow,
+        };
+
+        await _store.SaveAsync(instance, cancellationToken).ConfigureAwait(false);
+        var registered = await _identity.EnsureRegisteredAsync(instance, writeMarker: false, cancellationToken)
+            .ConfigureAwait(false);
+        if (!registered.IsSuccess)
+        {
+            await RollbackRecordAsync(instance, all, cancellationToken).ConfigureAwait(false);
+            return Result<GameInstance>.Fail(registered.Error!);
+        }
+
+        if (_settings is not null)
+        {
+            var importedSettings = new List<string>();
+            if (prism.MaxMemoryMb is { } maxMem)
+            {
+                var clamped = Math.Clamp(maxMem, 1024, 65536);
+                if (_settings.TrySetRaw(
+                        "instance.java.memoryMb",
+                        clamped.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        instance.Id,
+                        out _))
+                {
+                    importedSettings.Add($"memory={clamped}MB");
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(prism.PreferredJavaPath) &&
+                _settings.TrySetRaw("instance.java.executablePath", prism.PreferredJavaPath, instance.Id, out _))
+            {
+                importedSettings.Add($"java={prism.PreferredJavaPath}");
+            }
+
+            if (!string.IsNullOrWhiteSpace(prism.ExtraJvmArgs) &&
+                _settings.TrySetRaw("instance.java.extraArguments", prism.ExtraJvmArgs, instance.Id, out _))
+            {
+                importedSettings.Add("jvmArgs");
+            }
+
+            if (importedSettings.Count > 0)
+            {
+                _logger.LogInformation(
+                    "已从 Prism instance.cfg 导入实例 {Name} 的运行参数：{Items}",
+                    instance.Name,
+                    string.Join("、", importedSettings));
+            }
+        }
+
+        _logger.LogInformation(
+            "已导入 Prism/MultiMC 实例 {Name}（{Id}，MC {GameVersion}，LWJGL3ify={Lwjgl3ify}）：{Root}",
+            instance.Name,
+            instance.Id,
+            instance.GameVersion,
+            prism.UsesLwjgl3ify,
+            prism.InstanceRoot);
         return Result<GameInstance>.Ok(instance);
     }
 

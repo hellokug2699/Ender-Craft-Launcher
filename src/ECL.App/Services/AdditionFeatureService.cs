@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+using System.Diagnostics;
 using System.IO;
 using Ecl.Additions;
 using Ecl.Core;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Ecl.App.Services;
 
@@ -38,10 +41,22 @@ public interface IAdditionFeatureService
         string? payload = null,
         CancellationToken cancellationToken = default);
 
+    Task<Result<string?>> ExecuteCommandAsync(
+        AdditionId id,
+        string command,
+        string? payload,
+        TimeSpan? timeout,
+        CancellationToken cancellationToken = default) =>
+        ExecuteCommandAsync(id, command, payload, cancellationToken);
+
     Task<Result<byte[]>> ReadDataFileAsync(
         AdditionId id,
         string relativePath,
         CancellationToken cancellationToken = default);
+
+    /// <summary>在更新、禁用、回滚或卸载前停用该扩展正在运行的隔离宿主进程。</summary>
+    Task DeactivateAsync(AdditionId id, CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
 }
 
 /// <summary>
@@ -54,6 +69,7 @@ public sealed class AdditionFeatureService : IAdditionFeatureService, IAsyncDisp
     private readonly AdditionCapabilityManager _capabilities;
     private readonly AdditionDataStore _data;
     private readonly AdditionRuntime _runtime;
+    private readonly ILogger<AdditionFeatureService> _logger;
 
     public AdditionFeatureService(
         IAppPaths paths,
@@ -70,7 +86,9 @@ public sealed class AdditionFeatureService : IAdditionFeatureService, IAsyncDisp
         IAdditionEventBus? eventBus = null,
         IAdditionFileExportGateway? fileExport = null,
         IAdditionAudioPlaybackGateway? audioPlayback = null,
-        IAdditionAudioBridgeGateway? audioBridge = null)
+        IAdditionAudioBridgeGateway? audioBridge = null,
+        ILogger<AdditionFeatureService>? logger = null,
+        ILogger<AdditionRuntime>? runtimeLogger = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(network);
@@ -82,7 +100,8 @@ public sealed class AdditionFeatureService : IAdditionFeatureService, IAsyncDisp
         ArgumentNullException.ThrowIfNull(documents);
         ArgumentNullException.ThrowIfNull(appearance);
 
-        var root = Path.Combine(paths.Root, "additions");
+        _logger = logger ?? NullLogger<AdditionFeatureService>.Instance;
+        var root = paths.AdditionsDirectory;
         _state = new AdditionStateStore(Path.Combine(root, "installed.json"));
         _capabilities = new AdditionCapabilityManager(new AdditionGrantStore(Path.Combine(root, "grants.json")));
         _data = new AdditionDataStore(_state);
@@ -90,6 +109,7 @@ public sealed class AdditionFeatureService : IAdditionFeatureService, IAsyncDisp
             _state,
             root,
             AdditionCoreApi.Version,
+            logger: runtimeLogger,
             capabilityManager: _capabilities,
             gateways: new AdditionRuntimeGateways(
                 network,
@@ -161,10 +181,18 @@ public sealed class AdditionFeatureService : IAdditionFeatureService, IAsyncDisp
         }));
     }
 
-    public async Task<Result<string?>> ExecuteCommandAsync(
+    public Task<Result<string?>> ExecuteCommandAsync(
         AdditionId id,
         string command,
         string? payload = null,
+        CancellationToken cancellationToken = default) =>
+        ExecuteCommandAsync(id, command, payload, timeout: null, cancellationToken);
+
+    public async Task<Result<string?>> ExecuteCommandAsync(
+        AdditionId id,
+        string command,
+        string? payload,
+        TimeSpan? timeout,
         CancellationToken cancellationToken = default)
     {
         var state = await GetStateAsync(id, cancellationToken).ConfigureAwait(false);
@@ -194,10 +222,33 @@ public sealed class AdditionFeatureService : IAdditionFeatureService, IAsyncDisp
         var activated = await _runtime.ActivateAsync(id, cancellationToken).ConfigureAwait(false);
         if (!activated.IsSuccess)
         {
+            _logger.LogWarning("激活扩展 {Addition} 失败：{Code} {Message}", id.Value, activated.Error!.Code, activated.Error.Message);
             return Result<string?>.Fail(activated.Error!);
         }
 
-        return await _runtime.ExecuteAsync(id, command, payload, cancellationToken).ConfigureAwait(false);
+        var sw = Stopwatch.StartNew();
+        var result = await _runtime.ExecuteAsync(id, command, payload, cancellationToken, timeout).ConfigureAwait(false);
+        sw.Stop();
+        if (!result.IsSuccess)
+        {
+            _logger.LogWarning(
+                "扩展 {Addition} 命令 {Command} 失败（{ElapsedMs} ms）：{Code} {Message}",
+                id.Value,
+                command,
+                sw.ElapsedMilliseconds,
+                result.Error!.Code,
+                result.Error.Message);
+        }
+        else if (sw.ElapsedMilliseconds >= 1000 || command is "index.build" or "snapshot.import" or "bridge.configure" or "bridge.release")
+        {
+            _logger.LogInformation(
+                "扩展 {Addition} 命令 {Command} 执行完成（{ElapsedMs} ms）。",
+                id.Value,
+                command,
+                sw.ElapsedMilliseconds);
+        }
+
+        return result;
     }
 
     public Task<Result<byte[]>> ReadDataFileAsync(
@@ -205,6 +256,15 @@ public sealed class AdditionFeatureService : IAdditionFeatureService, IAsyncDisp
         string relativePath,
         CancellationToken cancellationToken = default) =>
         _data.ReadFileAsync(id, relativePath, cancellationToken: cancellationToken);
+
+    public async Task DeactivateAsync(AdditionId id, CancellationToken cancellationToken = default)
+    {
+        var result = await _runtime.DeactivateAsync(id, cancellationToken).ConfigureAwait(false);
+        if (result.IsSuccess)
+        {
+            _logger.LogInformation("已停用扩展 {Addition} 的隔离宿主进程。", id.Value);
+        }
+    }
 
     public ValueTask DisposeAsync() => _runtime.DisposeAsync();
 }

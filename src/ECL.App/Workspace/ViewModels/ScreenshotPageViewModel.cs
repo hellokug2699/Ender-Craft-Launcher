@@ -2,7 +2,9 @@
 
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Windows;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ecl.App.Services;
@@ -515,6 +517,26 @@ public sealed partial class ScreenshotPageViewModel : ObservableObject, IDisposa
                 NotifyCollectionState();
                 DeleteSelectedCommand.NotifyCanExecuteChanged();
             }
+        }
+    }
+
+    /// <summary>将当前预览大图复制到 Windows 剪贴板，方便直接粘贴分享。</summary>
+    [RelayCommand]
+    private void CopyPreviewImage()
+    {
+        if (PreviewImage is not BitmapSource bitmap)
+        {
+            return;
+        }
+
+        try
+        {
+            Clipboard.SetImage(bitmap);
+            StatusMessage = "已将当前截图复制到剪贴板。";
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = $"复制截图失败：{exception.Message}";
         }
     }
 
