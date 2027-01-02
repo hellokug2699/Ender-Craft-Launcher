@@ -54,6 +54,7 @@ internal static class Program
 
         var app = new App();
         app.InitializeComponent();
+        SystemThemeHelper.ApplySystemTheme(app.Resources);
         var window = new MainWindow(installRoot, dataDir);
         return app.Run(window);
     }

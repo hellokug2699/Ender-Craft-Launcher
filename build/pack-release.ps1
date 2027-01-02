@@ -93,6 +93,8 @@ try {
         -c Release `
         -r $Runtime `
         --self-contained $selfContainedValue `
+        -p:DebugType=None `
+        -p:DebugSymbols=false `
         -o $publish `
         $versionProperty
     if ($LASTEXITCODE -ne 0) { throw "发布 ECL.App 失败" }
@@ -102,6 +104,8 @@ try {
         -c Release `
         -r $Runtime `
         --self-contained $selfContainedValue `
+        -p:DebugType=None `
+        -p:DebugSymbols=false `
         -o $publish `
         $versionProperty
     if ($LASTEXITCODE -ne 0) { throw "发布 ECL.LogHost 失败" }
@@ -111,11 +115,13 @@ try {
         -c Release `
         -r $Runtime `
         --self-contained $selfContainedValue `
+        -p:DebugType=None `
+        -p:DebugSymbols=false `
         -o $publish `
         $versionProperty
     if ($LASTEXITCODE -ne 0) { throw "发布 ECL.AdditionHost 失败" }
 
-    # 独立卸载器发布为单文件；安装器同时把它放到安装根目录，避免依赖同目录 DLL。
+    # 独立卸载器发布为压缩单文件；只打进 installer-media 一份，不再重复塞进 ECL-package.zip，显著减小安装包体积。
     $uninstallerSingle = Join-Path $releaseRoot "uninstaller-single"
     New-Item -ItemType Directory -Force -Path $uninstallerSingle | Out-Null
     dotnet publish src/ECL.Uninstaller/ECL.Uninstaller.csproj `
@@ -123,18 +129,20 @@ try {
         -r $Runtime `
         --self-contained true `
         -p:PublishSingleFile=true `
+        -p:EnableCompressionInSingleFile=true `
         -p:IncludeNativeLibrariesForSelfExtract=true `
+        -p:DebugType=None `
+        -p:DebugSymbols=false `
         -o $uninstallerSingle `
         $versionProperty `
         @runtimeNoticeArguments
     if ($LASTEXITCODE -ne 0) { throw "发布 ECL.Uninstaller 失败" }
-    Copy-Item (Join-Path $uninstallerSingle "ECL.Uninstaller.exe") $publish -Force
 
     # 发布链中的可执行文件在最终产物确定后签名；签名后不得再修改。
     Invoke-CodeSign (Join-Path $publish "ECL.exe")
     Invoke-CodeSign (Join-Path $publish "ECL.LogHost.exe")
     Invoke-CodeSign (Join-Path $publish "ECL.AdditionHost.exe")
-    Invoke-CodeSign (Join-Path $publish "ECL.Uninstaller.exe")
+    Invoke-CodeSign (Join-Path $uninstallerSingle "ECL.Uninstaller.exe")
 
     # Every zip/installer deployment carries the reviewed source/package notices.
     # Runtime notices are captured from the SDK that produced these exact binaries.
@@ -171,7 +179,10 @@ try {
         -r $Runtime `
         --self-contained true `
         -p:PublishSingleFile=true `
+        -p:EnableCompressionInSingleFile=true `
         -p:IncludeNativeLibrariesForSelfExtract=true `
+        -p:DebugType=None `
+        -p:DebugSymbols=false `
         -o $bootstrap `
         $versionProperty `
         @runtimeNoticeArguments
@@ -304,7 +315,7 @@ try {
     New-Item -ItemType Directory -Force -Path $installerMedia | Out-Null
 
     Copy-Item (Join-Path $bootstrap "ECL.Bootstrapper.exe") $installerMedia -Force
-    Copy-Item (Join-Path $publish "ECL.Uninstaller.exe") $installerMedia -Force
+    Copy-Item (Join-Path $uninstallerSingle "ECL.Uninstaller.exe") $installerMedia -Force
     Copy-Item $manifestPath $installerMedia -Force
     if (Test-Path $trustPath) { Copy-Item $trustPath $installerMedia -Force }
     if (Test-Path $signaturePath) { Copy-Item $signaturePath $installerMedia -Force }
@@ -323,7 +334,10 @@ try {
         -r $Runtime `
         --self-contained true `
         -p:PublishSingleFile=true `
+        -p:EnableCompressionInSingleFile=true `
         -p:IncludeNativeLibrariesForSelfExtract=true `
+        -p:DebugType=None `
+        -p:DebugSymbols=false `
         -p:EclInstallerBundle="$bundlePath" `
         -o $installerPublish `
         $versionProperty `

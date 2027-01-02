@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 using System.IO;
+using System.IO.Compression;
+using System.Text;
+using System.Text.Json;
 using Ecl.Additions;
 using Ecl.Core;
 using Ecl.Deployment;
@@ -82,7 +85,41 @@ public interface IAdditionsService
     Task<IReadOnlyList<Ecl.Minecraft.Instances.GameInstance>> GetManagedInstancesForAbaRecommendationAsync(
         CancellationToken cancellationToken = default) =>
         Task.FromResult<IReadOnlyList<Ecl.Minecraft.Instances.GameInstance>>([]);
+
+    /// <summary>返回离线/手动扩展包导入目录（<c>additions/imports</c>），并在不存在时自动创建。</summary>
+    string GetImportsDirectory() => Path.Combine(Path.GetTempPath(), "ecl-additions-imports");
+
+    /// <summary>
+    /// 离线解析并校验本地 <c>.zip</c> 扩展包：校验 <c>addition.json</c> 清单，并与本地已签名官方目录比对包大小与 SHA-256；
+    /// 全程不发起网络请求。
+    /// </summary>
+    Task<Result<LocalAdditionPackageInspection>> InspectLocalPackageAsync(
+        string packagePath,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result<LocalAdditionPackageInspection>.Fail(
+            "additions.local_import_unsupported",
+            "当前服务未启用本地扩展包导入。"));
+
+    /// <summary>
+    /// 离线安装已通过解析的本地 <c>.zip</c> 扩展包：完整执行 zip 路径安全校验、包内逐文件 SHA-256 校验与能力授权记录。
+    /// </summary>
+    Task<Result<InstalledAddition>> InstallLocalPackageAsync(
+        LocalAdditionPackageInspection inspection,
+        AdditionConsentDecision? decision = null,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(Result<InstalledAddition>.Fail(
+            "additions.local_import_unsupported",
+            "当前服务未启用本地扩展包导入。"));
 }
+
+/// <summary>离线本地 <c>.zip</c> 扩展包的预检结果，供安装前授权确认与离线安装使用。</summary>
+public sealed record LocalAdditionPackageInspection(
+    string PackagePath,
+    AdditionEntry Entry,
+    string PublisherKeyId,
+    bool SignatureVerified,
+    bool IsUpdate,
+    AdditionConsentPrompt ConsentPrompt);
 
 public sealed class AdditionsService : IAdditionsService
 {
@@ -175,12 +212,38 @@ public sealed class AdditionsService : IAdditionsService
 
         using var http = _http.CreateClient();
         http.Timeout = CatalogTimeout;
+        var catalogStore = new AdditionCatalogStore(Path.Combine(_paths.Root, "additions", "catalog"));
         var service = new AdditionCatalogService(
             new HttpAdditionCatalogSource(http, configured.Value!.Catalog, configured.Value.Signature),
-            new AdditionCatalogStore(Path.Combine(_paths.Root, "additions", "catalog")),
+            catalogStore,
             trust.Value!);
 
         var snapshot = await service.GetAsync(allowCache: true, cancellationToken).ConfigureAwait(false);
+        var isDefaultOfficialCatalog = string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("ECL_ADDITIONS_CATALOG"));
+        if (isDefaultOfficialCatalog && (!snapshot.IsSuccess || snapshot.Value!.FromCache))
+        {
+            var bundled = await TryLoadBundledCatalogAsync(trust.Value!, cancellationToken).ConfigureAwait(false);
+            if (bundled is not null &&
+                (!snapshot.IsSuccess ||
+                 bundled.Catalog.Additions.Count > snapshot.Value!.Catalog.Additions.Count))
+            {
+                var now = DateTimeOffset.UtcNow;
+                await catalogStore.SaveAsync(bundled.Payload, now, cancellationToken).ConfigureAwait(false);
+                var warnings = new List<string>();
+                if (!snapshot.IsSuccess && !string.IsNullOrWhiteSpace(snapshot.Error?.Message))
+                {
+                    warnings.Add(snapshot.Error.Message);
+                }
+
+                warnings.Add("远程目录暂不可达，已载入随程序附带的已签名官方扩展目录。");
+                snapshot = Result<AdditionCatalogSnapshot>.Ok(
+                    new AdditionCatalogSnapshot(bundled.Catalog, FromCache: true, now, warnings)
+                    {
+                        PublisherKeyId = bundled.PublisherKeyId,
+                    });
+            }
+        }
+
         if (!snapshot.IsSuccess)
         {
             return snapshot;
@@ -192,6 +255,206 @@ public sealed class AdditionsService : IAdditionsService
             _catalog.FromCache,
             _catalog.Catalog.Additions.Count);
         return snapshot;
+    }
+
+    public string GetImportsDirectory()
+    {
+        var imports = Path.Combine(_paths.Root, "additions", "imports");
+        Directory.CreateDirectory(imports);
+        return imports;
+    }
+
+    public async Task<Result<LocalAdditionPackageInspection>> InspectLocalPackageAsync(
+        string packagePath,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(packagePath) || !File.Exists(packagePath))
+        {
+            return Result<LocalAdditionPackageInspection>.Fail(
+                "additions.local_package_missing",
+                "选择的本地扩展包文件不存在。");
+        }
+
+        var fullPath = Path.GetFullPath(packagePath);
+        if (!string.Equals(Path.GetExtension(fullPath), ".zip", StringComparison.OrdinalIgnoreCase))
+        {
+            return Result<LocalAdditionPackageInspection>.Fail(
+                "additions.local_package_invalid",
+                "本地扩展包必须是 .zip 文件。");
+        }
+
+        var load = _state.Load();
+        if (load.IsCorrupt)
+        {
+            return Result<LocalAdditionPackageInspection>.Fail(
+                "additions.state_corrupt",
+                "扩展状态文件损坏，无法导入本地扩展包。",
+                load.Error);
+        }
+
+        long size;
+        try
+        {
+            var info = new FileInfo(fullPath);
+            size = info.Length;
+            if (size <= 0)
+            {
+                return Result<LocalAdditionPackageInspection>.Fail(
+                    "additions.local_package_invalid",
+                    "本地扩展包为空文件。");
+            }
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return Result<LocalAdditionPackageInspection>.Fail(
+                "additions.package_unreadable",
+                "无法读取本地扩展包文件。",
+                exception.Message);
+        }
+
+        var manifestResult = await ReadPackageManifestFromZipAsync(fullPath, cancellationToken).ConfigureAwait(false);
+        if (!manifestResult.IsSuccess)
+        {
+            return Result<LocalAdditionPackageInspection>.Fail(manifestResult.Error!);
+        }
+
+        var manifest = manifestResult.Value!;
+        var sha256 = await UpdateHash.ComputeSha256Async(fullPath, cancellationToken).ConfigureAwait(false);
+
+        var offlineCatalog = await TryGetVerifiedOfflineCatalogAsync(cancellationToken).ConfigureAwait(false);
+        var catalogById = offlineCatalog?.Catalog.Additions.FirstOrDefault(
+            item => item.Id == manifest.Id && !item.Withdrawn);
+
+        var matchesSignedCatalog =
+            catalogById is not null &&
+            offlineCatalog?.PublisherKeyId is { Length: > 0 } &&
+            catalogById.Version.CompareTo(manifest.Version) == 0 &&
+            catalogById.Package.Size == size &&
+            string.Equals(catalogById.Package.Sha256, sha256, StringComparison.OrdinalIgnoreCase);
+
+        AdditionEntry entry;
+        string publisherKeyId;
+        if (matchesSignedCatalog)
+        {
+            entry = catalogById!;
+            publisherKeyId = offlineCatalog!.PublisherKeyId!;
+        }
+        else
+        {
+            var type = manifest.DataSchemaVersion is > 0 ? AdditionType.Data : AdditionType.Feature;
+            var name = catalogById is { Name.Length: > 0 } ? catalogById.Name : manifest.Id.Value;
+            var description = catalogById is { Description.Length: > 0 }
+                ? catalogById.Description
+                : "本地离线导入的扩展包";
+            var coreApi = catalogById?.CoreApi ?? new AdditionCoreApiRange(AdditionCoreApi.Version, AdditionCoreApi.Version);
+            var dependencies = catalogById?.Dependencies ?? [];
+            var conflicts = catalogById?.ConflictsWith ?? [];
+            var platforms = catalogById?.Platforms ?? [];
+            entry = new AdditionEntry(
+                manifest.Id,
+                type,
+                name,
+                description,
+                manifest.Version,
+                new AdditionPackage(
+                    $"https://local-import.invalid/{Uri.EscapeDataString(Path.GetFileName(fullPath))}",
+                    size,
+                    sha256),
+                coreApi,
+                dependencies,
+                conflicts,
+                manifest.DataSchemaVersion,
+                platforms,
+                Withdrawn: false)
+            {
+                Capabilities = manifest.Capabilities,
+            };
+            publisherKeyId = "local-import";
+        }
+
+        var promptResult = _capabilities.BuildPrompt(
+            [new PlannedAddition(entry, "local-import")],
+            load.Document.Additions,
+            publisherKeyId);
+        if (!promptResult.IsSuccess)
+        {
+            return Result<LocalAdditionPackageInspection>.Fail(promptResult.Error!);
+        }
+
+        var prompt = matchesSignedCatalog
+            ? promptResult.Value!
+            : new AdditionConsentPrompt(
+                promptResult.Value!.Entries
+                    .Select(item => item with { SignatureVerified = false })
+                    .ToArray());
+
+        var isUpdate = load.Document.Additions.Any(item => item.Id == entry.Id);
+        return Result<LocalAdditionPackageInspection>.Ok(new LocalAdditionPackageInspection(
+            fullPath,
+            entry,
+            publisherKeyId,
+            matchesSignedCatalog,
+            isUpdate,
+            prompt));
+    }
+
+    public async Task<Result<InstalledAddition>> InstallLocalPackageAsync(
+        LocalAdditionPackageInspection inspection,
+        AdditionConsentDecision? decision = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(inspection);
+        var prompt = inspection.ConsentPrompt;
+        if (decision is null && prompt.RequiresConsent)
+        {
+            return Result<InstalledAddition>.Fail(
+                "additions.consent_missing",
+                "该本地扩展包需要用户逐项授权，未执行任何安装操作。");
+        }
+
+        if (decision is not null)
+        {
+            var validated = AdditionConsentValidation.ValidateDecision(prompt, decision);
+            if (!validated.IsSuccess)
+            {
+                return Result<InstalledAddition>.Fail(validated.Error!);
+            }
+        }
+
+        var root = Path.Combine(_paths.Root, "additions");
+        var localInstaller = new AdditionInstaller(
+            new SingleFileAdditionPackageProvider(inspection.PackagePath),
+            _state,
+            root,
+            null);
+
+        var installed = await localInstaller
+            .InstallAsync(inspection.Entry, cancellationToken, inspection.PublisherKeyId)
+            .ConfigureAwait(false);
+        if (!installed.IsSuccess)
+        {
+            return installed;
+        }
+
+        if (decision is not null)
+        {
+            var recorded = _capabilities.RecordConsent(prompt, decision);
+            if (!recorded.IsSuccess)
+            {
+                await localInstaller
+                    .UninstallAsync(inspection.Entry.Id, force: true, cancellationToken)
+                    .ConfigureAwait(false);
+                return Result<InstalledAddition>.Fail(recorded.Error!);
+            }
+        }
+
+        _logger.LogInformation(
+            "本地扩展 {Addition} {Version} 已离线安装（签名匹配={Verified}）。",
+            inspection.Entry.Id.Value,
+            inspection.Entry.Version,
+            inspection.SignatureVerified);
+        RaiseStateChanged();
+        return installed;
     }
 
     public Task<Result<AdditionInstallPlan>> CreatePlanAsync(
@@ -467,6 +730,147 @@ public sealed class AdditionsService : IAdditionsService
         return Result<CatalogUris>.Ok(new CatalogUris(catalog, signature));
     }
 
+    private async Task<AdditionCatalogSnapshot?> TryGetVerifiedOfflineCatalogAsync(CancellationToken cancellationToken)
+    {
+        if (_catalog is not null)
+        {
+            return _catalog;
+        }
+
+        var trust = await AdditionCatalogService
+            .LoadTrustAsync(
+                Path.Combine(AppContext.BaseDirectory, AdditionCatalogService.TrustFileName),
+                cancellationToken)
+            .ConfigureAwait(false);
+        if (!trust.IsSuccess)
+        {
+            return null;
+        }
+
+        var store = new AdditionCatalogStore(Path.Combine(_paths.Root, "additions", "catalog"));
+        VerifiedBundledCatalog? cachedVerified = null;
+        var cached = await store.LoadAsync(cancellationToken).ConfigureAwait(false);
+        if (cached is not null)
+        {
+            cachedVerified = VerifyPayload(cached.Payload, trust.Value!);
+        }
+
+        var bundled = await TryLoadBundledCatalogAsync(trust.Value!, cancellationToken).ConfigureAwait(false);
+        var chosen = bundled is not null &&
+                     (cachedVerified is null || bundled.Catalog.Additions.Count > cachedVerified.Catalog.Additions.Count)
+            ? bundled
+            : cachedVerified;
+        if (chosen is null)
+        {
+            return null;
+        }
+
+        return new AdditionCatalogSnapshot(chosen.Catalog, FromCache: true, DateTimeOffset.UtcNow, [])
+        {
+            PublisherKeyId = chosen.PublisherKeyId,
+        };
+    }
+
+    private static async Task<VerifiedBundledCatalog?> TryLoadBundledCatalogAsync(
+        UpdateTrustStore trustStore,
+        CancellationToken cancellationToken)
+    {
+        var bundledDir = Path.Combine(AppContext.BaseDirectory, "additions-catalog");
+        var catalogPath = Path.Combine(bundledDir, AdditionCatalogStore.CatalogFileName);
+        var signaturePath = Path.Combine(bundledDir, AdditionCatalogStore.SignatureFileName);
+        if (!File.Exists(catalogPath) || !File.Exists(signaturePath))
+        {
+            return null;
+        }
+
+        try
+        {
+            var catalogJson = await File.ReadAllTextAsync(catalogPath, cancellationToken).ConfigureAwait(false);
+            var signatureJson = await File.ReadAllTextAsync(signaturePath, cancellationToken).ConfigureAwait(false);
+            return VerifyPayload(new AdditionCatalogPayload(catalogJson, signatureJson), trustStore);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static VerifiedBundledCatalog? VerifyPayload(AdditionCatalogPayload payload, UpdateTrustStore trustStore)
+    {
+        var parsed = AdditionCatalogParser.Parse(payload.CatalogJson);
+        if (!parsed.IsSuccess)
+        {
+            return null;
+        }
+
+        var verifier = new UpdateSignatureVerifier(trustStore);
+        var verified = verifier.Verify(
+            Encoding.UTF8.GetBytes(payload.CatalogJson),
+            Encoding.UTF8.GetBytes(payload.SignatureJson));
+        if (!verified.IsSuccess)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var document = JsonDocument.Parse(payload.SignatureJson);
+            if (!document.RootElement.TryGetProperty("keyId", out var keyIdElement) ||
+                keyIdElement.ValueKind != JsonValueKind.String ||
+                string.IsNullOrWhiteSpace(keyIdElement.GetString()))
+            {
+                return null;
+            }
+
+            return new VerifiedBundledCatalog(parsed.Value!, keyIdElement.GetString()!, payload);
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private static async Task<Result<AdditionPackageManifest>> ReadPackageManifestFromZipAsync(
+        string packagePath,
+        CancellationToken cancellationToken)
+    {
+        const long maxManifestBytes = 1024 * 1024;
+        try
+        {
+            await using var stream = new FileStream(packagePath, FileMode.Open, FileAccess.Read, FileShare.Read);
+            using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false);
+            var entry = archive.Entries.FirstOrDefault(candidate =>
+                string.Equals(
+                    candidate.FullName.Replace('\\', '/').TrimStart('/'),
+                    AdditionPackageManifestParser.FileName,
+                    StringComparison.OrdinalIgnoreCase));
+            if (entry is null)
+            {
+                return Result<AdditionPackageManifest>.Fail(
+                    "additions.package_manifest_missing",
+                    "扩展包缺少 addition.json，无法识别为有效的 ECL 扩展包。");
+            }
+
+            if (entry.Length > maxManifestBytes)
+            {
+                return Result<AdditionPackageManifest>.Fail(
+                    "additions.package_manifest_invalid",
+                    "扩展包中的 addition.json 体积超过限制。");
+            }
+
+            using var reader = new StreamReader(entry.Open(), Encoding.UTF8, detectEncodingFromByteOrderMarks: true);
+            var json = await reader.ReadToEndAsync(cancellationToken).ConfigureAwait(false);
+            return AdditionPackageManifestParser.Parse(json);
+        }
+        catch (Exception exception) when (exception is InvalidDataException or IOException or UnauthorizedAccessException)
+        {
+            return Result<AdditionPackageManifest>.Fail(
+                "additions.local_package_invalid",
+                "无法解压读取本地扩展包，请确认文件是完整的 .zip 扩展包。",
+                exception.Message);
+        }
+    }
+
     private static string CurrentPlatform() => OperatingSystem.IsWindows()
         ? "windows"
         : OperatingSystem.IsLinux()
@@ -474,4 +878,22 @@ public sealed class AdditionsService : IAdditionsService
             : "macos";
 
     private sealed record CatalogUris(Uri Catalog, Uri Signature);
+
+    private sealed record VerifiedBundledCatalog(
+        AdditionCatalog Catalog,
+        string PublisherKeyId,
+        AdditionCatalogPayload Payload);
+
+    private sealed class SingleFileAdditionPackageProvider(string packagePath) : IAdditionPackageProvider
+    {
+        public Task<Result<AcquiredAdditionPackage>> AcquireAsync(
+            AdditionEntry entry,
+            CancellationToken cancellationToken = default) =>
+            Task.FromResult(
+                File.Exists(packagePath)
+                    ? Result<AcquiredAdditionPackage>.Ok(new AcquiredAdditionPackage(packagePath, OwnsFile: false))
+                    : Result<AcquiredAdditionPackage>.Fail(
+                        "additions.local_package_missing",
+                        $"未找到本地扩展包：{packagePath}"));
+    }
 }

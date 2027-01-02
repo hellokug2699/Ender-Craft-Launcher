@@ -58,6 +58,42 @@ internal sealed class FakeAdditionsService : IAdditionsService
 
     public List<(AdditionId Id, bool Enabled)> EnabledRequests { get; } = [];
 
+    public Dictionary<string, Result<LocalAdditionPackageInspection>> LocalInspections { get; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public int LocalInstallCalls { get; private set; }
+
+    public string ImportsDirectory { get; set; } = Path.Combine(Path.GetTempPath(), "ecl-additions-test-imports");
+
+    public string GetImportsDirectory() => ImportsDirectory;
+
+    public Task<Result<LocalAdditionPackageInspection>> InspectLocalPackageAsync(
+        string packagePath,
+        CancellationToken cancellationToken = default) =>
+        Task.FromResult(
+            LocalInspections.TryGetValue(packagePath, out var result)
+                ? result
+                : Result<LocalAdditionPackageInspection>.Fail(
+                    "additions.local_package_missing",
+                    "未找到测试本地扩展包。"));
+
+    public Task<Result<InstalledAddition>> InstallLocalPackageAsync(
+        LocalAdditionPackageInspection inspection,
+        AdditionConsentDecision? decision = null,
+        CancellationToken cancellationToken = default)
+    {
+        LocalInstallCalls++;
+        LastDecision = decision;
+        if (ApplyError is { } error)
+        {
+            return Task.FromResult(Result<InstalledAddition>.Fail(error));
+        }
+
+        var record = InstalledRecord(inspection.Entry);
+        Installed.RemoveAll(item => item.Id == inspection.Entry.Id);
+        Installed.Add(record);
+        return Task.FromResult(Result<InstalledAddition>.Ok(record));
+    }
+
     public AdditionStateLoad LoadState()
     {
         var document = new InstalledAdditionsDocument { Additions = [.. Installed] };

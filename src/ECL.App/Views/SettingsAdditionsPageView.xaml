@@ -270,27 +270,38 @@
                   HorizontalScrollBarVisibility="Disabled"
                   behaviors:WheelScroll.IsEnabled="True">
         <StackPanel>
-            <!-- 工具区：刷新本地记录、检查官方 Additions 仓库目录、一键更新全部可更新扩展。 -->
-            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+            <!-- 工具区：刷新本地记录、检查官方 Additions 仓库目录、离线导入本地 .zip 扩展包、打开导入目录与批量更新。 -->
+            <WrapPanel Orientation="Horizontal" Margin="0,0,0,10">
                 <Button Content="{Binding RefreshText}"
                         Command="{Binding RefreshCommand}"
                         Style="{StaticResource TonalButton}"
+                        Margin="0,0,8,6"
                         AutomationProperties.Name="{Binding RefreshText}" />
                 <Button Content="{Binding CheckCatalogText}"
                         Command="{Binding CheckCatalogCommand}"
                         Style="{StaticResource PrimaryButton}"
-                        Margin="8,0,0,0"
+                        Margin="0,0,8,6"
                         AutomationProperties.Name="{Binding CheckCatalogText}" />
+                <Button Content="{Binding ImportLocalPackageText}"
+                        Command="{Binding ImportLocalPackageCommand}"
+                        Style="{StaticResource TonalButton}"
+                        Margin="0,0,8,6"
+                        AutomationProperties.Name="{Binding ImportLocalPackageText}" />
+                <Button Content="{Binding OpenImportsFolderText}"
+                        Command="{Binding OpenImportsFolderCommand}"
+                        Style="{StaticResource GhostButton}"
+                        Margin="0,0,8,6"
+                        AutomationProperties.Name="{Binding OpenImportsFolderText}" />
                 <Button Content="{loc:Loc Key=settings.page.additions.action.updateAll}"
                         Command="{Binding PlanUpdateAllCommand}"
                         Style="{StaticResource TonalButton}"
-                        Margin="8,0,0,0"
+                        Margin="0,0,8,6"
                         Visibility="{Binding HasUpdatableAdditions, Converter={StaticResource BoolToVisibility}}"
                         AutomationProperties.Name="{loc:Loc Key=settings.page.additions.action.updateAll}" />
-                <ProgressBar Width="120" Height="4" Margin="12,0,0,0" IsIndeterminate="True"
+                <ProgressBar Width="120" Height="4" Margin="4,0,0,6" IsIndeterminate="True"
                              VerticalAlignment="Center"
                              Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
-            </StackPanel>
+            </WrapPanel>
 
             <TextBlock Text="{Binding StatusMessage}"
                        Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
@@ -457,6 +468,24 @@
                                    TextWrapping="Wrap"
                                    Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                    Margin="0,4,0,0" />
+                        <StackPanel Margin="0,8,0,0"
+                                    Visibility="{Binding ShowCatalogPromptBanner, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="{Binding CatalogPromptBannerText}"
+                                       FontSize="12"
+                                       TextWrapping="Wrap"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                            <WrapPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <Button Content="{Binding CheckCatalogText}"
+                                        Command="{Binding CheckCatalogCommand}"
+                                        Style="{StaticResource PrimaryButton}"
+                                        Margin="0,0,8,0"
+                                        AutomationProperties.Name="{Binding CheckCatalogText}" />
+                                <Button Content="{Binding ImportLocalPackageText}"
+                                        Command="{Binding ImportLocalPackageCommand}"
+                                        Style="{StaticResource TonalButton}"
+                                        AutomationProperties.Name="{Binding ImportLocalPackageText}" />
+                            </WrapPanel>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
 

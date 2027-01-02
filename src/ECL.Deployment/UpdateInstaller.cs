@@ -9,6 +9,8 @@ namespace Ecl.Deployment;
 
 public sealed record StagedUpdate(UpdateManifest Manifest, string VersionDirectory);
 
+public sealed record VersionRetentionResult(int RemovedVersionDirectories, int RemovedRecoveryDirectories);
+
 /// <summary>
 /// 旁路准备、验证后切换：发布包先解压到 staging 并逐文件校验，完成后才移动到 versions/，
 /// 最后原子写入 current.json。运行中的主程序不会被覆盖；失败时旧版本和指针保持不变。
@@ -195,6 +197,117 @@ public sealed class UpdateInstaller(
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
             {
                 _logger.LogWarning(exception, "清理 staging 失败：{Directory}", directory);
+            }
+        }
+
+        return removed;
+    }
+
+    /// <summary>
+    /// 自动回收历史旧版本与对应恢复缓存：始终保留「当前版本 + 上一个可回滚版本」（默认共保留 2 个版本），
+    /// 安全删除更早的 <c>versions/</c> 与 <c>recovery/versions/</c> 目录，避免多次更新后磁盘无限增长。
+    /// 绝不删除当前运行或可回滚版本；被占用的目录静默跳过。
+    /// </summary>
+    public VersionRetentionResult CleanupOldVersions(int maxRetainedVersions = 2)
+    {
+        if (maxRetainedVersions < 1)
+        {
+            maxRetainedVersions = 1;
+        }
+
+        var currentResult = layout.ReadCurrentAsync().GetAwaiter().GetResult();
+        if (!currentResult.IsSuccess || currentResult.Value is not { } current)
+        {
+            return new VersionRetentionResult(0, 0);
+        }
+
+        var keep = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        if (!string.IsNullOrWhiteSpace(current.Version))
+        {
+            keep.Add(current.Version);
+        }
+
+        if (maxRetainedVersions >= 2 && !string.IsNullOrWhiteSpace(current.PreviousVersion))
+        {
+            keep.Add(current.PreviousVersion);
+        }
+
+        if (Directory.Exists(layout.VersionsDirectory) && keep.Count < maxRetainedVersions)
+        {
+            var candidates = Directory.EnumerateDirectories(layout.VersionsDirectory)
+                .Select(path => new
+                {
+                    Name = Path.GetFileName(path),
+                    HasSemVer = ReleaseVersion.TryParse(Path.GetFileName(path), out var semVer),
+                    SemVer = ReleaseVersion.TryParse(Path.GetFileName(path), out var parsed) ? parsed : null,
+                    LastWriteUtc = Directory.GetLastWriteTimeUtc(path),
+                })
+                .Where(item => !string.IsNullOrWhiteSpace(item.Name) && !keep.Contains(item.Name))
+                .OrderByDescending(item => item.HasSemVer)
+                .ThenByDescending(item => item.SemVer)
+                .ThenByDescending(item => item.LastWriteUtc);
+
+            foreach (var candidate in candidates)
+            {
+                if (keep.Count >= maxRetainedVersions)
+                {
+                    break;
+                }
+
+                keep.Add(candidate.Name!);
+            }
+        }
+
+        var removedVersions = RemoveUnretainedDirectories(layout.VersionsDirectory, keep);
+        var recoveryVersionsDir = Path.Combine(layout.InstallRoot, "recovery", "versions");
+        var removedRecovery = RemoveUnretainedDirectories(recoveryVersionsDir, keep);
+
+        if (removedVersions > 0 || removedRecovery > 0)
+        {
+            _logger.LogInformation(
+                "已自动回收历史版本目录：{Versions} 个版本目录、{Recovery} 个恢复缓存目录（保留：{Kept}）。",
+                removedVersions,
+                removedRecovery,
+                string.Join(", ", keep));
+        }
+
+        return new VersionRetentionResult(removedVersions, removedRecovery);
+    }
+
+    private int RemoveUnretainedDirectories(string parentDirectory, HashSet<string> keep)
+    {
+        if (!Directory.Exists(parentDirectory))
+        {
+            return 0;
+        }
+
+        var removed = 0;
+        foreach (var directory in Directory.EnumerateDirectories(parentDirectory).ToArray())
+        {
+            var name = Path.GetFileName(directory);
+            if (string.IsNullOrWhiteSpace(name) || keep.Contains(name))
+            {
+                continue;
+            }
+
+            try
+            {
+                if (!UpdatePathSafety.IsContainedIn(parentDirectory, directory))
+                {
+                    continue;
+                }
+
+                if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0)
+                {
+                    continue;
+                }
+
+                Directory.Delete(directory, recursive: true);
+                removed++;
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                _logger.LogDebug(exception, "跳过清理旧版本目录（可能仍被占用）：{Directory}", directory);
             }
         }
 

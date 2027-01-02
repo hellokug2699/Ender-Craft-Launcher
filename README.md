@@ -27,12 +27,49 @@ ECL 以 Minecraft 实例工作区为核心，提供游戏与多加载器部署�
 
 ### 5. 原生工具中心与 Additions 扩展平台
 - **隔离运行与知情授权**：采用“原生入口 + 按需可选 Addition”架构，通过独立进程宿主 `ECL.AdditionHost`、Native UI SDK（含 3D 与富媒体控件）及基于能力声明的用户授权模型运行扩展。
-- **25 个官方 Additions（全部 `Available`）**：源码、构建与 Release 分发已独立托管至 [Ender-Craft-Launcher-Additions](https://github.com/hellokug2699/Ender-Craft-Launcher-Additions)，本仓库保留注册表清单（[Additions 注册目录](docs/additions/README.md)）与已签名目录镜像（`additions/catalog.json` / `catalog.json.sig`），用户可在 ECL 应用内直接发现、安装、更新与卸载全部 25 个官方扩展。
+- **25 个官方 Additions（全部 `Available`）**：源码、构建与 Release 分发已独立托管至 [Ender-Craft-Launcher-Additions](https://github.com/hellokug2699/Ender-Craft-Launcher-Additions)，本仓库保留注册表清单（[Additions 注册目录](docs/additions/README.md)）与已签名目录镜像（`additions/catalog.json` / `catalog.json.sig`），用户可在 ECL 应用内在线一键安装，也可将从 GitHub 手动下载的 `.zip` 扩展包完全离线导入安装。
 
 ### 6. 存储清理、日志诊断与部署链路
 - **日志与诊断**：按游戏进程隔离日志会话，提供虚拟化阅读器、正则筛选、证据清单、崩溃分析与脱敏诊断导出。
 - **存储管理**：按磁盘统计 Minecraft、ECL、扩展、备份等占用分布，提供白名单安全清理与托管工作区迁移。
 - **安装与更新**：独立自包含 `ECL.Installer`、`ECL.Bootstrapper` 与 `ECL.Uninstaller`，支持三频道（`main` / `dev` / `nightly`）签名更新检查。
+
+## 扩展（Additions）安装方式与目录结构
+
+ECL 主程序保持精简，不强行预装可选扩展。所有扩展支持**在线安装**与**纯离线导入（无需联网）**两种方式，两者均执行 `addition.json` 清单解析、zip 路径穿越防护、逐文件 SHA-256 完整性校验及安装前知情权限授权弹窗：
+
+### 方式一：应用内在线安装（推荐）
+1. 打开 **设置 → 扩展管理**，点击 **「检查目录更新」**。
+2. ECL 从独立仓库 `hellokug2699/Ender-Craft-Launcher-Additions` 获取最新已签名 `catalog.json` + `catalog.json.sig` 并使用随包公钥 `additions-trust.json` 验证签名（远程暂不可达时，会自动回退到随程序附带的 `additions-catalog/catalog.json` 已签名目录）。
+3. 在「官方目录」列表中选择需要安装的扩展，点击 **「查看安装计划」 → 「开始安装」** 并完成权限授权确认即可。
+
+### 方式二：从 GitHub 手动下载 `.zip` 离线安装（无需联网）
+1. 在 [Ender-Craft-Launcher-Additions Releases](https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases) 下载对应扩展包（例如 `ecl.music-player-1.0.0.zip`；可同时下载多个 `.zip`）。
+2. （可选）将下载的 `.zip` 放入本地导入目录 `%LOCALAPPDATA%\EnderCraftLauncher\additions\imports\`（也可直接保留在任意目录，如浏览器下载文件夹）。
+3. 打开 **设置 → 扩展管理**，点击 **「导入本地扩展 (.zip)」**（支持多选）：
+   - **全程不访问网络**：自动读取包内 `addition.json` 并与本地已签名目录核对包体积与 SHA-256；若属于本地目录尚未收录的新版本手动包，也会如实标注并继续校验包内每个文件的 SHA-256。
+   - 确认权限授权弹窗后自动解压到 `packages/<id>/<version>/` 并写入 `installed.json` 与 `grants.json`，无需重启 ECL 即可生效。
+
+### 扩展数据目录结构
+
+默认位于 `%LOCALAPPDATA%\EnderCraftLauncher\additions\`（设置环境变量 `ECL_DATA_DIR` 或使用便携目录时位于 `<数据根目录>\additions\`）：
+
+```text
+%LOCALAPPDATA%\EnderCraftLauncher\additions\
+├── installed.json              # 已安装扩展登记表（版本、启用状态、入口程序集、文件哈希清单）
+├── grants.json                 # 扩展能力逐项授权记录（与发布者 keyId 及权限摘要绑定）
+├── packages\
+│   └── <addition-id>\
+│       └── <version>\          # 扩展程序集、addition.json 与资源（升级保留上一版本以支持回滚）
+├── data\
+│   └── <addition-id>\          # 扩展自身持久化数据（卸载扩展时保留，卸载 ECL 主程序时统一清理）
+├── catalog\
+│   ├── catalog.json            # 本地缓存的已签名官方扩展目录
+│   ├── catalog.json.sig        # 目录 RSA-PSS 签名信封
+│   └── catalog-meta.json       # 目录缓存元信息
+├── imports\                    # 用户手动归档离线 .zip 扩展包的推荐目录（点击「打开导入目录」直达）
+└── tmp\                        # 在线下载与安装暂存目录（安装完成后自动清理）
+```
 
 ## 仓库结构
 

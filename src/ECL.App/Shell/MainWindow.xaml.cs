@@ -2,6 +2,7 @@
 
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
 using Ecl.App.Services;
@@ -11,6 +12,14 @@ namespace Ecl.App.Shell;
 
 public partial class MainWindow : Window
 {
+    private const int WmAppCommand = 0x0319;
+    private const int AppCommandMediaNextTrack = 11;
+    private const int AppCommandMediaPreviousTrack = 12;
+    private const int AppCommandMediaStop = 13;
+    private const int AppCommandMediaPlayPause = 14;
+    private const int AppCommandMediaPlay = 46;
+    private const int AppCommandMediaPause = 47;
+
     // 设计令牌读取失败时的保守回退值；正常路径始终读取 Theme.xaml 中的令牌。
     private const double FallbackSidebarWidth = 248;
     private const double FallbackInspectorWidth = 296;
@@ -19,6 +28,7 @@ public partial class MainWindow : Window
 
     private bool _dialogHostAttached;
     private DownloadTasksWindow? _downloadTasksWindow;
+    private HwndSource? _hwndSource;
 
     public MainWindow(ShellViewModel viewModel)
     {
@@ -28,9 +38,47 @@ public partial class MainWindow : Window
         viewModel.BringMainWindowToFront = BringToFront;
         InitializeWorkspacePresentation();
         PreviewKeyDown += OnPreviewKeyDown;
+        SourceInitialized += OnSourceInitialized;
         Loaded += OnLoaded;
         Closed += OnClosed;
         SizeChanged += OnSizeChanged;
+    }
+
+    private void OnSourceInitialized(object? sender, EventArgs e)
+    {
+        _hwndSource = PresentationSource.FromVisual(this) as HwndSource;
+        _hwndSource?.AddHook(WndProc);
+    }
+
+    private IntPtr WndProc(IntPtr hwnd, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
+    {
+        if (msg == WmAppCommand && ViewModel.MusicCloud.HasTrack)
+        {
+            var command = (int)(((long)lParam >> 16) & 0x0FFF);
+            switch (command)
+            {
+                case AppCommandMediaPlayPause:
+                case AppCommandMediaPlay when !ViewModel.MusicCloud.IsPlaying:
+                case AppCommandMediaPause when ViewModel.MusicCloud.IsPlaying:
+                    ViewModel.MusicCloud.TogglePlayPauseCommand.Execute(null);
+                    handled = true;
+                    break;
+                case AppCommandMediaNextTrack when ViewModel.MusicCloud.CanNext:
+                    ViewModel.MusicCloud.NextTrackCommand.Execute(null);
+                    handled = true;
+                    break;
+                case AppCommandMediaPreviousTrack when ViewModel.MusicCloud.CanPrevious:
+                    ViewModel.MusicCloud.PreviousTrackCommand.Execute(null);
+                    handled = true;
+                    break;
+                case AppCommandMediaStop when ViewModel.MusicCloud.CanStop:
+                    ViewModel.MusicCloud.StopCommand.Execute(null);
+                    handled = true;
+                    break;
+            }
+        }
+
+        return IntPtr.Zero;
     }
 
     private ShellViewModel ViewModel => (ShellViewModel)DataContext;
@@ -58,6 +106,8 @@ public partial class MainWindow : Window
     /// </summary>
     private void OnClosed(object? sender, EventArgs e)
     {
+        _hwndSource?.RemoveHook(WndProc);
+        _hwndSource = null;
         if (_downloadTasksWindow is not null)
         {
             var window = _downloadTasksWindow;

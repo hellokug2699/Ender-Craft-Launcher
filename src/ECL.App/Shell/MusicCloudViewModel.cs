@@ -21,6 +21,8 @@ public sealed partial class MusicCloudViewModel : ObservableObject, IDisposable
     private readonly ILocalizer _localizer;
     private readonly SynchronizationContext? _ownerContext;
     private bool _updatingVolumeFromSnapshot;
+    private bool _updatingProgressFromSnapshot;
+    private long _durationMs;
     private bool _disposed;
 
     public MusicCloudViewModel(
@@ -89,9 +91,22 @@ public sealed partial class MusicCloudViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private string _statusHint = string.Empty;
 
+    [ObservableProperty]
+    private bool _canPrevious;
+
+    [ObservableProperty]
+    private bool _canNext;
+
+    [ObservableProperty]
+    private string _queueBadgeText = string.Empty;
+
     public bool IsActivePlayback => IsPlaying || IsPaused;
 
     public bool CanStop => IsPlaying || IsPaused;
+
+    public bool CanSeek => HasTrack && _durationMs > 0;
+
+    public bool HasQueueBadge => !string.IsNullOrWhiteSpace(QueueBadgeText);
 
     public string PlayPauseSymbol => IsPlaying ? "⏸" : "▶";
 
@@ -100,6 +115,18 @@ public sealed partial class MusicCloudViewModel : ObservableObject, IDisposable
         : _localizer.Get("music.cloud.play");
 
     public string VolumeText => $"{(int)Math.Round(VolumePercent)}%";
+
+    partial void OnProgressPercentChanged(double value)
+    {
+        if (_updatingProgressFromSnapshot || _audio is null || !CanSeek)
+        {
+            return;
+        }
+
+        var targetMs = (long)Math.Clamp(Math.Round(_durationMs * Math.Clamp(value, 0, 100) / 100.0), 0, _durationMs);
+        TimeText = $"{FormatDuration(targetMs)} / {FormatDuration(_durationMs)}";
+        _ = _audio.SeekAsync(targetMs);
+    }
 
     partial void OnVolumePercentChanged(double value)
     {
@@ -111,6 +138,36 @@ public sealed partial class MusicCloudViewModel : ObservableObject, IDisposable
 
         var normalized = Math.Clamp(value / 100.0, 0.0, 1.0);
         _ = _audio.SetVolumeAsync(normalized);
+    }
+
+    [RelayCommand]
+    private async Task PreviousTrackAsync()
+    {
+        if (_audio is null || !CanPrevious)
+        {
+            return;
+        }
+
+        var switched = await _audio.PreviousTrackAsync().ConfigureAwait(true);
+        if (switched.IsSuccess)
+        {
+            ApplySnapshot(switched.Value!);
+        }
+    }
+
+    [RelayCommand]
+    private async Task NextTrackAsync()
+    {
+        if (_audio is null || !CanNext)
+        {
+            return;
+        }
+
+        var switched = await _audio.NextTrackAsync().ConfigureAwait(true);
+        if (switched.IsSuccess)
+        {
+            ApplySnapshot(switched.Value!);
+        }
     }
 
     [RelayCommand]
@@ -227,9 +284,24 @@ public sealed partial class MusicCloudViewModel : ObservableObject, IDisposable
             : _localizer.Get("music.cloud.pillIdle");
 
         var durationMs = Math.Max(0, snapshot.DurationMs);
+        _durationMs = durationMs;
         var positionMs = Math.Clamp(snapshot.PositionMs, 0, durationMs > 0 ? durationMs : long.MaxValue);
-        ProgressPercent = durationMs > 0 ? Math.Clamp(positionMs * 100.0 / durationMs, 0, 100) : 0;
+        _updatingProgressFromSnapshot = true;
+        try
+        {
+            ProgressPercent = durationMs > 0 ? Math.Clamp(positionMs * 100.0 / durationMs, 0, 100) : 0;
+        }
+        finally
+        {
+            _updatingProgressFromSnapshot = false;
+        }
+
         TimeText = $"{FormatDuration(positionMs)} / {FormatDuration(durationMs)}";
+        CanPrevious = snapshot.CanPrevious;
+        CanNext = snapshot.CanNext;
+        QueueBadgeText = snapshot.QueueCount > 1 && snapshot.QueueIndex >= 0
+            ? $"{snapshot.QueueIndex + 1} / {snapshot.QueueCount}"
+            : string.Empty;
 
         _updatingVolumeFromSnapshot = true;
         try
@@ -244,6 +316,8 @@ public sealed partial class MusicCloudViewModel : ObservableObject, IDisposable
         UpdateStatusHint();
         OnPropertyChanged(nameof(IsActivePlayback));
         OnPropertyChanged(nameof(CanStop));
+        OnPropertyChanged(nameof(CanSeek));
+        OnPropertyChanged(nameof(HasQueueBadge));
         OnPropertyChanged(nameof(PlayPauseSymbol));
         OnPropertyChanged(nameof(PlayPauseLabel));
     }

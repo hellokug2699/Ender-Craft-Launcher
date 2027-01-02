@@ -1890,8 +1890,16 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
         }
     }
 
+    private int _reconciliationInFlight;
+    private bool _disposed;
+
     private async void OnInstanceReconciliationTick(object? sender, EventArgs e)
     {
+        if (_disposed || Interlocked.CompareExchange(ref _reconciliationInFlight, 1, 0) != 0)
+        {
+            return;
+        }
+
         try
         {
             await RefreshInstancesAsync(showLoading: false).ConfigureAwait(true);
@@ -1900,10 +1908,15 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
         {
             _logger?.LogWarning(exception, "主页运行期间对账实例列表失败。");
         }
+        finally
+        {
+            Interlocked.Exchange(ref _reconciliationInFlight, 0);
+        }
     }
 
     public void Dispose()
     {
+        _disposed = true;
         _instanceReconciliationTimer.Stop();
         _instanceReconciliationTimer.Tick -= OnInstanceReconciliationTick;
         _appearanceGeneration++;

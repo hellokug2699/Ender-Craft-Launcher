@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 using System.Collections.ObjectModel;
+using System.Diagnostics;
 using System.Globalization;
+using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ecl.Additions;
@@ -158,6 +160,9 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
 
     public bool HasPlan => Plan is not null;
 
+    /// <summary>尚未读取官方扩展目录且未发生错误时显示引导条，明确给出在线检查目录与离线导入 .zip 两种渠道。</summary>
+    public bool ShowCatalogPromptBanner => _catalog is null && _catalogError is null;
+
     public string FilterLabel => _text.Get("filter.label");
 
     public string SearchPlaceholder => _text.Get("search.placeholder");
@@ -166,6 +171,9 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
 
     public string RefreshText => _text.Get("refresh");
     public string CheckCatalogText => _text.Get("catalog.check");
+    public string ImportLocalPackageText => _text.Get("localImport.action");
+    public string OpenImportsFolderText => _text.Get("localImport.openFolder");
+    public string CatalogPromptBannerText => _text.Get("catalog.promptBanner");
 
     public bool HasFilterText => FilterText.Length > 0;
 
@@ -224,11 +232,13 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
             {
                 _catalogError = snapshot.Error;
                 CatalogStatus = Describe(snapshot.Error);
+                OnPropertyChanged(nameof(ShowCatalogPromptBanner));
                 return;
             }
 
             _catalog = snapshot.Value!;
             _catalogError = null;
+            OnPropertyChanged(nameof(ShowCatalogPromptBanner));
             var warnings = string.Join(' ', _catalog.Warnings);
             CatalogStatus = _catalog.FromCache
                 ? _text.Get("catalog.status.cached", warnings).TrimEnd()
@@ -238,6 +248,161 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
         finally
         {
             IsBusy = false;
+        }
+    }
+
+    /// <summary>
+    /// 离线导入一个或多个手动下载的 <c>.zip</c> 扩展包（无需联网）：
+    /// 逐包校验 <c>addition.json</c> 清单与本地签名目录哈希，走完整授权弹窗后安装到 <c>additions/packages/</c>。
+    /// </summary>
+    [RelayCommand]
+    private async Task ImportLocalPackageAsync()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        if (IsStateCorrupt)
+        {
+            StatusMessage = _text.Get("blocked.corrupt");
+            return;
+        }
+
+        var files = _dialogs.PickOpenFiles(
+            _text.Get("localImport.pickerTitle"),
+            _text.Get("localImport.pickerFilter"));
+        if (files.Count == 0)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        var installedCount = 0;
+        var failures = new List<string>();
+        try
+        {
+            foreach (var file in files)
+            {
+                var inspected = await _additions.InspectLocalPackageAsync(file).ConfigureAwait(true);
+                if (!inspected.IsSuccess)
+                {
+                    failures.Add($"{Path.GetFileName(file)}：{Describe(inspected.Error)}");
+                    continue;
+                }
+
+                var inspection = inspected.Value!;
+                var prompt = inspection.ConsentPrompt;
+                AdditionConsentDecision? decision = null;
+
+                if (prompt.RequiresConsent)
+                {
+                    if (_dialogEngine is not { IsAvailable: true })
+                    {
+                        StatusMessage = _text.Get("consent.dialogUnavailable");
+                        return;
+                    }
+
+                    IReadOnlyList<GameInstance>? managedInstances = null;
+                    if (prompt.Entries.Any(entry => entry.Capabilities.Any(cap => cap.Definition.RequiresProcessModificationWarning)))
+                    {
+                        try
+                        {
+                            managedInstances = await _additions.GetManagedInstancesForAbaRecommendationAsync().ConfigureAwait(true);
+                        }
+                        catch (Exception)
+                        {
+                            managedInstances = null;
+                        }
+                    }
+
+                    var consentView = new AdditionConsentDialogViewModel(prompt, _localizer, managedInstances: managedInstances);
+                    var dialogResult = await _dialogEngine.ShowAsync(new DialogRequest
+                    {
+                        Title = consentView.Title,
+                        Content = consentView,
+                        IsModal = true,
+                        CanClose = true,
+                        CloseOutcome = DialogOutcome.Cancel,
+                        InitialFocus = DialogInitialFocus.Cancel,
+                        MinWidth = 460,
+                        MaxWidth = 560,
+                        MaxHeight = 620,
+                    }).ConfigureAwait(true);
+                    if (!dialogResult.IsPrimary || dialogResult.Value is not AdditionConsentDecision acceptedDecision)
+                    {
+                        failures.Add($"{inspection.Entry.Name}：{_text.Get("status.cancelled")}");
+                        continue;
+                    }
+
+                    decision = acceptedDecision;
+                }
+                else
+                {
+                    var verifyNote = inspection.SignatureVerified
+                        ? _text.Get("localImport.verify.matched")
+                        : _text.Get("localImport.verify.localOnly");
+                    var accepted = _dialogs.Confirm(
+                        _text.Get("localImport.confirmTitle"),
+                        _text.Get(
+                            "localImport.confirmMessage",
+                            inspection.Entry.Name,
+                            inspection.Entry.Version.ToString(),
+                            verifyNote),
+                        acknowledgementToken: null);
+                    if (!accepted)
+                    {
+                        failures.Add($"{inspection.Entry.Name}：{_text.Get("status.cancelled")}");
+                        continue;
+                    }
+                }
+
+                var installed = await _additions.InstallLocalPackageAsync(inspection, decision).ConfigureAwait(true);
+                if (!installed.IsSuccess)
+                {
+                    failures.Add($"{inspection.Entry.Name}：{Describe(installed.Error)}");
+                    continue;
+                }
+
+                installedCount++;
+            }
+
+            if (installedCount > 0)
+            {
+                ReloadInstalled();
+            }
+
+            StatusMessage = (installedCount, failures.Count) switch
+            {
+                ( > 0, 0) => _text.Get("localImport.status.success", installedCount),
+                ( > 0, > 0) => _text.Get("localImport.status.partial", installedCount, string.Join("；", failures)),
+                (0, > 0) => string.Join("；", failures),
+                _ => _text.Get("status.cancelled"),
+            };
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>打开本地扩展包导入目录（<c>additions/imports</c>），便于用户归档离线下载的 <c>.zip</c> 扩展包。</summary>
+    [RelayCommand]
+    private void OpenImportsFolder()
+    {
+        try
+        {
+            var directory = _additions.GetImportsDirectory();
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = directory,
+                UseShellExecute = true,
+            });
+            StatusMessage = _text.Get("localImport.folderOpened", directory);
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = _text.Get("localImport.folderOpenFailed", exception.Message);
         }
     }
 

@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Text;
 using System.Windows;
+using System.Windows.Controls;
 using Ecl.Deployment;
 using Microsoft.Win32;
 
@@ -18,6 +19,7 @@ public partial class MainWindow : Window
     private string? _logPath;
     private string? _installedExecutable;
     private string? _expectedCertificateSha256;
+    private InstallerIntegrityResult? _integrity;
     private InstallMedia? _media;
 
     public MainWindow()
@@ -29,29 +31,112 @@ public partial class MainWindow : Window
 
         Loaded += async (_, _) =>
         {
-            // 在释放内嵌介质之前先完成首次启动完整性核对。
-            var integrity = await InstallerIntegrity.InspectAsync(AppContext.BaseDirectory, Environment.ProcessPath);
-            var dialog = new IntegrityWindow(integrity);
-            if (dialog.ShowDialog() != true)
-            {
-                Close();
-                return;
-            }
+            InstallButton.IsEnabled = false;
+            var integrityTask = InstallerIntegrity.InspectAsync(AppContext.BaseDirectory, Environment.ProcessPath);
+            string? mediaDirectory = null;
+            string? extractError = null;
 
-            string mediaDirectory;
-            try
+            await Task.Run(() =>
             {
-                mediaDirectory = InstallerBundle.Extract();
-            }
-            catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException)
+                try
+                {
+                    mediaDirectory = InstallerBundle.Extract();
+                }
+                catch (Exception exception) when (exception is IOException or InvalidDataException or InvalidOperationException or UnauthorizedAccessException)
+                {
+                    extractError = exception.Message;
+                }
+            });
+
+            _integrity = await integrityTask;
+            ApplyInlineIntegrityInfo(_integrity);
+
+            if (extractError is not null || string.IsNullOrWhiteSpace(mediaDirectory))
             {
-                InstallButton.IsEnabled = false;
-                MediaStatusText.Text = $"无法释放安装介质：{exception.Message}";
+                MediaStatusText.Text = $"无法释放安装介质：{extractError ?? "未知错误"}";
                 return;
             }
 
             InspectMedia(mediaDirectory);
         };
+    }
+
+    private void ApplyInlineIntegrityInfo(InstallerIntegrityResult integrity)
+    {
+        LocalHashBox.Text = integrity.LocalSha256;
+        IntegrityStatusText.Text = integrity.Message;
+
+        if (integrity.State == InstallerIntegrityState.Mismatch)
+        {
+            IntegrityExpander.Header = "安装文件 SHA-256 核对 · 摘要不匹配";
+            IntegrityExpander.IsExpanded = true;
+            IntegrityStatusText.SetResourceReference(TextBlock.ForegroundProperty, "MdErrorBrush");
+        }
+        else if (integrity.State == InstallerIntegrityState.Confirmed)
+        {
+            IntegrityExpander.Header = "安装文件 SHA-256 核对 · 本地摘要一致";
+            IntegrityStatusText.SetResourceReference(TextBlock.ForegroundProperty, "MdSuccessBrush");
+        }
+        else
+        {
+            IntegrityExpander.Header = "安装文件 SHA-256 核对（可选，点击展开）";
+            IntegrityStatusText.SetResourceReference(TextBlock.ForegroundProperty, "MdOnSurfaceVariantBrush");
+        }
+    }
+
+    private void OfficialHash_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        if (_integrity is null)
+        {
+            return;
+        }
+
+        var officialHash = OfficialHashBox.Text.Trim();
+        if (officialHash.Length == 0)
+        {
+            ApplyInlineIntegrityInfo(_integrity);
+            return;
+        }
+
+        var validFormat = officialHash.Length == 64 && officialHash.All(Uri.IsHexDigit);
+        if (!validFormat)
+        {
+            IntegrityExpander.Header = "安装文件 SHA-256 核对 · 格式无效";
+            IntegrityStatusText.Text = "请输入 64 位十六进制 SHA-256 摘要。";
+            IntegrityStatusText.SetResourceReference(TextBlock.ForegroundProperty, "MdWarningBrush");
+            return;
+        }
+
+        if (string.Equals(officialHash, _integrity.LocalSha256, StringComparison.OrdinalIgnoreCase))
+        {
+            IntegrityExpander.Header = "安装文件 SHA-256 核对 · 核对一致";
+            IntegrityStatusText.Text = "官方摘要与本机安装程序 SHA-256 完全一致。";
+            IntegrityStatusText.SetResourceReference(TextBlock.ForegroundProperty, "MdSuccessBrush");
+        }
+        else
+        {
+            IntegrityExpander.Header = "安装文件 SHA-256 核对 · 摘要不匹配";
+            IntegrityStatusText.Text = "摘要不匹配，建议取消安装并重新从官方 Release 下载。";
+            IntegrityStatusText.SetResourceReference(TextBlock.ForegroundProperty, "MdErrorBrush");
+        }
+    }
+
+    private void CopyHashCommand_Click(object sender, RoutedEventArgs e)
+    {
+        if (_integrity is null)
+        {
+            return;
+        }
+
+        try
+        {
+            Clipboard.SetText(_integrity.PowerShellCommand);
+            IntegrityStatusText.Text = "已复制 PowerShell SHA-256 校验命令到剪贴板。";
+        }
+        catch (Exception)
+        {
+            IntegrityStatusText.Text = _integrity.PowerShellCommand;
+        }
     }
 
     private void InspectMedia(string mediaDirectory)
@@ -69,7 +154,8 @@ public partial class MainWindow : Window
         }
 
         _media = result.Value;
-        MediaStatusText.Text = $"安装介质已就绪：{Path.GetFileName(result.Value!.PackagePath)}";
+        InstallButton.IsEnabled = true;
+        MediaStatusText.Text = $"安装介质已就绪：{Path.GetFileName(result.Value!.PackagePath)} · RSA-PSS 清单验签 · 逐文件 SHA-256 校验";
         InspectCodeSigningCertificate(mediaDirectory);
     }
 
@@ -78,7 +164,6 @@ public partial class MainWindow : Window
         var inspected = new CodeSigningTrustService(mediaDirectory).Inspect();
         if (!inspected.IsSuccess)
         {
-            // 旧介质可能只把证书打进了 ECL-package.zip；安装解包后仍会检查 versions/<ver>/ 中的证书。
             _expectedCertificateSha256 = null;
             CertDetailText.Text = "安装解包后将自动检查内嵌代码签名证书（若存在且未信任，才触发唯一一次管理员 UAC 确认）。";
             return;
@@ -97,7 +182,7 @@ public partial class MainWindow : Window
         {
             TrustCertCheck.IsEnabled = true;
             TrustCertCheck.IsChecked = true;
-            CertDetailText.Text = $"将导入叶证书至 TrustedPeople（不安装根证书）· 主题：{info.Subject} · SHA-256：{info.Sha256Fingerprint[..16]}…";
+            CertDetailText.Text = $"将导入叶证书至 TrustedPeople · 主题：{info.Subject} · SHA-256：{info.Sha256Fingerprint[..16]}…";
         }
     }
 
@@ -139,6 +224,7 @@ public partial class MainWindow : Window
         SetInstallingState(isInstalling: true);
         InstallButton.Content = "正在安装…";
         CancelButton.Visibility = Visibility.Visible;
+        CancelButton.IsEnabled = true;
         OpenLogButton.Visibility = Visibility.Collapsed;
         LaunchButton.Visibility = Visibility.Collapsed;
         InstallProgress.Visibility = Visibility.Visible;

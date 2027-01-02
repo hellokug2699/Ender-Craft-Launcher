@@ -7,7 +7,7 @@
         MinWidth="700"
         MinHeight="640"
         WindowStartupLocation="CenterScreen"
-        Background="{StaticResource MdSurfaceBrush}"
+        Background="{DynamicResource MdSurfaceBrush}"
         FontFamily="{StaticResource MdUiFont}"
         Icon="/ECL.ico">
   <Grid Margin="28">

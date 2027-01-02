@@ -1,11 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using Ecl.Core;
 
 namespace Ecl.Deployment;
+
+public sealed record UpdateDownloadProgress(
+    long BytesDownloaded,
+    long TotalBytes,
+    double? Percentage,
+    double BytesPerSecond);
 
 public sealed record UpdateCheckResult(
     UpdateManifest Manifest,
@@ -127,7 +134,8 @@ public sealed class UpdateClient(HttpClient http, UpdateSignatureVerifier verifi
         UpdateManifest manifest,
         Uri packageUri,
         string destination,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        IProgress<UpdateDownloadProgress>? progress = null)
     {
         if (packageUri.Scheme != Uri.UriSchemeHttps ||
             (manifest.Package.IsAbsoluteUrl &&
@@ -166,6 +174,10 @@ public sealed class UpdateClient(HttpClient http, UpdateSignatureVerifier verifi
                     $"期望 {manifest.Package.Size}，实际 {contentLength}。");
             }
 
+            var totalBytes = manifest.Package.Size > 0
+                ? manifest.Package.Size
+                : response.Content.Headers.ContentLength ?? 0;
+
             await using (var source = await response.Content.ReadAsStreamAsync(cancellationToken)
                              .ConfigureAwait(false))
             await using (var output = new FileStream(
@@ -176,7 +188,42 @@ public sealed class UpdateClient(HttpClient http, UpdateSignatureVerifier verifi
                              bufferSize: 1024 * 128,
                              FileOptions.Asynchronous | FileOptions.SequentialScan))
             {
-                await source.CopyToAsync(output, 1024 * 128, cancellationToken).ConfigureAwait(false);
+                var buffer = new byte[1024 * 128];
+                long downloaded = 0;
+                var stopwatch = Stopwatch.StartNew();
+                var lastReportMs = -200L;
+
+                progress?.Report(new UpdateDownloadProgress(0, totalBytes, totalBytes > 0 ? 0 : null, 0));
+
+                int read;
+                while ((read = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false)) > 0)
+                {
+                    await output.WriteAsync(buffer.AsMemory(0, read), cancellationToken).ConfigureAwait(false);
+                    downloaded += read;
+
+                    if (progress is not null)
+                    {
+                        var elapsedMs = stopwatch.ElapsedMilliseconds;
+                        if (elapsedMs - lastReportMs >= 150)
+                        {
+                            lastReportMs = elapsedMs;
+                            var speed = elapsedMs > 0 ? downloaded * 1000.0 / elapsedMs : 0;
+                            double? pct = totalBytes > 0 ? Math.Clamp(downloaded * 100.0 / totalBytes, 0, 100) : null;
+                            progress.Report(new UpdateDownloadProgress(downloaded, totalBytes, pct, speed));
+                        }
+                    }
+                }
+
+                if (progress is not null)
+                {
+                    var totalElapsed = Math.Max(1L, stopwatch.ElapsedMilliseconds);
+                    var avgSpeed = downloaded * 1000.0 / totalElapsed;
+                    progress.Report(new UpdateDownloadProgress(
+                        downloaded,
+                        totalBytes > 0 ? totalBytes : downloaded,
+                        100,
+                        avgSpeed));
+                }
             }
 
             var verification = await UpdatePackageVerifier

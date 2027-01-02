@@ -107,14 +107,24 @@ public sealed class AppUpdateService : IAppUpdateService
 
             progress?.Report(new AppUpdateProgress(
                 AppUpdateStage.Downloading,
-                null,
+                0,
                 $"正在下载 ECL {manifest.Version} 更新包…"));
 
             using var http = _http.CreateUpdateClient();
             http.Timeout = DownloadTimeout;
             var client = new UpdateClient(http, new UpdateSignatureVerifier(trust.Value!));
+            IProgress<UpdateDownloadProgress>? downloadProgress = progress is null
+                ? null
+                : new Progress<UpdateDownloadProgress>(dl =>
+                {
+                    var message = dl.TotalBytes > 0
+                        ? $"正在下载 ECL {manifest.Version}：{FormatBytes(dl.BytesDownloaded)} / {FormatBytes(dl.TotalBytes)}（{FormatSpeed(dl.BytesPerSecond)}）"
+                        : $"正在下载 ECL {manifest.Version}：{FormatBytes(dl.BytesDownloaded)}（{FormatSpeed(dl.BytesPerSecond)}）";
+                    progress.Report(new AppUpdateProgress(AppUpdateStage.Downloading, dl.Percentage, message));
+                });
+
             var download = await client
-                .DownloadPackageAsync(manifest, packageUri, packagePath, cancellationToken)
+                .DownloadPackageAsync(manifest, packageUri, packagePath, cancellationToken, downloadProgress)
                 .ConfigureAwait(false);
             if (!download.IsSuccess)
             {
@@ -146,10 +156,13 @@ public sealed class AppUpdateService : IAppUpdateService
                 return Fail(progress, applied.Error!.Code, applied.Error.Message);
             }
 
+            // 保留当前新版本 + 上一个可回滚版本（共 2 个），自动回收更早的旧版本与恢复缓存。
+            installer.CleanupOldVersions(maxRetainedVersions: 2);
+
             var targetExecutable = ResolveRestartExecutable(layout, applied.Value!);
             if (!string.IsNullOrWhiteSpace(targetExecutable) && File.Exists(targetExecutable))
             {
-                // 刷新桌面与开始菜单已有快捷方式以及卸载图标，确保重启及后续启动直达新版本 ECL.exe。
+                // 刷新桌面与开始菜单已有快捷方式、开机自启项以及卸载图标，确保重启及后续启动直达新版本 ECL.exe。
                 ShortcutService.RefreshExistingShortcuts(targetExecutable);
                 try
                 {
@@ -157,6 +170,16 @@ public sealed class AppUpdateService : IAppUpdateService
                     if (registration.IsRegistered())
                     {
                         registration.Register(layout.InstallRoot, manifest.Version.ToString(), targetExecutable);
+                    }
+
+                    var runStore = new Ecl.Deployment.Startup.HkcuRunKeyStore();
+                    if (runStore.TryRead(Ecl.Deployment.Startup.RunKeyNames.ValueName, out var existingRun, out _) &&
+                        !string.IsNullOrWhiteSpace(existingRun))
+                    {
+                        runStore.TryWrite(
+                            Ecl.Deployment.Startup.RunKeyNames.ValueName,
+                            $"\"{targetExecutable}\" {Ecl.Deployment.Startup.AutoStartRegistration.AutoStartArgument}",
+                            out _);
                     }
                 }
                 catch (Exception)
@@ -281,5 +304,39 @@ public sealed class AppUpdateService : IAppUpdateService
         catch (IOException)
         {
         }
+    }
+
+    private static string FormatBytes(long bytes)
+    {
+        const double Mb = 1024.0 * 1024.0;
+        const double Kb = 1024.0;
+        if (bytes >= Mb)
+        {
+            return $"{bytes / Mb:F1} MB";
+        }
+
+        if (bytes >= Kb)
+        {
+            return $"{bytes / Kb:F0} KB";
+        }
+
+        return $"{bytes} B";
+    }
+
+    private static string FormatSpeed(double bytesPerSecond)
+    {
+        const double Mb = 1024.0 * 1024.0;
+        const double Kb = 1024.0;
+        if (bytesPerSecond >= Mb)
+        {
+            return $"{bytesPerSecond / Mb:F1} MB/s";
+        }
+
+        if (bytesPerSecond >= Kb)
+        {
+            return $"{bytesPerSecond / Kb:F0} KB/s";
+        }
+
+        return $"{Math.Max(0, bytesPerSecond):F0} B/s";
     }
 }

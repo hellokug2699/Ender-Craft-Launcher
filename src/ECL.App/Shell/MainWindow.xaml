@@ -278,10 +278,16 @@
                                                            Style="{StaticResource EmphasisText}"
                                                            TextTrimming="CharacterEllipsis"
                                                            ToolTip="{Binding MusicCloud.TrackTitle}" />
-                                                <TextBlock Text="{Binding MusicCloud.TimeText}"
-                                                           FontSize="11"
-                                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
-                                                           Margin="0,2,0,0" />
+                                                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                                    <TextBlock Text="{Binding MusicCloud.TimeText}"
+                                                               FontSize="11"
+                                                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
+                                                    <TextBlock Text="{Binding MusicCloud.QueueBadgeText}"
+                                                               FontSize="11"
+                                                               Foreground="{DynamicResource MdPrimaryBrush}"
+                                                               Margin="8,0,0,0"
+                                                               Visibility="{Binding MusicCloud.HasQueueBadge, Converter={StaticResource BoolToVisibility}}" />
+                                                </StackPanel>
                                             </StackPanel>
                                             <Border Grid.Column="2"
                                                     Style="{StaticResource Badge}"
@@ -292,49 +298,73 @@
                                             </Border>
                                         </Grid>
 
-                                        <ProgressBar Height="5"
-                                                     Margin="0,12,0,10"
-                                                     Minimum="0"
-                                                     Maximum="100"
-                                                     Value="{Binding MusicCloud.ProgressPercent}" />
+                                        <Slider Margin="0,10,0,8"
+                                                Minimum="0"
+                                                Maximum="100"
+                                                IsMoveToPointEnabled="True"
+                                                IsEnabled="{Binding MusicCloud.CanSeek}"
+                                                Value="{Binding MusicCloud.ProgressPercent, Mode=TwoWay}"
+                                                AutomationProperties.Name="{loc:Loc Key=music.cloud.seek}" />
 
                                         <Grid Margin="0,0,0,10">
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
-                                            <Button Content="{Binding MusicCloud.PlayPauseLabel}"
-                                                    Command="{Binding MusicCloud.TogglePlayPauseCommand}"
-                                                    Style="{StaticResource PrimaryButton}"
-                                                    Padding="12,5"
-                                                    MinHeight="28"
-                                                    FontSize="11" />
-                                            <Button Grid.Column="1"
-                                                    Content="{loc:Loc Key=music.cloud.stop}"
-                                                    Command="{Binding MusicCloud.StopCommand}"
-                                                    IsEnabled="{Binding MusicCloud.CanStop}"
-                                                    Style="{StaticResource GhostButton}"
-                                                    Margin="6,0,0,0"
-                                                    Padding="10,5"
-                                                    MinHeight="28"
-                                                    FontSize="11" />
-                                            <StackPanel Grid.Column="2"
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Button Content="⏮"
+                                                        Command="{Binding MusicCloud.PreviousTrackCommand}"
+                                                        IsEnabled="{Binding MusicCloud.CanPrevious}"
+                                                        Style="{StaticResource GhostButton}"
+                                                        Padding="8,4"
+                                                        MinHeight="28"
+                                                        FontSize="11"
+                                                        ToolTip="{loc:Loc Key=music.cloud.previous}"
+                                                        AutomationProperties.Name="{loc:Loc Key=music.cloud.previous}" />
+                                                <Button Content="{Binding MusicCloud.PlayPauseLabel}"
+                                                        Command="{Binding MusicCloud.TogglePlayPauseCommand}"
+                                                        Style="{StaticResource PrimaryButton}"
+                                                        Margin="5,0,0,0"
+                                                        Padding="11,5"
+                                                        MinHeight="28"
+                                                        FontSize="11" />
+                                                <Button Content="⏭"
+                                                        Command="{Binding MusicCloud.NextTrackCommand}"
+                                                        IsEnabled="{Binding MusicCloud.CanNext}"
+                                                        Style="{StaticResource GhostButton}"
+                                                        Margin="5,0,0,0"
+                                                        Padding="8,4"
+                                                        MinHeight="28"
+                                                        FontSize="11"
+                                                        ToolTip="{loc:Loc Key=music.cloud.next}"
+                                                        AutomationProperties.Name="{loc:Loc Key=music.cloud.next}" />
+                                                <Button Content="⏹"
+                                                        Command="{Binding MusicCloud.StopCommand}"
+                                                        IsEnabled="{Binding MusicCloud.CanStop}"
+                                                        Style="{StaticResource GhostButton}"
+                                                        Margin="5,0,0,0"
+                                                        Padding="8,4"
+                                                        MinHeight="28"
+                                                        FontSize="11"
+                                                        ToolTip="{loc:Loc Key=music.cloud.stop}"
+                                                        AutomationProperties.Name="{loc:Loc Key=music.cloud.stop}" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="1"
                                                         Orientation="Horizontal"
                                                         HorizontalAlignment="Right"
                                                         VerticalAlignment="Center">
                                                 <Slider Minimum="0"
                                                         Maximum="100"
-                                                        Width="78"
+                                                        Width="68"
                                                         VerticalAlignment="Center"
                                                         Value="{Binding MusicCloud.VolumePercent, Mode=TwoWay}"
                                                         AutomationProperties.Name="{loc:Loc Key=music.cloud.volume}" />
                                                 <TextBlock Text="{Binding MusicCloud.VolumeText}"
                                                            FontSize="11"
                                                            Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
-                                                           Margin="6,0,0,0"
+                                                           Margin="5,0,0,0"
                                                            VerticalAlignment="Center"
-                                                           Width="30"
+                                                           Width="28"
                                                            TextAlignment="Right" />
                                             </StackPanel>
                                         </Grid>

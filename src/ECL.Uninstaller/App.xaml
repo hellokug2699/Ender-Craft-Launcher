@@ -30,7 +30,7 @@
     <CornerRadius x:Key="MdShapeLarge">16</CornerRadius>
 
     <Style TargetType="TextBlock">
-      <Setter Property="Foreground" Value="{StaticResource MdOnSurfaceBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceBrush}"/>
       <Setter Property="FontFamily" Value="{StaticResource MdUiFont}"/>
       <Setter Property="FontSize" Value="13"/>
       <Setter Property="TextWrapping" Value="Wrap"/>
@@ -38,7 +38,7 @@
 
     <Style TargetType="CheckBox">
       <Setter Property="FontFamily" Value="{StaticResource MdUiFont}"/>
-      <Setter Property="Foreground" Value="{StaticResource MdOnSurfaceBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceBrush}"/>
       <Setter Property="FontSize" Value="13"/>
       <Setter Property="VerticalContentAlignment" Value="Center"/>
       <Setter Property="Cursor" Value="Hand"/>
@@ -52,9 +52,9 @@
 
     <Style TargetType="Button">
       <Setter Property="FontFamily" Value="{StaticResource MdUiFont}"/>
-      <Setter Property="Foreground" Value="{StaticResource MdOnSurfaceBrush}"/>
-      <Setter Property="Background" Value="{StaticResource MdSurfaceContainerHighBrush}"/>
-      <Setter Property="BorderBrush" Value="{StaticResource MdOutlineBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceBrush}"/>
+      <Setter Property="Background" Value="{DynamicResource MdSurfaceContainerHighBrush}"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource MdOutlineBrush}"/>
       <Setter Property="BorderThickness" Value="1"/>
       <Setter Property="Padding" Value="14,9"/>
       <Setter Property="Cursor" Value="Hand"/>
@@ -71,7 +71,7 @@
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Bd" Property="Background" Value="{StaticResource MdSurfaceContainerHighestBrush}"/>
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource MdSurfaceContainerHighestBrush}"/>
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
                 <Setter TargetName="Bd" Property="Opacity" Value="0.86"/>
@@ -87,8 +87,8 @@
     </Style>
 
     <Style x:Key="DangerButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
-      <Setter Property="Background" Value="{StaticResource MdErrorBrush}"/>
-      <Setter Property="Foreground" Value="{StaticResource MdOnErrorBrush}"/>
+      <Setter Property="Background" Value="{DynamicResource MdErrorBrush}"/>
+      <Setter Property="Foreground" Value="{DynamicResource MdOnErrorBrush}"/>
       <Setter Property="BorderThickness" Value="0"/>
       <Setter Property="FontWeight" Value="SemiBold"/>
       <Setter Property="Template">
@@ -104,14 +104,14 @@
             </Border>
             <ControlTemplate.Triggers>
               <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="Bd" Property="Background" Value="{StaticResource MdErrorHoverBrush}"/>
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource MdErrorHoverBrush}"/>
               </Trigger>
               <Trigger Property="IsPressed" Value="True">
-                <Setter TargetName="Bd" Property="Background" Value="{StaticResource MdErrorPressedBrush}"/>
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource MdErrorPressedBrush}"/>
               </Trigger>
               <Trigger Property="IsEnabled" Value="False">
-                <Setter TargetName="Bd" Property="Background" Value="{StaticResource MdSurfaceContainerHighestBrush}"/>
-                <Setter Property="Foreground" Value="{StaticResource MdOnSurfaceVariantBrush}"/>
+                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource MdSurfaceContainerHighestBrush}"/>
+                <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceVariantBrush}"/>
                 <Setter TargetName="Bd" Property="Opacity" Value="0.65"/>
                 <Setter Property="Cursor" Value="Arrow"/>
               </Trigger>

@@ -80,8 +80,9 @@ public partial class App : Application
             var paths = AppPaths.Create();
 
             // ADR 0073：Splash 在 DI 容器建立前显示，必须先按持久化模式与系统偏好
-            // 选择颜色字典，避免启动窗口先以默认主题出现再切换。
-            ThemeBootstrap.ApplyInitial(SettingsBootstrap.ReadGlobalString(paths, LauncherKeys.ThemeMode));
+            // 选择颜色字典并同步 Windows 原生标题栏深浅色，避免启动窗口闪烁或标题栏割裂。
+            var initialVariant = ThemeBootstrap.ApplyInitial(SettingsBootstrap.ReadGlobalString(paths, LauncherKeys.ThemeMode));
+            WindowTitleBarTheme.Initialize(initialVariant == ThemeVariant.Dark);
 
             splash = new SplashWindow();
             splash.Show();
@@ -617,6 +618,16 @@ public partial class App : Application
             if (captured.IsSuccess)
             {
                 logger.LogInformation("已后台保存当前版本恢复缓存：{Version}（{Count} 个文件）。", current.Value.Version, captured.Value!.FileCount);
+            }
+
+            // 稳定启动后自动回收超出保留策略（当前 + 上一可回滚版本）的更早旧目录。
+            var retained = new UpdateInstaller(layout).CleanupOldVersions(maxRetainedVersions: 2);
+            if (retained.RemovedVersionDirectories > 0 || retained.RemovedRecoveryDirectories > 0)
+            {
+                logger.LogInformation(
+                    "启动后台已回收旧版本目录 {Versions} 个、恢复缓存 {Recovery} 个。",
+                    retained.RemovedVersionDirectories,
+                    retained.RemovedRecoveryDirectories);
             }
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

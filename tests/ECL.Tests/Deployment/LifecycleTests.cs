@@ -360,6 +360,48 @@ public sealed class LifecycleTests
         }
     }
 
+    [Fact]
+    public async Task CleanupOldVersionsRetainsCurrentAndPreviousAndRemovesOlderVersionsAndRecovery()
+    {
+        using var directory = new TempDirectory();
+        var root = Path.Combine(directory.Path, "install");
+        var layout = new UpdateLayout(root);
+        layout.EnsureCreated();
+
+        foreach (var ver in new[] { "0.9.1", "0.9.2", "0.9.3", "0.9.4" })
+        {
+            var versionDir = Path.Combine(layout.VersionsDirectory, ver);
+            Directory.CreateDirectory(versionDir);
+            await File.WriteAllTextAsync(Path.Combine(versionDir, "ECL.exe"), ver);
+
+            var recoveryDir = Path.Combine(root, "recovery", "versions", ver);
+            Directory.CreateDirectory(recoveryDir);
+            await File.WriteAllTextAsync(Path.Combine(recoveryDir, "recovery-entry.json"), "{}");
+        }
+
+        var current = new CurrentVersion
+        {
+            Version = "0.9.4",
+            PreviousVersion = "0.9.3",
+            Executable = "ECL.exe",
+            ParsedVersion = ReleaseVersion.Parse("0.9.4"),
+        };
+        Assert.True((await layout.WriteCurrentAsync(current)).IsSuccess);
+
+        var cleaned = new UpdateInstaller(layout).CleanupOldVersions(maxRetainedVersions: 2);
+
+        Assert.Equal(2, cleaned.RemovedVersionDirectories);
+        Assert.Equal(2, cleaned.RemovedRecoveryDirectories);
+        Assert.True(Directory.Exists(Path.Combine(layout.VersionsDirectory, "0.9.4")));
+        Assert.True(Directory.Exists(Path.Combine(layout.VersionsDirectory, "0.9.3")));
+        Assert.False(Directory.Exists(Path.Combine(layout.VersionsDirectory, "0.9.2")));
+        Assert.False(Directory.Exists(Path.Combine(layout.VersionsDirectory, "0.9.1")));
+        Assert.True(Directory.Exists(Path.Combine(root, "recovery", "versions", "0.9.4")));
+        Assert.True(Directory.Exists(Path.Combine(root, "recovery", "versions", "0.9.3")));
+        Assert.False(Directory.Exists(Path.Combine(root, "recovery", "versions", "0.9.2")));
+        Assert.False(Directory.Exists(Path.Combine(root, "recovery", "versions", "0.9.1")));
+    }
+
     private sealed class SynchronousProgress<T>(Action<T> handler) : IProgress<T>
     {
         public void Report(T value) => handler(value);

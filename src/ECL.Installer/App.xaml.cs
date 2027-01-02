@@ -26,6 +26,7 @@ public partial class App : Application
 
         if (!e.Args.Any(argument => string.Equals(argument, "--silent", StringComparison.OrdinalIgnoreCase)))
         {
+            SystemThemeHelper.ApplySystemTheme(Resources);
             new MainWindow().Show();
             return;
         }

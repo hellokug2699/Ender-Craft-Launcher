@@ -2,6 +2,11 @@
 
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using Ecl.Additions;
 using Ecl.App.Dialogs;
 using Ecl.App.Services;
@@ -10,6 +15,7 @@ using Ecl.App.ViewModels.Settings;
 using Ecl.Core;
 using Ecl.Core.Localization;
 using Ecl.Deployment;
+using Ecl.Download;
 using Xunit;
 
 namespace Ecl.App.Tests.Settings;
@@ -494,6 +500,116 @@ public sealed class AdditionsPageTests
         Assert.Equal("全部状态", host.Page.StatusFilters[0].DisplayName);
     }
 
+    [Fact]
+    public async Task PromptBannerShowsBeforeCatalogReadAndLocalImportInstallsOfflinePackages()
+    {
+        var host = new PageHost();
+        host.Page.Activate();
+        Assert.True(host.Page.ShowCatalogPromptBanner);
+
+        var entry = Entry("ecl.offline-demo", version: "1.0.0", name: "Offline Demo");
+        var prompt = new AdditionConsentPrompt(
+        [
+            new AdditionConsentPromptEntry(
+                entry,
+                "local-import",
+                SignatureVerified: false,
+                IsUpdate: false,
+                RequiresAuthorization: false,
+                Capabilities: []),
+        ]);
+        const string fakeZip = "C:\\fake\\ecl.offline-demo-1.0.0.zip";
+        host.Dialogs.PickedOpenFiles = [fakeZip];
+        host.Dialogs.ConfirmResult = true;
+        host.Service.LocalInspections[fakeZip] = Result<LocalAdditionPackageInspection>.Ok(
+            new LocalAdditionPackageInspection(fakeZip, entry, "local-import", SignatureVerified: false, IsUpdate: false, prompt));
+
+        await host.Page.ImportLocalPackageCommand.ExecuteAsync(null);
+
+        Assert.Equal(1, host.Service.LocalInstallCalls);
+        Assert.Contains("已离线安装 1 个", host.Page.StatusMessage);
+        Assert.Single(host.Page.Installed, row => row.IdText == "ecl.offline-demo");
+    }
+
+    [Fact]
+    public async Task AdditionsServiceInstallsLocalZipOfflineAndFallsBackToBundledSignedCatalog()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"ecl-offline-additions-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var service = new AdditionsService(
+                new AppPaths(tempRoot),
+                new FailingDownloadService(),
+                new FailingHttpClientProvider());
+
+            // 1. 离线回退到随程序附带的签名官方扩展目录（包含 25 个官方扩展）
+            var catalogResult = await service.GetCatalogAsync(refresh: true);
+            Assert.True(catalogResult.IsSuccess, catalogResult.Error?.Message);
+            Assert.True(catalogResult.Value!.FromCache);
+            Assert.True(catalogResult.Value.Catalog.Additions.Count >= 25);
+
+            // 2. 纯离线解析并安装本地 .zip 扩展包（无需联网，完整校验 addition.json 与逐文件 SHA-256）
+            var payloadBytes = Encoding.UTF8.GetBytes("offline-addition-assembly-stub");
+            var payloadHash = Convert.ToHexString(SHA256.HashData(payloadBytes)).ToLowerInvariant();
+            var manifestJson = JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1,
+                id = "ecl.offline-local",
+                version = "1.0.0",
+                entryAssembly = "Ecl.OfflineLocal.dll",
+                files = new[]
+                {
+                    new { path = "Ecl.OfflineLocal.dll", size = payloadBytes.Length, sha256 = payloadHash },
+                },
+                capabilities = new[]
+                {
+                    new { id = AdditionCapabilityCatalog.SelfDataRead, version = "1.0.0", required = true },
+                },
+            });
+
+            var zipPath = Path.Combine(service.GetImportsDirectory(), "ecl.offline-local-1.0.0.zip");
+            using (var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+            {
+                using (var writer = new StreamWriter(archive.CreateEntry("addition.json").Open(), new UTF8Encoding(false)))
+                {
+                    writer.Write(manifestJson);
+                }
+
+                using var payloadStream = archive.CreateEntry("Ecl.OfflineLocal.dll").Open();
+                payloadStream.Write(payloadBytes, 0, payloadBytes.Length);
+            }
+
+            var inspected = await service.InspectLocalPackageAsync(zipPath);
+            Assert.True(inspected.IsSuccess, inspected.Error?.Message);
+            Assert.Equal("ecl.offline-local", inspected.Value!.Entry.Id.Value);
+            Assert.False(inspected.Value.SignatureVerified);
+            Assert.True(inspected.Value.ConsentPrompt.RequiresConsent);
+
+            var stateChangedFired = false;
+            service.StateChanged += (_, _) => stateChangedFired = true;
+            var decision = new AdditionConsentDecision(
+                [inspected.Value.Entry.Id],
+                [new AdditionCapabilityApproval(inspected.Value.Entry.Id, AdditionCapabilityCatalog.SelfDataRead, "1.0.0", Required: true)],
+                DateTimeOffset.UtcNow);
+            var installed = await service.InstallLocalPackageAsync(inspected.Value, decision);
+            Assert.True(installed.IsSuccess, installed.Error?.Message);
+            Assert.True(stateChangedFired);
+            Assert.True(File.Exists(Path.Combine(installed.Value!.Directory, "Ecl.OfflineLocal.dll")));
+            Assert.Contains(service.LoadState().Document.Additions, item => item.Id.Value == "ecl.offline-local" && item.Enabled);
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
     private static InstalledAddition Installed(
         string id,
         string version = "1.0.0",
@@ -639,14 +755,44 @@ public sealed class AdditionsPageTests
         {
         }
 
+        public IReadOnlyList<string> PickedOpenFiles { get; set; } = [];
+
         public string? PickOpenFile(string title, string filter) => null;
 
-        public IReadOnlyList<string> PickOpenFiles(string title, string filter) => [];
+        public IReadOnlyList<string> PickOpenFiles(string title, string filter) => PickedOpenFiles;
 
         public string? PickSaveFile(string title, string filter, string? defaultFileName = null) => null;
 
         public string? PickFolder(string title) => null;
 
         public bool OpenUrl(string url) => false;
+    }
+
+    private sealed class FailingDownloadService : IDownloadService
+    {
+        public Task<DownloadBatchResult> DownloadAsync(
+            IReadOnlyList<DownloadRequest> requests,
+            IProgress<DownloadProgress>? progress = null,
+            CancellationToken cancellationToken = default) =>
+            throw new HttpRequestException("Offline test: download disabled.");
+
+        public Task<string> DownloadTextAsync(
+            IReadOnlyList<Uri> urls,
+            string? expectedHash = null,
+            long? expectedSize = null,
+            HashingAlgorithm algorithm = HashingAlgorithm.Sha1,
+            CancellationToken cancellationToken = default) =>
+            throw new HttpRequestException("Offline test: download disabled.");
+    }
+
+    private sealed class FailingHttpClientProvider : IHttpClientProvider
+    {
+        public HttpClient CreateClient() => new(new OfflineHandler());
+
+        private sealed class OfflineHandler : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+                throw new HttpRequestException("Offline test: network unreachable.");
+        }
     }
 }
