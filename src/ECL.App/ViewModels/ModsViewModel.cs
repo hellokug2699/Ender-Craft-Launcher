@@ -985,9 +985,13 @@ public sealed partial class ModsViewModel : ObservableObject, IDisposable
             mod.PropertyChanged -= OnModPropertyChanged;
         }
 
-        Mods.Clear();
-        FilteredMods.Clear();
-        SelectedMod = null;
+        var dispatcher = System.Windows.Application.Current?.Dispatcher;
+        if (dispatcher is null || dispatcher.CheckAccess())
+        {
+            Mods.Clear();
+            FilteredMods.Clear();
+            SelectedMod = null;
+        }
     }
 }
 

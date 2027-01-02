@@ -3245,9 +3245,12 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         _filterDebounce?.Dispose();
         _filterDebounce = null;
         _allLines.Clear();
-        Lines.Clear();
-        Evidence.Clear();
-        Sources.Clear();
-        Sessions.Clear();
+        if (_timer.Dispatcher.CheckAccess())
+        {
+            Lines.Clear();
+            Evidence.Clear();
+            Sources.Clear();
+            Sessions.Clear();
+        }
     }
 }

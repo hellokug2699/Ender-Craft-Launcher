@@ -132,6 +132,9 @@ public sealed partial class HomeViewModel : ObservableObject
     private string _homeMusicToggleText = string.Empty;
 
     [ObservableProperty]
+    private bool _showHomeMusicToggle;
+
+    [ObservableProperty]
     private string _homeMusicInstalledBadgeText = string.Empty;
 
     /// <summary>
@@ -435,6 +438,7 @@ public sealed partial class HomeViewModel : ObservableObject
             : snapshot.HasTrack
                 ? _localizer.Get("music.cloud.play")
                 : _localizer.Get("home.extensions.music.openPlayer");
+        ShowHomeMusicToggle = playing || snapshot.HasTrack;
     }
 
     private void OnLauncherPropertyChanged(object? sender, PropertyChangedEventArgs e)

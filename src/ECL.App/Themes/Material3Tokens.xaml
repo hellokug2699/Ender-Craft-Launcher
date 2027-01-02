@@ -84,7 +84,8 @@
     <sys:Double x:Key="MdStateFocusOpacity">0.12</sys:Double>
     <sys:Double x:Key="MdStatePressedOpacity">0.12</sys:Double>
     <sys:Double x:Key="MdStateDisabledOpacity">0.38</sys:Double>
-    <sys:Double x:Key="MdFocusRingThickness">2</sys:Double>
+    <Thickness x:Key="MdFocusRingThickness">2</Thickness>
+    <sys:Double x:Key="MdFocusRingStrokeWidth">2</sys:Double>
 
     <!-- 排版角色：与 WPF DIP 对应的 sp 近似值；运行时字号档位仍统一缩放这些值。 -->
     <Style x:Key="MdTitleLargeText" TargetType="TextBlock" BasedOn="{StaticResource TitleText}">

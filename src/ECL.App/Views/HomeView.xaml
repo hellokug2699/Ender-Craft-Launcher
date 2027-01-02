@@ -495,6 +495,7 @@
                     <WrapPanel Grid.Row="2" Margin="0,12,0,0">
                         <Button Content="{Binding HomeMusicToggleText}"
                                 Command="{Binding ToggleHomeMusicCommand}"
+                                Visibility="{Binding ShowHomeMusicToggle, Converter={StaticResource BoolToVisibility}}"
                                 Style="{StaticResource TonalButton}"
                                 Padding="12,5"
                                 MinHeight="30"
