@@ -49,6 +49,9 @@ public sealed class UserInterfacePreferences : IUserInterfacePreferences, IDispo
     private Window? _window;
     private FrameworkElement? _content;
     private UiTextScaler? _scaler;
+    private readonly List<SecondaryWindowScaleState> _secondaryWindows = [];
+    private readonly RoutedEventHandler _onAnyWindowLoaded;
+    private bool _windowClassHandlerRegistered;
     private double _appliedLayoutScale = double.NaN;
     private double _baseMinWidth;
     private double _baseMinHeight;
@@ -63,6 +66,7 @@ public sealed class UserInterfacePreferences : IUserInterfacePreferences, IDispo
 
         _settings = settings;
         _dispatcher = Dispatcher.CurrentDispatcher;
+        _onAnyWindowLoaded = OnAnyWindowLoaded;
         _settings.Changed += OnSettingsChanged;
     }
 
@@ -95,6 +99,7 @@ public sealed class UserInterfacePreferences : IUserInterfacePreferences, IDispo
             return;
         }
 
+        RemoveSecondaryWindow(window);
         _scaler?.Dispose();
         _window = window;
         _content = window.Content as FrameworkElement;
@@ -109,6 +114,7 @@ public sealed class UserInterfacePreferences : IUserInterfacePreferences, IDispo
         // 的纯继承元素在“较大/最大”档位下不会变大。
         _scaler = new UiTextScaler(window);
         _appliedLayoutScale = double.NaN;
+        EnsureSecondaryWindowTracking();
         Refresh();
     }
 
@@ -127,6 +133,7 @@ public sealed class UserInterfacePreferences : IUserInterfacePreferences, IDispo
             ApplyFontFamily();
             ApplyLayoutScale();
             _scaler?.Apply(FontSizeFactor);
+            ApplyToSecondaryWindows();
         }
 
         Changed?.Invoke(this, EventArgs.Empty);
@@ -143,8 +150,134 @@ public sealed class UserInterfacePreferences : IUserInterfacePreferences, IDispo
         _settings.Changed -= OnSettingsChanged;
         _scaler?.Dispose();
         _scaler = null;
+        foreach (var state in _secondaryWindows.ToArray())
+        {
+            state.Dispose();
+        }
+
+        _secondaryWindows.Clear();
         _window = null;
         _content = null;
+    }
+
+    private void EnsureSecondaryWindowTracking()
+    {
+        if (_windowClassHandlerRegistered)
+        {
+            return;
+        }
+
+        _windowClassHandlerRegistered = true;
+        EventManager.RegisterClassHandler(
+            typeof(Window),
+            FrameworkElement.LoadedEvent,
+            _onAnyWindowLoaded);
+    }
+
+    private void OnAnyWindowLoaded(object sender, RoutedEventArgs e)
+    {
+        if (_disposed || sender is not Window window || ReferenceEquals(window, _window))
+        {
+            return;
+        }
+
+        if (string.Equals(window.GetType().Name, "SplashWindow", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        if (_secondaryWindows.Any(existing => ReferenceEquals(existing.Window, window)))
+        {
+            return;
+        }
+
+        var state = new SecondaryWindowScaleState(window, () => RemoveSecondaryWindow(window));
+        _secondaryWindows.Add(state);
+        state.Apply(FontSizeFactor, UiScalePercent / 100.0);
+    }
+
+    private void ApplyToSecondaryWindows()
+    {
+        var factor = FontSizeFactor;
+        var scale = UiScalePercent / 100.0;
+        for (var index = _secondaryWindows.Count - 1; index >= 0; index--)
+        {
+            var state = _secondaryWindows[index];
+            if (state.IsClosed)
+            {
+                state.Dispose();
+                _secondaryWindows.RemoveAt(index);
+                continue;
+            }
+
+            state.Apply(factor, scale);
+        }
+    }
+
+    private void RemoveSecondaryWindow(Window window)
+    {
+        for (var index = _secondaryWindows.Count - 1; index >= 0; index--)
+        {
+            if (ReferenceEquals(_secondaryWindows[index].Window, window))
+            {
+                _secondaryWindows[index].Dispose();
+                _secondaryWindows.RemoveAt(index);
+            }
+        }
+    }
+
+    private sealed class SecondaryWindowScaleState : IDisposable
+    {
+        private readonly UiTextScaler _scaler;
+        private readonly Action _onClosed;
+        private bool _disposed;
+
+        public SecondaryWindowScaleState(Window window, Action onClosed)
+        {
+            Window = window;
+            _onClosed = onClosed;
+            _scaler = new UiTextScaler(window);
+            window.Closed += HandleClosed;
+        }
+
+        public Window Window { get; }
+
+        public bool IsClosed { get; private set; }
+
+        public void Apply(double fontSizeFactor, double layoutScale)
+        {
+            if (_disposed || IsClosed)
+            {
+                return;
+            }
+
+            if (Window.Content is FrameworkElement content)
+            {
+                content.LayoutTransform = Math.Abs(layoutScale - 1.0) < 0.0001
+                    ? Transform.Identity
+                    : new ScaleTransform(layoutScale, layoutScale);
+            }
+
+            _scaler.Apply(fontSizeFactor);
+        }
+
+        private void HandleClosed(object? sender, EventArgs e)
+        {
+            IsClosed = true;
+            _onClosed();
+        }
+
+        public void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            Window.Closed -= HandleClosed;
+            _scaler.Dispose();
+        }
     }
 
     private static bool IsPreferenceKey(string key) =>

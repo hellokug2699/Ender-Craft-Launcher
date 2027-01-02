@@ -310,6 +310,13 @@ public partial class MainWindow : Window
         }
     }
 
-    private void OnCommandPaletteItemActivate(object sender, MouseButtonEventArgs e) =>
-        ViewModel.CommandPalette.ExecuteItemCommand.Execute(null);
+    private void OnCommandPaletteItemActivate(object sender, MouseButtonEventArgs e)
+    {
+        if (sender is System.Windows.Controls.ListBoxItem item && item.DataContext is not null)
+        {
+            item.IsSelected = true;
+            ViewModel.CommandPalette.ExecuteItemCommand.Execute(null);
+            e.Handled = true;
+        }
+    }
 }

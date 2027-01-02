@@ -15,8 +15,8 @@ public sealed class StorageSegmentBrushConverter : IValueConverter
     {
         var key = value as string;
         return string.IsNullOrWhiteSpace(key)
-            ? Brushes.Gray
-            : System.Windows.Application.Current?.TryFindResource(key) as Brush ?? Brushes.Gray;
+            ? Brushes.Transparent
+            : System.Windows.Application.Current?.TryFindResource(key) as Brush ?? Brushes.Transparent;
     }
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>

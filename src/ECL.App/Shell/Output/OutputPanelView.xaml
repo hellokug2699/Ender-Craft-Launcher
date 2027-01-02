@@ -102,7 +102,7 @@
                                Visibility="{Binding HasDiagnostic, Converter={StaticResource BoolToVisibility}}" />
                     <TextBlock Grid.Row="5"
                                Text="{Binding DetailsText}"
-                               FontFamily="Consolas"
+                               FontFamily="{DynamicResource UiMonoFontFamily}"
                                FontSize="11"
                                Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                TextWrapping="Wrap"
@@ -235,12 +235,12 @@
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="{Binding TimeText}"
-                                                   FontFamily="Consolas"
+                                                   FontFamily="{DynamicResource UiMonoFontFamily}"
                                                    FontSize="11"
                                                    Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
                                         <TextBlock Grid.Column="1"
                                                    Text="{Binding LevelText}"
-                                                   FontFamily="Consolas"
+                                                   FontFamily="{DynamicResource UiMonoFontFamily}"
                                                    FontSize="11"
                                                    Margin="10,0,0,0"
                                                    Foreground="{Binding Level, Converter={StaticResource LogLevelBrush}}" />

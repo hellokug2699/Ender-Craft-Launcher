@@ -84,8 +84,7 @@
                     <Button Content="{loc:Loc Key=common.delete}"
                             Command="{Binding DataContext.DeletePackCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
                             CommandParameter="{Binding}"
-                            Style="{StaticResource PackRowToolButton}"
-                            Foreground="{DynamicResource MdErrorBrush}"
+                            Style="{StaticResource ToolbarDangerButton}"
                             Margin="0"
                             AutomationProperties.Name="{loc:Loc Key=packs.deleteTitle}" />
                 </StackPanel>
@@ -210,9 +209,10 @@
                                 <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding HasPendingChanges}" Value="True">
+                                            <Setter Property="Template" Value="{StaticResource SuccessButtonTemplate}" />
                                             <Setter Property="Background" Value="{DynamicResource MdSuccessBrush}" />
                                             <Setter Property="BorderBrush" Value="{DynamicResource MdSuccessBrush}" />
-                                            <Setter Property="Foreground" Value="{DynamicResource MdOnPrimaryBrush}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource MdOnStatusBrush}" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>

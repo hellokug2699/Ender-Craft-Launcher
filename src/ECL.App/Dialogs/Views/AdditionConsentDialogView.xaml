@@ -14,7 +14,7 @@
             <StackPanel>
                 <TextBlock Text="{Binding VerificationBannerTitle}"
                            FontSize="13"
-                           FontWeight="SemiBold"
+                           FontFamily="{DynamicResource UiMediumFontFamily}"
                            Foreground="{DynamicResource MdOnErrorContainerBrush}"
                            TextWrapping="Wrap" />
                 <TextBlock Text="{Binding VerificationBannerDetail}"
@@ -36,7 +36,7 @@
             <StackPanel>
                 <TextBlock Text="{Binding VerificationBannerTitle}"
                            FontSize="12"
-                           FontWeight="SemiBold"
+                           FontFamily="{DynamicResource UiMediumFontFamily}"
                            Foreground="{DynamicResource MdPrimaryBrush}"
                            TextWrapping="Wrap" />
                 <TextBlock Text="{Binding VerificationBannerDetail}"
@@ -102,7 +102,7 @@
                                     <StackPanel>
                                         <TextBlock Text="{Binding ProcessModificationWarningHeadline}"
                                                    FontSize="14"
-                                                   FontWeight="SemiBold"
+                                                   FontFamily="{DynamicResource UiMediumFontFamily}"
                                                    Foreground="{DynamicResource MdOnErrorContainerBrush}"
                                                    TextWrapping="Wrap" />
                                         <TextBlock Text="{Binding ProcessModificationWarningDetail}"
@@ -247,6 +247,7 @@
             <Button x:Name="ApproveButton"
                     Content="{Binding ApproveText}"
                     Command="{Binding ApproveCommand}"
+                    Style="{StaticResource PrimaryButton}"
                     IsEnabled="{Binding CanApprove}"
                     ToolTip="{Binding BufferNotice}"
                     ToolTipService.ShowOnDisabled="True" />

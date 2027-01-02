@@ -165,8 +165,20 @@
                             <Button Content="{Binding CheckUpdatesText}"
                                     Command="{Binding CheckForUpdatesCommand}"
                                     IsEnabled="{Binding IsUpdateCheckButtonEnabled}"
-                                    Style="{StaticResource PrimaryButton}"
-                                    Visibility="{Binding IsRestartPending, Converter={StaticResource InverseBoolToVisibility}}" />
+                                    Visibility="{Binding IsRestartPending, Converter={StaticResource InverseBoolToVisibility}}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding CanInstallUpdate}" Value="True">
+                                                <Setter Property="Template" Value="{StaticResource TonalButtonTemplate}" />
+                                                <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource MdOnPrimaryContainerBrush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource MdOutlinePrimaryBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
                         </StackPanel>
                     </Grid>
 

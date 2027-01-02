@@ -27,15 +27,21 @@
     <Color x:Key="TextSecondaryColor">#A6A2B5</Color>
     <Color x:Key="TextMutedColor">#938EA7</Color>
     <Color x:Key="AccentColor">#A87EFF</Color>
-    <Color x:Key="AccentHoverColor">#B08BFF</Color>
-    <Color x:Key="AccentPressedColor">#8455F0</Color>
+    <Color x:Key="AccentHoverColor">#B592FF</Color>
+    <Color x:Key="AccentPressedColor">#956CF5</Color>
     <Color x:Key="AccentSoftColor">#271E3D</Color>
+    <Color x:Key="AccentSoftPressedColor">#322452</Color>
     <Color x:Key="AccentGlowColor">#3A2468</Color>
     <Color x:Key="AccentBorderColor">#3D2C63</Color>
-    <Color x:Key="AccentTextColor">#000000</Color>
+    <Color x:Key="AccentTextColor">#150B26</Color>
     <!-- 强状态色填充上的文字：深色主题用深色文字，浅色主题用白色文字。 -->
     <Color x:Key="OnStatusTextColor">#150B26</Color>
     <Color x:Key="SuccessColor">#4BDA9F</Color>
+    <Color x:Key="SuccessHoverColor">#61E3AD</Color>
+    <Color x:Key="SuccessPressedColor">#35C289</Color>
+    <Color x:Key="SecondaryContainerColor">#262134</Color>
+    <Color x:Key="OnSecondaryContainerColor">#DFDAEE</Color>
+    <Color x:Key="ProgressTrackColor">#38324B</Color>
     <Color x:Key="WarningColor">#E9B949</Color>
     <Color x:Key="WarningSoftColor">#33290F</Color>
     <Color x:Key="WarningBorderColor">#5C4A1F</Color>
@@ -44,6 +50,7 @@
     <Color x:Key="DangerSoftColor">#2E1A21</Color>
     <Color x:Key="DangerBorderColor">#4E2731</Color>
     <Color x:Key="DangerHoverColor">#3B2029</Color>
+    <Color x:Key="DangerPressedColor">#47232E</Color>
     <Color x:Key="ScrollThumbColor">#9A94AD</Color>
     <Color x:Key="ScrollThumbHoverColor">#AAA4BD</Color>
     <Color x:Key="LoaderForgeColor">#F4797F</Color>

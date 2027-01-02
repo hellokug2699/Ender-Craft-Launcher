@@ -73,18 +73,18 @@
                         <TextBlock Text="扫描实例资源并创建或恢复用户快照。"
                                    FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"
                                    Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
-                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                        <WrapPanel Margin="0,10,0,0">
                             <ComboBox ItemsSource="{Binding Instances}" SelectedItem="{Binding SelectedInstance}"
-                                      DisplayMemberPath="DisplayName" Width="300" />
+                                      DisplayMemberPath="DisplayName" Width="280" Margin="0,0,8,6" />
                             <Button Content="扫描资源" Command="{Binding ScanInventoryCommand}"
-                                    Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" />
+                                    Style="{StaticResource PrimaryButton}" Margin="0,0,8,6" />
                             <Button Content="刷新" Command="{Binding RefreshCommand}"
-                                    Style="{StaticResource GhostButton}" Margin="8,0,0,0" />
-                            <ProgressBar Width="110" Height="4" Margin="12,0,0,0" IsIndeterminate="True"
+                                    Style="{StaticResource ToolbarButton}" Margin="0,0,8,6" />
+                            <ProgressBar Width="110" Height="4" Margin="4,0,0,6" IsIndeterminate="True" VerticalAlignment="Center"
                                          Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
-                        </StackPanel>
-                        <TextBlock Text="{Binding Status}" FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding IdentityStatus}" FontSize="12" Margin="0,4,0,0"
+                        </WrapPanel>
+                        <TextBlock Text="{Binding Status}" FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding IdentityStatus}" FontSize="11" Margin="0,4,0,0"
                                    TextWrapping="Wrap" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
                     </StackPanel>
                 </Border>
@@ -104,14 +104,14 @@
                                             <ColumnDefinition Width="*" />
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
-                                        <TextBlock Text="{Binding Kind}" FontSize="12"
+                                        <TextBlock Text="{Binding Kind}" FontSize="11"
                                                    Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
                                         <StackPanel Grid.Column="1">
-                                            <TextBlock Text="{Binding RelativePath}" FontSize="11" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{Binding CompatibilityText}" FontSize="12"
+                                            <TextBlock Text="{Binding RelativePath}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding CompatibilityText}" FontSize="11"
                                                        Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
                                         </StackPanel>
-                                        <TextBlock Grid.Column="2" Text="{Binding EnablementText}" FontSize="12"
+                                        <TextBlock Grid.Column="2" Text="{Binding EnablementText}" FontSize="11"
                                                    Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
                                     </Grid>
                                 </DataTemplate>
@@ -162,8 +162,8 @@
                             <ProgressBar Width="120" Height="4" Margin="12,0,0,0" IsIndeterminate="True"
                                          Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
                         </StackPanel>
-                        <TextBlock Text="{Binding Status}" FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap" />
-                        <TextBlock Text="{Binding SessionText}" FontSize="12" Margin="0,4,0,0"
+                        <TextBlock Text="{Binding Status}" FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding SessionText}" FontSize="11" Margin="0,4,0,0"
                                    Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
@@ -213,7 +213,7 @@
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate>
                                                         <TextBlock Text="{Binding}" FontSize="12"
-                                                                   FontFamily="Consolas"
+                                                                   FontFamily="{DynamicResource UiMonoFontFamily}"
                                                                    TextWrapping="Wrap"
                                                                    Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
                                                     </DataTemplate>
@@ -350,17 +350,17 @@
                         <StackPanel>
                             <TextBlock Text="{loc:Loc Key=additions.toolkit.query.label}" FontSize="12"
                                        Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap" />
-                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                <TextBox Text="{Binding QueryText, UpdateSourceTrigger=PropertyChanged}" Width="360"
-                                         VerticalContentAlignment="Center" />
+                            <WrapPanel Margin="0,8,0,0">
+                                <TextBox Text="{Binding QueryText, UpdateSourceTrigger=PropertyChanged}" Width="320"
+                                         Margin="0,0,8,6" VerticalContentAlignment="Center" />
                                 <ComboBox ItemsSource="{Binding Kinds}" SelectedItem="{Binding SelectedKind}"
-                                          DisplayMemberPath="Label" Width="140" Margin="8,0,0,0" />
+                                          DisplayMemberPath="Label" Width="140" Margin="0,0,8,6" />
                                 <Button Content="{loc:Loc Key=additions.toolkit.query.button}"
                                         Command="{Binding QueryCommand}"
-                                        Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" />
-                                <ProgressBar Width="110" Height="4" Margin="12,0,0,0" IsIndeterminate="True"
+                                        Style="{StaticResource PrimaryButton}" Margin="0,0,8,6" />
+                                <ProgressBar Width="110" Height="4" Margin="4,0,0,6" IsIndeterminate="True" VerticalAlignment="Center"
                                              Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
-                            </StackPanel>
+                            </WrapPanel>
                             <TextBlock Text="{Binding Status}" FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap"
                                        Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
                             <TextBlock Text="{loc:Loc Key=additions.toolkit.results.title}"
@@ -486,8 +486,8 @@
                                                 Padding="10,8" Margin="0,6,0,0">
                                             <StackPanel>
                                                 <TextBlock Text="{Binding Name}" FontSize="12" Style="{StaticResource EmphasisText}" />
-                                                <TextBlock Text="{Binding Syntax}" FontSize="11" FontFamily="Consolas" Margin="0,3,0,0" TextWrapping="Wrap" />
-                                                <TextBlock Text="{Binding Example}" FontSize="11" FontFamily="Consolas" Margin="0,2,0,0" TextWrapping="Wrap"
+                                                <TextBlock Text="{Binding Syntax}" FontSize="11" FontFamily="{DynamicResource UiMonoFontFamily}" Margin="0,3,0,0" TextWrapping="Wrap" />
+                                                <TextBlock Text="{Binding Example}" FontSize="11" FontFamily="{DynamicResource UiMonoFontFamily}" Margin="0,2,0,0" TextWrapping="Wrap"
                                                            Foreground="{DynamicResource MdPrimaryBrush}" />
                                                 <TextBlock Text="{Binding VersionNote}" FontSize="11" Margin="0,3,0,0" TextWrapping="Wrap"
                                                            Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
@@ -535,18 +535,22 @@
                 <StackPanel Visibility="{Binding IsReady, Converter={StaticResource BoolToVisibility}}">
                     <Border Style="{StaticResource Card}" Margin="0,10,0,0">
                         <StackPanel>
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="{loc:Loc Key=additions.diagnostic.instance.label}" FontSize="12"
-                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
-                                           VerticalAlignment="Center" />
-                                <ComboBox ItemsSource="{Binding Instances}" SelectedItem="{Binding SelectedInstance}"
-                                          DisplayMemberPath="Name" Width="260" Margin="8,0,0,0" />
-                                <TextBlock Text="{loc:Loc Key=additions.diagnostic.mode.label}" FontSize="12"
-                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
-                                           VerticalAlignment="Center" Margin="20,0,8,0" />
-                                <ComboBox ItemsSource="{Binding InputModes}" SelectedItem="{Binding SelectedInputMode}"
-                                          DisplayMemberPath="DisplayName" Width="230" />
-                            </StackPanel>
+                            <WrapPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,16,6">
+                                    <TextBlock Text="{loc:Loc Key=additions.diagnostic.instance.label}" FontSize="12"
+                                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                               VerticalAlignment="Center" />
+                                    <ComboBox ItemsSource="{Binding Instances}" SelectedItem="{Binding SelectedInstance}"
+                                              DisplayMemberPath="Name" Width="240" Margin="8,0,0,0" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                    <TextBlock Text="{loc:Loc Key=additions.diagnostic.mode.label}" FontSize="12"
+                                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                               VerticalAlignment="Center" Margin="0,0,8,0" />
+                                    <ComboBox ItemsSource="{Binding InputModes}" SelectedItem="{Binding SelectedInputMode}"
+                                              DisplayMemberPath="DisplayName" Width="220" />
+                                </StackPanel>
+                            </WrapPanel>
 
                             <StackPanel Visibility="{Binding IsSessionLogMode, Converter={StaticResource BoolToVisibility}}">
                                 <TextBlock Text="{loc:Loc Key=additions.diagnostic.session.label}" FontSize="12"
@@ -660,7 +664,7 @@
                                                               Visibility="{Binding HasEvidence, Converter={StaticResource BoolToVisibility}}">
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate>
-                                                            <TextBlock Text="{Binding}" FontSize="12" FontFamily="Consolas"
+                                                            <TextBlock Text="{Binding}" FontSize="12" FontFamily="{DynamicResource UiMonoFontFamily}"
                                                                        TextWrapping="Wrap"
                                                                        Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
                                                         </DataTemplate>
@@ -860,27 +864,31 @@
                         <StackPanel>
                             <TextBlock Text="{loc:Loc Key=additions.performance.telemetryNote}" FontSize="11"
                                        Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap" />
-                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                <TextBlock Text="{loc:Loc Key=additions.performance.instance.label}" FontSize="12"
-                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
-                                           VerticalAlignment="Center" />
-                                <ComboBox ItemsSource="{Binding Instances}" SelectedItem="{Binding SelectedInstance}"
-                                          DisplayMemberPath="Name" Width="260" Margin="8,0,12,0" />
-                                <TextBlock Text="{loc:Loc Key=additions.performance.path.label}" FontSize="12"
-                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
-                                           VerticalAlignment="Center" />
-                                <TextBox Text="{Binding TelemetryRelativePath, UpdateSourceTrigger=PropertyChanged}" Width="230"
-                                         Margin="8,0,0,0" VerticalContentAlignment="Center" />
+                            <WrapPanel Margin="0,8,0,0">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,12,6">
+                                    <TextBlock Text="{loc:Loc Key=additions.performance.instance.label}" FontSize="12"
+                                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                               VerticalAlignment="Center" />
+                                    <ComboBox ItemsSource="{Binding Instances}" SelectedItem="{Binding SelectedInstance}"
+                                              DisplayMemberPath="Name" Width="240" Margin="8,0,0,0" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,8,6">
+                                    <TextBlock Text="{loc:Loc Key=additions.performance.path.label}" FontSize="12"
+                                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                               VerticalAlignment="Center" />
+                                    <TextBox Text="{Binding TelemetryRelativePath, UpdateSourceTrigger=PropertyChanged}" Width="220"
+                                             Margin="8,0,0,0" VerticalContentAlignment="Center" />
+                                </StackPanel>
                                 <Button Content="{loc:Loc Key=additions.performance.assess}"
                                         Command="{Binding AssessCommand}"
-                                        Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" />
+                                        Style="{StaticResource PrimaryButton}" Margin="0,0,8,6" />
                                 <Button Content="{loc:Loc Key=additions.performance.collectTicks}"
                                         Command="{Binding CollectTicksCommand}"
                                         IsEnabled="{Binding CanCollectTicks}"
-                                        Style="{StaticResource GhostButton}" Margin="8,0,0,0" />
-                                <ProgressBar Width="110" Height="4" Margin="12,0,0,0" IsIndeterminate="True"
+                                        Style="{StaticResource GhostButton}" Margin="0,0,8,6" />
+                                <ProgressBar Width="110" Height="4" Margin="4,0,0,6" IsIndeterminate="True" VerticalAlignment="Center"
                                              Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
-                            </StackPanel>
+                            </WrapPanel>
                             <TextBlock Text="{Binding Summary}" FontSize="12" Margin="0,10,0,0" TextWrapping="Wrap" />
                             <TextBlock Text="{Binding TickStatus}" FontSize="11" Margin="0,6,0,0" TextWrapping="Wrap"
                                        Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
@@ -971,24 +979,28 @@
                             <TextBlock Text="{Binding LiveNote}" FontSize="11" Margin="0,6,0,0"
                                        Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap" />
                             <StackPanel IsEnabled="{Binding CanUseLiveSession}" Margin="0,8,0,0">
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBlock Text="{loc:Loc Key=additions.profiler.live.backend.label}" FontSize="12"
-                                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}" VerticalAlignment="Center" />
-                                    <ComboBox ItemsSource="{Binding LiveBackends}" SelectedItem="{Binding SelectedLiveBackend}"
-                                              DisplayMemberPath="Label" Width="230" Margin="8,0,12,0" />
-                                    <TextBlock Text="{loc:Loc Key=additions.profiler.live.duration.label}" FontSize="12"
-                                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}" VerticalAlignment="Center" />
-                                    <TextBox Text="{Binding LiveDurationSeconds, UpdateSourceTrigger=PropertyChanged}" Width="70"
-                                             Margin="8,0,0,0" VerticalContentAlignment="Center" />
+                                <WrapPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,12,6">
+                                        <TextBlock Text="{loc:Loc Key=additions.profiler.live.backend.label}" FontSize="12"
+                                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}" VerticalAlignment="Center" />
+                                        <ComboBox ItemsSource="{Binding LiveBackends}" SelectedItem="{Binding SelectedLiveBackend}"
+                                                  DisplayMemberPath="Label" Width="220" Margin="8,0,0,0" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,8,6">
+                                        <TextBlock Text="{loc:Loc Key=additions.profiler.live.duration.label}" FontSize="12"
+                                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}" VerticalAlignment="Center" />
+                                        <TextBox Text="{Binding LiveDurationSeconds, UpdateSourceTrigger=PropertyChanged}" Width="70"
+                                                 Margin="8,0,0,0" VerticalContentAlignment="Center" />
+                                    </StackPanel>
                                     <Button Content="{loc:Loc Key=additions.profiler.live.start}" Command="{Binding StartLiveCommand}"
-                                            Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" />
+                                            Style="{StaticResource PrimaryButton}" Margin="0,0,8,6" />
                                     <Button Content="{loc:Loc Key=additions.profiler.live.stop}" Command="{Binding StopLiveCommand}"
-                                            Style="{StaticResource GhostButton}" Margin="8,0,0,0" />
+                                            Style="{StaticResource GhostButton}" Margin="0,0,8,6" />
                                     <Button Content="{loc:Loc Key=additions.profiler.live.refresh}" Command="{Binding RefreshLiveCommand}"
-                                            Style="{StaticResource GhostButton}" Margin="8,0,0,0" />
-                                </StackPanel>
+                                            Style="{StaticResource GhostButton}" Margin="0,0,8,6" />
+                                </WrapPanel>
                             </StackPanel>
-                            <TextBlock Text="{Binding LiveStatusText}" FontSize="11" Margin="0,8,0,0"
+                            <TextBlock Text="{Binding LiveStatusText}" FontSize="11" Margin="0,4,0,0"
                                        Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap"
                                        Visibility="{Binding LiveStatusText, Converter={StaticResource StringToVisibility}}" />
                         </StackPanel>
@@ -997,20 +1009,24 @@
                         <StackPanel>
                             <TextBlock Text="{Binding BackendNote}" FontSize="11"
                                        Foreground="{DynamicResource MdWarningBrush}" TextWrapping="Wrap" />
-                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                                <TextBlock Text="{loc:Loc Key=additions.profiler.instance.label}" FontSize="12"
-                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}" VerticalAlignment="Center" />
-                                <ComboBox ItemsSource="{Binding Instances}" SelectedItem="{Binding SelectedInstance}"
-                                          DisplayMemberPath="Name" Width="260" Margin="8,0,12,0" />
-                                <TextBlock Text="{loc:Loc Key=additions.profiler.path.label}" FontSize="12"
-                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}" VerticalAlignment="Center" />
-                                <TextBox Text="{Binding ProfileRelativePath, UpdateSourceTrigger=PropertyChanged}" Width="230"
-                                         Margin="8,0,0,0" VerticalContentAlignment="Center" />
+                            <WrapPanel Margin="0,10,0,0">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,12,6">
+                                    <TextBlock Text="{loc:Loc Key=additions.profiler.instance.label}" FontSize="12"
+                                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}" VerticalAlignment="Center" />
+                                    <ComboBox ItemsSource="{Binding Instances}" SelectedItem="{Binding SelectedInstance}"
+                                              DisplayMemberPath="Name" Width="240" Margin="8,0,0,0" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,8,6">
+                                    <TextBlock Text="{loc:Loc Key=additions.profiler.path.label}" FontSize="12"
+                                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}" VerticalAlignment="Center" />
+                                    <TextBox Text="{Binding ProfileRelativePath, UpdateSourceTrigger=PropertyChanged}" Width="220"
+                                             Margin="8,0,0,0" VerticalContentAlignment="Center" />
+                                </StackPanel>
                                 <Button Content="{loc:Loc Key=additions.profiler.analyze}" Command="{Binding AnalyzeCommand}"
-                                        Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" />
-                                <ProgressBar Width="110" Height="4" Margin="12,0,0,0" IsIndeterminate="True"
+                                        Style="{StaticResource PrimaryButton}" Margin="0,0,8,6" />
+                                <ProgressBar Width="110" Height="4" Margin="4,0,0,6" IsIndeterminate="True" VerticalAlignment="Center"
                                              Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
-                            </StackPanel>
+                            </WrapPanel>
                             <TextBlock Text="{Binding Summary}" FontSize="12" Margin="0,10,0,0" TextWrapping="Wrap" />
                             <TextBlock FontSize="11" Margin="0,6,0,0" TextWrapping="Wrap"
                                        Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
@@ -1034,7 +1050,7 @@
                                                 BorderBrush="{DynamicResource MdOutlineVariantBrush}" BorderThickness="1"
                                                 CornerRadius="{StaticResource MdShapeSmall}" Padding="10,8" Margin="0,6,0,0">
                                             <StackPanel>
-                                                <TextBlock Text="{Binding Frame}" FontSize="12" FontFamily="Consolas"
+                                                <TextBlock Text="{Binding Frame}" FontSize="12" FontFamily="{DynamicResource UiMonoFontFamily}"
                                                            TextWrapping="Wrap" Style="{StaticResource EmphasisText}" />
                                                 <TextBlock FontSize="11" Margin="0,3,0,0"
                                                            Foreground="{DynamicResource MdOnSurfaceVariantBrush}">
@@ -1066,7 +1082,7 @@
                             <ItemsControl ItemsSource="{Binding CallTreeLines}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <TextBlock Text="{Binding}" FontSize="11" FontFamily="Consolas" Margin="0,2,0,0"
+                                        <TextBlock Text="{Binding}" FontSize="11" FontFamily="{DynamicResource UiMonoFontFamily}" Margin="0,2,0,0"
                                                    TextWrapping="Wrap" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
@@ -1357,22 +1373,26 @@
                         <StackPanel>
                             <TextBlock Text="{Binding ReadOnlyNote}" FontSize="11"
                                        Foreground="{DynamicResource MdWarningBrush}" TextWrapping="Wrap" />
-                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                                <TextBlock Text="{loc:Loc Key=additions.nbt.instance.label}" FontSize="12"
-                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}" VerticalAlignment="Center" />
-                                <ComboBox ItemsSource="{Binding Instances}" SelectedItem="{Binding SelectedInstance}"
-                                          DisplayMemberPath="Name" Width="240" Margin="8,0,12,0" />
-                                <TextBlock Text="{loc:Loc Key=additions.nbt.path.label}" FontSize="12"
-                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}" VerticalAlignment="Center" />
-                                <TextBox Text="{Binding RelativePath, UpdateSourceTrigger=PropertyChanged}" Width="260"
-                                         Margin="8,0,0,0" VerticalContentAlignment="Center" />
+                            <WrapPanel Margin="0,10,0,0">
+                                <StackPanel Orientation="Horizontal" Margin="0,0,12,6">
+                                    <TextBlock Text="{loc:Loc Key=additions.nbt.instance.label}" FontSize="12"
+                                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}" VerticalAlignment="Center" />
+                                    <ComboBox ItemsSource="{Binding Instances}" SelectedItem="{Binding SelectedInstance}"
+                                              DisplayMemberPath="Name" Width="220" Margin="8,0,0,0" />
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" Margin="0,0,8,6">
+                                    <TextBlock Text="{loc:Loc Key=additions.nbt.path.label}" FontSize="12"
+                                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}" VerticalAlignment="Center" />
+                                    <TextBox Text="{Binding RelativePath, UpdateSourceTrigger=PropertyChanged}" Width="240"
+                                             Margin="8,0,0,0" VerticalContentAlignment="Center" />
+                                </StackPanel>
                                 <Button Content="{loc:Loc Key=additions.nbt.inspect}" Command="{Binding InspectCommand}"
-                                        Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" />
+                                        Style="{StaticResource PrimaryButton}" Margin="0,0,8,6" />
                                 <Button Content="{loc:Loc Key=additions.nbt.region.scan}" Command="{Binding ScanRegionCommand}"
-                                        Style="{StaticResource GhostButton}" Margin="8,0,0,0" />
-                                <ProgressBar Width="110" Height="4" Margin="12,0,0,0" IsIndeterminate="True"
+                                        Style="{StaticResource GhostButton}" Margin="0,0,8,6" />
+                                <ProgressBar Width="110" Height="4" Margin="4,0,0,6" IsIndeterminate="True" VerticalAlignment="Center"
                                              Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
-                            </StackPanel>
+                            </WrapPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0"
                                         Visibility="{Binding HasRegionChunks, Converter={StaticResource BoolToVisibility}}">
                                 <TextBlock Text="{loc:Loc Key=additions.nbt.region.chunkLabel}" FontSize="12"
@@ -1402,20 +1422,26 @@
                             <TextBlock Text="{Binding EditPermissionNote}" FontSize="11" Margin="0,6,0,0"
                                        Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap" />
                             <StackPanel IsEnabled="{Binding CanEdit}">
-                                <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                    <TextBlock Text="{loc:Loc Key=additions.nbt.edit.path.label}" FontSize="12"
-                                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}" VerticalAlignment="Center" />
-                                    <TextBox Text="{Binding EditPath, UpdateSourceTrigger=PropertyChanged}" Width="220"
-                                             Margin="8,0,12,0" VerticalContentAlignment="Center" />
-                                    <TextBlock Text="{loc:Loc Key=additions.nbt.edit.type.label}" FontSize="12"
-                                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}" VerticalAlignment="Center" />
-                                    <ComboBox ItemsSource="{Binding EditTypes}" SelectedItem="{Binding SelectedEditType}"
-                                              DisplayMemberPath="Label" Width="100" Margin="8,0,12,0" />
-                                    <TextBlock Text="{loc:Loc Key=additions.nbt.edit.value.label}" FontSize="12"
-                                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}" VerticalAlignment="Center" />
-                                    <TextBox Text="{Binding EditValue, UpdateSourceTrigger=PropertyChanged}" Width="220"
-                                             Margin="8,0,0,0" VerticalContentAlignment="Center" />
-                                </StackPanel>
+                                <WrapPanel Margin="0,8,0,0">
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,12,6">
+                                        <TextBlock Text="{loc:Loc Key=additions.nbt.edit.path.label}" FontSize="12"
+                                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}" VerticalAlignment="Center" />
+                                        <TextBox Text="{Binding EditPath, UpdateSourceTrigger=PropertyChanged}" Width="200"
+                                                 Margin="8,0,0,0" VerticalContentAlignment="Center" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,12,6">
+                                        <TextBlock Text="{loc:Loc Key=additions.nbt.edit.type.label}" FontSize="12"
+                                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}" VerticalAlignment="Center" />
+                                        <ComboBox ItemsSource="{Binding EditTypes}" SelectedItem="{Binding SelectedEditType}"
+                                                  DisplayMemberPath="Label" Width="100" Margin="8,0,0,0" />
+                                    </StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                                        <TextBlock Text="{loc:Loc Key=additions.nbt.edit.value.label}" FontSize="12"
+                                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}" VerticalAlignment="Center" />
+                                        <TextBox Text="{Binding EditValue, UpdateSourceTrigger=PropertyChanged}" Width="200"
+                                                 Margin="8,0,0,0" VerticalContentAlignment="Center" />
+                                    </StackPanel>
+                                </WrapPanel>
                                 <CheckBox Content="{loc:Loc Key=additions.nbt.edit.confirm}"
                                           IsChecked="{Binding ConfirmEdit, Mode=TwoWay}" Margin="0,10,0,0"
                                           Foreground="{DynamicResource MdOnSurfaceBrush}" />
@@ -1423,7 +1449,7 @@
                                     <Button Content="{loc:Loc Key=additions.nbt.edit.set}" Command="{Binding SetValueCommand}"
                                             Style="{StaticResource PrimaryButton}" />
                                     <Button Content="{loc:Loc Key=additions.nbt.edit.remove}" Command="{Binding RemoveNodeCommand}"
-                                            Style="{StaticResource GhostButton}" Margin="8,0,0,0" />
+                                            Style="{StaticResource DangerButton}" Margin="8,0,0,0" />
                                 </StackPanel>
                                 <TextBlock Text="{loc:Loc Key=additions.nbt.edit.note}" FontSize="11" Margin="0,8,0,0"
                                            Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" TextWrapping="Wrap" />
@@ -1439,12 +1465,12 @@
                             <ItemsControl ItemsSource="{Binding Nodes}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Button HorizontalContentAlignment="Stretch"
-                                                Padding="4,2"
-                                                Margin="0,1,0,0"
-                                                Background="Transparent"
+                                        <Button Style="{StaticResource GhostButton}"
+                                                HorizontalContentAlignment="Stretch"
+                                                Padding="8,4"
+                                                MinHeight="28"
+                                                Margin="0,2,0,0"
                                                 BorderThickness="0"
-                                                Cursor="Hand"
                                                 ToolTip="点击将此节点路径填入下方编辑栏"
                                                 Command="{Binding DataContext.SelectNodeForEditCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                 CommandParameter="{Binding}">
@@ -1454,11 +1480,11 @@
                                                     <ColumnDefinition Width="110" />
                                                     <ColumnDefinition Width="3*" />
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock Text="{Binding IndentedPath}" FontSize="11" FontFamily="Consolas"
+                                                <TextBlock Text="{Binding IndentedPath}" FontSize="11" FontFamily="{DynamicResource UiMonoFontFamily}"
                                                            TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}" />
                                                 <TextBlock Grid.Column="1" Text="{Binding Type}" FontSize="11"
                                                            Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
-                                                <TextBlock Grid.Column="2" Text="{Binding Value}" FontSize="11" FontFamily="Consolas"
+                                                <TextBlock Grid.Column="2" Text="{Binding Value}" FontSize="11" FontFamily="{DynamicResource UiMonoFontFamily}"
                                                            TextTrimming="CharacterEllipsis" ToolTip="{Binding Value}"
                                                            Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
                                             </Grid>
@@ -1574,7 +1600,7 @@
                             <StackPanel Visibility="{Binding IsAwaitingAuthorization, Converter={StaticResource BoolToVisibility}}">
                                 <TextBlock Text="{loc:Loc Key=additions.github.auth.deviceCodeLabel}" FontSize="11" Margin="0,8,0,0"
                                            Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
-                                <TextBlock Text="{Binding DeviceUserCode}" FontSize="20" FontWeight="SemiBold" Margin="0,2,0,0"
+                                <TextBlock Text="{Binding DeviceUserCode}" FontSize="20" FontFamily="{DynamicResource UiMonoFontFamily}" FontWeight="Bold" Margin="0,2,0,0"
                                            Foreground="{DynamicResource MdPrimaryBrush}" />
                                 <TextBlock Text="{Binding VerificationUri}" FontSize="11" Margin="0,2,0,0" TextWrapping="Wrap"
                                            Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
@@ -1682,12 +1708,12 @@
                             <TextBlock Text="{loc:Loc Key=additions.github.resolve.title}" Style="{StaticResource SectionText}" />
                             <TextBlock Text="{loc:Loc Key=additions.github.resolve.label}" FontSize="11" Margin="0,6,0,0"
                                        Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap" />
-                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                                <TextBox Text="{Binding ResolveInput, UpdateSourceTrigger=PropertyChanged}" Width="480"
-                                         VerticalContentAlignment="Center" />
+                            <WrapPanel Margin="0,8,0,0">
+                                <TextBox Text="{Binding ResolveInput, UpdateSourceTrigger=PropertyChanged}" Width="400"
+                                         Margin="0,0,8,6" VerticalContentAlignment="Center" />
                                 <Button Content="{loc:Loc Key=additions.github.resolve.button}" Command="{Binding ResolveCommand}"
-                                        Style="{StaticResource GhostButton}" Margin="8,0,0,0" />
-                            </StackPanel>
+                                        Style="{StaticResource GhostButton}" Margin="0,0,0,6" />
+                            </WrapPanel>
                             <TextBlock Text="{Binding ResolveResult}" FontSize="12" Margin="0,8,0,0" TextWrapping="Wrap"
                                        Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                        Visibility="{Binding ResolveResult, Converter={StaticResource StringToVisibility}}" />

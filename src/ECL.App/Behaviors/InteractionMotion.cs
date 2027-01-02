@@ -69,6 +69,128 @@ public static class InteractionMotion
         }
     }
 
+    public static readonly DependencyProperty RotateOnDropDownProperty = DependencyProperty.RegisterAttached(
+        "RotateOnDropDown",
+        typeof(bool),
+        typeof(InteractionMotion),
+        new PropertyMetadata(false, OnRotateOnDropDownChanged));
+
+    public static void SetRotateOnDropDown(DependencyObject element, bool value) =>
+        element.SetValue(RotateOnDropDownProperty, value);
+
+    public static bool GetRotateOnDropDown(DependencyObject element) =>
+        (bool)element.GetValue(RotateOnDropDownProperty);
+
+    private static readonly DependencyProperty DropDownStateProperty = DependencyProperty.RegisterAttached(
+        "DropDownState",
+        typeof(DropDownArrowState),
+        typeof(InteractionMotion),
+        new PropertyMetadata(null));
+
+    private static void OnRotateOnDropDownChanged(DependencyObject element, DependencyPropertyChangedEventArgs args)
+    {
+        if (element is not FrameworkElement arrow)
+        {
+            return;
+        }
+
+        if (args.NewValue is true)
+        {
+            if (arrow.GetValue(DropDownStateProperty) is DropDownArrowState)
+            {
+                return;
+            }
+
+            if (arrow.RenderTransform is not RotateTransform rotate || rotate.IsFrozen)
+            {
+                rotate = new RotateTransform(0);
+                arrow.RenderTransform = rotate;
+                arrow.RenderTransformOrigin = new Point(0.5, 0.5);
+            }
+
+            var state = new DropDownArrowState(arrow, rotate);
+            arrow.SetValue(DropDownStateProperty, state);
+            state.Attach();
+        }
+        else if (arrow.GetValue(DropDownStateProperty) is DropDownArrowState state)
+        {
+            state.Detach();
+            arrow.ClearValue(DropDownStateProperty);
+        }
+    }
+
+    private sealed class DropDownArrowState(FrameworkElement arrow, RotateTransform rotate)
+    {
+        private ComboBox? _comboBox;
+
+        public void Attach()
+        {
+            arrow.Loaded += OnLoaded;
+            arrow.Unloaded += OnUnloaded;
+            TryHookComboBox();
+        }
+
+        public void Detach()
+        {
+            arrow.Loaded -= OnLoaded;
+            arrow.Unloaded -= OnUnloaded;
+            UnhookComboBox();
+        }
+
+        private void OnLoaded(object sender, RoutedEventArgs e) => TryHookComboBox();
+
+        private void OnUnloaded(object sender, RoutedEventArgs e) => UnhookComboBox();
+
+        private void TryHookComboBox()
+        {
+            if (_comboBox is not null)
+            {
+                return;
+            }
+
+            if (arrow.TemplatedParent is ComboBox comboBox)
+            {
+                _comboBox = comboBox;
+                _comboBox.DropDownOpened += OnDropDownOpened;
+                _comboBox.DropDownClosed += OnDropDownClosed;
+                Animate(_comboBox.IsDropDownOpen ? 180 : 0, TimeSpan.Zero);
+            }
+        }
+
+        private void UnhookComboBox()
+        {
+            if (_comboBox is null)
+            {
+                return;
+            }
+
+            _comboBox.DropDownOpened -= OnDropDownOpened;
+            _comboBox.DropDownClosed -= OnDropDownClosed;
+            _comboBox = null;
+        }
+
+        private void OnDropDownOpened(object? sender, EventArgs e) => Animate(180, MotionSettings.Fast);
+
+        private void OnDropDownClosed(object? sender, EventArgs e) => Animate(0, MotionSettings.Fast);
+
+        private void Animate(double angle, TimeSpan duration)
+        {
+            if (duration <= TimeSpan.Zero)
+            {
+                rotate.BeginAnimation(RotateTransform.AngleProperty, null);
+                rotate.Angle = angle;
+                return;
+            }
+
+            var animation = new DoubleAnimation(angle, new Duration(duration))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                FillBehavior = FillBehavior.HoldEnd,
+            };
+            rotate.BeginAnimation(RotateTransform.AngleProperty, animation, HandoffBehavior.SnapshotAndReplace);
+        }
+    }
+
     private sealed class MotionState(Control control, ScaleTransform scale)
     {
         private bool _pressed;
@@ -139,7 +261,7 @@ public static class InteractionMotion
             }
 
             _pressed = true;
-            Animate(0.985, MotionSettings.Instant);
+            Animate(0.97, MotionSettings.Instant);
         }
 
         private void Release()

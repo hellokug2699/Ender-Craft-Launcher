@@ -16,8 +16,8 @@ public sealed class DeploymentStatusToBrushConverter : IValueConverter
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value switch
     {
         DeploymentItemStatus.Completed => Resolve("MdSuccessBrush", Color.FromRgb(0x4B, 0xDA, 0x9F)),
-        DeploymentItemStatus.Downloading => Resolve("MdOnSurfaceBrush", Color.FromRgb(0xF3, 0xF2, 0xF7)),
-        DeploymentItemStatus.Queued => Resolve("MdOnSurfaceSubtleBrush", Color.FromRgb(0x71, 0x6C, 0x82)),
+        DeploymentItemStatus.Downloading => Resolve("MdOnSurfaceBrush", Color.FromRgb(0x93, 0x8E, 0xA7)),
+        DeploymentItemStatus.Queued => Resolve("MdOnSurfaceSubtleBrush", Color.FromRgb(0x93, 0x8E, 0xA7)),
         DeploymentItemStatus.Failed => Resolve("MdErrorBrush", Color.FromRgb(0xF4, 0x79, 0x7F)),
         _ => Brushes.Transparent,
     };

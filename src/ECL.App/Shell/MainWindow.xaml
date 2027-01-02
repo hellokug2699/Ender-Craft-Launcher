@@ -7,6 +7,7 @@
         xmlns:notifications="clr-namespace:Ecl.App.Shell.Notifications"
         xmlns:dialogs="clr-namespace:Ecl.App.Dialogs.Views"
         xmlns:dl="clr-namespace:Ecl.App.Services.Downloads"
+        xmlns:services="clr-namespace:Ecl.App.Services"
         Title="{loc:Loc Key=app.name}"
         Icon="/ECL.ico"
         Width="1400"
@@ -16,7 +17,8 @@
         WindowStartupLocation="CenterScreen"
         AllowDrop="True"
         Drop="OnFilesDropped"
-        Background="{DynamicResource MdSurfaceBrush}"
+        Background="{DynamicResource MdBackgroundBrush}"
+        Foreground="{DynamicResource MdOnSurfaceBrush}"
         FontFamily="{DynamicResource UiFontFamily}"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True">
@@ -92,38 +94,48 @@
                                    Margin="9,0,0,0" />
                     </StackPanel>
 
-                    <StackPanel Grid.Column="1"
-                                Orientation="Horizontal"
-                                VerticalAlignment="Center"
-                                Margin="16,0,20,0">
-                        <Border Width="1"
+                    <Grid Grid.Column="1"
+                          VerticalAlignment="Center"
+                          Margin="16,0,20,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+                        <Border Grid.Column="0"
+                                Width="1"
                                 Height="16"
                                 Background="{DynamicResource MdOutlineSubtleBrush}"
                                 Margin="0,0,14,0"
                                 VerticalAlignment="Center" />
-                        <Button Content="←"
+                        <Button Grid.Column="1"
+                                Content="←"
                                 Command="{Binding GoBackCommand}"
                                 Style="{StaticResource GhostButton}"
-                                Padding="8,2"
-                                MinHeight="0"
+                                Padding="8,4"
+                                MinHeight="28"
                                 FontSize="12"
                                 Margin="0,0,10,0"
                                 VerticalAlignment="Center"
                                 ToolTip="{loc:Loc Key=shell.nav.back}"
                                 AutomationProperties.Name="{loc:Loc Key=shell.nav.back}"
                                 Visibility="{Binding CanGoBack, Converter={StaticResource BoolToVisibility}}" />
-                        <TextBlock Text="{Binding HeaderTitle}"
+                        <TextBlock Grid.Column="2"
+                                   Text="{Binding HeaderTitle}"
                                    Style="{StaticResource EmphasisText}"
                                    FontSize="13"
+                                   MaxWidth="260"
                                    TextTrimming="CharacterEllipsis"
                                    VerticalAlignment="Center" />
-                        <TextBlock Text="{Binding HeaderSubtitle}"
+                        <TextBlock Grid.Column="3"
+                                   Text="{Binding HeaderSubtitle}"
                                    FontSize="11"
                                    Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                    Margin="10,0,0,0"
                                    TextTrimming="CharacterEllipsis"
                                    VerticalAlignment="Center" />
-                    </StackPanel>
+                    </Grid>
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
                         <!-- 全局「流体云」音乐播放器胶囊：仅在已安装音乐扩展或正在播放时显示，保持标题栏清爽 -->
@@ -160,16 +172,43 @@
                                         <Button Command="{Binding MusicCloud.TogglePopoverCommand}"
                                                 Background="Transparent"
                                                 BorderThickness="0"
-                                                Padding="10,4,6,3"
-                                                MinHeight="0"
+                                                Padding="10,5,8,4"
+                                                MinHeight="26"
                                                 Cursor="Hand"
+                                                FocusVisualStyle="{x:Null}"
                                                 ToolTip="{Binding MusicCloud.StatusHint}"
                                                 AutomationProperties.Name="{Binding MusicCloud.PillText}">
                                             <Button.Template>
                                                 <ControlTemplate TargetType="Button">
-                                                    <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
-                                                        <ContentPresenter VerticalAlignment="Center" />
-                                                    </Border>
+                                                    <Grid>
+                                                        <Border x:Name="PillPart"
+                                                                Background="{TemplateBinding Background}"
+                                                                CornerRadius="{DynamicResource MdShapeFull}"
+                                                                Padding="{TemplateBinding Padding}">
+                                                            <ContentPresenter VerticalAlignment="Center" />
+                                                        </Border>
+                                                        <Border x:Name="FocusRing"
+                                                                BorderBrush="{DynamicResource MdPrimaryBrush}"
+                                                                BorderThickness="{DynamicResource MdFocusRingThickness}"
+                                                                CornerRadius="{DynamicResource MdShapeFull}"
+                                                                Visibility="Collapsed"
+                                                                IsHitTestVisible="False" />
+                                                    </Grid>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="PillPart" Property="Background" Value="{DynamicResource MdSurfaceContainerHighBrush}" />
+                                                        </Trigger>
+                                                        <Trigger Property="IsPressed" Value="True">
+                                                            <Setter TargetName="PillPart" Property="Background" Value="{DynamicResource MdSurfaceContainerHighestBrush}" />
+                                                        </Trigger>
+                                                        <Trigger Property="IsKeyboardFocused" Value="True">
+                                                            <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
+                                                        </Trigger>
+                                                        <Trigger Property="IsEnabled" Value="False">
+                                                            <Setter TargetName="PillPart" Property="Opacity" Value="{DynamicResource MdStateDisabledOpacity}" />
+                                                            <Setter Property="Cursor" Value="Arrow" />
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
                                                 </ControlTemplate>
                                             </Button.Template>
                                             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
@@ -210,18 +249,45 @@
                                                 Command="{Binding MusicCloud.TogglePlayPauseCommand}"
                                                 Background="Transparent"
                                                 BorderThickness="0"
-                                                Padding="7,3,9,3"
-                                                MinHeight="0"
+                                                Padding="8,4,10,4"
+                                                MinHeight="26"
                                                 FontSize="11"
                                                 Foreground="{DynamicResource MdPrimaryBrush}"
                                                 Cursor="Hand"
+                                                FocusVisualStyle="{x:Null}"
                                                 ToolTip="{Binding MusicCloud.PlayPauseLabel}"
                                                 AutomationProperties.Name="{Binding MusicCloud.PlayPauseLabel}">
                                             <Button.Template>
                                                 <ControlTemplate TargetType="Button">
-                                                    <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
-                                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                                    </Border>
+                                                    <Grid>
+                                                        <Border x:Name="PlayPart"
+                                                                Background="{TemplateBinding Background}"
+                                                                CornerRadius="{DynamicResource MdShapeFull}"
+                                                                Padding="{TemplateBinding Padding}">
+                                                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                                                        </Border>
+                                                        <Border x:Name="FocusRing"
+                                                                BorderBrush="{DynamicResource MdPrimaryBrush}"
+                                                                BorderThickness="{DynamicResource MdFocusRingThickness}"
+                                                                CornerRadius="{DynamicResource MdShapeFull}"
+                                                                Visibility="Collapsed"
+                                                                IsHitTestVisible="False" />
+                                                    </Grid>
+                                                    <ControlTemplate.Triggers>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="PlayPart" Property="Background" Value="{DynamicResource MdSurfaceContainerHighBrush}" />
+                                                        </Trigger>
+                                                        <Trigger Property="IsPressed" Value="True">
+                                                            <Setter TargetName="PlayPart" Property="Background" Value="{DynamicResource MdSurfaceContainerHighestBrush}" />
+                                                        </Trigger>
+                                                        <Trigger Property="IsKeyboardFocused" Value="True">
+                                                            <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
+                                                        </Trigger>
+                                                        <Trigger Property="IsEnabled" Value="False">
+                                                            <Setter TargetName="PlayPart" Property="Opacity" Value="{DynamicResource MdStateDisabledOpacity}" />
+                                                            <Setter Property="Cursor" Value="Arrow" />
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
                                                 </ControlTemplate>
                                             </Button.Template>
                                         </Button>
@@ -229,6 +295,7 @@
 
                                     <ProgressBar Grid.Row="1"
                                                  Height="2"
+                                                 Margin="10,0,10,1"
                                                  Minimum="0"
                                                  Maximum="100"
                                                  Value="{Binding MusicCloud.ProgressPercent}"
@@ -247,12 +314,18 @@
                                    HorizontalOffset="-72"
                                    VerticalOffset="8">
                                 <Border Width="316"
-                                        Background="{DynamicResource MdSurfaceBrush}"
-                                        BorderBrush="{DynamicResource MdOutlineVariantBrush}"
+                                        Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                                        BorderBrush="{DynamicResource MdOutlineStrongBrush}"
                                         BorderThickness="1"
                                         CornerRadius="{StaticResource MdShapeLarge}"
                                         Padding="16"
-                                        Margin="6">
+                                        Margin="0,0,12,12">
+                                    <Border.Effect>
+                                        <DropShadowEffect BlurRadius="24"
+                                                          ShadowDepth="8"
+                                                          Opacity="{Binding DialogShadowOpacity, Source={x:Static services:ThemePalette.Current}}"
+                                                          Color="{Binding [DialogShadowColor], Source={x:Static services:ThemePalette.Current}}" />
+                                    </Border.Effect>
                                     <StackPanel>
                                         <Grid>
                                             <Grid.ColumnDefinitions>
@@ -358,6 +431,7 @@
                                                 <Slider Minimum="0"
                                                         Maximum="100"
                                                         Width="68"
+                                                        IsMoveToPointEnabled="True"
                                                         VerticalAlignment="Center"
                                                         Value="{Binding MusicCloud.VolumePercent, Mode=TwoWay}"
                                                         AutomationProperties.Name="{loc:Loc Key=music.cloud.volume}" />
@@ -426,8 +500,9 @@
                         <Button Command="{Binding OpenDownloadTasksWindowCommand}"
                                 Margin="0,0,10,0"
                                 Padding="0"
-                                MinHeight="0"
+                                MinHeight="30"
                                 Cursor="Hand"
+                                FocusVisualStyle="{x:Null}"
                                 Background="Transparent"
                                 BorderThickness="0"
                                 ToolTip="{loc:Loc Key=downloads.tasks.windowTitle}"
@@ -435,77 +510,111 @@
                                 Visibility="{Binding DownloadTasks.HasAnyTasks, Converter={StaticResource BoolToVisibility}}">
                             <Button.Template>
                                 <ControlTemplate TargetType="Button">
-                                    <Border x:Name="EntryBorder"
-                                            Background="{DynamicResource MdSurfaceBrush}"
-                                            CornerRadius="{StaticResource MdShapeSmall}"
-                                            BorderThickness="1"
-                                            ClipToBounds="True">
-                                        <Border.Style>
-                                            <Style TargetType="Border">
-                                                <Setter Property="BorderBrush" Value="{DynamicResource MdOutlineVariantBrush}" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding DownloadTasks.EntryState}" Value="{x:Static dl:DownloadEntryBadgeState.Completed}">
-                                                        <Setter Property="BorderBrush" Value="{DynamicResource MdSuccessBrush}" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding DownloadTasks.EntryState}" Value="{x:Static dl:DownloadEntryBadgeState.Running}">
-                                                        <Setter Property="BorderBrush" Value="{DynamicResource MdWarningBrush}" />
-                                                    </DataTrigger>
-                                                    <DataTrigger Binding="{Binding DownloadTasks.EntryState}" Value="{x:Static dl:DownloadEntryBadgeState.HasFailure}">
-                                                        <Setter Property="BorderBrush" Value="{DynamicResource MdErrorBrush}" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Border.Style>
-                                        <Grid>
-                                            <Grid.RowDefinitions>
-                                                <RowDefinition Height="Auto" />
-                                                <RowDefinition Height="3" />
-                                            </Grid.RowDefinitions>
-                                            <StackPanel Orientation="Horizontal" Margin="10,5,10,4" VerticalAlignment="Center">
-                                                <Ellipse Width="7" Height="7" VerticalAlignment="Center" Margin="0,0,7,0">
-                                                    <Ellipse.Style>
-                                                        <Style TargetType="Ellipse">
-                                                            <Setter Property="Fill" Value="{DynamicResource MdSuccessBrush}" />
+                                    <Grid>
+                                        <Border x:Name="EntryMask"
+                                                Background="Black"
+                                                CornerRadius="{StaticResource MdShapeSmall}"
+                                                IsHitTestVisible="False" />
+                                        <Border x:Name="EntryBorder"
+                                                CornerRadius="{StaticResource MdShapeSmall}"
+                                                BorderThickness="1">
+                                            <Border.OpacityMask>
+                                                <VisualBrush Visual="{Binding ElementName=EntryMask}" />
+                                            </Border.OpacityMask>
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="{DynamicResource MdSurfaceBrush}" />
+                                                    <Setter Property="BorderBrush" Value="{DynamicResource MdOutlineVariantBrush}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding DownloadTasks.EntryState}" Value="{x:Static dl:DownloadEntryBadgeState.Completed}">
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource MdSuccessBrush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding DownloadTasks.EntryState}" Value="{x:Static dl:DownloadEntryBadgeState.Running}">
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource MdWarningBrush}" />
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding DownloadTasks.EntryState}" Value="{x:Static dl:DownloadEntryBadgeState.HasFailure}">
+                                                            <Setter Property="BorderBrush" Value="{DynamicResource MdErrorBrush}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <Grid>
+                                                <Grid.RowDefinitions>
+                                                    <RowDefinition Height="Auto" />
+                                                    <RowDefinition Height="3" />
+                                                </Grid.RowDefinitions>
+                                                <StackPanel Orientation="Horizontal" Margin="10,5,10,4" VerticalAlignment="Center">
+                                                    <Ellipse Width="7" Height="7" VerticalAlignment="Center" Margin="0,0,7,0">
+                                                        <Ellipse.Style>
+                                                            <Style TargetType="Ellipse">
+                                                                <Setter Property="Fill" Value="{DynamicResource MdSuccessBrush}" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding DownloadTasks.EntryState}" Value="{x:Static dl:DownloadEntryBadgeState.Running}">
+                                                                        <Setter Property="Fill" Value="{DynamicResource MdWarningBrush}" />
+                                                                    </DataTrigger>
+                                                                    <DataTrigger Binding="{Binding DownloadTasks.EntryState}" Value="{x:Static dl:DownloadEntryBadgeState.HasFailure}">
+                                                                        <Setter Property="Fill" Value="{DynamicResource MdErrorBrush}" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </Ellipse.Style>
+                                                    </Ellipse>
+                                                    <TextBlock Text="{Binding DownloadTasks.EntryLabel}"
+                                                               FontSize="11"
+                                                               Style="{StaticResource EmphasisText}"
+                                                               VerticalAlignment="Center" />
+                                                </StackPanel>
+                                                <ProgressBar Grid.Row="1"
+                                                             Height="3"
+                                                             Minimum="0"
+                                                             Maximum="100"
+                                                             Value="{Binding DownloadTasks.AggregateProgress}"
+                                                             IsIndeterminate="{Binding DownloadTasks.IsAggregateIndeterminate}"
+                                                             Background="{DynamicResource MdProgressTrackBrush}"
+                                                             BorderThickness="0">
+                                                    <ProgressBar.Style>
+                                                        <Style TargetType="ProgressBar" BasedOn="{StaticResource {x:Type ProgressBar}}">
+                                                            <Setter Property="Foreground" Value="{DynamicResource MdSuccessBrush}" />
                                                             <Style.Triggers>
                                                                 <DataTrigger Binding="{Binding DownloadTasks.EntryState}" Value="{x:Static dl:DownloadEntryBadgeState.Running}">
-                                                                    <Setter Property="Fill" Value="{DynamicResource MdWarningBrush}" />
+                                                                    <Setter Property="Foreground" Value="{DynamicResource MdWarningBrush}" />
                                                                 </DataTrigger>
                                                                 <DataTrigger Binding="{Binding DownloadTasks.EntryState}" Value="{x:Static dl:DownloadEntryBadgeState.HasFailure}">
-                                                                    <Setter Property="Fill" Value="{DynamicResource MdErrorBrush}" />
+                                                                    <Setter Property="Foreground" Value="{DynamicResource MdErrorBrush}" />
                                                                 </DataTrigger>
                                                             </Style.Triggers>
                                                         </Style>
-                                                    </Ellipse.Style>
-                                                </Ellipse>
-                                                <TextBlock Text="{Binding DownloadTasks.EntryLabel}"
-                                                           FontSize="11"
-                                                           Style="{StaticResource EmphasisText}"
-                                                           VerticalAlignment="Center" />
-                                            </StackPanel>
-                                            <ProgressBar Grid.Row="1"
-                                                         Height="3"
-                                                         Minimum="0"
-                                                         Maximum="100"
-                                                         Value="{Binding DownloadTasks.AggregateProgress}"
-                                                         IsIndeterminate="{Binding DownloadTasks.IsAggregateIndeterminate}"
-                                                         Background="{DynamicResource MdSurfaceContainerHighestBrush}"
-                                                         BorderThickness="0">
-                                                <ProgressBar.Style>
-                                                    <Style TargetType="ProgressBar">
-                                                        <Setter Property="Foreground" Value="{DynamicResource MdSuccessBrush}" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding DownloadTasks.EntryState}" Value="{x:Static dl:DownloadEntryBadgeState.Running}">
-                                                                <Setter Property="Foreground" Value="{DynamicResource MdWarningBrush}" />
-                                                            </DataTrigger>
-                                                            <DataTrigger Binding="{Binding DownloadTasks.EntryState}" Value="{x:Static dl:DownloadEntryBadgeState.HasFailure}">
-                                                                <Setter Property="Foreground" Value="{DynamicResource MdErrorBrush}" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </ProgressBar.Style>
-                                            </ProgressBar>
-                                        </Grid>
-                                    </Border>
+                                                    </ProgressBar.Style>
+                                                </ProgressBar>
+                                            </Grid>
+                                        </Border>
+                                        <Border x:Name="StateOverlay"
+                                                Background="{DynamicResource MdOnSurfaceBrush}"
+                                                Opacity="0"
+                                                CornerRadius="{StaticResource MdShapeSmall}"
+                                                IsHitTestVisible="False" />
+                                        <Border x:Name="FocusRing"
+                                                BorderBrush="{DynamicResource MdPrimaryBrush}"
+                                                BorderThickness="{DynamicResource MdFocusRingThickness}"
+                                                CornerRadius="{StaticResource MdShapeSmall}"
+                                                Visibility="Collapsed"
+                                                IsHitTestVisible="False" />
+                                    </Grid>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="StateOverlay" Property="Opacity" Value="{DynamicResource MdStateHoverOpacity}" />
+                                        </Trigger>
+                                        <Trigger Property="IsPressed" Value="True">
+                                            <Setter TargetName="StateOverlay" Property="Opacity" Value="{DynamicResource MdStatePressedOpacity}" />
+                                        </Trigger>
+                                        <Trigger Property="IsKeyboardFocused" Value="True">
+                                            <Setter TargetName="FocusRing" Property="Visibility" Value="Visible" />
+                                        </Trigger>
+                                        <Trigger Property="IsEnabled" Value="False">
+                                            <Setter TargetName="EntryBorder" Property="Opacity" Value="{DynamicResource MdStateDisabledOpacity}" />
+                                            <Setter Property="Cursor" Value="Arrow" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
                                 </ControlTemplate>
                             </Button.Template>
                         </Button>
@@ -623,15 +732,15 @@
                                                                    Style="{StaticResource EmphasisText}" />
                                                         <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
                                                             <TextBlock Text="{Binding ElapsedText}"
-                                                                       FontSize="11"
-                                                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
+                                                                       FontSize="12"
+                                                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
                                                             <TextBlock Text="{Binding OriginText}"
-                                                                       FontSize="11"
-                                                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                                                       FontSize="12"
+                                                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                                                        Margin="8,0,0,0" />
                                                         </StackPanel>
                                                         <TextBlock Text="{Binding PidText}"
-                                                                   FontSize="12"
+                                                                   FontSize="11"
                                                                    Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                                    Margin="0,1,0,0" />
                                                     </StackPanel>
@@ -748,7 +857,7 @@
                         </ListBox>
                     </Border>
 
-                    <Border Grid.Row="1" Background="{DynamicResource MdSurfaceBrush}">
+                    <Border Grid.Row="1" Background="{DynamicResource MdBackgroundBrush}">
                         <Grid>
                             <Ellipse Width="420"
                                      Height="420"
@@ -897,7 +1006,7 @@
                                                                            Foreground="{DynamicResource MdPrimaryBrush}"
                                                                            Margin="0,2,0,0" />
                                                                 <TextBlock Text="{Binding Description}"
-                                                                           FontSize="12"
+                                                                           FontSize="11"
                                                                            Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                                            TextWrapping="Wrap"
                                                                            Margin="0,3,0,0" />
@@ -931,18 +1040,25 @@
         <!-- 全局命令面板层（Ctrl+K）：浮动居中检索框，支持键盘上下选择与回车执行 -->
         <Grid Panel.ZIndex="11"
               Visibility="{Binding CommandPalette.IsOpen, Converter={StaticResource BoolToVisibility}}">
-            <Border Background="{DynamicResource MdPreviewOverlayBrush}"
+            <Border Background="{DynamicResource MdScrimBrush}"
                     MouseLeftButtonDown="OnCommandPaletteBackdropClick" />
             <Border Width="540"
                     MaxHeight="440"
                     VerticalAlignment="Top"
                     HorizontalAlignment="Center"
                     Margin="0,72,0,0"
-                    Background="{DynamicResource MdSurfaceBrush}"
-                    BorderBrush="{DynamicResource MdOutlineVariantBrush}"
+                    Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                    BorderBrush="{DynamicResource MdOutlineStrongBrush}"
                     BorderThickness="1"
                     CornerRadius="{StaticResource MdShapeLarge}"
                     Padding="14,12">
+                <Border.Effect>
+                    <DropShadowEffect BlurRadius="30"
+                                      ShadowDepth="12"
+                                      Direction="270"
+                                      Opacity="{Binding DialogShadowOpacity, Source={x:Static services:ThemePalette.Current}}"
+                                      Color="{Binding [DialogShadowColor], Source={x:Static services:ThemePalette.Current}}" />
+                </Border.Effect>
                 <Grid>
                     <Grid.RowDefinitions>
                         <RowDefinition Height="Auto" />
@@ -969,6 +1085,9 @@
                                         <DataTrigger Binding="{Binding CommandPalette.Query}" Value="">
                                             <Setter Property="Visibility" Value="Visible" />
                                         </DataTrigger>
+                                        <DataTrigger Binding="{Binding CommandPalette.Query}" Value="{x:Null}">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
                             </TextBlock.Style>
@@ -981,8 +1100,13 @@
                              Background="Transparent"
                              BorderThickness="0"
                              MaxHeight="340"
-                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                             MouseDoubleClick="OnCommandPaletteItemActivate">
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemContainerStyle>
+                            <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
+                                <Setter Property="Cursor" Value="Hand" />
+                                <EventSetter Event="PreviewMouseLeftButtonUp" Handler="OnCommandPaletteItemActivate" />
+                            </Style>
+                        </ListBox.ItemContainerStyle>
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <Grid Margin="4,4">

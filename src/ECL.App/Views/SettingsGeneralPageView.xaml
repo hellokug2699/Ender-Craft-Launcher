@@ -65,7 +65,7 @@
                                        FontSize="12" />
                             <TextBlock Grid.Column="1"
                                        Text="{Binding AutoStart.CommandText}"
-                                       FontFamily="Consolas"
+                                       FontFamily="{DynamicResource UiMonoFontFamily}"
                                        Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                        FontSize="12"
                                        TextWrapping="Wrap" />

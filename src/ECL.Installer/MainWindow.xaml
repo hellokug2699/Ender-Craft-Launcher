@@ -8,7 +8,7 @@
         MinHeight="680"
         WindowStartupLocation="CenterScreen"
         Background="{DynamicResource MdSurfaceBrush}"
-        FontFamily="{StaticResource MdUiFont}"
+        FontFamily="{DynamicResource MdUiFont}"
         Icon="/ECL.ico">
   <Grid Margin="28">
     <Grid.RowDefinitions>
@@ -20,7 +20,7 @@
     <Grid>
       <StackPanel>
         <TextBlock Text="ENDER CRAFT LAUNCHER" FontSize="12" FontWeight="Bold" Foreground="{DynamicResource MdPrimaryBrush}" />
-        <TextBlock Text="把方块世界，装进启动器。" FontSize="26" FontWeight="SemiBold" Margin="0,6,0,4"/>
+        <TextBlock Text="把方块世界，装进启动器。" FontSize="26" FontFamily="{DynamicResource MdUiMediumFont}" Margin="0,6,0,4"/>
         <TextBlock Text="安全签名校验 · 直达主程序启动 · 独立版本管理" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" FontSize="13"/>
       </StackPanel>
       <Border HorizontalAlignment="Right" VerticalAlignment="Top" Background="{DynamicResource MdSurfaceContainerHighBrush}" CornerRadius="{StaticResource MdShapeMedium}" Padding="11,7">
@@ -37,7 +37,7 @@
             Margin="0,18,0,16">
       <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel>
-          <TextBlock Text="安装位置" FontSize="16" FontWeight="SemiBold"/>
+          <TextBlock Text="安装位置" FontSize="16" FontFamily="{DynamicResource MdUiMediumFont}"/>
           <TextBlock Text="ECL 程序文件将安装到此目录；你的 Minecraft 实例、存档与世界数据保存在单独的工作区中。"
                      Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                      FontSize="12"
@@ -56,7 +56,7 @@
                      Foreground="{DynamicResource MdOnSurfaceBrush}"
                      BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                      BorderThickness="1"
-                     FontFamily="Consolas"/>
+                     FontFamily="{DynamicResource MdUiMonoFont}"/>
             <Button x:Name="BrowseButton" Grid.Column="1" Content="浏览…" Margin="10,0,0,0" Click="Browse_Click"/>
           </Grid>
 
@@ -68,7 +68,7 @@
                   Padding="14,12"
                   Margin="0,14,0,0">
             <StackPanel>
-              <TextBlock Text="安装选项" FontWeight="SemiBold" FontSize="13" Margin="0,0,0,8"/>
+              <TextBlock Text="安装选项" FontFamily="{DynamicResource MdUiMediumFont}" FontSize="13" Margin="0,0,0,8"/>
               <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
                 <CheckBox x:Name="DesktopShortcutCheck" Content="创建桌面快捷方式（直达 ECL.exe）" IsChecked="True" Margin="0,0,22,0"/>
                 <CheckBox x:Name="StartMenuShortcutCheck" Content="创建开始菜单快捷方式" IsChecked="True"/>
@@ -104,17 +104,17 @@
                         Margin="0,6,0,0"
                         IsExpanded="False">
                 <StackPanel Margin="0,8,0,2">
-                  <TextBlock Text="本机文件 SHA-256" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MdOnSurfaceVariantBrush}"/>
+                  <TextBlock Text="本机文件 SHA-256" FontSize="11" FontFamily="{DynamicResource MdUiMediumFont}" Foreground="{DynamicResource MdOnSurfaceVariantBrush}"/>
                   <TextBox x:Name="LocalHashBox"
                            IsReadOnly="True"
                            Margin="0,4,0,8"
                            Padding="8,5"
-                           FontFamily="Consolas"
+                           FontFamily="{DynamicResource MdUiMonoFont}"
                            FontSize="11"
                            Background="{DynamicResource MdSurfaceContainerLowBrush}"
                            Foreground="{DynamicResource MdOnSurfaceBrush}"
                            BorderBrush="{DynamicResource MdOutlineVariantBrush}"/>
-                  <TextBlock Text="粘贴官方 64 位 SHA-256 摘要进行比对" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource MdOnSurfaceVariantBrush}"/>
+                  <TextBlock Text="粘贴官方 64 位 SHA-256 摘要进行比对" FontSize="11" FontFamily="{DynamicResource MdUiMediumFont}" Foreground="{DynamicResource MdOnSurfaceVariantBrush}"/>
                   <Grid Margin="0,4,0,6">
                     <Grid.ColumnDefinitions>
                       <ColumnDefinition Width="*"/>
@@ -122,7 +122,7 @@
                     </Grid.ColumnDefinitions>
                     <TextBox x:Name="OfficialHashBox"
                              Padding="8,5"
-                             FontFamily="Consolas"
+                             FontFamily="{DynamicResource MdUiMonoFont}"
                              FontSize="11"
                              Background="{DynamicResource MdSurfaceContainerLowBrush}"
                              Foreground="{DynamicResource MdOnSurfaceBrush}"
@@ -152,7 +152,7 @@
                          Maximum="100"
                          IsIndeterminate="False"
                          Visibility="Collapsed"
-                         Background="{DynamicResource MdSurfaceContainerHighBrush}"
+                         Background="{DynamicResource MdProgressTrackBrush}"
                          Foreground="{DynamicResource MdPrimaryBrush}"
                          BorderThickness="0"/>
 
@@ -180,7 +180,7 @@
                        Foreground="{DynamicResource MdOnSurfaceBrush}"
                        BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                        Padding="8,6"
-                       FontFamily="Consolas"
+                       FontFamily="{DynamicResource MdUiMonoFont}"
                        FontSize="11"
                        Margin="0,6,0,0"/>
             </Expander>

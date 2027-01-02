@@ -24,7 +24,8 @@ namespace Ecl.App.Services;
 internal sealed class UiTextScaler : IDisposable
 {
     private readonly DependencyObject _root;
-    private readonly ConditionalWeakTable<DependencyObject, BaseFontSize> _baseSizes = new();
+    private readonly ConditionalWeakTable<DependencyObject, BaseDouble> _baseSizes = new();
+    private readonly ConditionalWeakTable<DependencyObject, BaseDouble> _baseLineHeights = new();
     private readonly RoutedEventHandler _onLoaded;
     private double _factor = 1.0;
     private bool _disposed;
@@ -66,6 +67,7 @@ internal sealed class UiTextScaler : IDisposable
         }
 
         _baseSizes.Clear();
+        _baseLineHeights.Clear();
     }
 
     private void OnLoaded(object sender, RoutedEventArgs e)
@@ -137,7 +139,7 @@ internal sealed class UiTextScaler : IDisposable
 
         if (!_baseSizes.TryGetValue(element, out var baseSize))
         {
-            baseSize = new BaseFontSize(current);
+            baseSize = new BaseDouble(current);
             _baseSizes.Add(element, baseSize);
         }
 
@@ -146,9 +148,48 @@ internal sealed class UiTextScaler : IDisposable
         {
             element.SetValue(TextElement.FontSizeProperty, target);
         }
+
+        ScaleLineHeight(element);
     }
 
-    private sealed class BaseFontSize(double value)
+    private void ScaleLineHeight(DependencyObject element)
+    {
+        if (element is not TextBlock textBlock)
+        {
+            return;
+        }
+
+        if (BindingOperations.IsDataBound(textBlock, TextBlock.LineHeightProperty))
+        {
+            return;
+        }
+
+        var source = DependencyPropertyHelper.GetValueSource(textBlock, TextBlock.LineHeightProperty);
+        if (source.BaseValueSource is BaseValueSource.Default or BaseValueSource.Inherited or BaseValueSource.Unknown)
+        {
+            return;
+        }
+
+        var current = textBlock.LineHeight;
+        if (double.IsNaN(current) || double.IsInfinity(current) || current <= 0)
+        {
+            return;
+        }
+
+        if (!_baseLineHeights.TryGetValue(textBlock, out var baseLineHeight))
+        {
+            baseLineHeight = new BaseDouble(current);
+            _baseLineHeights.Add(textBlock, baseLineHeight);
+        }
+
+        var target = UiTypography.ScaleFontSize(baseLineHeight.Value, _factor);
+        if (Math.Abs(current - target) > 0.001)
+        {
+            textBlock.LineHeight = target;
+        }
+    }
+
+    private sealed class BaseDouble(double value)
     {
         public double Value { get; } = value;
     }

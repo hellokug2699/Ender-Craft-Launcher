@@ -81,14 +81,15 @@
                         BorderThickness="0"
                         Padding="0"
                         MinHeight="64"
+                        FocusVisualStyle="{x:Null}"
                         HorizontalContentAlignment="Stretch"
                         AutomationProperties.Name="{Binding PickHint}">
                     <Button.Template>
                         <ControlTemplate TargetType="Button">
                             <Grid>
                                 <Rectangle x:Name="Dash"
-                                           RadiusX="10"
-                                           RadiusY="10"
+                                           RadiusX="12"
+                                           RadiusY="12"
                                            StrokeThickness="1.4"
                                            StrokeDashArray="4 3"
                                            Fill="Transparent">
@@ -117,13 +118,19 @@
                             </Grid>
                             <ControlTemplate.Triggers>
                                 <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="Dash" Property="Fill" Value="{DynamicResource MdSurfaceContainerHighBrush}" />
+                                    <Setter TargetName="Dash" Property="StrokeThickness" Value="2" />
+                                </Trigger>
+                                <Trigger Property="IsPressed" Value="True">
+                                    <Setter TargetName="Dash" Property="Fill" Value="{DynamicResource MdSurfaceContainerHighestBrush}" />
                                     <Setter TargetName="Dash" Property="StrokeThickness" Value="2" />
                                 </Trigger>
                                 <Trigger Property="IsKeyboardFocused" Value="True">
-                                    <Setter TargetName="Dash" Property="StrokeThickness" Value="2" />
+                                    <Setter TargetName="Dash" Property="StrokeThickness" Value="{DynamicResource MdFocusRingThickness}" />
                                 </Trigger>
                                 <Trigger Property="IsEnabled" Value="False">
-                                    <Setter Property="Opacity" Value="0.5" />
+                                    <Setter Property="Opacity" Value="{DynamicResource MdStateDisabledOpacity}" />
+                                    <Setter Property="Cursor" Value="Arrow" />
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>

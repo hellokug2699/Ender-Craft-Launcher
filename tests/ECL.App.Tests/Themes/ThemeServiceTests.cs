@@ -382,6 +382,11 @@ public sealed class ThemeServiceTests
             ("OnStatusTextColor", "WarningColor"),
             ("OnStatusTextColor", "DangerColor"),
             ("OnStatusTextColor", "ModUnknownColor"),
+            ("OnStatusTextColor", "SuccessHoverColor"),
+            ("OnStatusTextColor", "SuccessPressedColor"),
+            ("DangerColor", "DangerHoverColor"),
+            ("DangerColor", "DangerPressedColor"),
+            ("OnSecondaryContainerColor", "SecondaryContainerColor"),
             ("OnLightTextColor", "StatusCircleFillColor"),
         ]);
         foreach (var status in new[] { "DangerColor", "WarningColor", "SuccessColor", "ModUnknownColor" })
@@ -460,6 +465,56 @@ public sealed class ThemeServiceTests
                 }
             }
         }
+    }
+
+    [Fact]
+    public void SharedThemeDefinesModernControlTemplatesWithoutSynthesizedSemiBoldOrMicroFonts()
+    {
+        var theme = ReadSource("src/ECL.App/Themes/Theme.xaml");
+        Assert.Contains("TargetType=\"ProgressBar\"", theme, StringComparison.Ordinal);
+        Assert.Contains("TargetType=\"Slider\"", theme, StringComparison.Ordinal);
+        Assert.Contains("TargetType=\"Expander\"", theme, StringComparison.Ordinal);
+        Assert.Contains("TargetType=\"TreeView\"", theme, StringComparison.Ordinal);
+        Assert.Contains("TargetType=\"TreeViewItem\"", theme, StringComparison.Ordinal);
+        Assert.Contains("x:Key=\"SuccessButtonTemplate\"", theme, StringComparison.Ordinal);
+        Assert.Contains("x:Key=\"ToolbarDangerButton\"", theme, StringComparison.Ordinal);
+        Assert.Contains("x:Key=\"UiMonoFontFamily\"", theme, StringComparison.Ordinal);
+        Assert.Contains("MdStateHoverOpacity", theme, StringComparison.Ordinal);
+        Assert.Contains("MdStateDisabledOpacity", theme, StringComparison.Ordinal);
+        Assert.Contains("MdFocusRingThickness", theme, StringComparison.Ordinal);
+
+        foreach (var dir in new[] { "src/ECL.App", "src/ECL.Installer", "src/ECL.Uninstaller" })
+        {
+            var rootDir = new DirectoryInfo(Path.GetDirectoryName(ReadSourceFile("src/ECL.App/App.xaml"))!).Parent!;
+            var fullDir = Path.Combine(rootDir.Parent!.FullName, dir.Replace('/', Path.DirectorySeparatorChar));
+            foreach (var xaml in Directory.EnumerateFiles(fullDir, "*.xaml", SearchOption.AllDirectories))
+            {
+                if (xaml.Contains($"{Path.DirectorySeparatorChar}obj{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase) ||
+                    xaml.Contains($"{Path.DirectorySeparatorChar}bin{Path.DirectorySeparatorChar}", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var text = File.ReadAllText(xaml);
+                Assert.DoesNotContain("FontWeight=\"SemiBold\"", text, StringComparison.Ordinal);
+                Assert.DoesNotMatch("Property=\"FontSize\"\\s+Value=\"(9|10)\"", text);
+            }
+        }
+
+        var uninstallerMain = ReadSource("src/ECL.Uninstaller/MainWindow.xaml");
+        Assert.DoesNotMatch("\\{StaticResource Md[A-Za-z0-9]+Brush\\}", uninstallerMain);
+
+        var integrityCode = ReadSource("src/ECL.Installer/IntegrityWindow.xaml.cs");
+        Assert.DoesNotContain("Brushes.LightGreen", integrityCode, StringComparison.Ordinal);
+        Assert.DoesNotContain("Brushes.OrangeRed", integrityCode, StringComparison.Ordinal);
+        Assert.DoesNotContain("Color.FromRgb", integrityCode, StringComparison.Ordinal);
+
+        var recipeView = ReadSource("src/ECL.App/Views/RecipeExplorerView.xaml");
+        var tokens = ReadSource("src/ECL.App/Themes/Material3Tokens.xaml");
+        Assert.Contains("MdSecondaryContainerBrush", recipeView, StringComparison.Ordinal);
+        Assert.Contains("x:Key=\"MdSecondaryContainerBrush\"", tokens, StringComparison.Ordinal);
+        Assert.Contains("x:Key=\"MdOnSecondaryContainerBrush\"", tokens, StringComparison.Ordinal);
+        Assert.Contains("x:Key=\"MdProgressTrackBrush\"", tokens, StringComparison.Ordinal);
     }
 
     private static double ContrastRatio(string foreground, string background)

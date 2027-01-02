@@ -575,7 +575,7 @@
                     <StackPanel>
                         <CheckBox IsChecked="{Binding UseCleanroomForModpack, Mode=TwoWay}"
                                   Content="直接以 Cleanroom 加载器部署（推荐）"
-                                  FontWeight="SemiBold"
+                                  FontFamily="{DynamicResource UiMediumFontFamily}"
                                   FontSize="12"
                                   Foreground="{DynamicResource MdOnPrimaryContainerBrush}" />
                         <TextBlock Text="{Binding CleanroomSuggestionReason}"

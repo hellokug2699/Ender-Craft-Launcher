@@ -11,7 +11,8 @@
         MinWidth="460"
         MinHeight="340"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource MdSurfaceBrush}"
+        Background="{DynamicResource MdBackgroundBrush}"
+        Foreground="{DynamicResource MdOnSurfaceBrush}"
         FontFamily="{DynamicResource UiFontFamily}"
         UseLayoutRounding="True"
         SnapsToDevicePixels="True">
@@ -134,7 +135,22 @@
                                      Minimum="0"
                                      Maximum="100"
                                      Value="{Binding ProgressValue}"
-                                     IsIndeterminate="{Binding IsProgressIndeterminate}" />
+                                     IsIndeterminate="{Binding IsProgressIndeterminate}"
+                                     Background="{DynamicResource MdProgressTrackBrush}">
+                            <ProgressBar.Style>
+                                <Style TargetType="ProgressBar" BasedOn="{StaticResource {x:Type ProgressBar}}">
+                                    <Setter Property="Foreground" Value="{DynamicResource MdWarningBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsSucceeded}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource MdSuccessBrush}" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding IsFailed}" Value="True">
+                                            <Setter Property="Foreground" Value="{DynamicResource MdErrorBrush}" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ProgressBar.Style>
+                        </ProgressBar>
 
                         <TextBlock Text="{Binding ProgressText}"
                                    FontSize="11"
@@ -183,11 +199,7 @@
 
                         <Button Content="{loc:Loc Key=downloads.tasks.cancel}"
                                 Command="{Binding CancelCommand}"
-                                Style="{StaticResource GhostButton}"
-                                Foreground="{DynamicResource MdErrorBrush}"
-                                Padding="9,4"
-                                MinHeight="0"
-                                FontSize="11"
+                                Style="{StaticResource ToolbarDangerButton}"
                                 VerticalAlignment="Center"
                                 Visibility="{Binding CanCancel, Converter={StaticResource BoolToVisibility}}"
                                 AutomationProperties.Name="{loc:Loc Key=downloads.tasks.cancel}" />

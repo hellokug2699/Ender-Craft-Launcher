@@ -76,7 +76,7 @@
         <Style x:Key="ReaderToolButton" TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
             <Setter Property="Padding" Value="8,3" />
             <Setter Property="MinHeight" Value="26" />
-            <Setter Property="FontSize" Value="10" />
+            <Setter Property="FontSize" Value="11" />
             <Setter Property="Margin" Value="0,0,4,0" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
@@ -85,7 +85,7 @@
             <Setter Property="Padding" Value="8,3" />
             <Setter Property="MinHeight" Value="26" />
             <Setter Property="MinWidth" Value="0" />
-            <Setter Property="FontSize" Value="10" />
+            <Setter Property="FontSize" Value="11" />
             <Setter Property="Margin" Value="0,0,4,0" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
@@ -172,7 +172,7 @@
                     <TextBlock Text="{Binding AutoCrashDiagnosis.Headline}"
                                Foreground="{DynamicResource MdOnErrorContainerBrush}"
                                FontSize="13"
-                               FontWeight="SemiBold"
+                               FontFamily="{DynamicResource UiMediumFontFamily}"
                                TextWrapping="Wrap" />
                     <TextBlock Text="{Binding AutoCrashDiagnosis.Explanation}"
                                Foreground="{DynamicResource MdOnErrorContainerBrush}"
@@ -181,7 +181,7 @@
                                Margin="0,3,0,0" />
                     <TextBlock Text="{Binding AutoCrashDiagnosis.EvidenceLine}"
                                Foreground="{DynamicResource MdOnErrorContainerBrush}"
-                               FontFamily="Consolas, Cascadia Mono, monospace"
+                               FontFamily="{DynamicResource UiMonoFontFamily}"
                                FontSize="11"
                                TextTrimming="CharacterEllipsis"
                                Margin="0,4,0,0"
@@ -667,20 +667,20 @@
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
                                             <TextBlock Text="{Binding DisplayNumber}"
-                                                       FontFamily="Consolas, Cascadia Mono, monospace"
+                                                       FontFamily="{DynamicResource UiMonoFontFamily}"
                                                        FontSize="12"
                                                        Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                        HorizontalAlignment="Right"
                                                        Margin="0,1,8,1" />
                                             <TextBlock Grid.Column="1"
                                                        Text="{Binding TimestampText}"
-                                                       FontFamily="Consolas, Cascadia Mono, monospace"
+                                                       FontFamily="{DynamicResource UiMonoFontFamily}"
                                                        FontSize="12"
                                                        Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                        Margin="0,1,6,1" />
                                             <TextBlock Grid.Column="2"
                                                        Text="{Binding LevelText}"
-                                                       FontFamily="Consolas, Cascadia Mono, monospace"
+                                                       FontFamily="{DynamicResource UiMonoFontFamily}"
                                                        FontSize="12"
                                                        Foreground="{Binding Level, Converter={StaticResource LogLevelBrush}}"
                                                        Margin="0,1,4,1" />

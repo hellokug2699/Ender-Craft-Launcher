@@ -18,8 +18,8 @@ public sealed class ModStatusGlyph : FrameworkElement
     private static readonly Color WarningFallback = Color.FromRgb(0xE9, 0xB9, 0x49);
     private static readonly Color DangerFallback = Color.FromRgb(0xF4, 0x79, 0x7F);
     private static readonly Color UnknownFallback = Color.FromRgb(0xE0, 0x8A, 0x3C);
-    private static readonly Color MutedFallback = Color.FromRgb(0x71, 0x6C, 0x82);
-    private static readonly Color CutoutFallback = Color.FromRgb(0x0F, 0x0E, 0x14);
+    private static readonly Color MutedFallback = Color.FromRgb(0x93, 0x8E, 0xA7);
+    private static readonly Color CutoutFallback = Color.FromRgb(0x15, 0x0B, 0x26);
 
     public static readonly DependencyProperty KindProperty = DependencyProperty.Register(
         nameof(Kind),
@@ -133,10 +133,10 @@ public sealed class ModStatusGlyph : FrameworkElement
         triangle.Freeze();
         context.DrawGeometry(brush, null, triangle);
 
-        var cutout = Brush("MdBackgroundBrush", CutoutFallback);
+        var cutout = Brush("MdOnStatusBrush", CutoutFallback);
         var glyphSize = size * 0.60;
         var typeface = new Typeface(
-            new FontFamily("Segoe UI"),
+            TryFindResource("UiFontFamily") as FontFamily ?? new FontFamily("Segoe UI"),
             FontStyles.Normal,
             FontWeights.Bold,
             FontStretches.Normal);

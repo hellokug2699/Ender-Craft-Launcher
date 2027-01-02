@@ -813,12 +813,12 @@
                                                     <ColumnDefinition Width="*" />
                                                 </Grid.ColumnDefinitions>
                                                 <TextBlock Text="{Binding TimeText}"
-                                                           FontFamily="Consolas"
+                                                           FontFamily="{DynamicResource UiMonoFontFamily}"
                                                            FontSize="11"
                                                            Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
                                                 <TextBlock Grid.Column="1"
                                                            Text="{Binding LevelText}"
-                                                           FontFamily="Consolas"
+                                                           FontFamily="{DynamicResource UiMonoFontFamily}"
                                                            FontSize="11"
                                                            Margin="8,0,0,0"
                                                            Foreground="{Binding Level, Converter={StaticResource LogLevelBrush}}" />

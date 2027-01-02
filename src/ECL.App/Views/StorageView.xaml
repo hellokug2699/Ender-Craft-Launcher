@@ -309,7 +309,7 @@
                                                                     </Grid.ColumnDefinitions>
                                                                     <TextBlock Text="{Binding Title}"
                                                                                FontSize="11"
-                                                                               FontWeight="SemiBold"
+                                                                               FontFamily="{DynamicResource UiMediumFontFamily}"
                                                                                TextTrimming="CharacterEllipsis"
                                                                                ToolTip="{Binding Title}"
                                                                                VerticalAlignment="Center" />

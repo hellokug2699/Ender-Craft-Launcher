@@ -68,7 +68,7 @@
                         <TextBlock Text="{Binding TargetLabel}" Style="{StaticResource LabelText}" Margin="0,12,0,3" />
                         <TextBlock Text="{Binding TargetText}"
                                    FontSize="12"
-                                   FontFamily="Consolas"
+                                   FontFamily="{DynamicResource UiMonoFontFamily}"
                                    TextWrapping="Wrap" />
                     </StackPanel>
 

@@ -11,7 +11,8 @@ using Microsoft.Win32;
 namespace Ecl.Uninstaller;
 
 /// <summary>
-/// 卸载程序跟随 Windows 系统深浅色模式并同步 DWM 标题栏颜色。
+/// 卸载程序跟随 Windows 系统深浅色模式并实时响应系统主题切换，同时同步 DWM 标题栏颜色。
+/// 色板与 ECL 主程序 ThemeColors.Dark.xaml / ThemeColors.Light.xaml 保持一致。
 /// </summary>
 internal static class SystemThemeHelper
 {
@@ -22,11 +23,12 @@ internal static class SystemThemeHelper
 
     private static bool _isDark = true;
     private static bool _registered;
+    private static ResourceDictionary? _resources;
 
     public static void ApplySystemTheme(ResourceDictionary resources)
     {
-        var isLight = ReadSystemIsLight();
-        _isDark = !isLight;
+        _resources = resources;
+        ApplyCurrentTheme();
 
         if (!_registered)
         {
@@ -35,38 +37,117 @@ internal static class SystemThemeHelper
                 typeof(Window),
                 FrameworkElement.LoadedEvent,
                 new RoutedEventHandler(OnWindowLoaded));
+
+            if (OperatingSystem.IsWindows())
+            {
+                SystemEvents.UserPreferenceChanged += OnUserPreferenceChanged;
+            }
         }
+    }
+
+    private static void OnUserPreferenceChanged(object sender, UserPreferenceChangedEventArgs e)
+    {
+        var app = Application.Current;
+        if (app is null)
+        {
+            return;
+        }
+
+        _ = app.Dispatcher.BeginInvoke(() =>
+        {
+            ApplyCurrentTheme();
+            foreach (Window window in app.Windows)
+            {
+                ApplyTitleBar(window);
+            }
+        });
+    }
+
+    private static void ApplyCurrentTheme()
+    {
+        if (_resources is null)
+        {
+            return;
+        }
+
+        var isLight = ReadSystemIsLight();
+        _isDark = !isLight;
 
         if (isLight)
         {
-            SetBrush(resources, "MdSurfaceBrush", 0xF7, 0xF8, 0xFC);
-            SetBrush(resources, "MdSurfaceContainerLowBrush", 0xFF, 0xFF, 0xFF);
-            SetBrush(resources, "MdSurfaceContainerHighBrush", 0xEE, 0xF0, 0xF6);
-            SetBrush(resources, "MdSurfaceContainerHighestBrush", 0xE2, 0xE6, 0xF0);
-            SetBrush(resources, "MdOnSurfaceBrush", 0x17, 0x1A, 0x24);
-            SetBrush(resources, "MdOnSurfaceVariantBrush", 0x5A, 0x62, 0x76);
-            SetBrush(resources, "MdPrimaryBrush", 0x6B, 0x4E, 0xD8);
-            SetBrush(resources, "MdOnPrimaryBrush", 0xFF, 0xFF, 0xFF);
-            SetBrush(resources, "MdOutlineBrush", 0x9A, 0xA2, 0xB6);
-            SetBrush(resources, "MdOutlineVariantBrush", 0xD6, 0xDB, 0xE7);
-            SetBrush(resources, "MdErrorBrush", 0xC6, 0x2E, 0x3A);
-            SetBrush(resources, "MdErrorHoverBrush", 0xB4, 0x24, 0x30);
-            SetBrush(resources, "MdErrorPressedBrush", 0x99, 0x1E, 0x28);
-            SetBrush(resources, "MdOnErrorBrush", 0xFF, 0xFF, 0xFF);
-            SetBrush(resources, "MdErrorContainerBrush", 0xFD, 0xEC, 0xEE);
-            SetBrush(resources, "MdOutlineErrorBrush", 0xF2, 0xB8, 0xBE);
-            SetBrush(resources, "MdSuccessBrush", 0x17, 0x7D, 0x4B);
-            SetBrush(resources, "MdSuccessContainerBrush", 0xE9, 0xF7, 0xEF);
-            SetBrush(resources, "MdOutlineSuccessBrush", 0xA8, 0xDF, 0xBE);
-            SetBrush(resources, "MdWarningBrush", 0xA8, 0x6A, 0x00);
-            SetBrush(resources, "MdWarningContainerBrush", 0xFE, 0xF5, 0xE2);
-            SetBrush(resources, "MdOutlineWarningBrush", 0xEB, 0xCF, 0x8F);
+            SetBrush(_resources, "MdBackgroundBrush", 0xF5, 0xF4, 0xF8);
+            SetBrush(_resources, "MdSurfaceBrush", 0xF5, 0xF4, 0xF8);
+            SetBrush(_resources, "MdSurfaceContainerLowBrush", 0xFF, 0xFF, 0xFF);
+            SetBrush(_resources, "MdSurfaceContainerHighBrush", 0xF0, 0xEC, 0xF7);
+            SetBrush(_resources, "MdSurfaceContainerHighestBrush", 0xE8, 0xE1, 0xF2);
+            SetBrush(_resources, "MdProgressTrackBrush", 0xD5, 0xCE, 0xE4);
+            SetBrush(_resources, "MdInputBrush", 0xFF, 0xFF, 0xFF);
+            SetBrush(_resources, "MdOnSurfaceBrush", 0x29, 0x25, 0x36);
+            SetBrush(_resources, "MdOnSurfaceVariantBrush", 0x4B, 0x45, 0x59);
+            SetBrush(_resources, "MdPrimaryBrush", 0x70, 0x46, 0xB8);
+            SetBrush(_resources, "MdOnPrimaryBrush", 0xFF, 0xFF, 0xFF);
+            SetBrush(_resources, "MdOutlineBrush", 0x80, 0x7A, 0x8F);
+            SetBrush(_resources, "MdOutlineHoverBrush", 0x6A, 0x64, 0x78);
+            SetBrush(_resources, "MdOutlineVariantBrush", 0xDE, 0xD9, 0xE8);
+            SetBrush(_resources, "MdErrorBrush", 0xB0, 0x28, 0x35);
+            SetBrush(_resources, "MdErrorHoverBrush", 0x99, 0x22, 0x2E);
+            SetBrush(_resources, "MdErrorPressedBrush", 0x7E, 0x1A, 0x24);
+            SetBrush(_resources, "MdOnErrorBrush", 0xFF, 0xFF, 0xFF);
+            SetBrush(_resources, "MdErrorContainerBrush", 0xFD, 0xEC, 0xEE);
+            SetBrush(_resources, "MdOutlineErrorBrush", 0xF0, 0xC2, 0xC6);
+            SetBrush(_resources, "MdSuccessBrush", 0x18, 0x7A, 0x55);
+            SetBrush(_resources, "MdSuccessContainerBrush", 0xE9, 0xF7, 0xEF);
+            SetBrush(_resources, "MdOutlineSuccessBrush", 0xA8, 0xDF, 0xBE);
+            SetBrush(_resources, "MdWarningBrush", 0x8A, 0x5E, 0x00);
+            SetBrush(_resources, "MdWarningContainerBrush", 0xFF, 0xF6, 0xDD);
+            SetBrush(_resources, "MdOutlineWarningBrush", 0xE8, 0xCD, 0x8A);
+            SetBrush(_resources, "MdScrollThumbBrush", 0x80, 0x7A, 0x8F);
+            SetBrush(_resources, "MdScrollThumbHoverBrush", 0x6A, 0x64, 0x78);
+        }
+        else
+        {
+            SetBrush(_resources, "MdBackgroundBrush", 0x0F, 0x0E, 0x14);
+            SetBrush(_resources, "MdSurfaceBrush", 0x0F, 0x0E, 0x14);
+            SetBrush(_resources, "MdSurfaceContainerLowBrush", 0x17, 0x15, 0x1F);
+            SetBrush(_resources, "MdSurfaceContainerHighBrush", 0x25, 0x21, 0x31);
+            SetBrush(_resources, "MdSurfaceContainerHighestBrush", 0x2C, 0x26, 0x39);
+            SetBrush(_resources, "MdProgressTrackBrush", 0x38, 0x32, 0x4B);
+            SetBrush(_resources, "MdInputBrush", 0x1B, 0x18, 0x24);
+            SetBrush(_resources, "MdOnSurfaceBrush", 0xF3, 0xF2, 0xF7);
+            SetBrush(_resources, "MdOnSurfaceVariantBrush", 0xA6, 0xA2, 0xB5);
+            SetBrush(_resources, "MdPrimaryBrush", 0xA8, 0x7E, 0xFF);
+            SetBrush(_resources, "MdOnPrimaryBrush", 0x15, 0x0B, 0x26);
+            SetBrush(_resources, "MdOutlineBrush", 0x7C, 0x76, 0x92);
+            SetBrush(_resources, "MdOutlineHoverBrush", 0x93, 0x8E, 0xA7);
+            SetBrush(_resources, "MdOutlineVariantBrush", 0x2B, 0x25, 0x39);
+            SetBrush(_resources, "MdErrorBrush", 0xF4, 0x79, 0x7F);
+            SetBrush(_resources, "MdErrorHoverBrush", 0xF8, 0x98, 0x9D);
+            SetBrush(_resources, "MdErrorPressedBrush", 0xDE, 0x5F, 0x66);
+            SetBrush(_resources, "MdOnErrorBrush", 0x15, 0x0B, 0x26);
+            SetBrush(_resources, "MdErrorContainerBrush", 0x2E, 0x1A, 0x21);
+            SetBrush(_resources, "MdOutlineErrorBrush", 0x4E, 0x27, 0x31);
+            SetBrush(_resources, "MdSuccessBrush", 0x4B, 0xDA, 0x9F);
+            SetBrush(_resources, "MdSuccessContainerBrush", 0x16, 0x29, 0x20);
+            SetBrush(_resources, "MdOutlineSuccessBrush", 0x29, 0x52, 0x3D);
+            SetBrush(_resources, "MdWarningBrush", 0xE9, 0xB9, 0x49);
+            SetBrush(_resources, "MdWarningContainerBrush", 0x33, 0x29, 0x0F);
+            SetBrush(_resources, "MdOutlineWarningBrush", 0x5C, 0x4A, 0x1F);
+            SetBrush(_resources, "MdScrollThumbBrush", 0x9A, 0x94, 0xAD);
+            SetBrush(_resources, "MdScrollThumbHoverBrush", 0xAA, 0xA4, 0xBD);
         }
     }
 
     private static void OnWindowLoaded(object sender, RoutedEventArgs e)
     {
-        if (sender is not Window window || !OperatingSystem.IsWindows())
+        if (sender is Window window)
+        {
+            ApplyTitleBar(window);
+        }
+    }
+
+    private static void ApplyTitleBar(Window window)
+    {
+        if (!OperatingSystem.IsWindows())
         {
             return;
         }

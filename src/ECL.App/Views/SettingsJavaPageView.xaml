@@ -13,14 +13,14 @@
         <Style x:Key="JavaRowToolButton" TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
             <Setter Property="Padding" Value="8,3" />
             <Setter Property="MinHeight" Value="28" />
-            <Setter Property="FontSize" Value="10" />
+            <Setter Property="FontSize" Value="11" />
             <Setter Property="Margin" Value="0,0,4,0" />
         </Style>
 
         <Style x:Key="JavaTableHeaderText" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceSubtleBrush}" />
             <Setter Property="FontFamily" Value="{DynamicResource UiMediumFontFamily}" />
-            <Setter Property="FontSize" Value="9" />
+            <Setter Property="FontSize" Value="11" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
@@ -116,8 +116,7 @@
                     <Button Content="{loc:Loc Key=java.page.uninstall}"
                             Command="{Binding DataContext.UninstallCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
                             CommandParameter="{Binding}"
-                            Style="{StaticResource JavaRowToolButton}"
-                            Foreground="{DynamicResource MdErrorBrush}"
+                            Style="{StaticResource ToolbarDangerButton}"
                             Margin="0"
                             ToolTip="{Binding UninstallHint}"
                             ToolTipService.ShowOnDisabled="True"

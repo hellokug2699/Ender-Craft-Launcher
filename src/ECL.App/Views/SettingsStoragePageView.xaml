@@ -30,7 +30,7 @@
 
         <Style x:Key="StoragePathText" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
             <Setter Property="FontFamily" Value="Consolas" />
-            <Setter Property="FontSize" Value="10" />
+            <Setter Property="FontSize" Value="11" />
             <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceVariantBrush}" />
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="Margin" Value="0,4,0,0" />
@@ -44,12 +44,12 @@
 
         <Style x:Key="StorageHint" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
             <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceSubtleBrush}" />
-            <Setter Property="FontSize" Value="10" />
+            <Setter Property="FontSize" Value="11" />
             <Setter Property="TextWrapping" Value="Wrap" />
         </Style>
 
         <Style x:Key="StoragePlanItem" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
-            <Setter Property="FontSize" Value="10" />
+            <Setter Property="FontSize" Value="11" />
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="Margin" Value="0,2,0,0" />
         </Style>
@@ -109,7 +109,7 @@
 
                                     <StackPanel>
                                         <TextBlock Text="{Binding Title}"
-                                                   FontWeight="SemiBold"
+                                                   FontFamily="{DynamicResource UiMediumFontFamily}"
                                                    FontSize="12" />
                                         <TextBlock Text="{Binding Path}"
                                                    Style="{StaticResource StoragePathText}" />
@@ -186,7 +186,7 @@
                                 <TextBlock Text="{loc:Loc Key=settings.page.storage.recovery.title}"
                                            Foreground="{DynamicResource MdWarningBrush}"
                                            FontSize="11"
-                                           FontWeight="SemiBold" />
+                                           FontFamily="{DynamicResource UiMediumFontFamily}" />
                                 <TextBlock Text="{Binding RecoveryStageText}"
                                            Foreground="{DynamicResource MdWarningBrush}"
                                            FontSize="12"
@@ -286,7 +286,7 @@
                                 <StackPanel>
                                     <TextBlock Text="{loc:Loc Key=settings.page.storage.plan.title}"
                                                FontSize="11"
-                                               FontWeight="SemiBold" />
+                                               FontFamily="{DynamicResource UiMediumFontFamily}" />
 
                                     <Grid Margin="0,8,0,0">
                                         <Grid.ColumnDefinitions>
@@ -330,7 +330,7 @@
                                                    Text="{Binding PlanInstanceText}"
                                                    Style="{StaticResource StorageFieldLabel}"
                                                    Width="Auto"
-                                                   FontWeight="SemiBold" />
+                                                   FontFamily="{DynamicResource UiMediumFontFamily}" />
 
                                         <TextBlock Grid.Row="3"
                                                    Text="{loc:Loc Key=settings.page.storage.plan.files}"
@@ -340,7 +340,7 @@
                                                    Text="{Binding PlanFileText}"
                                                    Style="{StaticResource StorageFieldLabel}"
                                                    Width="Auto"
-                                                   FontWeight="SemiBold" />
+                                                   FontFamily="{DynamicResource UiMediumFontFamily}" />
 
                                         <TextBlock Grid.Row="4"
                                                    Text="{loc:Loc Key=settings.page.storage.plan.size}"
@@ -350,7 +350,7 @@
                                                    Text="{Binding PlanSizeText}"
                                                    Style="{StaticResource StorageFieldLabel}"
                                                    Width="Auto"
-                                                   FontWeight="SemiBold" />
+                                                   FontFamily="{DynamicResource UiMediumFontFamily}" />
 
                                         <TextBlock Grid.Row="5"
                                                    Text="{loc:Loc Key=settings.page.storage.plan.free}"
@@ -360,7 +360,7 @@
                                                    Text="{Binding PlanFreeSpaceText}"
                                                    Style="{StaticResource StorageFieldLabel}"
                                                    Width="Auto"
-                                                   FontWeight="SemiBold" />
+                                                   FontFamily="{DynamicResource UiMediumFontFamily}" />
                                     </Grid>
 
                                     <ItemsControl ItemsSource="{Binding PlanProblems}"
@@ -390,13 +390,13 @@
                                     <TextBlock Text="{loc:Loc Key=settings.page.storage.plan.executable}"
                                                Foreground="{DynamicResource MdSuccessBrush}"
                                                FontSize="12"
-                                               FontWeight="SemiBold"
+                                               FontFamily="{DynamicResource UiMediumFontFamily}"
                                                Margin="0,8,0,0"
                                                Visibility="{Binding PlanCanProceed, Converter={StaticResource BoolToVisibility}}" />
                                     <TextBlock Text="{loc:Loc Key=settings.page.storage.plan.blocked}"
                                                Foreground="{DynamicResource MdErrorBrush}"
                                                FontSize="12"
-                                               FontWeight="SemiBold"
+                                               FontFamily="{DynamicResource UiMediumFontFamily}"
                                                Margin="0,8,0,0"
                                                Visibility="{Binding PlanCanProceed, Converter={StaticResource InverseBoolToVisibility}}" />
                                     <TextBlock Text="{loc:Loc Key=settings.page.storage.plan.sourceKept}"

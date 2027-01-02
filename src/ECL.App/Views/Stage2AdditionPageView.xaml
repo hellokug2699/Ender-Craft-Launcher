@@ -33,27 +33,34 @@
                 <Expander Header="能力边界与权限说明"
                           IsExpanded="False"
                           Margin="0,10,0,0">
-                    <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
-                            BorderBrush="{DynamicResource MdOutlineSubtleBrush}"
-                            BorderThickness="1"
-                            CornerRadius="{StaticResource MdShapeMedium}"
-                            ClipToBounds="True"
-                            Margin="0,6,0,0">
-                        <Grid>
-                            <Grid.ColumnDefinitions>
-                                <ColumnDefinition Width="3" />
-                                <ColumnDefinition Width="*" />
-                            </Grid.ColumnDefinitions>
-                            <Border Background="{DynamicResource MdPrimaryBrush}" />
-                            <TextBlock Grid.Column="1"
-                                       Text="{Binding BoundaryNotice}"
-                                       FontSize="12"
-                                       LineHeight="19"
-                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
-                                       TextWrapping="Wrap"
-                                       Padding="12,9" />
-                        </Grid>
-                    </Border>
+                    <Grid Margin="0,6,0,0">
+                        <Border x:Name="BoundaryMask"
+                                Background="Black"
+                                CornerRadius="{StaticResource MdShapeMedium}"
+                                IsHitTestVisible="False" />
+                        <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                                BorderBrush="{DynamicResource MdOutlineSubtleBrush}"
+                                BorderThickness="1"
+                                CornerRadius="{StaticResource MdShapeMedium}">
+                            <Border.OpacityMask>
+                                <VisualBrush Visual="{Binding ElementName=BoundaryMask}" />
+                            </Border.OpacityMask>
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="3" />
+                                    <ColumnDefinition Width="*" />
+                                </Grid.ColumnDefinitions>
+                                <Border Background="{DynamicResource MdPrimaryBrush}" />
+                                <TextBlock Grid.Column="1"
+                                           Text="{Binding BoundaryNotice}"
+                                           FontSize="12"
+                                           LineHeight="19"
+                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                           TextWrapping="Wrap"
+                                           Padding="12,9" />
+                            </Grid>
+                        </Border>
+                    </Grid>
                 </Expander>
 
                 <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
@@ -218,7 +225,7 @@
                         Visibility="{Binding IsAbaInstalledForInstance, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Text="{Binding InstalledAbaBadgeText}"
                                FontSize="12"
-                               FontWeight="SemiBold"
+                               FontFamily="{DynamicResource UiMediumFontFamily}"
                                Foreground="{DynamicResource MdOnPrimaryContainerBrush}"
                                TextWrapping="Wrap" />
                 </Border>
@@ -305,6 +312,7 @@
                                     <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
                                         <Style.Triggers>
                                             <DataTrigger Binding="{Binding IsPrimary}" Value="True">
+                                                <Setter Property="Template" Value="{StaticResource TonalButtonTemplate}" />
                                                 <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
                                                 <Setter Property="BorderBrush" Value="{DynamicResource MdOutlinePrimaryBrush}" />
                                                 <Setter Property="Foreground" Value="{DynamicResource MdOnPrimaryContainerBrush}" />
@@ -354,11 +362,9 @@
         </Border>
 
         <!-- Native UI v1.1/v1.2 富媒体 / 3D / 体素 / 地图 / 波形实时视口 -->
-        <Border Style="{StaticResource Card}"
-                Margin="0,0,0,10"
-                Visibility="{Binding HasNativeUiPreview, Converter={StaticResource BoolToVisibility}}">
-            <views:NativeUiHostView DataContext="{Binding NativeUi}" />
-        </Border>
+        <views:NativeUiHostView DataContext="{Binding NativeUi}"
+                                Margin="0,0,0,10"
+                                Visibility="{Binding HasNativeUiPreview, Converter={StaticResource BoolToVisibility}}" />
 
         <!-- 面向玩家的结构化摘要结果 -->
         <Border Style="{StaticResource Card}"
@@ -381,13 +387,9 @@
             <Expander Header="查看原始返回数据（JSON）"
                       IsExpanded="False">
                 <TextBox Text="{Binding ResultSummary, Mode=OneWay}"
-                         IsReadOnly="True"
-                         AcceptsReturn="True"
-                         TextWrapping="Wrap"
-                         FontFamily="Consolas"
+                         Style="{StaticResource MonoTextBox}"
                          FontSize="12"
                          MaxHeight="340"
-                         VerticalScrollBarVisibility="Auto"
                          Margin="0,8,0,0" />
             </Expander>
         </Border>

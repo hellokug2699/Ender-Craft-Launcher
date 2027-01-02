@@ -17,7 +17,6 @@
                     <Style TargetType="Border" BasedOn="{StaticResource Card}">
                         <Style.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Background" Value="{DynamicResource MdSurfaceContainerLowBrush}" />
                                 <Setter Property="BorderBrush" Value="{DynamicResource MdOutlinePrimaryBrush}" />
                             </Trigger>
                         </Style.Triggers>
@@ -141,7 +140,7 @@
                         <Run Text="{Binding TypeText, Mode=OneWay}" />
                     </TextBlock>
                     <TextBlock Text="{Binding Note}"
-                               FontSize="12"
+                               FontSize="11"
                                Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                TextWrapping="Wrap"
                                Margin="0,4,0,0" />
@@ -164,7 +163,7 @@
                     <controls:PageHeader.Actions>
                         <Button Content="{loc:Loc Key=tools.manageAdditions}"
                                 Command="{Binding ManageAdditionsCommand}"
-                                Style="{StaticResource GhostButton}" />
+                                Style="{StaticResource ToolbarButton}" />
                     </controls:PageHeader.Actions>
                 </controls:PageHeader>
 
@@ -192,6 +191,9 @@
                                         <DataTrigger Binding="{Binding ToolSearchQuery}" Value="">
                                             <Setter Property="Visibility" Value="Visible" />
                                         </DataTrigger>
+                                        <DataTrigger Binding="{Binding ToolSearchQuery}" Value="{x:Null}">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
                             </TextBlock.Style>
@@ -212,7 +214,8 @@
                                TextWrapping="Wrap"
                                Margin="0,4,0,10" />
                     <ItemsControl ItemsSource="{Binding FilteredNativeTools}"
-                                  ItemTemplate="{StaticResource ToolCardTemplate}">
+                                  ItemTemplate="{StaticResource ToolCardTemplate}"
+                                  Margin="0,0,-12,0">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
                                 <UniformGrid Columns="2" />
@@ -230,7 +233,8 @@
                                TextWrapping="Wrap"
                                Margin="0,4,0,10" />
                     <ItemsControl ItemsSource="{Binding FilteredExtensionTools}"
-                                  ItemTemplate="{StaticResource ToolCardTemplate}">
+                                  ItemTemplate="{StaticResource ToolCardTemplate}"
+                                  Margin="0,0,-12,0">
                         <ItemsControl.ItemsPanel>
                             <ItemsPanelTemplate>
                                 <UniformGrid Columns="2" />
