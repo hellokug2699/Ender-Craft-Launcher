@@ -1,8 +1,21 @@
 <UserControl x:Class="Ecl.App.Dialogs.Views.OfflineAccountDialogView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
-    <!-- 添加离线账户：只输入本地用户名；Microsoft 与 Authlib 继续使用各自认证流程。 -->
-    <StackPanel Margin="{StaticResource DialogBodyMargin}" MinWidth="380">
+    <!-- 添加离线账户：输入本地用户名（可选自定义 UUID）并明确推荐正版登录。 -->
+    <StackPanel Margin="{StaticResource DialogBodyMargin}" MinWidth="400">
+        <Border Background="{DynamicResource MdPrimaryContainerBrush}"
+                BorderBrush="{DynamicResource MdOutlinePrimaryBrush}"
+                BorderThickness="1"
+                CornerRadius="{StaticResource MdShapeSmall}"
+                Padding="12,10"
+                Margin="0,0,0,12">
+            <TextBlock Text="{Binding OfficialRecommendationText}"
+                       Foreground="{DynamicResource MdOnPrimaryContainerBrush}"
+                       FontSize="12"
+                       LineHeight="19"
+                       TextWrapping="Wrap" />
+        </Border>
+
         <TextBlock Text="{Binding IntroText}"
                    Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                    FontSize="12"
@@ -10,7 +23,7 @@
 
         <TextBlock Text="{Binding UsernameLabel}"
                    Style="{StaticResource LabelText}"
-                   Margin="0,16,0,0" />
+                   Margin="0,14,0,0" />
         <TextBox x:Name="UsernameBox"
                  Text="{Binding Username, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                  IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolean}}"
@@ -24,8 +37,46 @@
                    Margin="0,5,0,0"
                    TextWrapping="Wrap" />
 
-        <TextBlock Text="{Binding StatusText}"
+        <Border Background="{DynamicResource MdWarningContainerBrush}"
+                BorderBrush="{DynamicResource MdOutlineWarningBrush}"
+                BorderThickness="1"
+                CornerRadius="{StaticResource MdShapeSmall}"
+                Padding="10,8"
+                Margin="0,10,0,0"
+                Visibility="{Binding HasSameNameWarning, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Text="{Binding SameNameWarningText}"
+                       Foreground="{DynamicResource MdOnSurfaceBrush}"
+                       FontSize="12"
+                       LineHeight="18"
+                       TextWrapping="Wrap" />
+        </Border>
+
+        <TextBlock Text="{Binding CustomUuidLabel}"
+                   Style="{StaticResource LabelText}"
+                   Margin="0,14,0,0" />
+        <TextBox x:Name="CustomUuidBox"
+                 Text="{Binding CustomUuid, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                 FontFamily="{DynamicResource UiMonoFontFamily}"
+                 IsEnabled="{Binding IsBusy, Converter={StaticResource InverseBoolean}}"
+                 IsReadOnly="{Binding IsBusy}"
+                 AutomationProperties.Name="{Binding CustomUuidLabel}"
+                 ToolTip="{Binding CustomUuidHint}"
+                 Margin="0,6,0,0" />
+        <TextBlock Text="{Binding CustomUuidHint}"
+                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                   FontSize="12"
+                   Margin="0,5,0,0"
+                   TextWrapping="Wrap" />
+        <TextBlock Text="{Binding EffectiveUuidPreview}"
+                   FontFamily="{DynamicResource UiMonoFontFamily}"
                    Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                   FontSize="11"
+                   Margin="0,4,0,0"
+                   TextWrapping="Wrap"
+                   Visibility="{Binding HasUuidPreview, Converter={StaticResource BoolToVisibility}}" />
+
+        <TextBlock Text="{Binding StatusText}"
+                   Foreground="{DynamicResource MdErrorBrush}"
                    FontSize="12"
                    Margin="0,12,0,0"
                    TextWrapping="Wrap"

@@ -370,6 +370,16 @@ internal sealed class FakeAccountService : IAccountService
         return Task.FromResult(AddOfflineResult);
     }
 
+    public Task<Result<Account>> AddOfflineAsync(
+        string name,
+        string? customUuid,
+        bool makeDefault = false,
+        CancellationToken cancellationToken = default)
+    {
+        Calls.Add($"offline:{name}:{customUuid}:{makeDefault}");
+        return Task.FromResult(AddOfflineResult);
+    }
+
     public Task<Result<Account>> AddAsync(
         Account account,
         bool makeDefault = false,

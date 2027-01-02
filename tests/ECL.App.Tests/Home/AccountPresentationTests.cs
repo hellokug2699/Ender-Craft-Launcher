@@ -73,6 +73,45 @@ public sealed class AccountPresentationTests
     }
 
     [Fact]
+    public void LoaderSupportsHdSkinAndScalesFaceAndHatCrop()
+    {
+        var hdPng = TestSkinPng.Create(128, 128, (x, y, pixel) =>
+        {
+            if (x == 16 && y == 16)
+            {
+                pixel[0] = 200;
+                pixel[1] = 10;
+                pixel[2] = 10;
+                pixel[3] = 255;
+            }
+
+            if (x == 80 && y == 16)
+            {
+                pixel[0] = 10;
+                pixel[1] = 20;
+                pixel[2] = 220;
+                pixel[3] = 255;
+            }
+        });
+        var loader = new AccountSkinImageLoader();
+
+        var face = Assert.IsAssignableFrom<BitmapSource>(loader.Load(hdPng));
+        Assert.Equal(16, face.PixelWidth);
+        Assert.Equal(16, face.PixelHeight);
+
+        var pixels = new byte[16 * 16 * 4];
+        face.CopyPixels(pixels, 16 * 4, 0);
+        Assert.Equal((byte)220, pixels[0]);
+        Assert.Equal((byte)20, pixels[1]);
+        Assert.Equal((byte)10, pixels[2]);
+        Assert.Equal((byte)255, pixels[3]);
+
+        var full = Assert.IsAssignableFrom<BitmapSource>(loader.LoadFullSkin(hdPng));
+        Assert.Equal(128, full.PixelWidth);
+        Assert.Equal(128, full.PixelHeight);
+    }
+
+    [Fact]
     public void OfflineAccountUsesQuestionMarkWithExplicitReason()
     {
         var localizer = new JsonLocalizer(CultureInfo.GetCultureInfo("zh-CN"));

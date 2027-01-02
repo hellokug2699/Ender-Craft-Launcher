@@ -107,8 +107,18 @@ public sealed class AccountAppearanceService : IAccountAppearanceService
         IAccountService accounts,
         IAuthServerService authServers,
         ILogger<AccountAppearanceService>? logger = null)
-        : this(accounts, authServers, logger, new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }))
+        : this(accounts, authServers, logger, CreateDefaultHttpClient())
     {
+    }
+
+    private static HttpClient CreateDefaultHttpClient()
+    {
+        var client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+        {
+            Timeout = TimeSpan.FromSeconds(15),
+        };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("EnderCraftLauncher/0.9.5");
+        return client;
     }
 
     internal AccountAppearanceService(
@@ -202,7 +212,7 @@ public sealed class AccountAppearanceService : IAccountAppearanceService
 
         // Mojang profile 历史上返回 http 材质地址；官方主机支持 HTTPS，升级后再请求。
         var secureTexture = new UriBuilder(textureUri) { Scheme = Uri.UriSchemeHttps, Port = -1 }.Uri;
-        var texture = await DownloadTextureAsync(secureTexture, cancellationToken).ConfigureAwait(false);
+        var texture = await DownloadTextureAsync(secureTexture, MicrosoftTextureHost.Host, cancellationToken).ConfigureAwait(false);
         return texture is null
             ? AccountAppearance.Failed(source, "appearance.texture_unavailable")
             : AccountAppearance.Available(source, texture, model);
@@ -235,6 +245,8 @@ public sealed class AccountAppearanceService : IAccountAppearanceService
             skinDomains = metadata.Value!.SkinDomains;
         }
 
+        var effectiveSkinDomains = BuildEffectiveSkinDomains(server.Url, skinDomains);
+
         var profileId = account.Uuid.Replace("-", string.Empty, StringComparison.Ordinal);
         if (profileId.Length == 0)
         {
@@ -244,7 +256,7 @@ public sealed class AccountAppearanceService : IAccountAppearanceService
         var profileUri = new Uri(
             $"{server.Url.TrimEnd('/')}/sessionserver/session/minecraft/profile/{Uri.EscapeDataString(profileId)}");
         using var profileRequest = new HttpRequestMessage(HttpMethod.Get, profileUri);
-        var profilePayload = await ReadResponseAsync(profileRequest, MaxJsonBytes, cancellationToken).ConfigureAwait(false);
+        var profilePayload = await ReadResponseAsync(profileRequest, MaxJsonBytes, allowRedirects: true, requiredHost: null, cancellationToken).ConfigureAwait(false);
         if (profilePayload is null)
         {
             return AccountAppearance.Failed(source, "appearance.profile_unavailable");
@@ -261,12 +273,13 @@ public sealed class AccountAppearanceService : IAccountAppearanceService
             return AccountAppearance.Failed(source, "appearance.invalid_profile");
         }
 
-        if (!TryValidateThirdPartyTextureUrl(parsed.Url!, skinDomains, out var textureUri))
+        var candidateUrl = UpgradeThirdPartyHttpIfTrusted(parsed.Url!, effectiveSkinDomains);
+        if (!TryValidateThirdPartyTextureUrl(candidateUrl, effectiveSkinDomains, out var textureUri))
         {
             return AccountAppearance.Failed(source, "appearance.texture_url_rejected");
         }
 
-        var texture = await DownloadTextureAsync(textureUri, cancellationToken).ConfigureAwait(false);
+        var texture = await DownloadTextureAsync(textureUri, requiredHost: null, cancellationToken).ConfigureAwait(false);
         return texture is null
             ? AccountAppearance.Failed(source, "appearance.texture_unavailable")
             : AccountAppearance.Available(source, texture, parsed.Model);
@@ -275,24 +288,134 @@ public sealed class AccountAppearanceService : IAccountAppearanceService
     private async Task<byte[]?> ReadResponseAsync(
         HttpRequestMessage request,
         int limit,
+        CancellationToken cancellationToken) =>
+        await ReadResponseAsync(request, limit, allowRedirects: true, requiredHost: null, cancellationToken).ConfigureAwait(false);
+
+    private async Task<byte[]?> ReadResponseAsync(
+        HttpRequestMessage request,
+        int limit,
+        bool allowRedirects,
+        string? requiredHost,
         CancellationToken cancellationToken)
     {
-        using var response = await _httpClient
-            .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
-            .ConfigureAwait(false);
-        if (!response.IsSuccessStatusCode)
+        const int maxRedirects = 3;
+        var currentUri = request.RequestUri!;
+        var authorization = request.Headers.Authorization;
+
+        for (var attempt = 0; attempt <= 1; attempt++)
         {
-            return null;
+            try
+            {
+                var uri = currentUri;
+                var auth = authorization;
+                for (var hop = 0; hop <= maxRedirects; hop++)
+                {
+                    using var hopRequest = new HttpRequestMessage(HttpMethod.Get, uri);
+                    if (auth is not null)
+                    {
+                        hopRequest.Headers.Authorization = auth;
+                    }
+
+                    using var response = await _httpClient
+                        .SendAsync(hopRequest, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                        .ConfigureAwait(false);
+
+                    if (response.IsSuccessStatusCode)
+                    {
+                        return await ReadBoundedAsync(response.Content, limit, cancellationToken).ConfigureAwait(false);
+                    }
+
+                    if (!allowRedirects || !IsRedirect(response.StatusCode) || hop == maxRedirects)
+                    {
+                        return null;
+                    }
+
+                    var location = response.Headers.Location;
+                    if (location is null)
+                    {
+                        return null;
+                    }
+
+                    var nextUri = location.IsAbsoluteUri ? location : new Uri(uri, location);
+                    if (!string.IsNullOrEmpty(nextUri.UserInfo) ||
+                        (nextUri.Scheme != Uri.UriSchemeHttps &&
+                         !(nextUri.Scheme == Uri.UriSchemeHttp && IsLoopbackHost(nextUri))))
+                    {
+                        return null;
+                    }
+
+                    if (requiredHost is not null &&
+                        !string.Equals(nextUri.Host, requiredHost, StringComparison.OrdinalIgnoreCase))
+                    {
+                        return null;
+                    }
+
+                    if (!string.Equals(nextUri.Host, uri.Host, StringComparison.OrdinalIgnoreCase))
+                    {
+                        auth = null;
+                    }
+
+                    uri = nextUri;
+                }
+
+                return null;
+            }
+            catch (HttpRequestException) when (attempt == 0 && !cancellationToken.IsCancellationRequested)
+            {
+                await Task.Delay(250, cancellationToken).ConfigureAwait(false);
+            }
         }
 
-        return await ReadBoundedAsync(response.Content, limit, cancellationToken).ConfigureAwait(false);
+        return null;
     }
 
-    private async Task<byte[]?> DownloadTextureAsync(Uri textureUri, CancellationToken cancellationToken)
+    private static bool IsRedirect(System.Net.HttpStatusCode statusCode) =>
+        (int)statusCode is 301 or 302 or 303 or 307 or 308;
+
+    private async Task<byte[]?> DownloadTextureAsync(Uri textureUri, string? requiredHost, CancellationToken cancellationToken)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, textureUri);
-        var bytes = await ReadResponseAsync(request, MaxSkinBytes, cancellationToken).ConfigureAwait(false);
+        var bytes = await ReadResponseAsync(request, MaxSkinBytes, allowRedirects: true, requiredHost, cancellationToken).ConfigureAwait(false);
         return bytes is not null && IsSupportedSkinPng(bytes) ? bytes : null;
+    }
+
+    private static IReadOnlyList<string> BuildEffectiveSkinDomains(string serverUrl, IReadOnlyList<string> skinDomains)
+    {
+        var merged = new List<string>(skinDomains.Count + 1);
+        foreach (var domain in skinDomains)
+        {
+            if (!string.IsNullOrWhiteSpace(domain))
+            {
+                merged.Add(domain);
+            }
+        }
+
+        if (Uri.TryCreate(serverUrl, UriKind.Absolute, out var serverUri) &&
+            !string.IsNullOrWhiteSpace(serverUri.Host) &&
+            !merged.Any(domain => HostMatchesDomain(serverUri.Host, domain)))
+        {
+            merged.Add(serverUri.Host);
+        }
+
+        return merged;
+    }
+
+    private static string UpgradeThirdPartyHttpIfTrusted(string rawUrl, IReadOnlyList<string> skinDomains)
+    {
+        if (!Uri.TryCreate(rawUrl, UriKind.Absolute, out var candidate) ||
+            candidate.Scheme != Uri.UriSchemeHttp ||
+            IsLoopbackHost(candidate) ||
+            !string.IsNullOrEmpty(candidate.UserInfo))
+        {
+            return rawUrl;
+        }
+
+        if (!skinDomains.Any(domain => HostMatchesDomain(candidate.Host, domain)))
+        {
+            return rawUrl;
+        }
+
+        return new UriBuilder(candidate) { Scheme = Uri.UriSchemeHttps, Port = -1 }.Uri.AbsoluteUri;
     }
 
     private static async Task<byte[]?> ReadBoundedAsync(
@@ -461,6 +584,12 @@ public sealed class AccountAppearanceService : IAccountAppearanceService
     private static bool HostMatchesDomain(string host, string configuredDomain)
     {
         var domain = configuredDomain.Trim().TrimStart('*').TrimStart('.').TrimEnd('.');
+        var colonIndex = domain.IndexOf(':');
+        if (colonIndex > 0)
+        {
+            domain = domain[..colonIndex];
+        }
+
         return domain.Length > 0
                && (string.Equals(host, domain, StringComparison.OrdinalIgnoreCase)
                    || host.EndsWith($".{domain}", StringComparison.OrdinalIgnoreCase));
@@ -485,7 +614,9 @@ public sealed class AccountAppearanceService : IAccountAppearanceService
 
         var width = BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(16, 4));
         var height = BinaryPrimitives.ReadUInt32BigEndian(data.AsSpan(20, 4));
-        return width == 64 && height is 64 or 32;
+        return width is >= 64 and <= 1024
+               && width % 64 == 0
+               && (height == width || height == width / 2);
     }
 
     private static string? ReadString(JsonElement element, string propertyName) =>

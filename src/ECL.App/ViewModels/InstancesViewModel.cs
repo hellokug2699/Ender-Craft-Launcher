@@ -1176,7 +1176,11 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
             var result = await _dialogsEngine.ShowAsync(new DialogRequest
             {
                 Title = _localizer.Get("home.account.offline.title"),
-                Content = new OfflineAccountDialogViewModel(_accounts, _localizer, makeDefault: Accounts.Count == 0),
+                Content = new OfflineAccountDialogViewModel(
+                    _accounts,
+                    _localizer,
+                    makeDefault: Accounts.Count == 0,
+                    existingAccounts: Accounts.Select(item => item.Model).ToArray()),
                 MinWidth = 420,
                 MaxWidth = 520,
                 InitialFocus = DialogInitialFocus.Primary,
@@ -1306,7 +1310,9 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
             _localizer.Get("instances.microsoftSignInSecurityHint")),
         MicrosoftLoginStopReason.TokenExchangeFailed => _localizer.Get(
             "instances.microsoftSignInTokenFailed",
-            outcome.Error?.Message ?? _localizer.Get("instances.microsoftSignInTerminated")),
+            outcome.Error is { Code.Length: > 0 } error
+                ? $"{error.Code}：{error.Message}"
+                : outcome.Error?.Message ?? _localizer.Get("instances.microsoftSignInTerminated")),
         MicrosoftLoginStopReason.ListenerUnavailable => _localizer.Get("instances.microsoftSignInListenerUnavailable"),
         _ => _localizer.Get("instances.microsoftSignInTerminated"),
     };
@@ -2454,7 +2460,15 @@ public sealed partial class AccountItemViewModel : ObservableObject
                 StringComparison.Ordinal) => localizer.Get("home.account.avatar.offline"),
             AccountAppearanceState.Unavailable => localizer.Get("home.account.avatar.noSkin"),
             AccountAppearanceState.Loading => localizer.Get("home.account.avatar.loading"),
-            _ => localizer.Get("home.account.avatar.failed"),
+            _ => appearance.ReasonCode switch
+            {
+                "appearance.texture_url_rejected" => localizer.Get("home.account.avatar.failedRejected"),
+                "appearance.profile_unavailable" or "appearance.texture_unavailable" or "appearance.server_unavailable"
+                    => localizer.Get("home.account.avatar.failedUnavailable"),
+                "appearance.invalid_texture" or "appearance.invalid_profile"
+                    => localizer.Get("home.account.avatar.failedInvalidTexture"),
+                _ => localizer.Get("home.account.avatar.failed"),
+            },
         };
     }
 

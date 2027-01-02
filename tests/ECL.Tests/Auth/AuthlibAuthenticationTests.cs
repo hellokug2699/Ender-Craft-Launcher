@@ -147,9 +147,60 @@ public sealed class AuthlibAuthenticationTests
         var result = await service.AuthenticateAsync(Server, "Steve", "secret-password");
 
         Assert.False(result.IsSuccess);
-        Assert.Equal("auth.thirdparty_rejected", result.Error?.Code);
+        Assert.Equal("auth.thirdparty_invalid_credentials", result.Error?.Code);
         Assert.Contains("Invalid credentials", result.Error!.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("secret-password", result.Error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MapFailureClassifiesBannedMaintenanceHtmlForbiddenAndRateLimit()
+    {
+        var banned = AuthlibAuthenticationService.MapFailure<object>(
+            HttpStatusCode.Forbidden,
+            """{"error":"ForbiddenOperationException","errorMessage":"Account has been banned"}""");
+        Assert.Equal("auth.thirdparty_banned", banned.Error?.Code);
+
+        var maintenance = AuthlibAuthenticationService.MapFailure<object>(
+            HttpStatusCode.ServiceUnavailable,
+            "<html>maintenance</html>");
+        Assert.Equal("authserver.maintenance", maintenance.Error?.Code);
+
+        var htmlForbidden = AuthlibAuthenticationService.MapFailure<object>(
+            HttpStatusCode.Forbidden,
+            "<html>403 Forbidden WAF</html>");
+        Assert.Equal("authserver.access_denied", htmlForbidden.Error?.Code);
+
+        var rateLimited = AuthlibAuthenticationService.MapFailure<object>(
+            HttpStatusCode.TooManyRequests,
+            "{}");
+        Assert.Equal("authserver.rate_limited", rateLimited.Error?.Code);
+    }
+
+    [Fact]
+    public async Task TimeoutAndMetadataRedirectReturnSpecificErrorCodes()
+    {
+        var timeoutService = new AuthlibAuthenticationService(new DelegateHandler(_ =>
+            throw new TaskCanceledException("simulated timeout")));
+        var timeoutResult = await timeoutService.AuthenticateAsync(Server, "Steve", "pw");
+        Assert.False(timeoutResult.IsSuccess);
+        Assert.Equal("authserver.timeout", timeoutResult.Error?.Code);
+
+        var redirectService = new AuthlibAuthenticationService(new DelegateHandler(_ =>
+        {
+            var response = new HttpResponseMessage(HttpStatusCode.MovedPermanently);
+            response.Headers.TryAddWithoutValidation("X-Authlib-Injector-API-Location", "/api/yggdrasil/");
+            return response;
+        }));
+        var metaResult = await redirectService.FetchMetadataAsync(Server.Url);
+        Assert.False(metaResult.IsSuccess);
+        Assert.Equal("authserver.redirected", metaResult.Error?.Code);
+        Assert.Contains("/api/yggdrasil/", metaResult.Error!.Message, StringComparison.Ordinal);
+    }
+
+    private sealed class DelegateHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(responder(request));
     }
 
     [Fact]

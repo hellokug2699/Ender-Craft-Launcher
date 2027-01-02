@@ -87,6 +87,41 @@ public sealed class HomeAccountDialogTests
         Assert.Empty(accounts.Calls);
     }
 
+    [Fact]
+    public async Task OfflineDialogShowsRecommendationCrossTypeWarningAndCustomUuidSupport()
+    {
+        var accounts = new FakeAccountService();
+        var existing = new[]
+        {
+            new Ecl.Auth.Account
+            {
+                Id = "ms-1",
+                Type = Ecl.Auth.AccountType.Microsoft,
+                Name = "Steve",
+                Uuid = "11111111-1111-1111-1111-111111111111",
+            },
+        };
+        var viewModel = new OfflineAccountDialogViewModel(accounts, Localizer(), makeDefault: false, existingAccounts: existing);
+        var session = new RecordingDialogSession();
+        ((IDialogSessionAware)viewModel).Attach(session);
+
+        Assert.Equal("ECL支持离线账号登录，但仍然推荐使用正版登录以获得更好的游戏体验", viewModel.OfficialRecommendationText);
+
+        viewModel.Username = "Steve";
+        Assert.True(viewModel.HasSameNameWarning);
+        Assert.Contains("Microsoft", viewModel.SameNameWarningText, StringComparison.Ordinal);
+
+        viewModel.CustomUuid = "invalid-uuid";
+        await viewModel.SubmitAsync();
+        Assert.Empty(accounts.Calls);
+        Assert.Contains("UUID", viewModel.StatusText, StringComparison.Ordinal);
+
+        viewModel.CustomUuid = "0123456789ABCDEF0123456789ABCDEF";
+        await viewModel.SubmitAsync();
+        Assert.Equal(["offline:Steve:01234567-89ab-cdef-0123-456789abcdef:False"], accounts.Calls);
+        Assert.Equal(DialogOutcome.Primary, session.Result?.Outcome);
+    }
+
     private sealed class RecordingDialogSession : IDialogSession
     {
         public bool IsOpen { get; private set; } = true;

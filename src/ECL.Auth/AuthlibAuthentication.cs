@@ -63,10 +63,10 @@ public sealed class AuthlibAuthenticationService : IAuthlibAuthenticationService
 
     public AuthlibAuthenticationService(HttpMessageHandler? handler = null)
     {
-        // 认证请求绝不跟随重定向，避免密码/令牌被 307/308 转发到其它主机。
+        // 认证请求绝不跟随重定向，避免密码/令牌被 307/308 转发到其它主机；同时避免默认 100s 长等待。
         _httpClient = handler is null
-            ? new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
-            : new HttpClient(handler);
+            ? new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(20) }
+            : new HttpClient(handler) { Timeout = TimeSpan.FromSeconds(20) };
     }
 
     public async Task<Result<AuthServerMetadata>> FetchMetadataAsync(string url, CancellationToken cancellationToken = default)
@@ -83,9 +83,7 @@ public sealed class AuthlibAuthenticationService : IAuthlibAuthenticationService
             using var response = await _httpClient.SendAsync(request, cancellationToken).ConfigureAwait(false);
             if (!response.IsSuccessStatusCode)
             {
-                return Result<AuthServerMetadata>.Fail(
-                    "authserver.unreachable",
-                    $"认证服务器返回 HTTP {(int)response.StatusCode}，请确认地址是认证服务器的 API 根地址。");
+                return MapMetadataFailure(response);
             }
 
             var payload = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
@@ -95,9 +93,17 @@ public sealed class AuthlibAuthenticationService : IAuthlibAuthenticationService
         {
             throw;
         }
-        catch (Exception exception) when (exception is HttpRequestException or JsonException)
+        catch (Exception exception) when (exception is TaskCanceledException or TimeoutException)
         {
-            return Result<AuthServerMetadata>.Fail("authserver.unreachable", $"无法访问认证服务器：{exception.Message}");
+            return Result<AuthServerMetadata>.Fail("authserver.timeout", "认证服务器没有响应（连接超时），请检查服务器状态或网络后重试。");
+        }
+        catch (HttpRequestException exception)
+        {
+            return MapNetworkException<AuthServerMetadata>(exception);
+        }
+        catch (JsonException)
+        {
+            return Result<AuthServerMetadata>.Fail("authserver.invalid_metadata", "该地址没有返回有效的 Authlib-Injector 元数据。");
         }
     }
 
@@ -188,9 +194,13 @@ public sealed class AuthlibAuthenticationService : IAuthlibAuthenticationService
         {
             throw;
         }
+        catch (Exception exception) when (exception is TaskCanceledException or TimeoutException)
+        {
+            return Result<bool>.Fail("authserver.timeout", "认证服务器没有响应（连接超时），请检查服务器状态或网络后重试。");
+        }
         catch (HttpRequestException exception)
         {
-            return Result<bool>.Fail("authserver.unreachable", $"无法连接认证服务器：{exception.Message}");
+            return MapNetworkException<bool>(exception);
         }
     }
 
@@ -394,9 +404,13 @@ public sealed class AuthlibAuthenticationService : IAuthlibAuthenticationService
         {
             throw;
         }
+        catch (Exception exception) when (exception is TaskCanceledException or TimeoutException)
+        {
+            return Result<T>.Fail("authserver.timeout", "认证服务器没有响应（连接超时），请检查服务器状态或网络后重试。");
+        }
         catch (HttpRequestException exception)
         {
-            return Result<T>.Fail("authserver.unreachable", $"无法连接认证服务器：{exception.Message}");
+            return MapNetworkException<T>(exception);
         }
         catch (JsonException)
         {
@@ -404,8 +418,63 @@ public sealed class AuthlibAuthenticationService : IAuthlibAuthenticationService
         }
     }
 
+    private static Result<AuthServerMetadata> MapMetadataFailure(HttpResponseMessage response)
+    {
+        var status = (int)response.StatusCode;
+        if (status is 301 or 302 or 303 or 307 or 308)
+        {
+            var hint = response.Headers.TryGetValues("X-Authlib-Injector-API-Location", out var values)
+                ? values.FirstOrDefault()?.Trim()
+                : null;
+            var message = string.IsNullOrWhiteSpace(hint)
+                ? $"认证服务器返回重定向（HTTP {status}），请填写实际的 Yggdrasil API 根地址（而非皮肤站网页首页）。"
+                : $"认证服务器返回重定向（HTTP {status}），检测到 API 位置头：{hint}，请填写该地址后重试。";
+            return Result<AuthServerMetadata>.Fail("authserver.redirected", message);
+        }
+
+        return response.StatusCode switch
+        {
+            HttpStatusCode.NotFound => Result<AuthServerMetadata>.Fail(
+                "authserver.invalid_metadata",
+                "认证服务器地址无效（HTTP 404），请确认填写的是认证服务器的 API 根地址。"),
+            HttpStatusCode.TooManyRequests => Result<AuthServerMetadata>.Fail(
+                "authserver.rate_limited",
+                "认证服务器请求过于频繁，已暂时限流，请稍后再试。"),
+            HttpStatusCode.Forbidden => Result<AuthServerMetadata>.Fail(
+                "authserver.access_denied",
+                "认证服务器拒绝响应（HTTP 403，可能正在维护或受站点防护拦截）。"),
+            _ when status >= 500 => Result<AuthServerMetadata>.Fail(
+                "authserver.maintenance",
+                $"认证服务器正在维护中或暂时不可用（HTTP {status}），请稍后再试。"),
+            _ => Result<AuthServerMetadata>.Fail(
+                "authserver.unreachable",
+                $"认证服务器返回 HTTP {status}，请确认地址是认证服务器的 API 根地址。"),
+        };
+    }
+
+    private static Result<T> MapNetworkException<T>(HttpRequestException exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is System.Security.Authentication.AuthenticationException or IOException ||
+                current.Message.Contains("SSL", StringComparison.OrdinalIgnoreCase) ||
+                current.Message.Contains("TLS", StringComparison.OrdinalIgnoreCase) ||
+                current.Message.Contains("EOF", StringComparison.OrdinalIgnoreCase))
+            {
+                return Result<T>.Fail(
+                    "authserver.network_unstable",
+                    "与认证服务器的连接不稳定或 TLS 握手中断，请检查网络或代理后重试。");
+            }
+        }
+
+        return Result<T>.Fail(
+            "authserver.unreachable",
+            "无法连接认证服务器（网络不可达或服务器拒绝连接），请检查地址与网络后重试。");
+    }
+
     internal static Result<T> MapFailure<T>(HttpStatusCode statusCode, string body, bool treatForbiddenAsResult = false)
     {
+        var parsedJson = false;
         string? error = null;
         string? message = null;
         try
@@ -414,33 +483,89 @@ public sealed class AuthlibAuthenticationService : IAuthlibAuthenticationService
             var root = document.RootElement;
             if (root.ValueKind == JsonValueKind.Object)
             {
+                parsedJson = true;
                 error = ReadString(root, "error");
                 message = ReadString(root, "errorMessage") ?? ReadString(root, "message");
             }
         }
         catch (JsonException)
         {
-            // 非 JSON 错误体：只保留状态码。
+            // 非 JSON 错误体（如 HTML 维护页/WAF 拦截）：只保留状态码。
         }
-
-        var code = statusCode switch
-        {
-            HttpStatusCode.Forbidden => "auth.thirdparty_rejected",
-            HttpStatusCode.Unauthorized => "auth.thirdparty_rejected",
-            HttpStatusCode.BadRequest => "auth.thirdparty_rejected",
-            _ => "authserver.unreachable",
-        };
 
         if (treatForbiddenAsResult &&
             (statusCode == HttpStatusCode.Forbidden ||
              (statusCode == HttpStatusCode.BadRequest && string.Equals(error, "ForbiddenOperationException", StringComparison.Ordinal))))
         {
-            code = "authserver.invalid_token";
+            var tokenDetail = message ?? error ?? $"HTTP {(int)statusCode}";
+            return Result<T>.Fail("authserver.invalid_token", $"认证失败：{tokenDetail}");
         }
 
-        // 不回显服务器返回的细节之外的内容：不会包含密码或令牌。
-        var detail = message ?? error ?? $"HTTP {(int)statusCode}";
-        return Result<T>.Fail(code, $"认证失败：{detail}");
+        var numericStatus = (int)statusCode;
+        if (statusCode == HttpStatusCode.TooManyRequests)
+        {
+            return Result<T>.Fail("authserver.rate_limited", "登录请求过于频繁，请稍后再试。");
+        }
+
+        if (numericStatus >= 500)
+        {
+            return Result<T>.Fail(
+                "authserver.maintenance",
+                $"认证服务器正在维护中或服务异常（HTTP {numericStatus}），请稍后再试。");
+        }
+
+        if (statusCode == HttpStatusCode.NotFound)
+        {
+            return Result<T>.Fail(
+                "authserver.invalid_url",
+                "认证接口不存在（HTTP 404），请确认填写的是有效的 Yggdrasil API 根地址。");
+        }
+
+        if (statusCode is HttpStatusCode.Forbidden or HttpStatusCode.Unauthorized or HttpStatusCode.BadRequest)
+        {
+            if (!parsedJson)
+            {
+                return Result<T>.Fail(
+                    "authserver.access_denied",
+                    $"认证服务器拒绝响应（HTTP {numericStatus}，可能正在维护或受站点防护拦截）。");
+            }
+
+            // 不回显服务器返回的细节之外的内容：不会包含密码或令牌。
+            var detail = message ?? error ?? $"HTTP {numericStatus}";
+            var combined = $"{error} {message}";
+            if (ContainsAny(combined, "banned", "suspended", "disabled", "blocked", "frozen", "封禁", "停用", "冻结"))
+            {
+                return Result<T>.Fail("auth.thirdparty_banned", $"该账户已被认证服务器封禁或停用：{detail}");
+            }
+
+            if (ContainsAny(combined, "too many", "rate limit", "try again later", "频繁"))
+            {
+                return Result<T>.Fail("authserver.rate_limited", $"登录尝试过于频繁，请稍后再试：{detail}");
+            }
+
+            if (ContainsAny(combined, "invalid credentials", "invalid username or password", "wrong password", "user not found", "密码错误", "用户名或密码", "邮箱或密码"))
+            {
+                return Result<T>.Fail("auth.thirdparty_invalid_credentials", $"用户名或密码无效（{detail}）");
+            }
+
+            return Result<T>.Fail("auth.thirdparty_rejected", $"认证失败：{detail}");
+        }
+
+        var fallbackDetail = message ?? error ?? $"HTTP {numericStatus}";
+        return Result<T>.Fail("authserver.unreachable", $"认证失败：{fallbackDetail}");
+    }
+
+    private static bool ContainsAny(string text, params string[] terms)
+    {
+        foreach (var term in terms)
+        {
+            if (text.Contains(term, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private static string? ReadString(JsonElement element, string propertyName) =>

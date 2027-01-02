@@ -22,4 +22,27 @@ public static class OfflineUuid
         var hex = Convert.ToHexStringLower(hash);
         return $"{hex[..8]}-{hex[8..12]}-{hex[12..16]}-{hex[16..20]}-{hex[20..]}";
     }
+
+    /// <summary>
+    /// 校验并规范化用户提供的自定义 UUID，支持 32 位十六进制（N）或 36 位连字符标准格式（D）。
+    /// 统一输出小写连字符标准格式。
+    /// </summary>
+    public static bool TryNormalize(string? raw, out string normalized)
+    {
+        normalized = string.Empty;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return false;
+        }
+
+        var trimmed = raw.Trim();
+        if (Guid.TryParseExact(trimmed, "D", out var guid) ||
+            Guid.TryParseExact(trimmed, "N", out guid))
+        {
+            normalized = guid.ToString("D");
+            return true;
+        }
+
+        return false;
+    }
 }

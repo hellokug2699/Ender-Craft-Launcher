@@ -21,34 +21,44 @@ public interface IAccountSkinImageLoader
 /// </summary>
 public sealed class AccountSkinImageLoader : IAccountSkinImageLoader
 {
+    private static readonly PngValidationLimits SkinPngLimits = new()
+    {
+        MaxFileBytes = 2 * 1024 * 1024,
+        MaxWidth = 1024,
+        MaxHeight = 1024,
+        MaxPixelCount = 1024L * 1024L,
+    };
+
     public ImageSource? Load(byte[] skinPng)
     {
         ArgumentNullException.ThrowIfNull(skinPng);
         try
         {
-            var validation = PngValidator.Validate(skinPng);
+            var validation = PngValidator.Validate(skinPng, SkinPngLimits);
             if (!validation.IsValid || validation.Image is not { } image)
             {
                 return null;
             }
 
-            if (image.Width != 64 || image.Height is not (64 or 32))
+            if (!IsSupportedSkinDimensions(image.Width, image.Height))
             {
                 return null;
             }
 
-            const int size = 8;
+            var scale = image.Width / 64;
+            var size = 8 * scale;
+            var isSquare = image.Height == image.Width;
             var pixels = new byte[size * size * 4];
             for (var y = 0; y < size; y++)
             {
                 for (var x = 0; x < size; x++)
                 {
-                    var face = image.GetPixel(8 + x, 8 + y);
-                    var pixel = image.Height == 64
-                        ? Overlay(face, image.GetPixel(40 + x, 8 + y))
+                    var face = image.GetPixel((8 * scale) + x, (8 * scale) + y);
+                    var pixel = isSquare
+                        ? Overlay(face, image.GetPixel((40 * scale) + x, (8 * scale) + y))
                         : face;
                     var offset = (y * size + x) * 4;
-                    // Bgra32 非预乘格式；8×8 原始像素交给 WPF 最近邻放大，保持像素画边界。
+                    // Bgra32 非预乘格式；原始像素交给 WPF 最近邻放大，保持像素画边界。
                     pixels[offset] = pixel.B;
                     pixels[offset + 1] = pixel.G;
                     pixels[offset + 2] = pixel.R;
@@ -79,13 +89,13 @@ public sealed class AccountSkinImageLoader : IAccountSkinImageLoader
         ArgumentNullException.ThrowIfNull(skinPng);
         try
         {
-            var validation = PngValidator.Validate(skinPng);
+            var validation = PngValidator.Validate(skinPng, SkinPngLimits);
             if (!validation.IsValid || validation.Image is not { } image)
             {
                 return null;
             }
 
-            if (image.Width != 64 || image.Height is not (64 or 32))
+            if (!IsSupportedSkinDimensions(image.Width, image.Height))
             {
                 return null;
             }
@@ -123,6 +133,11 @@ public sealed class AccountSkinImageLoader : IAccountSkinImageLoader
             return null;
         }
     }
+
+    private static bool IsSupportedSkinDimensions(int width, int height) =>
+        width is >= 64 and <= 1024
+        && width % 64 == 0
+        && (height == width || height == width / 2);
 
     private static PngPixel Overlay(PngPixel under, PngPixel over)
     {

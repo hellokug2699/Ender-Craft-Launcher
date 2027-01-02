@@ -15,6 +15,14 @@ public interface IAccountService
 
     Task<Result<Account>> AddOfflineAsync(string name, bool makeDefault = false, CancellationToken cancellationToken = default);
 
+    /// <summary>创建离线账户，可选指定自定义 UUID（null/空白时自动按标准 OfflinePlayer MD5 生成）。</summary>
+    Task<Result<Account>> AddOfflineAsync(
+        string name,
+        string? customUuid,
+        bool makeDefault = false,
+        CancellationToken cancellationToken = default) =>
+        AddOfflineAsync(name, makeDefault, cancellationToken);
+
     Task<Result<Account>> AddAsync(Account account, bool makeDefault = false, CancellationToken cancellationToken = default);
 
     Task<Result<Account>> AddMicrosoftAsync(Account account, AccountCredentials credentials, bool makeDefault = false, CancellationToken cancellationToken = default);

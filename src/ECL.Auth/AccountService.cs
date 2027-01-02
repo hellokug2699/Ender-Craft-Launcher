@@ -73,12 +73,31 @@ public sealed partial class AccountService : IAccountService
     public Task<Account?> GetAccountAsync(string accountId, CancellationToken cancellationToken = default) =>
         GetAccountWithCredentialsAsync(accountId, cancellationToken);
 
-    public async Task<Result<Account>> AddOfflineAsync(string name, bool makeDefault = false, CancellationToken cancellationToken = default)
+    public Task<Result<Account>> AddOfflineAsync(string name, bool makeDefault = false, CancellationToken cancellationToken = default) =>
+        AddOfflineAsync(name, customUuid: null, makeDefault, cancellationToken);
+
+    public async Task<Result<Account>> AddOfflineAsync(
+        string name,
+        string? customUuid,
+        bool makeDefault = false,
+        CancellationToken cancellationToken = default)
     {
         name = name.Trim();
         if (!UsernameRegex().IsMatch(name))
         {
             return Result<Account>.Fail("account.invalid_name", "用户名需为 3-16 位字母、数字或下划线。");
+        }
+
+        string uuid;
+        if (string.IsNullOrWhiteSpace(customUuid))
+        {
+            uuid = OfflineUuid.Create(name);
+        }
+        else if (!OfflineUuid.TryNormalize(customUuid, out uuid))
+        {
+            return Result<Account>.Fail(
+                "account.invalid_uuid",
+                "自定义 UUID 格式无效，请输入标准 32 位十六进制或带连字符的 36 位 UUID。");
         }
 
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -90,13 +109,20 @@ public sealed partial class AccountService : IAccountService
                 Id = Guid.NewGuid().ToString("N"),
                 Type = AccountType.Offline,
                 Name = name,
-                Uuid = OfflineUuid.Create(name),
+                Uuid = uuid,
                 CreatedAt = DateTimeOffset.UtcNow,
             };
 
             if (IsDuplicate(document.Accounts, account))
             {
                 return Result<Account>.Fail("account.duplicate", $"已存在同名离线账户：{name}");
+            }
+
+            if (document.Accounts.Any(existing =>
+                    existing.Type == AccountType.Offline &&
+                    string.Equals(existing.Uuid, account.Uuid, StringComparison.OrdinalIgnoreCase)))
+            {
+                return Result<Account>.Fail("account.duplicate_uuid", $"已存在使用相同 UUID 的离线账户：{uuid}");
             }
 
             return await AddCoreAsync(document, account, makeDefault, null, cancellationToken).ConfigureAwait(false);
