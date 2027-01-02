@@ -1284,8 +1284,8 @@
       "version": "1.0.0",
       "package": {
         "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.vanilla-toolkit-data-1.0.0/ecl.vanilla-toolkit-data-1.0.0.zip",
-        "size": 9694,
-        "sha256": "7243552e9f5bdbd4c2393a7537030cf51b9bc9707ac9da75a925286fb65c01bc",
+        "size": 9573,
+        "sha256": "53faf8cdecb5007a947ca18099870129cbbf89faa7c8384747ce6100274f5770",
         "releaseTag": "additions-ecl.vanilla-toolkit-data-1.0.0"
       },
       "coreApi": {
