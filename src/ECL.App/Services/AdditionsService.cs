@@ -112,6 +112,19 @@ public interface IAdditionsService
             "当前服务未启用本地扩展包导入。"));
 }
 
+/// <summary>扩展安装三段校验模式：A 在线官方源自动校验 / B 本地包命中签名目录 SHA-256 校验 / C 纯离线未验签风险安装。</summary>
+public enum AdditionInstallVerificationMode
+{
+    /// <summary>A 档：在线从官方 HTTPS 仓库下载并自动校验签名、包 SHA-256 与逐文件完整性。</summary>
+    OnlineCatalogVerified,
+
+    /// <summary>B 档：导入本地 .zip 扩展包，并通过在线或本地已签名官方目录核对包体积与 SHA-256 完全匹配。</summary>
+    LocalPackageCatalogVerified,
+
+    /// <summary>C 档：离线且未在已签名官方目录中匹配到该版本，跳过官方签名与目录包哈希校验，需显式风险警告与 5 秒倒计时确认。</summary>
+    OfflineUnverified,
+}
+
 /// <summary>离线本地 <c>.zip</c> 扩展包的预检结果，供安装前授权确认与离线安装使用。</summary>
 public sealed record LocalAdditionPackageInspection(
     string PackagePath,
@@ -119,11 +132,13 @@ public sealed record LocalAdditionPackageInspection(
     string PublisherKeyId,
     bool SignatureVerified,
     bool IsUpdate,
-    AdditionConsentPrompt ConsentPrompt);
+    AdditionConsentPrompt ConsentPrompt,
+    AdditionInstallVerificationMode VerificationMode = AdditionInstallVerificationMode.OfflineUnverified);
 
 public sealed class AdditionsService : IAdditionsService
 {
     private static readonly TimeSpan CatalogTimeout = TimeSpan.FromSeconds(20);
+    private static readonly TimeSpan LocalInspectCatalogTimeout = TimeSpan.FromSeconds(5);
 
     private readonly IAppPaths _paths;
     private readonly IHttpClientProvider _http;
@@ -321,23 +336,40 @@ public sealed class AdditionsService : IAdditionsService
         var manifest = manifestResult.Value!;
         var sha256 = await UpdateHash.ComputeSha256Async(fullPath, cancellationToken).ConfigureAwait(false);
 
-        var offlineCatalog = await TryGetVerifiedOfflineCatalogAsync(cancellationToken).ConfigureAwait(false);
-        var catalogById = offlineCatalog?.Catalog.Additions.FirstOrDefault(
+        // B 档优先尝试联网获取最新已签名官方目录（短超时，避免断网久等）；断网时自动回退到本地已验签缓存/随包目录。
+        var verifiedCatalog = await TryGetBestVerifiedCatalogForLocalInspectionAsync(cancellationToken).ConfigureAwait(false);
+        var catalogById = verifiedCatalog?.Catalog.Additions.FirstOrDefault(
             item => item.Id == manifest.Id && !item.Withdrawn);
 
-        var matchesSignedCatalog =
+        var sameCatalogVersion =
             catalogById is not null &&
-            offlineCatalog?.PublisherKeyId is { Length: > 0 } &&
-            catalogById.Version.CompareTo(manifest.Version) == 0 &&
-            catalogById.Package.Size == size &&
-            string.Equals(catalogById.Package.Sha256, sha256, StringComparison.OrdinalIgnoreCase);
+            verifiedCatalog?.PublisherKeyId is { Length: > 0 } &&
+            catalogById.Version.CompareTo(manifest.Version) == 0;
+
+        if (sameCatalogVersion)
+        {
+            var sizeMatches = catalogById!.Package.Size == size;
+            var hashMatches = string.Equals(catalogById.Package.Sha256, sha256, StringComparison.OrdinalIgnoreCase);
+            if (!sizeMatches || !hashMatches)
+            {
+                // 明确命中官方已签名目录中的同 ID 同版本，但体积或 SHA-256 冲突：绝不降级到 C 档，直接拒绝。
+                return Result<LocalAdditionPackageInspection>.Fail(
+                    "additions.local_package_hash_mismatch",
+                    $"本地扩展包 {manifest.Id.Value} {manifest.Version} 与官方签名目录记录的体积或 SHA-256 不一致，文件可能已损坏或被篡改，已拒绝安装。");
+            }
+        }
+
+        var matchesSignedCatalog = sameCatalogVersion;
+        var verificationMode = matchesSignedCatalog
+            ? AdditionInstallVerificationMode.LocalPackageCatalogVerified
+            : AdditionInstallVerificationMode.OfflineUnverified;
 
         AdditionEntry entry;
         string publisherKeyId;
         if (matchesSignedCatalog)
         {
             entry = catalogById!;
-            publisherKeyId = offlineCatalog!.PublisherKeyId!;
+            publisherKeyId = verifiedCatalog!.PublisherKeyId!;
         }
         else
         {
@@ -381,11 +413,16 @@ public sealed class AdditionsService : IAdditionsService
             return Result<LocalAdditionPackageInspection>.Fail(promptResult.Error!);
         }
 
+        // C 档（离线未验签）即使声明 0 项能力也必须强制弹出风险确认与 5 秒倒计时窗口。
         var prompt = matchesSignedCatalog
             ? promptResult.Value!
             : new AdditionConsentPrompt(
                 promptResult.Value!.Entries
-                    .Select(item => item with { SignatureVerified = false })
+                    .Select(item => item with
+                    {
+                        SignatureVerified = false,
+                        RequiresAuthorization = true,
+                    })
                     .ToArray());
 
         var isUpdate = load.Document.Additions.Any(item => item.Id == entry.Id);
@@ -395,7 +432,8 @@ public sealed class AdditionsService : IAdditionsService
             publisherKeyId,
             matchesSignedCatalog,
             isUpdate,
-            prompt));
+            prompt,
+            verificationMode));
     }
 
     public async Task<Result<InstalledAddition>> InstallLocalPackageAsync(
@@ -728,6 +766,59 @@ public sealed class AdditionsService : IAdditionsService
         }
 
         return Result<CatalogUris>.Ok(new CatalogUris(catalog, signature));
+    }
+
+    private async Task<AdditionCatalogSnapshot?> TryGetBestVerifiedCatalogForLocalInspectionAsync(
+        CancellationToken cancellationToken)
+    {
+        var live = await TryFetchLiveCatalogQuickAsync(cancellationToken).ConfigureAwait(false);
+        if (live is not null)
+        {
+            _catalog = live;
+            return live;
+        }
+
+        return await TryGetVerifiedOfflineCatalogAsync(cancellationToken).ConfigureAwait(false);
+    }
+
+    private async Task<AdditionCatalogSnapshot?> TryFetchLiveCatalogQuickAsync(CancellationToken cancellationToken)
+    {
+        var configured = ReadCatalogUris();
+        if (!configured.IsSuccess)
+        {
+            return null;
+        }
+
+        var trust = await AdditionCatalogService
+            .LoadTrustAsync(
+                Path.Combine(AppContext.BaseDirectory, AdditionCatalogService.TrustFileName),
+                cancellationToken)
+            .ConfigureAwait(false);
+        if (!trust.IsSuccess)
+        {
+            return null;
+        }
+
+        try
+        {
+            using var http = _http.CreateClient();
+            http.Timeout = LocalInspectCatalogTimeout;
+            var catalogStore = new AdditionCatalogStore(Path.Combine(_paths.AdditionsDirectory, "catalog"));
+            var service = new AdditionCatalogService(
+                new HttpAdditionCatalogSource(http, configured.Value!.Catalog, configured.Value.Signature),
+                catalogStore,
+                trust.Value!);
+            var snapshot = await service.GetAsync(allowCache: false, cancellationToken).ConfigureAwait(false);
+            return snapshot.IsSuccess ? snapshot.Value : null;
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
     }
 
     private async Task<AdditionCatalogSnapshot?> TryGetVerifiedOfflineCatalogAsync(CancellationToken cancellationToken)

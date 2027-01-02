@@ -501,34 +501,75 @@ public sealed class AdditionsPageTests
     }
 
     [Fact]
-    public async Task PromptBannerShowsBeforeCatalogReadAndLocalImportInstallsOfflinePackages()
+    public async Task PromptBannerShowsBeforeCatalogReadAndLocalImportEnforcesTierBAndTierCFlows()
     {
         var host = new PageHost();
         host.Page.Activate();
         Assert.True(host.Page.ShowCatalogPromptBanner);
 
-        var entry = Entry("ecl.offline-demo", version: "1.0.0", name: "Offline Demo");
-        var prompt = new AdditionConsentPrompt(
+        // B 档（本地 .zip 命中已签名目录 SHA-256，无新增能力）：确认后直接安装。
+        var tierBEntry = Entry("ecl.tier-b-demo", version: "1.0.0", name: "Tier B Demo");
+        var tierBPrompt = new AdditionConsentPrompt(
         [
             new AdditionConsentPromptEntry(
-                entry,
-                "local-import",
-                SignatureVerified: false,
+                tierBEntry,
+                "ecl-additions",
+                SignatureVerified: true,
                 IsUpdate: false,
                 RequiresAuthorization: false,
                 Capabilities: []),
         ]);
-        const string fakeZip = "C:\\fake\\ecl.offline-demo-1.0.0.zip";
-        host.Dialogs.PickedOpenFiles = [fakeZip];
+        const string tierBZip = "C:\\fake\\ecl.tier-b-demo-1.0.0.zip";
+        host.Dialogs.PickedOpenFiles = [tierBZip];
         host.Dialogs.ConfirmResult = true;
-        host.Service.LocalInspections[fakeZip] = Result<LocalAdditionPackageInspection>.Ok(
-            new LocalAdditionPackageInspection(fakeZip, entry, "local-import", SignatureVerified: false, IsUpdate: false, prompt));
+        host.Service.LocalInspections[tierBZip] = Result<LocalAdditionPackageInspection>.Ok(
+            new LocalAdditionPackageInspection(
+                tierBZip,
+                tierBEntry,
+                "ecl-additions",
+                SignatureVerified: true,
+                IsUpdate: false,
+                tierBPrompt,
+                AdditionInstallVerificationMode.LocalPackageCatalogVerified));
+
+        await host.Page.ImportLocalPackageCommand.ExecuteAsync(null);
+        Assert.Equal(1, host.Service.LocalInstallCalls);
+        Assert.Single(host.Page.Installed, row => row.IdText == "ecl.tier-b-demo");
+
+        // C 档（离线未验签，即使 0 能力）：强制弹出带 5 秒倒计时的风险警示弹窗。
+        var tierCEntry = Entry("ecl.tier-c-demo", version: "1.0.0", name: "Tier C Demo");
+        var tierCPrompt = new AdditionConsentPrompt(
+        [
+            new AdditionConsentPromptEntry(
+                tierCEntry,
+                "local-import",
+                SignatureVerified: false,
+                IsUpdate: false,
+                RequiresAuthorization: true,
+                Capabilities: []),
+        ]);
+        const string tierCZip = "C:\\fake\\ecl.tier-c-demo-1.0.0.zip";
+        host.Dialogs.PickedOpenFiles = [tierCZip];
+        host.Service.LocalInspections[tierCZip] = Result<LocalAdditionPackageInspection>.Ok(
+            new LocalAdditionPackageInspection(
+                tierCZip,
+                tierCEntry,
+                "local-import",
+                SignatureVerified: false,
+                IsUpdate: false,
+                tierCPrompt,
+                AdditionInstallVerificationMode.OfflineUnverified));
+        var tierCDecision = new AdditionConsentDecision([tierCEntry.Id], [], DateTimeOffset.UtcNow);
+        host.DialogEngine.Result = new DialogResult(DialogOutcome.Primary, tierCDecision);
 
         await host.Page.ImportLocalPackageCommand.ExecuteAsync(null);
 
-        Assert.Equal(1, host.Service.LocalInstallCalls);
-        Assert.Contains("已离线安装 1 个", host.Page.StatusMessage);
-        Assert.Single(host.Page.Installed, row => row.IdText == "ecl.offline-demo");
+        var consentVm = Assert.IsType<Ecl.App.Dialogs.ViewModels.AdditionConsentDialogViewModel>(host.DialogEngine.LastRequest!.Content);
+        Assert.True(consentVm.IsOfflineUnverified);
+        Assert.Equal(5, consentVm.SecondsRemaining);
+        Assert.Contains("已知风险，继续安装（5s）", consentVm.ApproveText);
+        Assert.Equal(2, host.Service.LocalInstallCalls);
+        Assert.Single(host.Page.Installed, row => row.IdText == "ecl.tier-c-demo");
     }
 
     [Fact]
@@ -584,6 +625,7 @@ public sealed class AdditionsPageTests
             Assert.True(inspected.IsSuccess, inspected.Error?.Message);
             Assert.Equal("ecl.offline-local", inspected.Value!.Entry.Id.Value);
             Assert.False(inspected.Value.SignatureVerified);
+            Assert.Equal(AdditionInstallVerificationMode.OfflineUnverified, inspected.Value.VerificationMode);
             Assert.True(inspected.Value.ConsentPrompt.RequiresConsent);
 
             var stateChangedFired = false;
@@ -667,6 +709,65 @@ public sealed class AdditionsPageTests
 
             // 写入迁移标记后，第二次启动不再重复迁移。
             Assert.False(InstallDataMigration.MigrateLegacyIfNeeded(installedPaths, legacyRoot));
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
+    [Fact]
+    public async Task InspectLocalPackageRejectsTamperedKnownOfficialVersionInsteadOfDowngradingToTierC()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"ecl-tampered-zip-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var service = new AdditionsService(
+                new AppPaths(tempRoot),
+                new FailingDownloadService(),
+                new FailingHttpClientProvider());
+
+            // 从随程序附带的已签名官方目录中取一条已收录扩展，构造同 ID 同版本但内容被篡改的 .zip。
+            var catalog = await service.GetCatalogAsync(refresh: true);
+            Assert.True(catalog.IsSuccess);
+            var targetEntry = catalog.Value!.Catalog.Additions.First(item => item.Type == AdditionType.Data);
+
+            var tamperedBytes = Encoding.UTF8.GetBytes("tampered-data-payload");
+            var tamperedHash = Convert.ToHexString(SHA256.HashData(tamperedBytes)).ToLowerInvariant();
+            var manifestJson = JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1,
+                id = targetEntry.Id.Value,
+                version = targetEntry.Version.ToString(),
+                dataSchemaVersion = targetEntry.DataSchemaVersion ?? 1,
+                files = new[]
+                {
+                    new { path = "data.json", size = tamperedBytes.Length, sha256 = tamperedHash },
+                },
+            });
+
+            var zipPath = Path.Combine(service.GetImportsDirectory(), $"{targetEntry.Id.Value}-{targetEntry.Version}.zip");
+            using (var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+            {
+                using (var writer = new StreamWriter(archive.CreateEntry("addition.json").Open(), new UTF8Encoding(false)))
+                {
+                    writer.Write(manifestJson);
+                }
+
+                using var payloadStream = archive.CreateEntry("data.json").Open();
+                payloadStream.Write(tamperedBytes, 0, tamperedBytes.Length);
+            }
+
+            var inspected = await service.InspectLocalPackageAsync(zipPath);
+            Assert.False(inspected.IsSuccess);
+            Assert.Equal("additions.local_package_hash_mismatch", inspected.Error?.Code);
         }
         finally
         {

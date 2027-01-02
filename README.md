@@ -36,19 +36,11 @@ ECL 以 Minecraft 实例工作区为核心，提供游戏与多加载器部署�
 
 ## 扩展（Additions）安装方式与目录结构
 
-ECL 主程序保持精简，不强行预装可选扩展。所有扩展支持**在线安装**与**纯离线导入（无需联网）**两种方式，两者均执行 `addition.json` 清单解析、zip 路径穿越防护、逐文件 SHA-256 完整性校验及安装前知情权限授权弹窗：
+ECL 主程序保持精简，不强行预装可选扩展。所有扩展支持**在线安装**与**本地 `.zip` 导入（含纯离线安装）**，并按三段安全校验机制执行防护：
 
-### 方式一：应用内在线安装（推荐）
-1. 打开 **设置 → 扩展管理**，点击 **「检查目录更新」**。
-2. ECL 从独立仓库 `hellokug2699/Ender-Craft-Launcher-Additions` 获取最新已签名 `catalog.json` + `catalog.json.sig` 并使用随包公钥 `additions-trust.json` 验证签名（远程暂不可达时，会自动回退到随程序附带的 `additions-catalog/catalog.json` 已签名目录）。
-3. 在「官方目录」列表中选择需要安装的扩展，点击 **「查看安装计划」 → 「开始安装」** 并完成权限授权确认即可。
-
-### 方式二：从 GitHub 手动下载 `.zip` 离线安装（无需联网）
-1. 在 [Ender-Craft-Launcher-Additions Releases](https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases) 下载对应扩展包（例如 `ecl.music-player-1.0.0.zip`；可同时下载多个 `.zip`）。
-2. （可选）将下载的 `.zip` 放入本地导入目录 `<ECL安装目录>\additions\imports\`（也可直接保留在任意目录，如浏览器下载文件夹）。
-3. 打开 **设置 → 扩展管理**，点击 **「导入本地扩展 (.zip)」**（支持多选）：
-   - **全程不访问网络**：自动读取包内 `addition.json` 并与本地已签名目录核对包体积与 SHA-256；若属于本地目录尚未收录的新版本手动包，也会如实标注并继续校验包内每个文件的 SHA-256。
-   - 确认权限授权弹窗后自动解压到 `additions\packages\<id>\<version>\` 并写入 `installed.json` 与 `grants.json`，无需重启 ECL 即可生效。
+- **A 档 · 在线下载安装**：在 **设置 → 扩展管理** 点击 **「检查目录更新」** 获取独立仓库 `hellokug2699/Ender-Craft-Launcher-Additions` 的已签名 `catalog.json` + `catalog.json.sig`，自动验证 RSA-PSS 签名、包体积与 SHA-256、Zip-Slip 路径安全与逐文件清单哈希，并在授权弹窗确认后安装。
+- **B 档 · 本地 `.zip` 命中签名目录校验**：从 [Ender-Craft-Launcher-Additions Releases](https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases) 手动下载 `.zip`（可选归档到 `<ECL安装目录>\additions\imports\`）并点击 **「导入本地扩展 (.zip)」** 时，优先尝试在线获取最新签名目录（断网时自动使用本地缓存 / 随包签名目录）核对包体积与 SHA-256。若命中同一版本的官方记录且哈希**完全一致**，显示 B 档已核验状态并安装；若同一版本哈希**冲突**（文件损坏或被篡改），**直接拒绝安装**。
+- **C 档 · 纯离线未验签安装**：若处于离线状态且本地签名目录未收录该版本（如刚发布的手动包或自构建包），弹出高显著性风险警告，明确提示**无法检验扩展完整性和安全性**，跳过官方签名与目录包哈希校验（仍保留 Zip-Slip 路径穿越防护与包内 `addition.json` 完整性检查），并在安装按钮完成 **5 秒倒计时** 后由用户手动确认继续。
 
 ### 安装目录与扩展数据布局
 

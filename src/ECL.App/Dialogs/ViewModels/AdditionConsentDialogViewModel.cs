@@ -3,6 +3,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ecl.Additions;
+using Ecl.App.Services;
 using Ecl.Core.Localization;
 using Ecl.Minecraft.Instances;
 
@@ -30,7 +31,8 @@ public sealed partial class AdditionConsentDialogViewModel : ObservableObject, I
         ILocalizer localizer,
         TimeProvider? timeProvider = null,
         int bufferSeconds = DefaultBufferSeconds,
-        IReadOnlyList<GameInstance>? managedInstances = null)
+        IReadOnlyList<GameInstance>? managedInstances = null,
+        AdditionInstallVerificationMode verificationMode = AdditionInstallVerificationMode.OnlineCatalogVerified)
     {
         ArgumentNullException.ThrowIfNull(prompt);
         ArgumentNullException.ThrowIfNull(localizer);
@@ -38,6 +40,7 @@ public sealed partial class AdditionConsentDialogViewModel : ObservableObject, I
         _timeProvider = timeProvider ?? TimeProvider.System;
         _bufferSeconds = Math.Max(0, bufferSeconds);
         _syncContext = SynchronizationContext.Current;
+        VerificationMode = verificationMode;
 
         Entries = prompt.Entries.Select(entry => new AdditionConsentEntryViewModel(
             entry,
@@ -48,8 +51,32 @@ public sealed partial class AdditionConsentDialogViewModel : ObservableObject, I
         DeclineText = localizer.Get("settings.page.additions.consent.decline");
         SecondsRemaining = _bufferSeconds;
         ApproveText = BuildApproveText();
-        BufferNotice = localizer.Get("settings.page.additions.consent.bufferNotice", _bufferSeconds);
+        BufferNotice = IsOfflineUnverified
+            ? localizer.Get("settings.page.additions.consent.unverifiedBufferNotice", _bufferSeconds)
+            : localizer.Get("settings.page.additions.consent.bufferNotice", _bufferSeconds);
     }
+
+    public AdditionInstallVerificationMode VerificationMode { get; }
+
+    public bool IsOfflineUnverified => VerificationMode == AdditionInstallVerificationMode.OfflineUnverified;
+
+    public bool IsLocalCatalogVerified => VerificationMode == AdditionInstallVerificationMode.LocalPackageCatalogVerified;
+
+    public bool IsOnlineCatalogVerified => VerificationMode == AdditionInstallVerificationMode.OnlineCatalogVerified;
+
+    public string VerificationBannerTitle => VerificationMode switch
+    {
+        AdditionInstallVerificationMode.OfflineUnverified => _localizer.Get("settings.page.additions.consent.tierC.title"),
+        AdditionInstallVerificationMode.LocalPackageCatalogVerified => _localizer.Get("settings.page.additions.consent.tierB.title"),
+        _ => _localizer.Get("settings.page.additions.consent.tierA.title"),
+    };
+
+    public string VerificationBannerDetail => VerificationMode switch
+    {
+        AdditionInstallVerificationMode.OfflineUnverified => _localizer.Get("settings.page.additions.consent.tierC.detail"),
+        AdditionInstallVerificationMode.LocalPackageCatalogVerified => _localizer.Get("settings.page.additions.consent.tierB.detail"),
+        _ => _localizer.Get("settings.page.additions.consent.tierA.detail"),
+    };
 
     public IReadOnlyList<AdditionConsentEntryViewModel> Entries { get; }
 
@@ -192,9 +219,19 @@ public sealed partial class AdditionConsentDialogViewModel : ObservableObject, I
         _session?.TryClose(DialogOutcome.Cancel);
     }
 
-    private string BuildApproveText() => SecondsRemaining > 0
-        ? _localizer.Get("settings.page.additions.consent.approveCountdown", SecondsRemaining)
-        : _localizer.Get("settings.page.additions.consent.approve");
+    private string BuildApproveText()
+    {
+        if (IsOfflineUnverified)
+        {
+            return SecondsRemaining > 0
+                ? _localizer.Get("settings.page.additions.consent.approveUnverifiedCountdown", SecondsRemaining)
+                : _localizer.Get("settings.page.additions.consent.approveUnverified");
+        }
+
+        return SecondsRemaining > 0
+            ? _localizer.Get("settings.page.additions.consent.approveCountdown", SecondsRemaining)
+            : _localizer.Get("settings.page.additions.consent.approve");
+    }
 
     private void NotifyApproveState()
     {

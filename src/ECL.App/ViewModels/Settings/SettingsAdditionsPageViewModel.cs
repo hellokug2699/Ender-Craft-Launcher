@@ -294,8 +294,11 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
                 var inspection = inspected.Value!;
                 var prompt = inspection.ConsentPrompt;
                 AdditionConsentDecision? decision = null;
+                var requiresConsentDialog =
+                    prompt.RequiresConsent ||
+                    inspection.VerificationMode == AdditionInstallVerificationMode.OfflineUnverified;
 
-                if (prompt.RequiresConsent)
+                if (requiresConsentDialog)
                 {
                     if (_dialogEngine is not { IsAvailable: true })
                     {
@@ -316,7 +319,11 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
                         }
                     }
 
-                    var consentView = new AdditionConsentDialogViewModel(prompt, _localizer, managedInstances: managedInstances);
+                    var consentView = new AdditionConsentDialogViewModel(
+                        prompt,
+                        _localizer,
+                        managedInstances: managedInstances,
+                        verificationMode: inspection.VerificationMode);
                     var dialogResult = await _dialogEngine.ShowAsync(new DialogRequest
                     {
                         Title = consentView.Title,
@@ -327,7 +334,7 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
                         InitialFocus = DialogInitialFocus.Cancel,
                         MinWidth = 460,
                         MaxWidth = 560,
-                        MaxHeight = 620,
+                        MaxHeight = 640,
                     }).ConfigureAwait(true);
                     if (!dialogResult.IsPrimary || dialogResult.Value is not AdditionConsentDecision acceptedDecision)
                     {
@@ -339,9 +346,7 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
                 }
                 else
                 {
-                    var verifyNote = inspection.SignatureVerified
-                        ? _text.Get("localImport.verify.matched")
-                        : _text.Get("localImport.verify.localOnly");
+                    var verifyNote = _text.Get("localImport.verify.matched");
                     var accepted = _dialogs.Confirm(
                         _text.Get("localImport.confirmTitle"),
                         _text.Get(
@@ -568,7 +573,11 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
                 }
             }
 
-            var consentView = new AdditionConsentDialogViewModel(prompt, _localizer, managedInstances: managedInstances);
+            var consentView = new AdditionConsentDialogViewModel(
+                prompt,
+                _localizer,
+                managedInstances: managedInstances,
+                verificationMode: AdditionInstallVerificationMode.OnlineCatalogVerified);
             var result = await _dialogEngine.ShowAsync(new DialogRequest
             {
                 Title = consentView.Title,
