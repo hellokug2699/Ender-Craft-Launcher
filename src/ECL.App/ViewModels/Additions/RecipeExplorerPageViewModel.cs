@@ -158,8 +158,10 @@ public sealed record OreGuideItem(
 public sealed partial class RecipeExplorerPageViewModel : Stage2AdditionPageViewModel
 {
     public static readonly AdditionId Id = AdditionId.Parse("ecl.recipe-explorer");
+    private static readonly TimeSpan LargePackBatchTimeout = TimeSpan.FromSeconds(AdditionRuntimeProtocol.LongCommandTimeoutSeconds);
     private readonly IAdditionFeatureService _featureService;
     private readonly IInstanceService _instanceService;
+    private CancellationTokenSource? _indexCts;
 
     public RecipeExplorerPageViewModel(
         IInstanceService instances,
@@ -268,6 +270,12 @@ public sealed partial class RecipeExplorerPageViewModel : Stage2AdditionPageView
     }
 
     [RelayCommand]
+    private void CancelIndex()
+    {
+        _indexCts?.Cancel();
+    }
+
+    [RelayCommand]
     private async Task BuildIndexAsync()
     {
         if (!IsReady)
@@ -282,22 +290,35 @@ public sealed partial class RecipeExplorerPageViewModel : Stage2AdditionPageView
             return;
         }
 
+        if (IsIndexing)
+        {
+            return;
+        }
+
         var (mcVer, loader) = await ResolveSelectedInstanceMetadataAsync(SelectedInstance.Id).ConfigureAwait(true);
+
+        _indexCts?.Dispose();
+        _indexCts = new CancellationTokenSource();
+        var ct = _indexCts.Token;
+        var stopwatch = System.Diagnostics.Stopwatch.StartNew();
 
         IsBusy = true;
         IsIndexing = true;
         IndexProgressPercent = 0;
+        IndexProgressText = "正在扫描实例模组列表与整合包配置…";
         TweakerAdvisory = string.Empty;
 
         try
         {
             var offset = 0;
-            const int batchSize = 48;
+            // 大型整合包（500+ 模组如 GreedyCraft 2）拆成更细的 12 模组批次，进度更平滑，且每批享受 5 分钟长任务上限。
+            const int batchSize = 12;
             var hasMore = true;
             string? lastJson = null;
 
             while (hasMore)
             {
+                ct.ThrowIfCancellationRequested();
                 var payload = JsonSerializer.Serialize(new
                 {
                     instanceId = SelectedInstance.Id,
@@ -307,7 +328,9 @@ public sealed partial class RecipeExplorerPageViewModel : Stage2AdditionPageView
                     archiveBatchSize = batchSize,
                 });
 
-                var res = await _featureService.ExecuteCommandAsync(Id, "index.build", payload).ConfigureAwait(true);
+                var res = await _featureService
+                    .ExecuteCommandAsync(Id, "index.build", payload, LargePackBatchTimeout, ct)
+                    .ConfigureAwait(true);
                 if (!res.IsSuccess || string.IsNullOrWhiteSpace(res.Value))
                 {
                     Status = $"{res.Error?.Code ?? "recipe_explorer.error"}: {res.Error?.Message ?? "索引失败"}";
@@ -326,13 +349,14 @@ public sealed partial class RecipeExplorerPageViewModel : Stage2AdditionPageView
                 var era = root.TryGetProperty("versionEra", out var ve) ? ve.GetString() ?? string.Empty : string.Empty;
                 var ver = root.TryGetProperty("minecraftVersion", out var mv) ? mv.GetString() ?? mcVer : mcVer;
                 var mode = root.TryGetProperty("indexMode", out var im) ? im.GetString() ?? string.Empty : string.Empty;
+                var elapsedSec = Math.Max(1, (int)stopwatch.Elapsed.TotalSeconds);
 
                 VersionEraBadge = $"{ver} · {era}";
                 IndexModeBadge = mode;
                 IndexProgressPercent = Math.Clamp(offset * 100.0 / total, 5, 100);
                 IndexProgressText = hasMore
-                    ? $"正在分批扫描模组 {Math.Min(offset, total)} / {total} · 已收录 {recipes} 条配方、{ores} 条矿物分布…"
-                    : $"索引完成：已扫描 {scanned}/{total} 个归档 · {recipes} 条配方 · {ores} 条矿物分布";
+                    ? $"正在分批扫描模组 {Math.Min(offset, total)} / {total} · 已收录 {recipes} 条配方、{ores} 条矿物分布（已用时 {elapsedSec}s）…"
+                    : $"索引完成：已扫描 {scanned}/{total} 个归档 · {recipes} 条配方 · {ores} 条矿物分布（共耗时 {elapsedSec}s）";
 
                 if (root.TryGetProperty("tweakerAdvisory", out var adv) && adv.ValueKind == JsonValueKind.String)
                 {
@@ -352,10 +376,17 @@ public sealed partial class RecipeExplorerPageViewModel : Stage2AdditionPageView
             await LoadVillagerTradesCoreAsync().ConfigureAwait(true);
             await LoadMachineBlueprintsCoreAsync().ConfigureAwait(true);
         }
+        catch (OperationCanceledException)
+        {
+            IndexProgressText = "已取消配方索引扫描。";
+            Status = IndexProgressText;
+        }
         finally
         {
             IsIndexing = false;
             IsBusy = false;
+            _indexCts?.Dispose();
+            _indexCts = null;
         }
     }
 

@@ -187,46 +187,54 @@
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <!-- Core 已读取到当前皮肤时显示真实 2D 面部；读取中、不可用或失败时显示回退标记与明确原因。 -->
-                        <Border Width="64"
-                                Height="64"
+                        <!-- Core 已读取到当前完整皮肤时展示可交互 3D 全身皮肤；无完整皮肤时回退至 2D 头像或占位标记。 -->
+                        <Border Width="92"
+                                Height="118"
                                 CornerRadius="{StaticResource MdShapeMedium}"
                                 Background="{DynamicResource MdSurfaceContainerLowBrush}"
                                 BorderBrush="{DynamicResource MdOutlineVariantBrush}"
                                 BorderThickness="1"
                                 ToolTip="{Binding CurrentAvatarHint}">
                             <Grid>
-                                <TextBlock Text="{Binding AvatarPlaceholder}"
-                                           FontSize="26"
-                                           FontWeight="Bold"
-                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
-                                           HorizontalAlignment="Center"
-                                           VerticalAlignment="Center">
-                                    <TextBlock.Style>
-                                        <Style TargetType="TextBlock">
-                                            <Setter Property="Visibility" Value="Collapsed" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding CurrentSkinImage}" Value="{x:Null}">
-                                                    <Setter Property="Visibility" Value="Visible" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </TextBlock.Style>
-                                </TextBlock>
-                                <Image Source="{Binding CurrentSkinImage}"
-                                       Stretch="Uniform"
-                                       RenderOptions.BitmapScalingMode="NearestNeighbor">
-                                    <Image.Style>
-                                        <Style TargetType="Image">
-                                            <Setter Property="Visibility" Value="Visible" />
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding CurrentSkinImage}" Value="{x:Null}">
-                                                    <Setter Property="Visibility" Value="Collapsed" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </Image.Style>
-                                </Image>
+                                <controls:SkinPreview3DControl SkinSource="{Binding CurrentFullSkinImage}"
+                                                               IsSlimModel="{Binding IsCurrentSkinSlim}"
+                                                               ToolTip="拖拽可 360° 预览当前账号皮肤"
+                                                               Visibility="{Binding HasCurrentFullSkin, Converter={StaticResource BoolToVisibility}}" />
+                                <Grid Visibility="{Binding HasCurrentFullSkin, Converter={StaticResource InverseBoolToVisibility}}">
+                                    <TextBlock Text="{Binding AvatarPlaceholder}"
+                                               FontSize="26"
+                                               FontWeight="Bold"
+                                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding CurrentSkinImage}" Value="{x:Null}">
+                                                        <Setter Property="Visibility" Value="Visible" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <Image Source="{Binding CurrentSkinImage}"
+                                           Width="64"
+                                           Height="64"
+                                           Stretch="Uniform"
+                                           RenderOptions.BitmapScalingMode="NearestNeighbor">
+                                        <Image.Style>
+                                            <Style TargetType="Image">
+                                                <Setter Property="Visibility" Value="Visible" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding CurrentSkinImage}" Value="{x:Null}">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Image.Style>
+                                    </Image>
+                                </Grid>
                             </Grid>
                         </Border>
                         <StackPanel Grid.Column="1" Margin="14,0,8,0" VerticalAlignment="Center">

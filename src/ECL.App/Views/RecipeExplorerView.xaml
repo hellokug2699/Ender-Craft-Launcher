@@ -103,10 +103,22 @@
 
                 <StackPanel Margin="0,8,0,0" Visibility="{Binding IsIndexing, Converter={StaticResource BoolToVisibility}}">
                     <ProgressBar Minimum="0" Maximum="100" Value="{Binding IndexProgressPercent}" Height="5" />
-                    <TextBlock Text="{Binding IndexProgressText}"
-                               FontSize="11"
-                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
-                               Margin="0,4,0,0" />
+                    <Grid Margin="0,4,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding IndexProgressText}"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                   VerticalAlignment="Center"
+                                   TextWrapping="Wrap" />
+                        <Button Grid.Column="1"
+                                Content="取消扫描"
+                                Command="{Binding CancelIndexCommand}"
+                                Style="{StaticResource GhostButton}"
+                                Margin="8,0,0,0" />
+                    </Grid>
                 </StackPanel>
 
                 <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"

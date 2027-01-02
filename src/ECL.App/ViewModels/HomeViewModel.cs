@@ -159,6 +159,12 @@ public sealed partial class HomeViewModel : ObservableObject
 
     public ImageSource? CurrentSkinImage => Launcher.SelectedAccount?.SkinImage;
 
+    public ImageSource? CurrentFullSkinImage => Launcher.SelectedAccount?.FullSkinImage;
+
+    public bool HasCurrentFullSkin => CurrentFullSkinImage is not null;
+
+    public bool IsCurrentSkinSlim => Launcher.SelectedAccount?.SkinModel == Ecl.Auth.AccountSkinModel.Slim;
+
     public string CurrentAvatarHint => Launcher.SelectedAccount?.AvatarHint
                                        ?? _localizer.Get("home.account.avatar.noAccount");
 
@@ -456,6 +462,9 @@ public sealed partial class HomeViewModel : ObservableObject
         OnPropertyChanged(nameof(CurrentAccountName));
         OnPropertyChanged(nameof(CurrentAccountTypeText));
         OnPropertyChanged(nameof(CurrentSkinImage));
+        OnPropertyChanged(nameof(CurrentFullSkinImage));
+        OnPropertyChanged(nameof(HasCurrentFullSkin));
+        OnPropertyChanged(nameof(IsCurrentSkinSlim));
         OnPropertyChanged(nameof(CurrentAvatarHint));
         OnPropertyChanged(nameof(HasAccounts));
     }
@@ -482,6 +491,8 @@ public sealed partial class HomeViewModel : ObservableObject
     private void OnSelectedAccountPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (e.PropertyName is nameof(AccountItemViewModel.SkinImage)
+            or nameof(AccountItemViewModel.FullSkinImage)
+            or nameof(AccountItemViewModel.SkinModel)
             or nameof(AccountItemViewModel.AvatarHint)
             or nameof(AccountItemViewModel.IsDefault))
         {

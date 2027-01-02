@@ -10,8 +10,9 @@ using System.Windows.Media.Media3D;
 namespace Ecl.App.Controls;
 
 /// <summary>
-/// 轻量级可交互 3D Minecraft 角色皮肤预览控件（基于原生 WPF <see cref="Viewport3D"/>）：
-/// 支持鼠标左右拖拽旋转视角预览头像与躯干贴图，无需额外原生渲染依赖。
+/// 可交互 3D Minecraft 完整人物皮肤预览控件（基于原生 WPF <see cref="Viewport3D"/>）：
+/// 完整渲染头/躯干/左右臂/左右腿六部件的标准 64×64（含双层头饰/外套/袖子/裤腿）与 64×32 皮肤 UV，
+/// 支持 Classic（4px）与 Slim/Alex（3px）臂宽及鼠标拖拽 360° 旋转预览。
 /// </summary>
 public sealed class SkinPreview3DControl : Border
 {
@@ -19,13 +20,18 @@ public sealed class SkinPreview3DControl : Border
         nameof(SkinSource),
         typeof(ImageSource),
         typeof(SkinPreview3DControl),
-        new PropertyMetadata(null, OnSkinSourceChanged));
+        new PropertyMetadata(null, OnSkinVisualChanged));
+
+    public static readonly DependencyProperty IsSlimModelProperty = DependencyProperty.Register(
+        nameof(IsSlimModel),
+        typeof(bool),
+        typeof(SkinPreview3DControl),
+        new PropertyMetadata(false, OnSkinVisualChanged));
 
     private readonly Viewport3D _viewport = new();
-    private readonly AxisAngleRotation3D _yawRotation = new(new Vector3D(0, 1, 0), 24);
-    private readonly AxisAngleRotation3D _pitchRotation = new(new Vector3D(1, 0, 0), -10);
-    private readonly DiffuseMaterial _headMaterial = new(new SolidColorBrush(Color.FromRgb(0xC6, 0x9B, 0x7B)));
-    private readonly DiffuseMaterial _bodyMaterial = new(new SolidColorBrush(Color.FromRgb(0x3B, 0x7A, 0xA8)));
+    private readonly AxisAngleRotation3D _yawRotation = new(new Vector3D(0, 1, 0), 22);
+    private readonly AxisAngleRotation3D _pitchRotation = new(new Vector3D(1, 0, 0), -8);
+    private readonly Model3DGroup _characterGroup = new();
 
     private Point? _dragStart;
     private double _dragStartYaw;
@@ -37,6 +43,7 @@ public sealed class SkinPreview3DControl : Border
         Cursor = Cursors.SizeAll;
         Background = Brushes.Transparent;
         BuildScene();
+        RebuildCharacter();
         Child = _viewport;
 
         MouseLeftButtonDown += OnMouseDown;
@@ -50,96 +57,142 @@ public sealed class SkinPreview3DControl : Border
         set => SetValue(SkinSourceProperty, value);
     }
 
-    private static void OnSkinSourceChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    public bool IsSlimModel
+    {
+        get => (bool)GetValue(IsSlimModelProperty);
+        set => SetValue(IsSlimModelProperty, value);
+    }
+
+    private static void OnSkinVisualChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is SkinPreview3DControl control)
         {
-            control.ApplySkinTexture(e.NewValue as ImageSource);
-        }
-    }
-
-    private void ApplySkinTexture(ImageSource? source)
-    {
-        if (source is null)
-        {
-            _headMaterial.Brush = new SolidColorBrush(Color.FromRgb(0xC6, 0x9B, 0x7B));
-            _bodyMaterial.Brush = new SolidColorBrush(Color.FromRgb(0x3B, 0x7A, 0xA8));
-            return;
-        }
-
-        // 标准 64x64 / 64x32 Minecraft 皮肤头像面（UV: x=8..16, y=8..16）与躯干正面（x=20..28, y=20..32）。
-        if (source is BitmapSource bitmap && bitmap.PixelWidth >= 64 && bitmap.PixelHeight >= 32)
-        {
-            var scale = bitmap.PixelWidth / 64;
-            var faceCrop = new CroppedBitmap(bitmap, new Int32Rect(8 * scale, 8 * scale, 8 * scale, 8 * scale));
-            var torsoCrop = new CroppedBitmap(bitmap, new Int32Rect(20 * scale, 20 * scale, 8 * scale, 12 * scale));
-            var faceBrush = new ImageBrush(faceCrop) { Stretch = Stretch.Fill };
-            var torsoBrush = new ImageBrush(torsoCrop) { Stretch = Stretch.Fill };
-            RenderOptions.SetBitmapScalingMode(faceBrush, BitmapScalingMode.NearestNeighbor);
-            RenderOptions.SetBitmapScalingMode(torsoBrush, BitmapScalingMode.NearestNeighbor);
-            _headMaterial.Brush = faceBrush;
-            _bodyMaterial.Brush = torsoBrush;
-        }
-        else
-        {
-            var brush = new ImageBrush(source) { Stretch = Stretch.UniformToFill };
-            RenderOptions.SetBitmapScalingMode(brush, BitmapScalingMode.NearestNeighbor);
-            _headMaterial.Brush = brush;
+            control.RebuildCharacter();
         }
     }
 
     private void BuildScene()
     {
+        // 角色总高 32 像素（以 1px = 0.1 场景单位，总高 3.2，中心在 Y=0）。
         _viewport.Camera = new PerspectiveCamera(
-            new Point3D(0, 0.35, 4.2),
-            new Vector3D(0, -0.05, -1),
+            new Point3D(0, 0.12, 6.2),
+            new Vector3D(0, -0.02, -1),
             new Vector3D(0, 1, 0),
-            36);
+            34);
 
-        var group = new Model3DGroup();
-        group.Children.Add(new AmbientLight(Color.FromRgb(0xC8, 0xC8, 0xC8)));
-        group.Children.Add(new DirectionalLight(Color.FromRgb(0xFF, 0xFF, 0xFF), new Vector3D(-0.6, -0.8, -1)));
-
-        var characterGroup = new Model3DGroup();
-        characterGroup.Children.Add(CreateBox(center: new Point3D(0, 0.85, 0), width: 0.9, height: 0.9, depth: 0.9, _headMaterial));
-        characterGroup.Children.Add(CreateBox(center: new Point3D(0, -0.15, 0), width: 0.9, height: 1.1, depth: 0.45, _bodyMaterial));
-        characterGroup.Children.Add(CreateBox(center: new Point3D(-0.65, -0.15, 0), width: 0.36, height: 1.05, depth: 0.42, _bodyMaterial));
-        characterGroup.Children.Add(CreateBox(center: new Point3D(0.65, -0.15, 0), width: 0.36, height: 1.05, depth: 0.42, _bodyMaterial));
+        var rootGroup = new Model3DGroup();
+        rootGroup.Children.Add(new AmbientLight(Color.FromRgb(0xD2, 0xD2, 0xD2)));
+        rootGroup.Children.Add(new DirectionalLight(Color.FromRgb(0xFF, 0xFF, 0xFF), new Vector3D(-0.45, -0.65, -1.0)));
+        rootGroup.Children.Add(new DirectionalLight(Color.FromRgb(0x88, 0x88, 0x88), new Vector3D(0.55, 0.25, 0.9)));
 
         var transform = new Transform3DGroup();
         transform.Children.Add(new RotateTransform3D(_yawRotation));
         transform.Children.Add(new RotateTransform3D(_pitchRotation));
-        characterGroup.Transform = transform;
+        _characterGroup.Transform = transform;
 
-        group.Children.Add(characterGroup);
-        _viewport.Children.Add(new ModelVisual3D { Content = group });
+        rootGroup.Children.Add(_characterGroup);
+        _viewport.Children.Add(new ModelVisual3D { Content = rootGroup });
     }
 
-    private static GeometryModel3D CreateBox(Point3D center, double width, double height, double depth, Material material)
+    private void RebuildCharacter()
     {
-        var hx = width / 2;
-        var hy = height / 2;
-        var hz = depth / 2;
-        var mesh = new MeshGeometry3D();
+        _characterGroup.Children.Clear();
 
-        void AddFace(Point3D p0, Point3D p1, Point3D p2, Point3D p3)
-        {
-            var start = mesh.Positions.Count;
-            mesh.Positions.Add(p0);
-            mesh.Positions.Add(p1);
-            mesh.Positions.Add(p2);
-            mesh.Positions.Add(p3);
-            mesh.TextureCoordinates.Add(new Point(0, 1));
-            mesh.TextureCoordinates.Add(new Point(1, 1));
-            mesh.TextureCoordinates.Add(new Point(1, 0));
-            mesh.TextureCoordinates.Add(new Point(0, 0));
-            mesh.TriangleIndices.Add(start);
-            mesh.TriangleIndices.Add(start + 1);
-            mesh.TriangleIndices.Add(start + 2);
-            mesh.TriangleIndices.Add(start);
-            mesh.TriangleIndices.Add(start + 2);
-            mesh.TriangleIndices.Add(start + 3);
-        }
+        var skin = ExtractBgraPixels(SkinSource);
+        var isModern = skin is not null && skin.Height >= skin.Width;
+        var armPixels = IsSlimModel ? 3 : 4;
+        const double u = 0.1; // 1 Minecraft pixel = 0.1 3D unit
+
+        // 坐标：脚底 y=-1.6，腰 y=-0.4，肩 y=+0.8，头顶 y=+1.6
+        // 头 (8x8x8)，中心 y=+1.2
+        AddTexturedBox(
+            center: new Point3D(0, 12 * u, 0),
+            wPx: 8,
+            hPx: 8,
+            dPx: 8,
+            skin: skin,
+            baseBox: new BoxUv(0, 0, 8, 8, 8),
+            overlayBox: new BoxUv(32, 0, 8, 8, 8),
+            flipHorizontal: false,
+            fallbackColor: Color.FromRgb(0xC6, 0x9B, 0x7B));
+
+        // 躯干 (8x12x4)，中心 y=+0.2
+        AddTexturedBox(
+            center: new Point3D(0, 2 * u, 0),
+            wPx: 8,
+            hPx: 12,
+            dPx: 4,
+            skin: skin,
+            baseBox: new BoxUv(16, 16, 8, 12, 4),
+            overlayBox: isModern ? new BoxUv(16, 32, 8, 12, 4) : null,
+            flipHorizontal: false,
+            fallbackColor: Color.FromRgb(0x3B, 0x7A, 0xA8));
+
+        var armCenterX = (4.0 + armPixels / 2.0) * u;
+        // 右臂（视角左侧 x=-armCenterX）
+        AddTexturedBox(
+            center: new Point3D(-armCenterX, 2 * u, 0),
+            wPx: armPixels,
+            hPx: 12,
+            dPx: 4,
+            skin: skin,
+            baseBox: new BoxUv(40, 16, armPixels, 12, 4),
+            overlayBox: isModern ? new BoxUv(40, 32, armPixels, 12, 4) : null,
+            flipHorizontal: false,
+            fallbackColor: Color.FromRgb(0xC6, 0x9B, 0x7B));
+
+        // 左臂（视角右侧 x=+armCenterX；64×32 旧版镜像复用右臂贴图）
+        AddTexturedBox(
+            center: new Point3D(armCenterX, 2 * u, 0),
+            wPx: armPixels,
+            hPx: 12,
+            dPx: 4,
+            skin: skin,
+            baseBox: isModern ? new BoxUv(32, 48, armPixels, 12, 4) : new BoxUv(40, 16, armPixels, 12, 4),
+            overlayBox: isModern ? new BoxUv(48, 48, armPixels, 12, 4) : null,
+            flipHorizontal: !isModern,
+            fallbackColor: Color.FromRgb(0xC6, 0x9B, 0x7B));
+
+        // 右腿（视角左侧 x=-2u），中心 y=-1.0
+        AddTexturedBox(
+            center: new Point3D(-2 * u, -10 * u, 0),
+            wPx: 4,
+            hPx: 12,
+            dPx: 4,
+            skin: skin,
+            baseBox: new BoxUv(0, 16, 4, 12, 4),
+            overlayBox: isModern ? new BoxUv(0, 32, 4, 12, 4) : null,
+            flipHorizontal: false,
+            fallbackColor: Color.FromRgb(0x34, 0x4E, 0x73));
+
+        // 左腿（视角右侧 x=+2u；64×32 旧版镜像复用右腿贴图）
+        AddTexturedBox(
+            center: new Point3D(2 * u, -10 * u, 0),
+            wPx: 4,
+            hPx: 12,
+            dPx: 4,
+            skin: skin,
+            baseBox: isModern ? new BoxUv(16, 48, 4, 12, 4) : new BoxUv(0, 16, 4, 12, 4),
+            overlayBox: isModern ? new BoxUv(0, 48, 4, 12, 4) : null,
+            flipHorizontal: !isModern,
+            fallbackColor: Color.FromRgb(0x34, 0x4E, 0x73));
+    }
+
+    private void AddTexturedBox(
+        Point3D center,
+        int wPx,
+        int hPx,
+        int dPx,
+        SkinPixelBuffer? skin,
+        BoxUv baseBox,
+        BoxUv? overlayBox,
+        bool flipHorizontal,
+        Color fallbackColor)
+    {
+        const double u = 0.1;
+        var hx = wPx * u / 2.0;
+        var hy = hPx * u / 2.0;
+        var hz = dPx * u / 2.0;
 
         var x0 = center.X - hx;
         var x1 = center.X + hx;
@@ -148,15 +201,184 @@ public sealed class SkinPreview3DControl : Border
         var z0 = center.Z - hz;
         var z1 = center.Z + hz;
 
-        // Front, Back, Left, Right, Top, Bottom
-        AddFace(new Point3D(x0, y0, z1), new Point3D(x1, y0, z1), new Point3D(x1, y1, z1), new Point3D(x0, y1, z1));
-        AddFace(new Point3D(x1, y0, z0), new Point3D(x0, y0, z0), new Point3D(x0, y1, z0), new Point3D(x1, y1, z0));
-        AddFace(new Point3D(x0, y0, z0), new Point3D(x0, y0, z1), new Point3D(x0, y1, z1), new Point3D(x0, y1, z0));
-        AddFace(new Point3D(x1, y0, z1), new Point3D(x1, y0, z0), new Point3D(x1, y1, z0), new Point3D(x1, y1, z1));
-        AddFace(new Point3D(x0, y1, z1), new Point3D(x1, y1, z1), new Point3D(x1, y1, z0), new Point3D(x0, y1, z0));
-        AddFace(new Point3D(x0, y0, z0), new Point3D(x1, y0, z0), new Point3D(x1, y0, z1), new Point3D(x0, y0, z1));
+        // Mojang 展开图六面 UV（相对于 box 左上角 (u0, v0)）：
+        // Top:    (u0 + d,           v0,     w, d)
+        // Bottom: (u0 + d + w,       v0,     w, d)
+        // Right:  (u0,               v0 + d, d, h)  -> 角色右侧（场景 -X 面）
+        // Front:  (u0 + d,           v0 + d, w, h)  -> 角色正面（场景 +Z 面）
+        // Left:   (u0 + d + w,       v0 + d, d, h)  -> 角色左侧（场景 +X 面）
+        // Back:   (u0 + d + w + d,   v0 + d, w, h)  -> 角色背面（场景 -Z 面）
+        Material FaceMat(Int32Rect baseRect, Int32Rect? overlayRect)
+        {
+            if (skin is null)
+            {
+                return new DiffuseMaterial(new SolidColorBrush(fallbackColor));
+            }
 
-        return new GeometryModel3D(mesh, material);
+            var bmp = CropAndCompositeFace(skin, baseRect, overlayRect, flipHorizontal);
+            var brush = new ImageBrush(bmp) { Stretch = Stretch.Fill };
+            RenderOptions.SetBitmapScalingMode(brush, BitmapScalingMode.NearestNeighbor);
+            return new DiffuseMaterial(brush);
+        }
+
+        // Front (+Z)
+        AddQuad(
+            new Point3D(x0, y0, z1),
+            new Point3D(x1, y0, z1),
+            new Point3D(x1, y1, z1),
+            new Point3D(x0, y1, z1),
+            FaceMat(baseBox.Front, overlayBox?.Front));
+
+        // Back (-Z)
+        AddQuad(
+            new Point3D(x1, y0, z0),
+            new Point3D(x0, y0, z0),
+            new Point3D(x0, y1, z0),
+            new Point3D(x1, y1, z0),
+            FaceMat(baseBox.Back, overlayBox?.Back));
+
+        // Right (-X)
+        AddQuad(
+            new Point3D(x0, y0, z0),
+            new Point3D(x0, y0, z1),
+            new Point3D(x0, y1, z1),
+            new Point3D(x0, y1, z0),
+            FaceMat(flipHorizontal ? baseBox.Left : baseBox.Right, flipHorizontal ? overlayBox?.Left : overlayBox?.Right));
+
+        // Left (+X)
+        AddQuad(
+            new Point3D(x1, y0, z1),
+            new Point3D(x1, y0, z0),
+            new Point3D(x1, y1, z0),
+            new Point3D(x1, y1, z1),
+            FaceMat(flipHorizontal ? baseBox.Right : baseBox.Left, flipHorizontal ? overlayBox?.Right : overlayBox?.Left));
+
+        // Top (+Y)
+        AddQuad(
+            new Point3D(x0, y1, z1),
+            new Point3D(x1, y1, z1),
+            new Point3D(x1, y1, z0),
+            new Point3D(x0, y1, z0),
+            FaceMat(baseBox.Top, overlayBox?.Top));
+
+        // Bottom (-Y)
+        AddQuad(
+            new Point3D(x0, y0, z0),
+            new Point3D(x1, y0, z0),
+            new Point3D(x1, y0, z1),
+            new Point3D(x0, y0, z1),
+            FaceMat(baseBox.Bottom, overlayBox?.Bottom));
+    }
+
+    private void AddQuad(Point3D p0, Point3D p1, Point3D p2, Point3D p3, Material material)
+    {
+        var mesh = new MeshGeometry3D();
+        mesh.Positions.Add(p0);
+        mesh.Positions.Add(p1);
+        mesh.Positions.Add(p2);
+        mesh.Positions.Add(p3);
+        mesh.TextureCoordinates.Add(new Point(0, 1));
+        mesh.TextureCoordinates.Add(new Point(1, 1));
+        mesh.TextureCoordinates.Add(new Point(1, 0));
+        mesh.TextureCoordinates.Add(new Point(0, 0));
+        mesh.TriangleIndices.Add(0);
+        mesh.TriangleIndices.Add(1);
+        mesh.TriangleIndices.Add(2);
+        mesh.TriangleIndices.Add(0);
+        mesh.TriangleIndices.Add(2);
+        mesh.TriangleIndices.Add(3);
+        _characterGroup.Children.Add(new GeometryModel3D(mesh, material));
+    }
+
+    private static SkinPixelBuffer? ExtractBgraPixels(ImageSource? source)
+    {
+        if (source is not BitmapSource bitmap || bitmap.PixelWidth < 64 || bitmap.PixelHeight < 32)
+        {
+            return null;
+        }
+
+        BitmapSource formatted = bitmap.Format == PixelFormats.Bgra32
+            ? bitmap
+            : new FormatConvertedBitmap(bitmap, PixelFormats.Bgra32, null, 0);
+
+        var stride = formatted.PixelWidth * 4;
+        var pixels = new byte[stride * formatted.PixelHeight];
+        formatted.CopyPixels(pixels, stride, 0);
+        return new SkinPixelBuffer(formatted.PixelWidth, formatted.PixelHeight, pixels);
+    }
+
+    private static BitmapSource CropAndCompositeFace(
+        SkinPixelBuffer skin,
+        Int32Rect baseRect,
+        Int32Rect? overlayRect,
+        bool flipHorizontal)
+    {
+        var scale = Math.Max(1, skin.Width / 64);
+        var w = Math.Max(1, baseRect.Width * scale);
+        var h = Math.Max(1, baseRect.Height * scale);
+        var output = new byte[w * h * 4];
+
+        for (var y = 0; y < h; y++)
+        {
+            for (var x = 0; x < w; x++)
+            {
+                var srcX = flipHorizontal ? (w - 1 - x) : x;
+                var bx = baseRect.X * scale + srcX;
+                var by = baseRect.Y * scale + y;
+                var (b, g, r, a) = skin.GetPixel(bx, by);
+
+                if (overlayRect is { } ov)
+                {
+                    var ox = ov.X * scale + srcX;
+                    var oy = ov.Y * scale + y;
+                    if (ox < skin.Width && oy < skin.Height)
+                    {
+                        var (ob, og, orr, oa) = skin.GetPixel(ox, oy);
+                        (b, g, r, a) = AlphaComposite(b, g, r, a, ob, og, orr, oa);
+                    }
+                }
+
+                // 身体基础层若透明则不透明兜底，避免 WPF 3D 表面穿透黑洞。
+                var dst = (y * w + x) * 4;
+                output[dst] = b;
+                output[dst + 1] = g;
+                output[dst + 2] = r;
+                output[dst + 3] = a == 0 ? (byte)255 : a;
+            }
+        }
+
+        var result = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgra32, null, output, w * 4);
+        result.Freeze();
+        return result;
+    }
+
+    private static (byte B, byte G, byte R, byte A) AlphaComposite(
+        byte ub, byte ug, byte ur, byte ua,
+        byte ob, byte og, byte orr, byte oa)
+    {
+        if (oa == 0)
+        {
+            return (ub, ug, ur, ua);
+        }
+
+        if (oa == 255 || ua == 0)
+        {
+            return (ob, og, orr, oa);
+        }
+
+        var ow = oa / 255d;
+        var uw = ua / 255d * (1d - ow);
+        var alpha = ow + uw;
+        if (alpha <= 0)
+        {
+            return (0, 0, 0, 0);
+        }
+
+        return (
+            (byte)Math.Clamp(Math.Round((ob * ow + ub * uw) / alpha), 0, 255),
+            (byte)Math.Clamp(Math.Round((og * ow + ug * uw) / alpha), 0, 255),
+            (byte)Math.Clamp(Math.Round((orr * ow + ur * uw) / alpha), 0, 255),
+            (byte)Math.Clamp(Math.Round(alpha * 255), 0, 255));
     }
 
     private void OnMouseDown(object sender, MouseButtonEventArgs e)
@@ -165,23 +387,51 @@ public sealed class SkinPreview3DControl : Border
         _dragStartYaw = _yawRotation.Angle;
         _dragStartPitch = _pitchRotation.Angle;
         CaptureMouse();
+        e.Handled = true;
     }
 
     private void OnMouseMove(object sender, MouseEventArgs e)
     {
-        if (_dragStart is not { } start || e.LeftButton != MouseButtonState.Pressed)
+        if (_dragStart is null || e.LeftButton != MouseButtonState.Pressed)
         {
             return;
         }
 
         var current = e.GetPosition(this);
-        _yawRotation.Angle = _dragStartYaw + (current.X - start.X) * 0.8;
-        _pitchRotation.Angle = Math.Clamp(_dragStartPitch + (current.Y - start.Y) * 0.5, -45, 45);
+        var delta = current - _dragStart.Value;
+        _yawRotation.Angle = _dragStartYaw + delta.X * 0.9;
+        _pitchRotation.Angle = Math.Clamp(_dragStartPitch + delta.Y * 0.5, -45, 45);
+        e.Handled = true;
     }
 
     private void OnMouseUp(object sender, MouseButtonEventArgs e)
     {
-        _dragStart = null;
-        ReleaseMouseCapture();
+        if (_dragStart is not null)
+        {
+            _dragStart = null;
+            ReleaseMouseCapture();
+            e.Handled = true;
+        }
+    }
+
+    private sealed record SkinPixelBuffer(int Width, int Height, byte[] Pixels)
+    {
+        public (byte B, byte G, byte R, byte A) GetPixel(int x, int y)
+        {
+            var cx = Math.Clamp(x, 0, Width - 1);
+            var cy = Math.Clamp(y, 0, Height - 1);
+            var offset = (cy * Width + cx) * 4;
+            return (Pixels[offset], Pixels[offset + 1], Pixels[offset + 2], Pixels[offset + 3]);
+        }
+    }
+
+    private readonly record struct BoxUv(int U, int V, int W, int H, int D)
+    {
+        public Int32Rect Top => new(U + D, V, W, D);
+        public Int32Rect Bottom => new(U + D + W, V, W, D);
+        public Int32Rect Right => new(U, V + D, D, H);
+        public Int32Rect Front => new(U + D, V + D, W, H);
+        public Int32Rect Left => new(U + D + W, V + D, D, H);
+        public Int32Rect Back => new(U + D + W + D, V + D, W, H);
     }
 }

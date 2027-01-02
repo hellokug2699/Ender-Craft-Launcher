@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 using System.Globalization;
+using System.Text.Json;
 using Ecl.Additions;
 using Ecl.App.Services;
 using Ecl.App.Tests.Support;
@@ -98,6 +99,82 @@ public sealed class Stage3ToolsTests
                 Assert.DoesNotContain(phrase, zh, StringComparison.Ordinal);
             }
         }
+    }
+
+    [Fact]
+    public async Task RecipeExplorerBuildIndexUsesExtendedTimeoutAndFineGrainedBatches()
+    {
+        Assert.True(AdditionRuntimeProtocol.CommandTimeoutSeconds >= 30);
+        Assert.True(AdditionRuntimeProtocol.LongCommandTimeoutSeconds >= 300);
+        Assert.True(AdditionRuntimeProtocol.MaxCommandsPerSecond >= 1000);
+        Assert.True(AdditionRuntimeProtocol.MaxFrameBytes >= 8 * 1024 * 1024);
+
+        using var ui = new UiThread();
+        await ui.InvokeAsync(async () =>
+        {
+            var instances = new StubInstanceService(
+            [
+                new GameInstance { Id = "greedy-286", Name = "GreedyCraft 2.8.6", GameVersion = "1.12.2", VersionId = "1.12.2-cleanroom", Loader = "cleanroom" },
+            ]);
+            var recorder = new RecordingRecipeFeatureService();
+            var vm = new RecipeExplorerPageViewModel(instances, recorder, ZhLocalizer);
+
+            await vm.ActivateAsync().ConfigureAwait(true);
+            Assert.True(vm.IsReady);
+            Assert.NotNull(vm.SelectedInstance);
+
+            await vm.BuildIndexCommand.ExecuteAsync(null).ConfigureAwait(true);
+
+            var indexCalls = recorder.Calls.Where(c => c.Command == "index.build").ToArray();
+            Assert.Equal(2, indexCalls.Length);
+            Assert.All(indexCalls, call =>
+            {
+                Assert.NotNull(call.Timeout);
+                Assert.True(call.Timeout!.Value >= TimeSpan.FromSeconds(300));
+                using var doc = JsonDocument.Parse(call.Payload!);
+                Assert.Equal(12, doc.RootElement.GetProperty("archiveBatchSize").GetInt32());
+            });
+            Assert.Contains("索引完成", vm.Status, StringComparison.Ordinal);
+        });
+    }
+
+    private sealed class RecordingRecipeFeatureService : IAdditionFeatureService
+    {
+        public List<(string Command, string? Payload, TimeSpan? Timeout)> Calls { get; } = [];
+
+        public Task<Result<AdditionFeatureState>> GetStateAsync(AdditionId id, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result<AdditionFeatureState>.Ok(new AdditionFeatureState(true, true, true, "1.2.0", null, [])));
+
+        public Task<Result<string?>> ExecuteCommandAsync(AdditionId id, string command, string? payload = null, CancellationToken cancellationToken = default) =>
+            ExecuteCommandAsync(id, command, payload, timeout: null, cancellationToken);
+
+        public Task<Result<string?>> ExecuteCommandAsync(AdditionId id, string command, string? payload, TimeSpan? timeout, CancellationToken cancellationToken = default)
+        {
+            Calls.Add((command, payload, timeout));
+            if (command == "index.build")
+            {
+                using var doc = JsonDocument.Parse(payload ?? "{}");
+                var offset = doc.RootElement.GetProperty("archiveOffset").GetInt32();
+                var hasMore = offset == 0;
+                return Task.FromResult(Result<string?>.Ok(JsonSerializer.Serialize(new
+                {
+                    hasMoreArchives = hasMore,
+                    nextArchiveOffset = offset + 12,
+                    totalArchiveCount = 24,
+                    scannedArchiveCount = offset + 12,
+                    recipeCount = (offset + 12) * 10,
+                    oreEntryCount = 18,
+                    versionEra = "Legacy112",
+                    minecraftVersion = "1.12.2",
+                    indexMode = "Static-L1-Offline",
+                })));
+            }
+
+            return Task.FromResult(Result<string?>.Ok("{}"));
+        }
+
+        public Task<Result<byte[]>> ReadDataFileAsync(AdditionId id, string relativePath, CancellationToken cancellationToken = default) =>
+            Task.FromResult(Result<byte[]>.Fail("additions.not_found", "not found"));
     }
 
     private sealed class UninstalledFeatureService : IAdditionFeatureService

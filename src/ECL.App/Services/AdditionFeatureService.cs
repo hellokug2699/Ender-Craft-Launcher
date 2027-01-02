@@ -38,6 +38,14 @@ public interface IAdditionFeatureService
         string? payload = null,
         CancellationToken cancellationToken = default);
 
+    Task<Result<string?>> ExecuteCommandAsync(
+        AdditionId id,
+        string command,
+        string? payload,
+        TimeSpan? timeout,
+        CancellationToken cancellationToken = default) =>
+        ExecuteCommandAsync(id, command, payload, cancellationToken);
+
     Task<Result<byte[]>> ReadDataFileAsync(
         AdditionId id,
         string relativePath,
@@ -161,10 +169,18 @@ public sealed class AdditionFeatureService : IAdditionFeatureService, IAsyncDisp
         }));
     }
 
-    public async Task<Result<string?>> ExecuteCommandAsync(
+    public Task<Result<string?>> ExecuteCommandAsync(
         AdditionId id,
         string command,
         string? payload = null,
+        CancellationToken cancellationToken = default) =>
+        ExecuteCommandAsync(id, command, payload, timeout: null, cancellationToken);
+
+    public async Task<Result<string?>> ExecuteCommandAsync(
+        AdditionId id,
+        string command,
+        string? payload,
+        TimeSpan? timeout,
         CancellationToken cancellationToken = default)
     {
         var state = await GetStateAsync(id, cancellationToken).ConfigureAwait(false);
@@ -197,7 +213,7 @@ public sealed class AdditionFeatureService : IAdditionFeatureService, IAsyncDisp
             return Result<string?>.Fail(activated.Error!);
         }
 
-        return await _runtime.ExecuteAsync(id, command, payload, cancellationToken).ConfigureAwait(false);
+        return await _runtime.ExecuteAsync(id, command, payload, cancellationToken, timeout).ConfigureAwait(false);
     }
 
     public Task<Result<byte[]>> ReadDataFileAsync(

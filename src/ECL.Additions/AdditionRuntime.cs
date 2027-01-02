@@ -339,7 +339,8 @@ public sealed class AdditionRuntime : IAsyncDisposable, IAdditionEventDelivery
         AdditionId id,
         string command,
         string? payload = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        TimeSpan? commandTimeout = null)
     {
         if (string.IsNullOrWhiteSpace(command) || command.Length > 128)
         {
@@ -364,11 +365,15 @@ public sealed class AdditionRuntime : IAsyncDisposable, IAdditionEventDelivery
                 instance.Error);
         }
 
+        var effectiveTimeout = commandTimeout is { } explicitTimeout && explicitTimeout > TimeSpan.Zero
+            ? explicitTimeout
+            : _options.CommandTimeout ?? TimeSpan.FromSeconds(AdditionRuntimeProtocol.CommandTimeoutSeconds);
+
         var response = await SendCommandAsync(
                 instance,
                 command,
                 payload,
-                _options.CommandTimeout ?? TimeSpan.FromSeconds(AdditionRuntimeProtocol.CommandTimeoutSeconds),
+                effectiveTimeout,
                 cancellationToken)
             .ConfigureAwait(false);
         if (!response.IsSuccess)
@@ -697,6 +702,11 @@ public sealed class AdditionRuntime : IAsyncDisposable, IAdditionEventDelivery
             instance.RemoveCommand(requestId);
             return Result<AdditionRuntimeCommandResponseMessage>.Ok(response);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            instance.RemoveCommand(requestId);
+            throw;
+        }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             instance.RemoveCommand(requestId);
@@ -708,10 +718,10 @@ public sealed class AdditionRuntime : IAsyncDisposable, IAdditionEventDelivery
                     runtimeError);
             }
 
-            await instance.MarkTimedOutAsync($"命令 {command} 超时，已终止隔离运行时。").ConfigureAwait(false);
+            await instance.MarkTimedOutAsync($"命令 {command} 超过 {timeout.TotalSeconds:0} 秒超时，已终止隔离运行时。").ConfigureAwait(false);
             return Result<AdditionRuntimeCommandResponseMessage>.Fail(
                 "additions.runtime_timeout",
-                $"扩展命令 {command} 超时，隔离运行时已终止。");
+                $"扩展命令 {command} 超过 {timeout.TotalSeconds:0} 秒超时，隔离运行时已终止。");
         }
         catch (IOException exception)
         {

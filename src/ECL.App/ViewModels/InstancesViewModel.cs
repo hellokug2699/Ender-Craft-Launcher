@@ -2137,16 +2137,19 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
         }
 
         ImageSource? image = null;
+        ImageSource? fullSkinImage = null;
         if (appearance.State == AccountAppearanceState.Available && appearance.SkinPng is { Length: > 0 } png)
         {
             image = _skinImages?.Load(png);
+            fullSkinImage = _skinImages?.LoadFullSkin(png);
             if (image is null)
             {
                 appearance = AccountAppearance.Failed(source, "appearance.invalid_texture");
+                fullSkinImage = null;
             }
         }
 
-        item.ApplyAppearance(appearance, image, _localizer);
+        item.ApplyAppearance(appearance, image, _localizer, fullSkinImage);
     }
 
     private async Task SetDefaultAccountAsync(string accountId)
@@ -2341,6 +2344,14 @@ public sealed partial class AccountItemViewModel : ObservableObject
     [ObservableProperty]
     private ImageSource? _skinImage;
 
+    /// <summary>当前读取到的完整 64×64 或 64×32 皮肤贴图；供主页 3D 人物皮肤预览使用。</summary>
+    [ObservableProperty]
+    private ImageSource? _fullSkinImage;
+
+    /// <summary>皮肤模型体型（Classic / Slim）。</summary>
+    [ObservableProperty]
+    private AccountSkinModel _skinModel = AccountSkinModel.Unknown;
+
     /// <summary>明确的读取中 / 已显示 / 不可用 / 失败状态，不以空白代替。</summary>
     [ObservableProperty]
     private string _avatarHint = string.Empty;
@@ -2350,13 +2361,21 @@ public sealed partial class AccountItemViewModel : ObservableObject
 
     public bool HasSkinImage => SkinImage is not null;
 
+    public bool HasFullSkinImage => FullSkinImage is not null;
+
     [ObservableProperty]
     private bool _isDefault;
 
-    internal void ApplyAppearance(AccountAppearance appearance, ImageSource? image, ILocalizer localizer)
+    internal void ApplyAppearance(
+        AccountAppearance appearance,
+        ImageSource? image,
+        ILocalizer localizer,
+        ImageSource? fullSkinImage = null)
     {
         AppearanceState = appearance.State;
         SkinImage = appearance.State == AccountAppearanceState.Available ? image : null;
+        FullSkinImage = appearance.State == AccountAppearanceState.Available ? fullSkinImage : null;
+        SkinModel = appearance.State == AccountAppearanceState.Available ? appearance.Model : AccountSkinModel.Unknown;
         AvatarHint = appearance.State switch
         {
             AccountAppearanceState.Available => localizer.Get("home.account.avatar.available"),
@@ -2371,6 +2390,8 @@ public sealed partial class AccountItemViewModel : ObservableObject
     }
 
     partial void OnSkinImageChanged(ImageSource? value) => OnPropertyChanged(nameof(HasSkinImage));
+
+    partial void OnFullSkinImageChanged(ImageSource? value) => OnPropertyChanged(nameof(HasFullSkinImage));
 }
 
 public sealed class AuthServerItemViewModel

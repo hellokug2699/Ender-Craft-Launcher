@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 using System.IO;
+using System.Windows.Media.Imaging;
+using Ecl.App.Controls;
+using Ecl.App.Services;
+using Ecl.App.Tests.Support;
 
 using Xunit;
 
@@ -42,6 +46,9 @@ public sealed class HomePageStructureTests
         Assert.Contains("OpenWorkspaceCommand", xaml, StringComparison.Ordinal);
         Assert.Contains("OpenDownloadsCommand", xaml, StringComparison.Ordinal);
         Assert.Contains("OpenAccountManagerCommand", xaml, StringComparison.Ordinal);
+        Assert.Contains("SkinPreview3DControl", xaml, StringComparison.Ordinal);
+        Assert.Contains("CurrentFullSkinImage", xaml, StringComparison.Ordinal);
+        Assert.Contains("IsCurrentSkinSlim", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("ToggleAccountMenuCommand", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("NewAccountName", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("Launcher.Accounts", xaml, StringComparison.Ordinal);
@@ -107,6 +114,42 @@ public sealed class HomePageStructureTests
         Assert.Contains("home.account.addAuthlib", accountDialog, StringComparison.Ordinal);
         Assert.Contains("Command=\"{Binding CancelCommand}\"", offlineDialog, StringComparison.Ordinal);
         Assert.Contains("UsernameBox", offlineDialog, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AccountSkinLoaderProducesFull64x64TextureAndSkinPreview3DRendersBothModels()
+    {
+        var skinPng = TestSkinPng.Create(64, 64, (x, y, px) =>
+        {
+            px[0] = (byte)((x * 4) & 0xFF);
+            px[1] = (byte)((y * 4) & 0xFF);
+            px[2] = 0x90;
+            px[3] = 0xFF;
+        });
+
+        var loader = new AccountSkinImageLoader();
+        var head = Assert.IsAssignableFrom<BitmapSource>(loader.Load(skinPng));
+        Assert.Equal(8, head.PixelWidth);
+        Assert.Equal(8, head.PixelHeight);
+
+        var full = Assert.IsAssignableFrom<BitmapSource>(loader.LoadFullSkin(skinPng));
+        Assert.Equal(64, full.PixelWidth);
+        Assert.Equal(64, full.PixelHeight);
+        Assert.True(full.IsFrozen);
+
+        using var ui = new UiThread();
+        await ui.InvokeAsync(() =>
+        {
+            var control = new SkinPreview3DControl
+            {
+                SkinSource = full,
+                IsSlimModel = false,
+            };
+            Assert.NotNull(control.Child);
+
+            control.IsSlimModel = true;
+            Assert.True(control.IsSlimModel);
+        });
     }
 
     private static string ReadSource(string relativePath)

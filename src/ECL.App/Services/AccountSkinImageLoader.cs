@@ -6,10 +6,13 @@ using Ecl.Wardrobe.Png;
 
 namespace Ecl.App.Services;
 
-/// <summary>把 Core 读取到的皮肤 PNG 转为原生界面可绑定的 2D 头像。</summary>
+/// <summary>把 Core 读取到的皮肤 PNG 转为原生界面可绑定的 2D 头像与完整皮肤贴图。</summary>
 public interface IAccountSkinImageLoader
 {
     ImageSource? Load(byte[] skinPng);
+
+    /// <summary>将校验后的 64×64 或 64×32 完整皮肤 PNG 解码为原生位图，供主页 3D 人物皮肤预览使用。</summary>
+    ImageSource? LoadFullSkin(byte[] skinPng) => null;
 }
 
 /// <summary>
@@ -62,6 +65,56 @@ public sealed class AccountSkinImageLoader : IAccountSkinImageLoader
                 palette: null,
                 pixels,
                 stride: size * 4);
+            bitmap.Freeze();
+            return bitmap;
+        }
+        catch (Exception exception) when (exception is not OutOfMemoryException)
+        {
+            return null;
+        }
+    }
+
+    public ImageSource? LoadFullSkin(byte[] skinPng)
+    {
+        ArgumentNullException.ThrowIfNull(skinPng);
+        try
+        {
+            var validation = PngValidator.Validate(skinPng);
+            if (!validation.IsValid || validation.Image is not { } image)
+            {
+                return null;
+            }
+
+            if (image.Width != 64 || image.Height is not (64 or 32))
+            {
+                return null;
+            }
+
+            var width = image.Width;
+            var height = image.Height;
+            var pixels = new byte[width * height * 4];
+            for (var y = 0; y < height; y++)
+            {
+                for (var x = 0; x < width; x++)
+                {
+                    var pixel = image.GetPixel(x, y);
+                    var offset = (y * width + x) * 4;
+                    pixels[offset] = pixel.B;
+                    pixels[offset + 1] = pixel.G;
+                    pixels[offset + 2] = pixel.R;
+                    pixels[offset + 3] = pixel.A;
+                }
+            }
+
+            var bitmap = BitmapSource.Create(
+                width,
+                height,
+                96,
+                96,
+                PixelFormats.Bgra32,
+                palette: null,
+                pixels,
+                stride: width * 4);
             bitmap.Freeze();
             return bitmap;
         }
