@@ -125,8 +125,67 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private AccountItemViewModel? _selectedAccount;
 
+    /// <summary>打开网页的统一回调（由 Shell 注入：优先内置浏览器扩展，未安装则回退系统浏览器）。</summary>
+    public Func<string, Task<WebOpenDestination>>? OpenWebUrlAsync { get; set; }
+
     [ObservableProperty]
     private string _statusMessage = string.Empty;
+
+    [ObservableProperty]
+    private string _statusActionText = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasStatusAction))]
+    private string _statusActionUrl = string.Empty;
+
+    public bool HasStatusAction => !string.IsNullOrWhiteSpace(StatusActionUrl);
+
+    [RelayCommand]
+    private async Task OpenStatusActionAsync()
+    {
+        if (string.IsNullOrWhiteSpace(StatusActionUrl))
+        {
+            return;
+        }
+
+        await OpenWebUrlCoreAsync(StatusActionUrl).ConfigureAwait(true);
+    }
+
+    private Task<WebOpenDestination> OpenWebUrlCoreAsync(string url)
+    {
+        if (OpenWebUrlAsync is not null)
+        {
+            return OpenWebUrlAsync(url);
+        }
+
+        return Task.FromResult(_links.Open(url) ? WebOpenDestination.SystemBrowser : WebOpenDestination.Failed);
+    }
+
+    private void ClearStatusAction()
+    {
+        StatusActionText = string.Empty;
+        StatusActionUrl = string.Empty;
+    }
+
+    private void SetMicrosoftStatusAction(string? errorCode)
+    {
+        (string TextKey, string Url)? action = errorCode switch
+        {
+            "auth.no_entitlement" => ("instances.microsoftAction.buyMinecraft", OfflineAccountDialogViewModel.OfficialMinecraftWebsiteUrl),
+            "auth.no_minecraft_profile" => ("instances.microsoftAction.createProfile", "https://www.minecraft.net/msaprofile"),
+            "auth.xsts_no_xbox_account" or "auth.xsts_adult_verification" or "auth.xsts_child_account"
+                => ("instances.microsoftAction.openXbox", "https://www.xbox.com/"),
+            "auth.microsoft_denied" or "auth.microsoft_token"
+                => ("instances.microsoftAction.recoverPassword", "https://account.live.com/password/reset"),
+            _ => null,
+        };
+
+        if (action is { } value)
+        {
+            StatusActionText = _localizer.Get(value.TextKey);
+            StatusActionUrl = value.Url;
+        }
+    }
 
     [ObservableProperty]
     private bool _isBusy;
@@ -1180,7 +1239,8 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
                     _accounts,
                     _localizer,
                     makeDefault: Accounts.Count == 0,
-                    existingAccounts: Accounts.Select(item => item.Model).ToArray()),
+                    existingAccounts: Accounts.Select(item => item.Model).ToArray(),
+                    openWebUrl: OpenWebUrlCoreAsync),
                 MinWidth = 420,
                 MaxWidth = 520,
                 InitialFocus = DialogInitialFocus.Primary,
@@ -1219,6 +1279,7 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
         }
 
         IsBusy = true;
+        ClearStatusAction();
         StatusMessage = _localizer.Get("instances.microsoftSigningIn");
         try
         {
@@ -1229,6 +1290,7 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
             if (!started.IsSuccess)
             {
                 StatusMessage = DescribeMicrosoftSignInStartFailure(started.Error!);
+                SetMicrosoftStatusAction(started.Error?.Code);
                 return;
             }
 
@@ -1252,6 +1314,7 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
             if (!session.TryCommit() || outcome.Account is null)
             {
                 StatusMessage = DescribeMicrosoftSignInOutcome(outcome);
+                SetMicrosoftStatusAction(outcome.Error?.Code);
                 return;
             }
 
@@ -1337,7 +1400,8 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
                     _authServers,
                     _accounts,
                     _links,
-                    _localizer),
+                    _localizer,
+                    openWebUrl: OpenWebUrlCoreAsync),
                 MinWidth = 460,
                 MaxWidth = 560,
             }).ConfigureAwait(true);
@@ -1393,7 +1457,8 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
                     _links,
                     _localizer,
                     server,
-                    account),
+                    account,
+                    openWebUrl: OpenWebUrlCoreAsync),
                 MinWidth = 460,
                 MaxWidth = 560,
             }).ConfigureAwait(true);
@@ -2458,6 +2523,10 @@ public sealed partial class AccountItemViewModel : ObservableObject
                 appearance.ReasonCode,
                 "appearance.offline",
                 StringComparison.Ordinal) => localizer.Get("home.account.avatar.offline"),
+            AccountAppearanceState.Unavailable when string.Equals(
+                appearance.ReasonCode,
+                "appearance.cross_border_declined",
+                StringComparison.Ordinal) => localizer.Get("home.account.avatar.crossBorderDeclined"),
             AccountAppearanceState.Unavailable => localizer.Get("home.account.avatar.noSkin"),
             AccountAppearanceState.Loading => localizer.Get("home.account.avatar.loading"),
             _ => appearance.ReasonCode switch

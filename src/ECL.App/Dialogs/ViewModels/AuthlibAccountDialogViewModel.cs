@@ -25,6 +25,7 @@ public sealed partial class AuthlibAccountDialogViewModel : ObservableObject, ID
     private readonly ILocalizer _localizer;
     private readonly AuthServer? _server;
     private readonly Account? _account;
+    private readonly Func<string, Task<WebOpenDestination>>? _openWebUrl;
     private IDialogSession? _session;
     private Account? _resultAccount;
     private AuthServer? _resultServer;
@@ -35,7 +36,8 @@ public sealed partial class AuthlibAccountDialogViewModel : ObservableObject, ID
         IExternalLinkService links,
         ILocalizer localizer,
         AuthServer? server = null,
-        Account? account = null)
+        Account? account = null,
+        Func<string, Task<WebOpenDestination>>? openWebUrl = null)
     {
         ArgumentNullException.ThrowIfNull(authServers);
         ArgumentNullException.ThrowIfNull(accounts);
@@ -48,6 +50,7 @@ public sealed partial class AuthlibAccountDialogViewModel : ObservableObject, ID
         _localizer = localizer;
         _server = server;
         _account = account;
+        _openWebUrl = openWebUrl;
 
         if (account is null)
         {
@@ -97,7 +100,16 @@ public sealed partial class AuthlibAccountDialogViewModel : ObservableObject, ID
     private string _statusText = string.Empty;
 
     [ObservableProperty]
+    private string _recoveryActionText = string.Empty;
+
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasRecoveryAction))]
+    private string _recoveryActionUrl = string.Empty;
+
+    [ObservableProperty]
     private bool _isBusy;
+
+    public bool HasRecoveryAction => !string.IsNullOrWhiteSpace(RecoveryActionUrl);
 
     public bool CanOpenRegister =>
         Uri.TryCreate(RegisterUrl.Trim(), UriKind.Absolute, out var uri) &&
@@ -106,7 +118,7 @@ public sealed partial class AuthlibAccountDialogViewModel : ObservableObject, ID
     void IDialogSessionAware.Attach(IDialogSession session) => _session = session;
 
     [RelayCommand]
-    private void OpenRegister()
+    private async Task OpenRegisterAsync()
     {
         var text = RegisterUrl.Trim();
         if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) ||
@@ -115,10 +127,46 @@ public sealed partial class AuthlibAccountDialogViewModel : ObservableObject, ID
             return;
         }
 
-        if (!_links.Open(uri.AbsoluteUri))
+        var destination = await OpenWebUrlAsync(uri.AbsoluteUri).ConfigureAwait(true);
+        if (destination == WebOpenDestination.BuiltInBrowser)
+        {
+            _session?.TryClose(DialogOutcome.Cancel);
+        }
+        else if (destination == WebOpenDestination.Failed)
         {
             StatusText = _localizer.Get("authlib.openRegisterFailed");
         }
+    }
+
+    [RelayCommand]
+    private async Task OpenRecoveryLinkAsync()
+    {
+        var text = RecoveryActionUrl.Trim();
+        if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+        {
+            return;
+        }
+
+        var destination = await OpenWebUrlAsync(uri.AbsoluteUri).ConfigureAwait(true);
+        if (destination == WebOpenDestination.BuiltInBrowser)
+        {
+            _session?.TryClose(DialogOutcome.Cancel);
+        }
+        else if (destination == WebOpenDestination.Failed)
+        {
+            StatusText = _localizer.Get("authlib.openRecoveryFailed");
+        }
+    }
+
+    private async Task<WebOpenDestination> OpenWebUrlAsync(string url)
+    {
+        if (_openWebUrl is not null)
+        {
+            return await _openWebUrl(url).ConfigureAwait(true);
+        }
+
+        return _links.Open(url) ? WebOpenDestination.SystemBrowser : WebOpenDestination.Failed;
     }
 
     /// <summary>
@@ -168,6 +216,7 @@ public sealed partial class AuthlibAccountDialogViewModel : ObservableObject, ID
         }
 
         var success = false;
+        ClearRecoveryAction();
         SetBusy(true, _localizer.Get("authlib.working"));
         try
         {
@@ -186,6 +235,7 @@ public sealed partial class AuthlibAccountDialogViewModel : ObservableObject, ID
             if (!signedIn.IsSuccess)
             {
                 ShowError("authlib.loginFailed", signedIn.Error);
+                SetRecoveryActionIfNeeded(signedIn.Error, server.Value);
                 return;
             }
 
@@ -227,6 +277,7 @@ public sealed partial class AuthlibAccountDialogViewModel : ObservableObject, ID
         var urlChanged = !string.Equals(normalizedUrl, _server.Url, StringComparison.OrdinalIgnoreCase);
 
         var success = false;
+        ClearRecoveryAction();
         SetBusy(true, _localizer.Get("authlib.working"));
         try
         {
@@ -255,6 +306,7 @@ public sealed partial class AuthlibAccountDialogViewModel : ObservableObject, ID
                     RegisterUrl = string.IsNullOrWhiteSpace(registerUrl)
                         ? metadata.Value.RegisterUrl
                         : registerUrl,
+                    HomepageUrl = metadata.Value.HomepageUrl ?? _server.HomepageUrl,
                 };
 
                 var prepared = await _accounts
@@ -263,6 +315,7 @@ public sealed partial class AuthlibAccountDialogViewModel : ObservableObject, ID
                 if (!prepared.IsSuccess)
                 {
                     ShowError("authlib.loginFailed", prepared.Error);
+                    SetRecoveryActionIfNeeded(prepared.Error, targetServer);
                     return;
                 }
 
@@ -325,6 +378,7 @@ public sealed partial class AuthlibAccountDialogViewModel : ObservableObject, ID
                     if (!signedIn.IsSuccess)
                     {
                         ShowError("authlib.loginFailed", signedIn.Error);
+                        SetRecoveryActionIfNeeded(signedIn.Error, _resultServer ?? _server);
                         return;
                     }
 
@@ -367,6 +421,80 @@ public sealed partial class AuthlibAccountDialogViewModel : ObservableObject, ID
 
     private void ShowError(string key, EclError? error) =>
         StatusText = _localizer.Get(key, error?.Code ?? "error", error?.Message ?? string.Empty);
+
+    private void ClearRecoveryAction()
+    {
+        RecoveryActionText = string.Empty;
+        RecoveryActionUrl = string.Empty;
+    }
+
+    private void SetRecoveryActionIfNeeded(EclError? error, AuthServer? server)
+    {
+        if (!string.Equals(error?.Code, "auth.thirdparty_invalid_credentials", StringComparison.Ordinal))
+        {
+            return;
+        }
+
+        var candidate = ResolveRecoveryUrl(server);
+        if (string.IsNullOrWhiteSpace(candidate))
+        {
+            return;
+        }
+
+        RecoveryActionText = _localizer.Get("authlib.recoverPassword");
+        RecoveryActionUrl = candidate;
+    }
+
+    private string? ResolveRecoveryUrl(AuthServer? server)
+    {
+        if (TryNormalizeHttpUrl(server?.HomepageUrl, out var homepage))
+        {
+            return homepage;
+        }
+
+        if (TryOriginUrl(RegisterUrl, out var registerOrigin))
+        {
+            return registerOrigin;
+        }
+
+        if (TryOriginUrl(server?.RegisterUrl, out var serverRegisterOrigin))
+        {
+            return serverRegisterOrigin;
+        }
+
+        if (TryOriginUrl(server?.Url ?? ServerUrl, out var serverOrigin))
+        {
+            return serverOrigin;
+        }
+
+        return null;
+    }
+
+    private static bool TryNormalizeHttpUrl(string? raw, out string normalized)
+    {
+        normalized = string.Empty;
+        if (!Uri.TryCreate(raw?.Trim(), UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+        {
+            return false;
+        }
+
+        normalized = uri.AbsoluteUri;
+        return true;
+    }
+
+    private static bool TryOriginUrl(string? raw, out string origin)
+    {
+        origin = string.Empty;
+        if (!Uri.TryCreate(raw?.Trim(), UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+        {
+            return false;
+        }
+
+        origin = uri.GetLeftPart(UriPartial.Authority);
+        return true;
+    }
 
     private void SetBusy(bool busy, string status)
     {

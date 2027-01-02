@@ -3,6 +3,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ecl.App.Dialogs;
+using Ecl.App.Services;
 using Ecl.Auth;
 using Ecl.Core.Localization;
 
@@ -15,14 +16,23 @@ public sealed partial class OfflineAccountDialogViewModel(
     IAccountService accounts,
     ILocalizer localizer,
     bool makeDefault = false,
-    IReadOnlyList<Account>? existingAccounts = null) : ObservableObject, IDialogSessionAware
+    IReadOnlyList<Account>? existingAccounts = null,
+    Func<string, Task<WebOpenDestination>>? openWebUrl = null) : ObservableObject, IDialogSessionAware
 {
+    public const string OfficialMinecraftWebsiteUrl = "https://www.minecraft.net/store/minecraft-java-bedrock-edition-pc";
+
     private IDialogSession? _session;
     private readonly IReadOnlyList<Account> _existingAccounts = existingAccounts ?? [];
 
     public string IntroText => localizer.Get("home.account.offline.intro");
 
     public string OfficialRecommendationText => localizer.Get("home.account.offline.officialRecommendation");
+
+    public string OfficialMinecraftLinkText => localizer.Get("home.account.offline.officialLink");
+
+    /// <summary>仅当账户列表中尚未绑定任何正版 Microsoft 账户时展示官网链接。</summary>
+    public bool ShowOfficialMinecraftLink =>
+        !_existingAccounts.Any(account => account.Type == AccountType.Microsoft);
 
     public string UsernameLabel => localizer.Get("home.account.nameLabel");
 
@@ -127,6 +137,25 @@ public sealed partial class OfflineAccountDialogViewModel(
 
     [RelayCommand]
     private void Cancel() => _session?.TryClose(DialogOutcome.Cancel);
+
+    [RelayCommand]
+    private async Task OpenOfficialMinecraftSiteAsync()
+    {
+        var destination = openWebUrl is not null
+            ? await openWebUrl(OfficialMinecraftWebsiteUrl).ConfigureAwait(true)
+            : (new ExternalLinkService().Open(OfficialMinecraftWebsiteUrl)
+                ? WebOpenDestination.SystemBrowser
+                : WebOpenDestination.Failed);
+
+        if (destination == WebOpenDestination.BuiltInBrowser)
+        {
+            _session?.TryClose(DialogOutcome.Cancel);
+        }
+        else if (destination == WebOpenDestination.Failed)
+        {
+            StatusText = localizer.Get("home.account.offline.officialLinkFailed");
+        }
+    }
 
     private void UpdateSameNameWarning(string rawName)
     {

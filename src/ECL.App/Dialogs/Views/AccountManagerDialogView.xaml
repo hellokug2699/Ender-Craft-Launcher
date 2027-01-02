@@ -227,6 +227,16 @@
                    Margin="0,10,0,0"
                    Visibility="{Binding Launcher.StatusMessage, Converter={StaticResource StringToVisibility}}" />
 
+        <Button Content="{Binding Launcher.StatusActionText}"
+                Command="{Binding Launcher.OpenStatusActionCommand}"
+                Style="{StaticResource GhostButton}"
+                HorizontalAlignment="Left"
+                Padding="10,4"
+                MinHeight="28"
+                FontSize="12"
+                Margin="0,6,0,0"
+                Visibility="{Binding Launcher.HasStatusAction, Converter={StaticResource BoolToVisibility}}" />
+
         <Button Content="{Binding CloseText}"
                 Command="{Binding CloseCommand}"
                 Style="{StaticResource PrimaryButton}"

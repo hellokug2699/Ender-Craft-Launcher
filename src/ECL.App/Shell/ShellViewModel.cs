@@ -48,6 +48,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     private readonly INotificationService? _notificationService;
     private readonly IExternalInstanceImportService? _externalImport;
     private readonly IAdditionsService? _additionsService;
+    private readonly IExternalLinkService _externalLinks;
     private readonly RunningGamesViewModel? _runningGames;
     private readonly bool _ownsMusicCloud;
     private readonly HomeViewModel _home;
@@ -113,13 +114,15 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         MusicCloudViewModel? musicCloud = null,
         INotificationService? notificationService = null,
         IExternalInstanceImportService? externalImport = null,
-        IAdditionsService? additionsService = null)
+        IAdditionsService? additionsService = null,
+        IExternalLinkService? externalLinks = null)
     {
         _home = home;
         _about = about;
         _notificationService = notificationService;
         _externalImport = externalImport;
         _additionsService = additionsService;
+        _externalLinks = externalLinks ?? new ExternalLinkService();
         CommandPalette = new CommandPaletteViewModel(BuildCommandPaletteItems);
         _download = download;
         _instances = instances;
@@ -219,6 +222,7 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         _home.OpenAdditionsManagement = OpenAdditionsManagement;
         // 主页扩展快捷卡片进入统一工具中心并自动带入当前选中实例上下文。
         _home.OpenToolForInstance = (toolKey, instanceId) => _ = OpenToolByKeyInWorkspaceAsync(toolKey, instanceId);
+        _instances.OpenWebUrlAsync = OpenWebUrlAsync;
         // tools 目的地的扩展区域与管理入口进入设置 → 扩展管理；打开工具直接进独立中央 Workspace 标签。
         _tools.OpenAdditionsManagement = OpenAdditionsManagement;
         _tools.OpenAdditionInManagement = OpenAdditionInManagement;
@@ -311,6 +315,14 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         {
             // 设置 → 常规页的「打开 ECL 更新」跳转到关于页 Windows Update 面板。
             generalSettingsPage.OpenAboutUpdates = () => ActivateDestination("about");
+            generalSettingsPage.OpenCrossBorderConsent = startOnDeclineWarning =>
+            {
+                if (System.Windows.Application.Current is App app)
+                {
+                    app.ShowCrossBorderConsentDialog(startOnDeclineWarning);
+                    generalSettingsPage.RefreshCrossBorderStatus();
+                }
+            };
         }
 
         _settings.Navigation.PropertyChanged += OnSubPageNavigationChanged;
@@ -1473,6 +1485,40 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     /// Rail 与工具中心打开工具时均在中央 Workspace 创建/激活独立 <c>tool.&lt;key&gt;</c> 标签页，
     /// 原生支持多标签并存、分屏对照与分离独立窗口（ADR 0055 / 0056）。
     /// </summary>
+    /// <summary>
+    /// 打开指定网页：优先使用已安装并就绪的内置浏览器扩展（ecl.browser），
+    /// 未安装或未就绪时自动回退至系统默认浏览器。
+    /// </summary>
+    public async Task<WebOpenDestination> OpenWebUrlAsync(string url)
+    {
+        if (!Uri.TryCreate(url?.Trim(), UriKind.Absolute, out var uri) ||
+            (uri.Scheme != Uri.UriSchemeHttps && uri.Scheme != Uri.UriSchemeHttp))
+        {
+            return WebOpenDestination.Failed;
+        }
+
+        var browserTool = _tools.Tools.FirstOrDefault(item => item.Content is BrowserPageViewModel);
+        if (browserTool?.Content is BrowserPageViewModel browserPage)
+        {
+            try
+            {
+                if (await browserPage.TryOpenUrlAsync(uri.AbsoluteUri).ConfigureAwait(true))
+                {
+                    await OpenToolInWorkspaceAsync(browserTool).ConfigureAwait(true);
+                    return WebOpenDestination.BuiltInBrowser;
+                }
+            }
+            catch (Exception exception)
+            {
+                _logger.LogWarning(exception, "内置浏览器打开网页失败，回退系统浏览器：{Host}", uri.Host);
+            }
+        }
+
+        return _externalLinks.Open(uri.AbsoluteUri)
+            ? WebOpenDestination.SystemBrowser
+            : WebOpenDestination.Failed;
+    }
+
     private Task OpenToolInWorkspaceAsync(ToolsCenterTool tool)
     {
         if (tool.NeedsInstallOrEnable && !string.IsNullOrWhiteSpace(tool.AdditionId))

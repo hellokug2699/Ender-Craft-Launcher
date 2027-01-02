@@ -641,6 +641,25 @@ public sealed partial class BrowserPageViewModel : Stage2AdditionPageViewModel
     [RelayCommand]
     private Task NavigateAsync() => ExecuteAdditionCommandAsync("navigate", new { url = PrimaryInput.Trim() });
 
+    /// <summary>尝试在内置浏览器扩展中打开指定网址；未安装或未就绪时返回 false，由调用方回退系统浏览器。</summary>
+    public async Task<bool> TryOpenUrlAsync(string url)
+    {
+        if (string.IsNullOrWhiteSpace(url))
+        {
+            return false;
+        }
+
+        await ActivateAsync().ConfigureAwait(true);
+        if (!IsReady)
+        {
+            return false;
+        }
+
+        PrimaryInput = url.Trim();
+        await NavigateAsync().ConfigureAwait(true);
+        return true;
+    }
+
     [RelayCommand]
     private Task SetSearchEngineAsync() => ExecuteAdditionCommandAsync("search.engine", new { operation = "set", engineId = SecondaryInput.Trim() }, nativeUiPropertyName: null);
 

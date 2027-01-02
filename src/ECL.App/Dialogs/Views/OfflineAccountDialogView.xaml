@@ -9,11 +9,22 @@
                 CornerRadius="{StaticResource MdShapeSmall}"
                 Padding="12,10"
                 Margin="0,0,0,12">
-            <TextBlock Text="{Binding OfficialRecommendationText}"
-                       Foreground="{DynamicResource MdOnPrimaryContainerBrush}"
-                       FontSize="12"
-                       LineHeight="19"
-                       TextWrapping="Wrap" />
+            <StackPanel>
+                <TextBlock Text="{Binding OfficialRecommendationText}"
+                           Foreground="{DynamicResource MdOnPrimaryContainerBrush}"
+                           FontSize="12"
+                           LineHeight="19"
+                           TextWrapping="Wrap" />
+                <Button Content="{Binding OfficialMinecraftLinkText}"
+                        Command="{Binding OpenOfficialMinecraftSiteCommand}"
+                        Style="{StaticResource GhostButton}"
+                        HorizontalAlignment="Left"
+                        Padding="10,4"
+                        MinHeight="28"
+                        FontSize="12"
+                        Margin="0,8,0,0"
+                        Visibility="{Binding ShowOfficialMinecraftLink, Converter={StaticResource BoolToVisibility}}" />
+            </StackPanel>
         </Border>
 
         <TextBlock Text="{Binding IntroText}"

@@ -22,6 +22,9 @@ public sealed record AuthServer
     /// <summary>用户填写或元数据提供的注册页面地址（可选）。</summary>
     public string? RegisterUrl { get; init; }
 
+    /// <summary>元数据提供的认证服务器站点首页地址（可选，用于找回密码等引导跳转）。</summary>
+    public string? HomepageUrl { get; init; }
+
     /// <summary>
     /// 元数据声明的可信皮肤主机；null 表示旧记录未保存该字段，外观读取时需重新取得元数据。
     /// 空集合表示服务器明确没有声明任何可信皮肤主机。
@@ -44,6 +47,9 @@ public sealed record AuthServerMetadata
 
     /// <summary>元数据里的注册链接；用户未填写时作为默认值。</summary>
     public string? RegisterUrl { get; init; }
+
+    /// <summary>元数据里的站点首页链接（<c>meta.links.homepage</c>）。</summary>
+    public string? HomepageUrl { get; init; }
 
     [JsonIgnore]
     public IReadOnlyList<string> SkinDomains { get; init; } = [];

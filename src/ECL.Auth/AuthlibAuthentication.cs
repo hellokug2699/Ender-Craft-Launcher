@@ -300,13 +300,15 @@ public sealed class AuthlibAuthenticationService : IAuthlibAuthenticationService
                 serverName = new Uri(normalizedUrl).Host;
             }
 
-            // 部分实现把注册链接放在 meta.links.register，用户没填时作为默认值。
+            // 部分实现把注册链接与首页链接放在 meta.links。
             string? registerUrl = null;
+            string? homepageUrl = null;
             if (meta.ValueKind == JsonValueKind.Object &&
                 meta.TryGetProperty("links", out var links) &&
                 links.ValueKind == JsonValueKind.Object)
             {
                 registerUrl = ReadString(links, "register");
+                homepageUrl = ReadString(links, "homepage");
             }
 
             var domains = new List<string>();
@@ -328,6 +330,7 @@ public sealed class AuthlibAuthenticationService : IAuthlibAuthenticationService
                 ImplementationName = ReadString(meta, "implementationName"),
                 ImplementationVersion = ReadString(meta, "implementationVersion"),
                 RegisterUrl = registerUrl,
+                HomepageUrl = homepageUrl,
                 SkinDomains = domains,
             });
         }
