@@ -340,13 +340,7 @@
                            Margin="10,0,0,0" />
             </StackPanel>
 
-            <ScrollViewer Grid.Row="1"
-                          VerticalScrollBarVisibility="Auto"
-                          HorizontalScrollBarVisibility="Disabled"
-                          KeyboardNavigation.TabNavigation="Cycle"
-                          behaviors:WheelScroll.IsEnabled="True">
-                <ContentControl Content="{Binding SelectedToolContent}" />
-            </ScrollViewer>
+            <ContentControl Grid.Row="1" Content="{Binding SelectedToolContent}" />
         </Grid>
     </Grid>
 </UserControl>

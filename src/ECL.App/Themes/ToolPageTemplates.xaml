@@ -66,7 +66,11 @@
 
         <!-- 工具内容仍由工具自己的 ViewModel 与既有视图标记承载；工具中心不复制领域逻辑。 -->
         <DataTemplate DataType="{x:Type vm:EngineToolsViewModel}">
-            <StackPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          KeyboardNavigation.TabNavigation="Cycle"
+                          behaviors:WheelScroll.IsEnabled="True">
+                <StackPanel>
                 <Border Style="{StaticResource Card}" Margin="0,0,0,10">
                     <StackPanel>
                         <TextBlock Text="共享 Instance Inventory 与用户快照" Style="{StaticResource SectionText}" />
@@ -142,11 +146,16 @@
                         </ListBox>
                     </StackPanel>
                 </Border>
-            </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
         </DataTemplate>
 
         <DataTemplate DataType="{x:Type vm:DiagnosticsViewModel}">
-            <StackPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          KeyboardNavigation.TabNavigation="Cycle"
+                          behaviors:WheelScroll.IsEnabled="True">
+                <StackPanel>
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
                         <TextBlock Text="本地诊断中心" Style="{StaticResource SectionText}" />
@@ -298,7 +307,8 @@
                         </ItemsControl>
                     </StackPanel>
                 </Border>
-            </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
         </DataTemplate>
 
         <!--
@@ -306,7 +316,11 @@
             安装后只经 IAdditionFeatureService 调用隔离运行时或读取经清单校验的数据文件。
         -->
         <DataTemplate DataType="{x:Type vm:VanillaToolkitPageViewModel}">
-            <StackPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          KeyboardNavigation.TabNavigation="Cycle"
+                          behaviors:WheelScroll.IsEnabled="True">
+                <StackPanel>
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
                         <Grid>
@@ -499,11 +513,16 @@
                         </StackPanel>
                     </Border>
                 </StackPanel>
-            </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
         </DataTemplate>
 
         <DataTemplate DataType="{x:Type vm:DiagnosticEnginePageViewModel}">
-            <StackPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          KeyboardNavigation.TabNavigation="Cycle"
+                          behaviors:WheelScroll.IsEnabled="True">
+                <StackPanel>
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
                         <Grid>
@@ -715,11 +734,16 @@
                         </StackPanel>
                     </Border>
                 </StackPanel>
-            </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
         </DataTemplate>
 
         <DataTemplate DataType="{x:Type vm:KnowledgeBasePageViewModel}">
-            <StackPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          KeyboardNavigation.TabNavigation="Cycle"
+                          behaviors:WheelScroll.IsEnabled="True">
+                <StackPanel>
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
                         <Grid>
@@ -826,11 +850,16 @@
                         </StackPanel>
                     </Border>
                 </StackPanel>
-            </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
         </DataTemplate>
 
         <DataTemplate DataType="{x:Type vm:PerformanceMonitorPageViewModel}">
-            <StackPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          KeyboardNavigation.TabNavigation="Cycle"
+                          behaviors:WheelScroll.IsEnabled="True">
+                <StackPanel>
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
                         <Grid>
@@ -939,12 +968,17 @@
                         </StackPanel>
                     </Border>
                 </StackPanel>
-            </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
         </DataTemplate>
 
         <!-- P1 优先级 6–9 扩展原生页面：始终显示真实状态；就绪后只经 IAdditionFeatureService 调用隔离模块。 -->
         <DataTemplate DataType="{x:Type vm:PerformanceProfilerPageViewModel}">
-            <StackPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          KeyboardNavigation.TabNavigation="Cycle"
+                          behaviors:WheelScroll.IsEnabled="True">
+                <StackPanel>
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
                         <Grid>
@@ -1090,11 +1124,16 @@
                         </StackPanel>
                     </Border>
                 </StackPanel>
-            </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
         </DataTemplate>
 
         <DataTemplate DataType="{x:Type vm:NetworkDiagnosticsPageViewModel}">
-            <StackPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          KeyboardNavigation.TabNavigation="Cycle"
+                          behaviors:WheelScroll.IsEnabled="True">
+                <StackPanel>
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
                         <Grid>
@@ -1336,11 +1375,16 @@
                         </StackPanel>
                     </Border>
                 </StackPanel>
-            </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
         </DataTemplate>
 
         <DataTemplate DataType="{x:Type vm:NbtExplorerPageViewModel}">
-            <StackPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          KeyboardNavigation.TabNavigation="Cycle"
+                          behaviors:WheelScroll.IsEnabled="True">
+                <StackPanel>
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
                         <Grid>
@@ -1495,11 +1539,16 @@
                         </StackPanel>
                     </Border>
                 </StackPanel>
-            </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
         </DataTemplate>
 
         <DataTemplate DataType="{x:Type vm:GitHubProjectCenterPageViewModel}">
-            <StackPanel>
+            <ScrollViewer VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          KeyboardNavigation.TabNavigation="Cycle"
+                          behaviors:WheelScroll.IsEnabled="True">
+                <StackPanel>
                 <Border Style="{StaticResource Card}">
                     <StackPanel>
                         <Grid>
@@ -1730,6 +1779,7 @@
                         </StackPanel>
                     </Border>
                 </StackPanel>
-            </StackPanel>
+                </StackPanel>
+            </ScrollViewer>
         </DataTemplate>
 </ResourceDictionary>

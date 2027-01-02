@@ -3,8 +3,13 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="clr-namespace:Ecl.App.Localization"
              xmlns:views="clr-namespace:Ecl.App.Views"
+             xmlns:behaviors="clr-namespace:Ecl.App.Behaviors"
              x:Name="RootView">
-    <StackPanel>
+    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled"
+                  KeyboardNavigation.TabNavigation="Cycle"
+                  behaviors:WheelScroll.IsEnabled="True">
+        <StackPanel>
         <!-- 状态与边界卡片 -->
         <Border Style="{StaticResource Card}" Margin="0,0,0,10">
             <StackPanel>
@@ -926,4 +931,5 @@
                    TextWrapping="Wrap"
                    Margin="4,0,4,8" />
     </StackPanel>
+    </ScrollViewer>
 </UserControl>
