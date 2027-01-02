@@ -8,6 +8,7 @@ using Ecl.App.Dialogs;
 using Ecl.App.Dialogs.ViewModels;
 using Ecl.App.Services;
 using Ecl.App.Services.Downloads;
+using Ecl.Configuration.Settings;
 using Ecl.Core;
 using Ecl.Core.Localization;
 using Ecl.Core.Storage;
@@ -45,6 +46,7 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
     private readonly ILocalizer _localizer;
     private readonly IAppPaths _paths;
     private readonly IDownloadTaskManager? _downloadTasks;
+    private readonly ISettingsService? _settings;
     private readonly List<Task> _concurrentDeployTasks = [];
 
     private IReadOnlyList<MinecraftGameVersion> _allVersions = [];
@@ -65,6 +67,8 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
     private int? _modpackInstalledMods;
     private string? _modpackInstanceId;
     private string _lastAutoModpackName = string.Empty;
+    private bool _userToggledCleanroomOverride;
+    private int _modpackCleanroomGeneration;
 
     public InstanceVersionPageViewModel(
         IInstanceService instances,
@@ -79,7 +83,8 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
         IDialogService dialogs,
         ILocalizer localizer,
         IAppPaths paths,
-        IDownloadTaskManager? downloadTasks = null)
+        IDownloadTaskManager? downloadTasks = null,
+        ISettingsService? settings = null)
     {
         _instances = instances;
         _install = install;
@@ -94,6 +99,7 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
         _localizer = localizer;
         _paths = paths;
         _downloadTasks = downloadTasks;
+        _settings = settings;
 
         VersionTypes.Add(new GameVersionTypeChoice(
             MinecraftVersionKind.Release,
@@ -361,6 +367,64 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
     [ObservableProperty]
     private string _modpackStatus = string.Empty;
 
+    // ── 整合包随附配置导入 & 1.12.2 Cleanroom 一键切换建议 ──
+    [ObservableProperty]
+    private bool _hasEmbeddedConfig;
+
+    [ObservableProperty]
+    private bool _hasSafeEmbeddedSettings;
+
+    [ObservableProperty]
+    private string _embeddedConfigSourceText = string.Empty;
+
+    [ObservableProperty]
+    private string _embeddedConfigSummary = string.Empty;
+
+    [ObservableProperty]
+    private bool _importEmbeddedConfig = true;
+
+    [ObservableProperty]
+    private string _embeddedJvmJavaNotice = string.Empty;
+
+    [ObservableProperty]
+    private bool _hasEmbeddedJavaAgents;
+
+    [ObservableProperty]
+    private string _embeddedJavaAgentsSummary = string.Empty;
+
+    [ObservableProperty]
+    private bool _approveEmbeddedJavaAgents;
+
+    [ObservableProperty]
+    private string _embeddedRiskyHooksNotice = string.Empty;
+
+    [ObservableProperty]
+    private bool _showCleanroomSuggestion;
+
+    [ObservableProperty]
+    private string _cleanroomSuggestionReason = string.Empty;
+
+    [ObservableProperty]
+    private bool _useCleanroomForModpack;
+
+    [ObservableProperty]
+    private bool _isLoadingModpackCleanroomVersions;
+
+    [ObservableProperty]
+    private string _modpackCleanroomStatus = string.Empty;
+
+    [ObservableProperty]
+    private VersionChoiceViewModel? _selectedModpackCleanroomVersion;
+
+    public ObservableCollection<VersionChoiceViewModel> ModpackCleanroomVersions { get; } = [];
+
+    public bool HasModpackCleanroomVersions => ModpackCleanroomVersions.Count > 0;
+
+    public bool ShowModpackCleanroomVersionPicker => ShowCleanroomSuggestion && UseCleanroomForModpack && HasModpackCleanroomVersions;
+
+    /// <summary>最近一次整合包 Cleanroom 版本目录拉取任务（供测试等待）。</summary>
+    public Task PendingModpackCleanroomRefresh { get; private set; } = Task.CompletedTask;
+
     public bool ShowNormalConfiguration => !IsModpackMode;
 
     public bool ShowModpackConfiguration => IsModpackMode;
@@ -408,7 +472,7 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
         && !IsLoadingVersions
         && !IsLoadingComponents
         && (IsModpackMode
-            ? IsModpackReady
+            ? IsModpackReady && (!ShowCleanroomSuggestion || !UseCleanroomForModpack || SelectedModpackCleanroomVersion?.Value is { Length: > 0 })
             : SelectedGameVersion?.Value is { Length: > 0 });
 
     /// <summary>首次进入下载中心时加载版本清单、实例名称与安装位置。</summary>
@@ -1248,6 +1312,7 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
         _lastAutoModpackName = ModpackName;
         ValidateName();
         UpdateModpackModCountText();
+        ApplyEmbeddedConfigPreview(metadata);
 
         var problem = ValidateModpackConfiguration(metadata);
         if (problem is not null)
@@ -1266,6 +1331,225 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
         RaiseDeploymentStateChanged();
         NotifyModpackStateChanged();
         ScheduleSizeRefresh();
+    }
+
+    private void ApplyEmbeddedConfigPreview(ModpackArchiveInspector.ModpackMetadata metadata)
+    {
+        var embedded = metadata.EmbeddedConfig;
+        _userToggledCleanroomOverride = false;
+        ModpackCleanroomVersions.Clear();
+        SelectedModpackCleanroomVersion = null;
+        ModpackCleanroomStatus = string.Empty;
+        IsLoadingModpackCleanroomVersions = false;
+        UseCleanroomForModpack = false;
+
+        if (embedded is null)
+        {
+            HasEmbeddedConfig = false;
+            HasSafeEmbeddedSettings = false;
+            EmbeddedConfigSourceText = string.Empty;
+            EmbeddedConfigSummary = string.Empty;
+            ImportEmbeddedConfig = false;
+            EmbeddedJvmJavaNotice = string.Empty;
+            HasEmbeddedJavaAgents = false;
+            EmbeddedJavaAgentsSummary = string.Empty;
+            ApproveEmbeddedJavaAgents = false;
+            EmbeddedRiskyHooksNotice = string.Empty;
+            ShowCleanroomSuggestion = false;
+            CleanroomSuggestionReason = string.Empty;
+            OnPropertyChanged(nameof(HasModpackCleanroomVersions));
+            OnPropertyChanged(nameof(ShowModpackCleanroomVersionPicker));
+            return;
+        }
+
+        var safeParts = new List<string>();
+        if (embedded.MaxMemoryMb is { } maxMem)
+        {
+            safeParts.Add($"最大内存 {maxMem} MB");
+        }
+
+        if (embedded.HasSafeJvmArguments)
+        {
+            var argCount = Ecl.Minecraft.Launch.CommandLineBuilder.SplitArguments(embedded.SafeJvmArguments).Count;
+            safeParts.Add($"{argCount} 项调优 JVM 参数");
+        }
+
+        if (embedded.DisableLauncherJvmPresets)
+        {
+            safeParts.Add("关闭启动器内置 GC 预设以防冲突");
+        }
+
+        if (!string.IsNullOrWhiteSpace(embedded.MinecraftArguments))
+        {
+            safeParts.Add("附加游戏参数");
+        }
+
+        HasSafeEmbeddedSettings = safeParts.Count > 0;
+        ImportEmbeddedConfig = HasSafeEmbeddedSettings;
+        EmbeddedConfigSourceText = $"随包配置：{embedded.SourceFile}";
+        EmbeddedConfigSummary = HasSafeEmbeddedSettings
+            ? string.Join(" · ", safeParts)
+            : string.Empty;
+
+        EmbeddedJvmJavaNotice = embedded.JvmCompatibility.Reason is { Length: > 0 } jvmReason
+            ? $"检测到 Java 版本敏感参数（{jvmReason}），启动时将按严格版本区间自动匹配兼容 Java。"
+            : string.Empty;
+
+        HasEmbeddedJavaAgents = embedded.HasJavaAgents;
+        ApproveEmbeddedJavaAgents = false;
+        if (HasEmbeddedJavaAgents)
+        {
+            var agentNames = string.Join("、", embedded.JavaAgents.Select(a =>
+                a.ExistsInArchiveOverrides ? $"{a.AgentPath}（位于 overrides）" : a.AgentPath));
+            EmbeddedJavaAgentsSummary =
+                $"检测到 {embedded.JavaAgents.Count} 个内嵌 Java Agent（{agentNames}）。Java Agent 具有与游戏同等的执行权限，默认不自动启用，请确认可信后再勾选导入。";
+        }
+        else
+        {
+            EmbeddedJavaAgentsSummary = string.Empty;
+        }
+
+        EmbeddedRiskyHooksNotice = embedded.HasRiskyCommands
+            ? "整合包配置包含启动前/退出后外部命令，出于安全策略不会自动导入。"
+            : string.Empty;
+
+        ShowCleanroomSuggestion = embedded.SuggestCleanroomSwitch;
+        CleanroomSuggestionReason = embedded.CleanroomSuggestionReason ?? string.Empty;
+
+        HasEmbeddedConfig = HasSafeEmbeddedSettings || HasEmbeddedJavaAgents || embedded.HasRiskyCommands || ShowCleanroomSuggestion;
+
+        if (ShowCleanroomSuggestion && SupportsCleanroom(metadata.GameVersion))
+        {
+            PendingModpackCleanroomRefresh = LoadModpackCleanroomVersionsAsync(metadata.GameVersion!);
+        }
+
+        OnPropertyChanged(nameof(HasModpackCleanroomVersions));
+        OnPropertyChanged(nameof(ShowModpackCleanroomVersionPicker));
+    }
+
+    private async Task LoadModpackCleanroomVersionsAsync(string gameVersion)
+    {
+        var generation = ++_modpackCleanroomGeneration;
+        IsLoadingModpackCleanroomVersions = true;
+        ModpackCleanroomStatus = "正在获取可用的 Cleanroom 版本…";
+        try
+        {
+            var result = await _loaderCatalog.GetCleanroomVersionsAsync(gameVersion).ConfigureAwait(true);
+            if (generation != _modpackCleanroomGeneration || !IsModpackMode)
+            {
+                return;
+            }
+
+            ModpackCleanroomVersions.Clear();
+            if (!result.IsSuccess || result.Value is null || result.Value.Count == 0)
+            {
+                ModpackCleanroomStatus = "暂未获取到 Cleanroom 版本目录（离线或网络受限），将继续使用清单声明的 Forge，联网后可重新导入切换。";
+                if (!_userToggledCleanroomOverride)
+                {
+                    UseCleanroomForModpack = false;
+                }
+
+                return;
+            }
+
+            foreach (var item in result.Value)
+            {
+                ModpackCleanroomVersions.Add(new VersionChoiceViewModel(
+                    item.Version,
+                    FormatVersionWithDate(item.Version, item.ReleasedAt)));
+            }
+
+            SelectedModpackCleanroomVersion = ModpackCleanroomVersions.FirstOrDefault();
+            ModpackCleanroomStatus = string.Empty;
+            if (!_userToggledCleanroomOverride && SelectedModpackCleanroomVersion is not null)
+            {
+                UseCleanroomForModpack = true;
+            }
+
+            UpdateEffectiveModpackLoaderDisplay();
+        }
+        catch (Exception exception) when (exception is not OperationCanceledException)
+        {
+            if (generation == _modpackCleanroomGeneration)
+            {
+                ModpackCleanroomStatus = $"获取 Cleanroom 版本失败：{exception.Message}（将继续使用清单原加载器 Forge）。";
+                if (!_userToggledCleanroomOverride)
+                {
+                    UseCleanroomForModpack = false;
+                }
+            }
+        }
+        finally
+        {
+            if (generation == _modpackCleanroomGeneration)
+            {
+                IsLoadingModpackCleanroomVersions = false;
+                OnPropertyChanged(nameof(HasModpackCleanroomVersions));
+                OnPropertyChanged(nameof(ShowModpackCleanroomVersionPicker));
+                OnPropertyChanged(nameof(CanStartDownload));
+            }
+        }
+    }
+
+    private (string Loader, string? LoaderVersion) ResolveEffectiveModpackLoader(
+        ModpackArchiveInspector.ModpackMetadata metadata)
+    {
+        if (ShowCleanroomSuggestion &&
+            UseCleanroomForModpack &&
+            SelectedModpackCleanroomVersion?.Value is { Length: > 0 } cleanroomVersion)
+        {
+            return (LoaderKinds.Cleanroom, cleanroomVersion);
+        }
+
+        return (metadata.Loader, metadata.LoaderVersion);
+    }
+
+    private void UpdateEffectiveModpackLoaderDisplay()
+    {
+        if (_modpackPreparation is not { } prepared)
+        {
+            return;
+        }
+
+        var (effectiveLoader, effectiveLoaderVersion) = ResolveEffectiveModpackLoader(prepared.Metadata);
+        ModpackLoader = DescribeLoader(effectiveLoader);
+        ModpackLoaderVersion = string.IsNullOrWhiteSpace(effectiveLoaderVersion)
+            ? ModpackUnknownText
+            : effectiveLoaderVersion;
+
+        if (string.Equals(effectiveLoader, LoaderKinds.Vanilla, StringComparison.Ordinal))
+        {
+            LoaderItem.MarkNotSelected();
+        }
+        else
+        {
+            if (LoaderItem.Status == DeploymentItemStatus.NotSelected)
+            {
+                LoaderItem.MarkIdle();
+            }
+
+            LoaderItem.VersionText = string.IsNullOrWhiteSpace(effectiveLoaderVersion)
+                ? DescribeLoader(effectiveLoader)
+                : $"{DescribeLoader(effectiveLoader)} {effectiveLoaderVersion}";
+        }
+
+        OnPropertyChanged(nameof(ShowModpackCleanroomVersionPicker));
+        OnPropertyChanged(nameof(CanStartDownload));
+    }
+
+    partial void OnUseCleanroomForModpackChanged(bool value)
+    {
+        if (!IsLoadingModpackCleanroomVersions)
+        {
+            _userToggledCleanroomOverride = true;
+        }
+
+        UpdateEffectiveModpackLoaderDisplay();
+    }
+
+    partial void OnSelectedModpackCleanroomVersionChanged(VersionChoiceViewModel? value)
+    {
+        UpdateEffectiveModpackLoaderDisplay();
     }
 
     /// <summary>清单配置能否用于统一部署；不能时返回真实原因。</summary>
@@ -1395,22 +1679,23 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
     private void PrepareModpackItemsForDeployment()
     {
         var metadata = _modpackPreparation!.Metadata;
+        var (effectiveLoader, effectiveLoaderVersion) = ResolveEffectiveModpackLoader(metadata);
 
         GameItem.MarkIdle();
         GameItem.VersionText = metadata.GameVersion ?? string.Empty;
         GameItem.SizeText = FormatDownloadSize(_gameDownloadSize);
         GameItem.MarkQueued();
 
-        if (string.Equals(metadata.Loader, LoaderKinds.Vanilla, StringComparison.Ordinal))
+        if (string.Equals(effectiveLoader, LoaderKinds.Vanilla, StringComparison.Ordinal))
         {
             LoaderItem.MarkNotSelected();
         }
         else
         {
             LoaderItem.MarkIdle();
-            LoaderItem.VersionText = string.IsNullOrWhiteSpace(metadata.LoaderVersion)
-                ? DescribeLoader(metadata.Loader)
-                : $"{DescribeLoader(metadata.Loader)} {metadata.LoaderVersion}";
+            LoaderItem.VersionText = string.IsNullOrWhiteSpace(effectiveLoaderVersion)
+                ? DescribeLoader(effectiveLoader)
+                : $"{DescribeLoader(effectiveLoader)} {effectiveLoaderVersion}";
             LoaderItem.SizeText = FormatDownloadSize(_loaderDownloadSize);
             LoaderItem.MarkQueued();
         }
@@ -1485,12 +1770,13 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
                 ProgressValue = 0;
                 ProgressPercentText = string.Empty;
                 ProgressText = StatusMessage;
+                var (effectiveLoader, effectiveLoaderVersion) = ResolveEffectiveModpackLoader(metadata);
                 var request = new ModpackDeploymentRequest(
                     name,
                     preparation.ArchivePath,
                     metadata.GameVersion!,
-                    metadata.Loader,
-                    metadata.LoaderVersion);
+                    effectiveLoader,
+                    effectiveLoaderVersion);
                 var progress = new Progress<ContentProgress>(ApplyModpackImportProgress);
                 var result = await _contentInstall
                     .DeployModpackAsync(request, progress)
@@ -1506,6 +1792,16 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
 
                 _modpackInstanceId = result.Value!.InstanceId;
                 _createdInstanceId = _modpackInstanceId;
+                if (_settings is not null && !string.IsNullOrWhiteSpace(_modpackInstanceId))
+                {
+                    ModpackEmbeddedConfigApplier.Apply(
+                        _settings,
+                        _modpackInstanceId,
+                        metadata.EmbeddedConfig,
+                        ImportEmbeddedConfig,
+                        ApproveEmbeddedJavaAgents);
+                }
+
                 _modpackInstalledMods = result.Value!.DownloadedFiles;
                 UpdateModpackModCountText();
                 await RefreshInstanceNamesAsync().ConfigureAwait(true);
@@ -1657,6 +1953,25 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
         ModpackArchiveSize = string.Empty;
         ModpackModCountText = string.Empty;
         ModpackStatus = string.Empty;
+        _modpackCleanroomGeneration++;
+        _userToggledCleanroomOverride = false;
+        HasEmbeddedConfig = false;
+        HasSafeEmbeddedSettings = false;
+        EmbeddedConfigSourceText = string.Empty;
+        EmbeddedConfigSummary = string.Empty;
+        ImportEmbeddedConfig = true;
+        EmbeddedJvmJavaNotice = string.Empty;
+        HasEmbeddedJavaAgents = false;
+        EmbeddedJavaAgentsSummary = string.Empty;
+        ApproveEmbeddedJavaAgents = false;
+        EmbeddedRiskyHooksNotice = string.Empty;
+        ShowCleanroomSuggestion = false;
+        CleanroomSuggestionReason = string.Empty;
+        UseCleanroomForModpack = false;
+        IsLoadingModpackCleanroomVersions = false;
+        ModpackCleanroomStatus = string.Empty;
+        ModpackCleanroomVersions.Clear();
+        SelectedModpackCleanroomVersion = null;
         ModpackItem.MarkNotSelected();
         ModpackItem.VersionText = string.Empty;
         ModpackItem.SizeText = _localizer.Get("downloads.deploy.sizeUnknown");
@@ -2030,11 +2345,15 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
             return Task.CompletedTask;
         }
 
-        var loaderDisplay = string.Equals(metadata.Loader, LoaderKinds.Vanilla, StringComparison.OrdinalIgnoreCase)
-            ? DescribeLoader(metadata.Loader)
-            : string.IsNullOrWhiteSpace(metadata.LoaderVersion)
-                ? DescribeLoader(metadata.Loader)
-                : $"{DescribeLoader(metadata.Loader)} {metadata.LoaderVersion}";
+        var (effectiveLoader, effectiveLoaderVersion) = ResolveEffectiveModpackLoader(metadata);
+        var importEmbedded = ImportEmbeddedConfig;
+        var approveAgents = ApproveEmbeddedJavaAgents;
+
+        var loaderDisplay = string.Equals(effectiveLoader, LoaderKinds.Vanilla, StringComparison.OrdinalIgnoreCase)
+            ? DescribeLoader(effectiveLoader)
+            : string.IsNullOrWhiteSpace(effectiveLoaderVersion)
+                ? DescribeLoader(effectiveLoader)
+                : $"{DescribeLoader(effectiveLoader)} {effectiveLoaderVersion}";
 
         var cts = new CancellationTokenSource();
         var taskItem = _downloadTasks.RegisterInstanceTask(
@@ -2057,7 +2376,7 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
         detail.GameItem.SizeText = FormatDownloadSize(_gameDownloadSize);
         detail.GameItem.MarkQueued();
 
-        if (!string.Equals(metadata.Loader, LoaderKinds.Vanilla, StringComparison.OrdinalIgnoreCase))
+        if (!string.Equals(effectiveLoader, LoaderKinds.Vanilla, StringComparison.OrdinalIgnoreCase))
         {
             detail.LoaderItem.IsIncluded = true;
             detail.LoaderItem.VersionText = loaderDisplay;
@@ -2067,7 +2386,15 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
 
         StatusMessage = _localizer.Get("downloads.tasks.instanceQueued", name);
         _concurrentDeployTasks.RemoveAll(t => t.IsCompleted);
-        _concurrentDeployTasks.Add(RunConcurrentModpackDeployAsync(detail, name, preparation, cts));
+        _concurrentDeployTasks.Add(RunConcurrentModpackDeployAsync(
+            detail,
+            name,
+            preparation,
+            effectiveLoader,
+            effectiveLoaderVersion,
+            importEmbedded,
+            approveAgents,
+            cts));
         return Task.CompletedTask;
     }
 
@@ -2075,6 +2402,10 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
         InstanceDownloadDetailViewModel detail,
         string name,
         ModpackPreparation preparation,
+        string effectiveLoader,
+        string? effectiveLoaderVersion,
+        bool importEmbedded,
+        bool approveAgents,
         CancellationTokenSource cts)
     {
         try
@@ -2088,8 +2419,8 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
                 name,
                 preparation.ArchivePath,
                 metadata.GameVersion!,
-                metadata.Loader,
-                metadata.LoaderVersion);
+                effectiveLoader,
+                effectiveLoaderVersion);
             var importProgress = new Progress<ContentProgress>(detail.ApplyModpackProgress);
             var imported = await _contentInstall
                 .DeployModpackAsync(request, importProgress, cts.Token)
@@ -2105,6 +2436,16 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
             {
                 detail.MarkFailed(_localizer.Get("downloads.deploy.modpack.importFailed", string.Empty));
                 return;
+            }
+
+            if (_settings is not null)
+            {
+                ModpackEmbeddedConfigApplier.Apply(
+                    _settings,
+                    instanceId,
+                    metadata.EmbeddedConfig,
+                    importEmbedded,
+                    approveAgents);
             }
 
             detail.ModpackItem.MarkCompleted();

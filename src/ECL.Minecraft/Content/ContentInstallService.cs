@@ -1974,6 +1974,12 @@ public static class ModpackArchiveInspector
 
         /// <summary>可靠识别出的模组数量；未知时为 <c>null</c>，不显示为 0。</summary>
         public int? ModCount => ModFiles?.Count;
+
+        /// <summary>
+        /// 整合包随附的启动器配置（如 <c>overrides/hmclversion.cfg</c>、<c>mcbbs.packmeta</c>、
+        /// <c>overrides/PCL/Setup.ini</c>）及 1.12.2 Cleanroom 切换建议。
+        /// </summary>
+        public ModpackEmbeddedConfig? EmbeddedConfig { get; init; }
     }
 
     public static Result<ModpackMetadata> Read(string archivePath)
@@ -1988,18 +1994,32 @@ public static class ModpackArchiveInspector
             using var archive = ZipFile.OpenRead(archivePath);
             var modrinthIndex = archive.Entries.FirstOrDefault(entry =>
                 string.Equals(entry.FullName, "modrinth.index.json", StringComparison.OrdinalIgnoreCase));
+            Result<ModpackMetadata> result;
             if (modrinthIndex is not null)
             {
-                return ReadModrinth(modrinthIndex);
+                result = ReadModrinth(modrinthIndex);
+            }
+            else
+            {
+                var manifest = archive.Entries.FirstOrDefault(entry =>
+                    string.Equals(entry.FullName, "manifest.json", StringComparison.OrdinalIgnoreCase));
+                result = manifest is not null
+                    ? ReadCurseForge(manifest, archivePath)
+                    : Result<ModpackMetadata>.Fail(
+                        "modpack.unsupported",
+                        "不是受支持的整合包：缺少 modrinth.index.json 或 manifest.json。");
             }
 
-            var manifest = archive.Entries.FirstOrDefault(entry =>
-                string.Equals(entry.FullName, "manifest.json", StringComparison.OrdinalIgnoreCase));
-            return manifest is not null
-                ? ReadCurseForge(manifest, archivePath)
-                : Result<ModpackMetadata>.Fail(
-                    "modpack.unsupported",
-                    "不是受支持的整合包：缺少 modrinth.index.json 或 manifest.json。");
+            if (!result.IsSuccess || result.Value is null)
+            {
+                return result;
+            }
+
+            var embedded = ModpackEmbeddedConfigParser.InspectArchive(
+                archive,
+                result.Value.GameVersion,
+                result.Value.Loader);
+            return Result<ModpackMetadata>.Ok(result.Value with { EmbeddedConfig = embedded });
         }
         catch (Exception exception) when (exception is InvalidDataException or IOException or UnauthorizedAccessException)
         {

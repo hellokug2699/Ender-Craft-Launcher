@@ -545,6 +545,127 @@
             </StackPanel>
         </Border>
 
+        <!-- ==================== 整合包模式：随附启动配置与 1.12.2 Cleanroom 一键切换 ==================== -->
+        <Border Style="{StaticResource Card}" Margin="0,12,0,0"
+                Visibility="{Binding HasEmbeddedConfig, Converter={StaticResource BoolToVisibility}}"
+                IsEnabled="{Binding IsConfigEnabled}">
+            <StackPanel>
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Text="整合包随附配置与运行建议"
+                               Style="{StaticResource LabelText}"
+                               Margin="0"
+                               VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1"
+                               Text="{Binding EmbeddedConfigSourceText}"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                               FontSize="11"
+                               VerticalAlignment="Center" />
+                </Grid>
+
+                <!-- 1.12.2 Cleanroom 一键部署切换 -->
+                <Border Background="{DynamicResource MdPrimaryContainerBrush}"
+                        CornerRadius="{StaticResource MdShapeSmall}"
+                        Padding="12,10"
+                        Margin="0,10,0,0"
+                        Visibility="{Binding ShowCleanroomSuggestion, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel>
+                        <CheckBox IsChecked="{Binding UseCleanroomForModpack, Mode=TwoWay}"
+                                  Content="直接以 Cleanroom 加载器部署（推荐）"
+                                  FontWeight="SemiBold"
+                                  FontSize="12"
+                                  Foreground="{DynamicResource MdOnPrimaryContainerBrush}" />
+                        <TextBlock Text="{Binding CleanroomSuggestionReason}"
+                                   Foreground="{DynamicResource MdOnPrimaryContainerBrush}"
+                                   FontSize="11"
+                                   TextWrapping="Wrap"
+                                   Margin="24,4,0,0" />
+                        <Grid Margin="24,8,0,0"
+                              Visibility="{Binding ShowModpackCleanroomVersionPicker, Converter={StaticResource BoolToVisibility}}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <TextBlock Text="Cleanroom 版本"
+                                       Foreground="{DynamicResource MdOnPrimaryContainerBrush}"
+                                       FontSize="11"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,10,0" />
+                            <ComboBox Grid.Column="1"
+                                      ItemsSource="{Binding ModpackCleanroomVersions}"
+                                      SelectedItem="{Binding SelectedModpackCleanroomVersion, Mode=TwoWay}"
+                                      ItemTemplate="{StaticResource DisplayNameItemTemplate}"
+                                      AutomationProperties.Name="Cleanroom 版本" />
+                        </Grid>
+                        <ProgressBar Height="3" Margin="24,8,0,0" IsIndeterminate="True"
+                                     Visibility="{Binding IsLoadingModpackCleanroomVersions, Converter={StaticResource BoolToVisibility}}" />
+                        <TextBlock Text="{Binding ModpackCleanroomStatus}"
+                                   Foreground="{DynamicResource MdOnPrimaryContainerBrush}"
+                                   FontSize="11"
+                                   TextWrapping="Wrap"
+                                   Margin="24,6,0,0"
+                                   Visibility="{Binding ModpackCleanroomStatus, Converter={StaticResource StringToVisibility}}" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 安全调优参数 & 内存导入 -->
+                <StackPanel Margin="0,10,0,0"
+                            Visibility="{Binding HasSafeEmbeddedSettings, Converter={StaticResource BoolToVisibility}}">
+                    <CheckBox IsChecked="{Binding ImportEmbeddedConfig, Mode=TwoWay}"
+                              Content="导入整合包建议的内存上限与安全 JVM 调优参数"
+                              FontSize="12" />
+                    <TextBlock Text="{Binding EmbeddedConfigSummary}"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                               FontSize="11"
+                               TextWrapping="Wrap"
+                               Margin="24,4,0,0" />
+                </StackPanel>
+
+                <!-- Java 版本敏感参数提示（如 -XX:+UseCompactObjectHeaders -> Java 24+） -->
+                <Border Background="{DynamicResource MdSurfaceContainerLowestBrush}"
+                        CornerRadius="{StaticResource MdShapeSmall}"
+                        Padding="10,8"
+                        Margin="0,8,0,0"
+                        Visibility="{Binding EmbeddedJvmJavaNotice, Converter={StaticResource StringToVisibility}}">
+                    <TextBlock Text="{Binding EmbeddedJvmJavaNotice}"
+                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                               FontSize="11"
+                               TextWrapping="Wrap" />
+                </Border>
+
+                <!-- 高风险项：-javaagent 显式确认（默认不勾选） -->
+                <Border Background="{DynamicResource MdSurfaceContainerLowestBrush}"
+                        BorderBrush="{DynamicResource MdWarningBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{StaticResource MdShapeSmall}"
+                        Padding="10,8"
+                        Margin="0,8,0,0"
+                        Visibility="{Binding HasEmbeddedJavaAgents, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel>
+                        <CheckBox IsChecked="{Binding ApproveEmbeddedJavaAgents, Mode=TwoWay}"
+                                  Content="同时导入内嵌的 Java Agent（高权限参数，请确认来源可信）"
+                                  FontSize="12" />
+                        <TextBlock Text="{Binding EmbeddedJavaAgentsSummary}"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                   FontSize="11"
+                                   TextWrapping="Wrap"
+                                   Margin="24,4,0,0" />
+                    </StackPanel>
+                </Border>
+
+                <!-- 高风险项：Hook 命令隔离提示 -->
+                <TextBlock Text="{Binding EmbeddedRiskyHooksNotice}"
+                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                           FontSize="11"
+                           TextWrapping="Wrap"
+                           Margin="0,8,0,0"
+                           Visibility="{Binding EmbeddedRiskyHooksNotice, Converter={StaticResource StringToVisibility}}" />
+            </StackPanel>
+        </Border>
+
         <!-- ==================== 部署进度与操作 ==================== -->
         <Border Style="{StaticResource HeroCard}" Padding="20,18" Margin="0,16,0,0">
             <StackPanel>
