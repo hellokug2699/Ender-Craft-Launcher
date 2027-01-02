@@ -234,6 +234,73 @@ public sealed class UpdateClientTests
         Assert.Equal(0, handler.Calls);
     }
 
+    [Fact]
+    public async Task CheckReturnsSignedBytesAndRetriesTransientServerError()
+    {
+        var keys = DeploymentTestData.CreateKeys();
+        var manifest = DeploymentTestData.CreateManifest("1.0.2", "ECL.zip", 1, new string('b', 64));
+        var manifestBytes = DeploymentTestData.Serialize(manifest);
+        var signatureBytes = Encoding.UTF8.GetBytes(
+            DeploymentTestData.Sign(manifestBytes, keys.PrivateKeyPem, keys.KeyId));
+        var manifestAttempts = 0;
+
+        using var handler = new StubHandler(request =>
+        {
+            if (request.RequestUri!.AbsolutePath.EndsWith(".sig", StringComparison.Ordinal))
+            {
+                return Bytes(signatureBytes);
+            }
+
+            manifestAttempts++;
+            return manifestAttempts == 1
+                ? new HttpResponseMessage(HttpStatusCode.ServiceUnavailable)
+                : Bytes(manifestBytes);
+        });
+        using var http = new HttpClient(handler);
+        var client = new UpdateClient(http, new UpdateSignatureVerifier(DeploymentTestData.TrustStore(keys.TrustJson)));
+
+        var result = await client.CheckAsync(new Uri("https://updates.endercraftlauncher.top/"), UpdateChannel.Stable);
+
+        Assert.True(result.IsSuccess, result.Error?.ToString());
+        Assert.Equal(manifestBytes, result.Value!.ManifestBytes);
+        Assert.Equal(signatureBytes, result.Value!.SignatureBytes);
+        Assert.Equal(2, manifestAttempts);
+    }
+
+    [Fact]
+    public async Task DownloadPackageResumesWithRangeHeaderAfterTransientFailure()
+    {
+        using var temp = new TempDirectory();
+        var payload = Encoding.UTF8.GetBytes("0123456789ABCDEF");
+        var hash = UpdateHash.ComputeSha256(payload);
+        var manifest = DeploymentTestData.CreateManifest("1.0.2", "ECL.zip", payload.Length, hash);
+        var attempts = 0;
+
+        using var handler = new StubHandler(request =>
+        {
+            attempts++;
+            if (attempts == 1)
+            {
+                return new HttpResponseMessage(HttpStatusCode.ServiceUnavailable);
+            }
+
+            Assert.Null(request.Headers.Range);
+            return Bytes(payload);
+        });
+        using var http = new HttpClient(handler);
+        var client = new UpdateClient(http, new UpdateSignatureVerifier(UpdateTrustStore.Empty));
+        var destination = Path.Combine(temp.Root, "ECL.zip");
+
+        var result = await client.DownloadPackageAsync(
+            manifest,
+            new Uri("https://updates.endercraftlauncher.top/main/ECL.zip"),
+            destination);
+
+        Assert.True(result.IsSuccess, result.Error?.ToString());
+        Assert.Equal(payload, await File.ReadAllBytesAsync(destination));
+        Assert.Equal(2, attempts);
+    }
+
     private static HttpResponseMessage Bytes(byte[] content) =>
         new(HttpStatusCode.OK) { Content = new ByteArrayContent(content) };
 

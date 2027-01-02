@@ -177,12 +177,21 @@
                             Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
                             CommandParameter="{Binding}"
                             Style="{StaticResource ToolbarDangerButton}"
-                            Margin="0,0,4,0"
+                            Margin="0,0,4,4"
                             IsEnabled="{Binding CanRemove}"
                             ToolTip="{Binding RemoveBlockedReason}"
                             ToolTipService.ShowOnDisabled="True"
                             AutomationProperties.Name="{loc:Loc Key=settings.page.additions.action.remove}"
                             AutomationProperties.HelpText="{Binding RemoveBlockedReason}" />
+                    <Button Content="{loc:Loc Key=settings.page.additions.action.removeWithData}"
+                            Command="{Binding DataContext.RemoveWithDataCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                            CommandParameter="{Binding}"
+                            Style="{StaticResource ToolbarDangerButton}"
+                            Margin="0,0,4,0"
+                            IsEnabled="{Binding CanRemove}"
+                            ToolTip="{loc:Loc Key=settings.page.additions.action.removeWithData.tooltip}"
+                            ToolTipService.ShowOnDisabled="True"
+                            AutomationProperties.Name="{loc:Loc Key=settings.page.additions.action.removeWithData}" />
                 </WrapPanel>
             </Grid>
         </DataTemplate>
@@ -306,6 +315,12 @@
                 <ProgressBar Width="120" Height="4" Margin="4,0,0,6" IsIndeterminate="True"
                              VerticalAlignment="Center"
                              Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
+                <Button Content="{loc:Loc Key=settings.page.additions.action.cancel}"
+                        Command="{Binding CancelOperationCommand}"
+                        Style="{StaticResource GhostButton}"
+                        Margin="6,0,0,6"
+                        Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}"
+                        AutomationProperties.Name="{loc:Loc Key=settings.page.additions.action.cancel}" />
             </WrapPanel>
 
             <TextBlock Text="{Binding StatusMessage}"

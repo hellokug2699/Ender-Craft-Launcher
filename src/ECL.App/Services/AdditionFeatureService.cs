@@ -53,6 +53,10 @@ public interface IAdditionFeatureService
         AdditionId id,
         string relativePath,
         CancellationToken cancellationToken = default);
+
+    /// <summary>在更新、禁用、回滚或卸载前停用该扩展正在运行的隔离宿主进程。</summary>
+    Task DeactivateAsync(AdditionId id, CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
 }
 
 /// <summary>
@@ -252,6 +256,15 @@ public sealed class AdditionFeatureService : IAdditionFeatureService, IAsyncDisp
         string relativePath,
         CancellationToken cancellationToken = default) =>
         _data.ReadFileAsync(id, relativePath, cancellationToken: cancellationToken);
+
+    public async Task DeactivateAsync(AdditionId id, CancellationToken cancellationToken = default)
+    {
+        var result = await _runtime.DeactivateAsync(id, cancellationToken).ConfigureAwait(false);
+        if (result.IsSuccess)
+        {
+            _logger.LogInformation("已停用扩展 {Addition} 的隔离宿主进程。", id.Value);
+        }
+    }
 
     public ValueTask DisposeAsync() => _runtime.DisposeAsync();
 }

@@ -41,7 +41,9 @@ public sealed record UpdateCheckReport(
     string? ErrorCode,
     string? Message,
     UpdateManifest? Manifest = null,
-    Uri? PackageUri = null);
+    Uri? PackageUri = null,
+    byte[]? ManifestBytes = null,
+    byte[]? SignatureBytes = null);
 
 /// <summary>
 /// 更新检查入口：核对远端 HTTPS 签名清单并与当前部署版本比较；
@@ -72,8 +74,23 @@ public sealed record UpdateCheckEnvironment(string BaseDirectory, string? Feed, 
                 ? configured
                 : OfficialFeed);
 
-    public string ResolveTrustFile() =>
-        string.IsNullOrWhiteSpace(TrustFile) ? Path.Combine(BaseDirectory, "update-trust.json") : TrustFile;
+    public string ResolveTrustFile()
+    {
+        if (!string.IsNullOrWhiteSpace(TrustFile))
+        {
+            return TrustFile;
+        }
+
+        var local = Path.Combine(BaseDirectory, "update-trust.json");
+        if (File.Exists(local))
+        {
+            return local;
+        }
+
+        var installRoot = UpdateLayout.ResolveInstallRoot(BaseDirectory);
+        var rootTrust = Path.Combine(installRoot, "update-trust.json");
+        return File.Exists(rootTrust) ? rootTrust : local;
+    }
 }
 
 public sealed class UpdateCheckService : IUpdateCheckService
@@ -166,7 +183,8 @@ public sealed class UpdateCheckService : IUpdateCheckService
 
         if (!check.IsSuccess)
         {
-            var errorMessage = check.Error!.Code == "update.manifest_not_found" && channel == UpdateChannel.Main
+            var errorMessage = check.Error!.Code is "update.feed_not_found" or "update.manifest_not_found" &&
+                               channel == UpdateChannel.Main
                 ? "正式版（main）通道尚未发布首个更新清单；可先切换至开发版（dev）或每夜构建（nightly）检查更新。"
                 : check.Error.Message;
             return Failed(channel, check.Error.Code, errorMessage);
@@ -175,6 +193,18 @@ public sealed class UpdateCheckService : IUpdateCheckService
         var manifest = check.Value!.Manifest;
         var current = await ResolveCurrentVersionAsync(cancellationToken).ConfigureAwait(false);
         var available = current is null || manifest.Version.CompareTo(current) > 0;
+        if (available)
+        {
+            var updaterVersion = ReleaseVersion.TryParse(BuildInfo.Version, out var parsedBuild)
+                ? parsedBuild
+                : current ?? ReleaseVersion.Parse("0.1.0");
+            var compatibility = UpdateCompatibility.EnsureCompatible(manifest, updaterVersion);
+            if (!compatibility.IsSuccess)
+            {
+                return Failed(channel, compatibility.Error!.Code, compatibility.Error.Message);
+            }
+        }
+
         return new UpdateCheckReport(
             available ? UpdateCheckOutcome.UpdateAvailable : UpdateCheckOutcome.UpToDate,
             channel.ToApiValue(),
@@ -185,7 +215,9 @@ public sealed class UpdateCheckService : IUpdateCheckService
             null,
             null,
             manifest,
-            check.Value.PackageUri);
+            check.Value.PackageUri,
+            check.Value.ManifestBytes,
+            check.Value.SignatureBytes);
     }
 
     private UpdateChannel ResolveChannel()
@@ -202,7 +234,8 @@ public sealed class UpdateCheckService : IUpdateCheckService
     {
         try
         {
-            var current = await new UpdateLayout(_environment.BaseDirectory)
+            var installRoot = UpdateLayout.ResolveInstallRoot(_environment.BaseDirectory);
+            var current = await new UpdateLayout(installRoot)
                 .ReadCurrentAsync(cancellationToken)
                 .ConfigureAwait(false);
             if (current.IsSuccess && current.Value!.ParsedVersion is { } version)

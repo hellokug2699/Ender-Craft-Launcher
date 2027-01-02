@@ -45,6 +45,7 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
     private AdditionCatalogSnapshot? _catalog;
     private EclError? _catalogError;
     private AdditionInstallPlan? _currentPlan;
+    private CancellationTokenSource? _operationCts;
 
     public SettingsAdditionsPageViewModel(
         IAdditionsService additions,
@@ -669,9 +670,11 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
         }
 
         IsBusy = true;
+        using var cts = new CancellationTokenSource();
+        _operationCts = cts;
         try
         {
-            var applied = await _additions.ApplyPlanAsync(plan, decision).ConfigureAwait(true);
+            var applied = await _additions.ApplyPlanAsync(plan, decision, cts.Token).ConfigureAwait(true);
             if (!applied.IsSuccess)
             {
                 StatusMessage = Describe(applied.Error);
@@ -684,11 +687,23 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
             ReloadInstalled();
             StatusMessage = _text.Get("status.installed", plan.All.Count);
         }
+        catch (OperationCanceledException)
+        {
+            StatusMessage = _text.Get("status.cancelled");
+        }
         finally
         {
+            if (ReferenceEquals(_operationCts, cts))
+            {
+                _operationCts = null;
+            }
+
             IsBusy = false;
         }
     }
+
+    [RelayCommand]
+    private void CancelOperation() => _operationCts?.Cancel();
 
     /// <summary>查看已安装扩展的声明能力、实际授予状态，并支持撤销/重新授权。</summary>
     [RelayCommand]
@@ -790,7 +805,7 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
         IsBusy = true;
         try
         {
-            var result = await _additions.UninstallAsync(row.Id).ConfigureAwait(true);
+            var result = await _additions.UninstallAsync(row.Id, removeData: false).ConfigureAwait(true);
             if (!result.IsSuccess)
             {
                 StatusMessage = Describe(result.Error);
@@ -799,6 +814,48 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
 
             ReloadInstalled();
             StatusMessage = _text.Get("status.removed", row.Name);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    [RelayCommand]
+    private async Task RemoveWithDataAsync(InstalledAdditionRowViewModel? row)
+    {
+        if (IsBusy || row is null)
+        {
+            return;
+        }
+
+        if (!row.CanRemove)
+        {
+            StatusMessage = row.RemoveBlockedReason;
+            return;
+        }
+
+        var accepted = _dialogs.Confirm(
+            _text.Get("remove.withData.title"),
+            _text.Get("remove.withData.message", row.Name, row.VersionText, row.IdText),
+            acknowledgementToken: null);
+        if (!accepted)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var result = await _additions.UninstallAsync(row.Id, removeData: true).ConfigureAwait(true);
+            if (!result.IsSuccess)
+            {
+                StatusMessage = Describe(result.Error);
+                return;
+            }
+
+            ReloadInstalled();
+            StatusMessage = _text.Get("status.removedWithData", row.Name);
         }
         finally
         {

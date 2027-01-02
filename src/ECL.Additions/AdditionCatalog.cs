@@ -563,6 +563,9 @@ public interface IAdditionCatalogSource
 
 public sealed class HttpAdditionCatalogSource : IAdditionCatalogSource
 {
+    private const int MaxCatalogBytes = 2 * 1024 * 1024;
+    private const int MaxSignatureBytes = 16 * 1024;
+
     private readonly HttpClient _httpClient;
     private readonly Uri _catalogUri;
     private readonly Uri _signatureUri;
@@ -586,20 +589,111 @@ public sealed class HttpAdditionCatalogSource : IAdditionCatalogSource
 
         try
         {
-            var catalog = await _httpClient.GetStringAsync(_catalogUri, cancellationToken).ConfigureAwait(false);
-            var signature = await _httpClient.GetStringAsync(_signatureUri, cancellationToken).ConfigureAwait(false);
-            return Result<AdditionCatalogPayload>.Ok(new AdditionCatalogPayload(catalog, signature));
+            var catalog = await FetchTextAsync(_catalogUri, MaxCatalogBytes, cancellationToken).ConfigureAwait(false);
+            if (!catalog.IsSuccess)
+            {
+                return Result<AdditionCatalogPayload>.Fail(catalog.Error!);
+            }
+
+            var signature = await FetchTextAsync(_signatureUri, MaxSignatureBytes, cancellationToken).ConfigureAwait(false);
+            if (!signature.IsSuccess)
+            {
+                return Result<AdditionCatalogPayload>.Fail(signature.Error!);
+            }
+
+            return Result<AdditionCatalogPayload>.Ok(new AdditionCatalogPayload(catalog.Value!, signature.Value!));
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
             throw;
         }
-        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException)
+        catch (Exception exception) when (exception is HttpRequestException or TaskCanceledException or IOException)
         {
             return Result<AdditionCatalogPayload>.Fail(
                 "additions.catalog_source_unreachable",
                 "无法获取扩展目录；普通启动与实例管理不受影响。",
                 exception.Message);
         }
+    }
+
+    private async Task<Result<string>> FetchTextAsync(
+        Uri uri,
+        int maxBytes,
+        CancellationToken cancellationToken)
+    {
+        int[] retryDelaysMs = [300, 900];
+        for (var attempt = 0; attempt <= retryDelaysMs.Length; attempt++)
+        {
+            try
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, uri);
+                request.Headers.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue
+                {
+                    NoCache = true,
+                    NoStore = true,
+                };
+                using var response = await _httpClient
+                    .SendAsync(request, HttpCompletionOption.ResponseHeadersRead, cancellationToken)
+                    .ConfigureAwait(false);
+
+                if (response.RequestMessage?.RequestUri is { } finalUri &&
+                    !string.Equals(finalUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase))
+                {
+                    return Result<string>.Fail(
+                        "additions.catalog_source_insecure",
+                        "扩展目录发生不安全的协议降级重定向，已拒绝。");
+                }
+
+                if ((int)response.StatusCode >= 500 && attempt < retryDelaysMs.Length)
+                {
+                    await Task.Delay(retryDelaysMs[attempt], cancellationToken).ConfigureAwait(false);
+                    continue;
+                }
+
+                if (!response.IsSuccessStatusCode)
+                {
+                    return Result<string>.Fail(
+                        "additions.catalog_source_unreachable",
+                        "无法获取扩展目录；普通启动与实例管理不受影响。",
+                        $"HTTP {(int)response.StatusCode} {response.ReasonPhrase}");
+                }
+
+                if (response.Content.Headers.ContentLength is { } contentLength && contentLength > maxBytes)
+                {
+                    return Result<string>.Fail(
+                        "additions.catalog_too_large",
+                        "扩展目录超过大小限制，已拒绝。");
+                }
+
+                await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+                using var buffer = new MemoryStream();
+                var chunk = new byte[16 * 1024];
+                int read;
+                while ((read = await stream.ReadAsync(chunk, cancellationToken).ConfigureAwait(false)) > 0)
+                {
+                    if (buffer.Length + read > maxBytes)
+                    {
+                        return Result<string>.Fail(
+                            "additions.catalog_too_large",
+                            "扩展目录超过大小限制，已拒绝。");
+                    }
+
+                    buffer.Write(chunk, 0, read);
+                }
+
+                return Result<string>.Ok(System.Text.Encoding.UTF8.GetString(buffer.ToArray()));
+            }
+            catch (Exception exception) when (
+                attempt < retryDelaysMs.Length &&
+                exception is HttpRequestException or IOException &&
+                !cancellationToken.IsCancellationRequested)
+            {
+                await Task.Delay(retryDelaysMs[attempt], cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        return Result<string>.Fail(
+            "additions.catalog_source_unreachable",
+            "无法获取扩展目录；普通启动与实例管理不受影响。");
     }
 }

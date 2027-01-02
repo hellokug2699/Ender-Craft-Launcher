@@ -5,6 +5,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using Ecl.Additions;
+using Ecl.App.Services.Downloads;
 using Ecl.Core;
 using Ecl.Deployment;
 using Ecl.Download;
@@ -78,6 +79,10 @@ public interface IAdditionsService
     /// <summary>移除扩展包与记录；用户数据目录保留（ADR 0032 §7）。</summary>
     Task<Result> UninstallAsync(AdditionId id, CancellationToken cancellationToken = default);
 
+    /// <summary>移除扩展包与记录，并可选同步清理 <c>additions/data/&lt;id&gt;</c> 数据目录。</summary>
+    Task<Result> UninstallAsync(AdditionId id, bool removeData, CancellationToken cancellationToken = default) =>
+        UninstallAsync(id, cancellationToken);
+
     /// <summary>回滚到安装记录中的上一版本（只在该版本目录仍存在时可用）。</summary>
     Task<Result<InstalledAddition>> RollbackAsync(AdditionId id, CancellationToken cancellationToken = default);
 
@@ -143,6 +148,9 @@ public sealed class AdditionsService : IAdditionsService
     private readonly IAppPaths _paths;
     private readonly IHttpClientProvider _http;
     private readonly ILogger<AdditionsService> _logger;
+    private readonly ILoggerFactory? _loggerFactory;
+    private readonly Ecl.App.Services.Downloads.IDownloadTaskManager? _downloadTasks;
+    private readonly Func<AdditionId, CancellationToken, Task>? _deactivateAddition;
     private readonly Ecl.Minecraft.Instances.IInstanceService? _instances;
     private readonly AdditionStateStore _state;
     private readonly AdditionCapabilityManager _capabilities;
@@ -158,7 +166,10 @@ public sealed class AdditionsService : IAdditionsService
         IDownloadService download,
         IHttpClientProvider http,
         ILogger<AdditionsService>? logger = null,
-        Ecl.Minecraft.Instances.IInstanceService? instances = null)
+        Ecl.Minecraft.Instances.IInstanceService? instances = null,
+        ILoggerFactory? loggerFactory = null,
+        Ecl.App.Services.Downloads.IDownloadTaskManager? downloadTasks = null,
+        Func<AdditionId, CancellationToken, Task>? deactivateAddition = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(download);
@@ -167,6 +178,9 @@ public sealed class AdditionsService : IAdditionsService
         _paths = paths;
         _http = http;
         _logger = logger ?? NullLogger<AdditionsService>.Instance;
+        _loggerFactory = loggerFactory;
+        _downloadTasks = downloadTasks;
+        _deactivateAddition = deactivateAddition;
         _instances = instances;
 
         var root = paths.AdditionsDirectory;
@@ -177,7 +191,8 @@ public sealed class AdditionsService : IAdditionsService
             new DownloadAdditionPackageProvider(download, Path.Combine(root, "tmp")),
             _state,
             root,
-            null);
+            _loggerFactory?.CreateLogger<AdditionInstaller>(),
+            _deactivateAddition);
     }
 
     public AdditionStateLoad LoadState() => _state.Load();
@@ -240,7 +255,7 @@ public sealed class AdditionsService : IAdditionsService
             var bundled = await TryLoadBundledCatalogAsync(trust.Value!, cancellationToken).ConfigureAwait(false);
             if (bundled is not null &&
                 (!snapshot.IsSuccess ||
-                 bundled.Catalog.Additions.Count > snapshot.Value!.Catalog.Additions.Count))
+                 IsCatalogNewer(bundled.Catalog, snapshot.Value!.Catalog)))
             {
                 var now = DateTimeOffset.UtcNow;
                 await catalogStore.SaveAsync(bundled.Payload, now, cancellationToken).ConfigureAwait(false);
@@ -464,7 +479,8 @@ public sealed class AdditionsService : IAdditionsService
             new SingleFileAdditionPackageProvider(inspection.PackagePath),
             _state,
             root,
-            null);
+            _loggerFactory?.CreateLogger<AdditionInstaller>(),
+            _deactivateAddition);
 
         var installed = await localInstaller
             .InstallAsync(inspection.Entry, cancellationToken, inspection.PublisherKeyId)
@@ -479,8 +495,11 @@ public sealed class AdditionsService : IAdditionsService
             var recorded = _capabilities.RecordConsent(prompt, decision);
             if (!recorded.IsSuccess)
             {
-                await localInstaller
-                    .UninstallAsync(inspection.Entry.Id, force: true, cancellationToken)
+                await RevertFailedConsentInstallAsync(
+                        localInstaller,
+                        inspection.Entry.Id,
+                        inspection.IsUpdate,
+                        cancellationToken)
                     .ConfigureAwait(false);
                 return Result<InstalledAddition>.Fail(recorded.Error!);
             }
@@ -583,11 +602,36 @@ public sealed class AdditionsService : IAdditionsService
 
         foreach (var item in plan.All)
         {
-            var installed = await _installer
-                .InstallAsync(item.Entry, cancellationToken, _catalog!.PublisherKeyId)
-                .ConfigureAwait(false);
+            var wasInstalled = _state.Load().Document.Additions.Any(record => record.Id == item.Entry.Id);
+            using var itemCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+            var taskItem = _downloadTasks?.RegisterContentTask(
+                item.Entry.Name,
+                item.Entry.Version.ToString(),
+                wasInstalled ? "扩展更新" : "扩展安装",
+                itemCts);
+            taskItem?.UpdateProgress(0, true, string.Empty, $"正在下载并校验 {item.Entry.Name} {item.Entry.Version}…");
+
+            Result<InstalledAddition> installed;
+            try
+            {
+                installed = await _installer
+                    .InstallAsync(item.Entry, itemCts.Token, _catalog!.PublisherKeyId)
+                    .ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (itemCts.IsCancellationRequested)
+            {
+                taskItem?.MarkCancelled($"已取消{(wasInstalled ? "更新" : "安装")} {item.Entry.Name}。");
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+
+                return Result.Fail("additions.cancelled", $"已取消{(wasInstalled ? "更新" : "安装")} {item.Entry.Name}。");
+            }
+
             if (!installed.IsSuccess)
             {
+                taskItem?.MarkFailed(installed.Error!.Message);
                 return Result.Fail(installed.Error!);
             }
 
@@ -599,7 +643,9 @@ public sealed class AdditionsService : IAdditionsService
                     _catalog.PublisherKeyId);
                 if (!singlePromptResult.IsSuccess)
                 {
-                    await _installer.UninstallAsync(item.Entry.Id, force: true, cancellationToken).ConfigureAwait(false);
+                    await RevertFailedConsentInstallAsync(_installer, item.Entry.Id, wasInstalled, cancellationToken)
+                        .ConfigureAwait(false);
+                    taskItem?.MarkFailed(singlePromptResult.Error!.Message);
                     return Result.Fail(singlePromptResult.Error!);
                 }
 
@@ -609,12 +655,15 @@ public sealed class AdditionsService : IAdditionsService
                 var recorded = _capabilities.RecordConsent(singlePromptResult.Value!, singleDecision);
                 if (!recorded.IsSuccess)
                 {
-                    // 授权写入失败时撤除刚安装的版本，避免留下“已安装但无授权记录”的半成品。
-                    await _installer.UninstallAsync(item.Entry.Id, force: true, cancellationToken).ConfigureAwait(false);
+                    // 授权写入失败时：已安装扩展优先回滚回上一可用版本，仅新装扩展才卸载。
+                    await RevertFailedConsentInstallAsync(_installer, item.Entry.Id, wasInstalled, cancellationToken)
+                        .ConfigureAwait(false);
+                    taskItem?.MarkFailed(recorded.Error!.Message);
                     return Result.Fail(recorded.Error!);
                 }
             }
 
+            taskItem?.MarkSucceeded($"已完成 {item.Entry.Name} {item.Entry.Version} {(wasInstalled ? "更新" : "安装")}。");
             _logger.LogInformation("扩展 {Addition} {Version} 已完成安装或更新。", item.Entry.Id.Value, item.Entry.Version);
         }
 
@@ -703,15 +752,85 @@ public sealed class AdditionsService : IAdditionsService
         return result;
     }
 
-    public async Task<Result> UninstallAsync(AdditionId id, CancellationToken cancellationToken = default)
+    public Task<Result> UninstallAsync(AdditionId id, CancellationToken cancellationToken = default) =>
+        UninstallAsync(id, removeData: false, cancellationToken);
+
+    public async Task<Result> UninstallAsync(
+        AdditionId id,
+        bool removeData,
+        CancellationToken cancellationToken = default)
     {
-        var result = await _installer.UninstallAsync(id, force: false, cancellationToken).ConfigureAwait(false);
+        var result = await _installer
+            .UninstallAsync(id, force: false, cancellationToken, removeData)
+            .ConfigureAwait(false);
         if (result.IsSuccess)
         {
+            var grantCleanup = _capabilities.RemoveGrants(id);
+            if (!grantCleanup.IsSuccess)
+            {
+                _logger.LogWarning(
+                    "扩展 {Addition} 已卸载，但清理授权残留失败：{Code} {Message}",
+                    id.Value,
+                    grantCleanup.Error!.Code,
+                    grantCleanup.Error.Message);
+            }
+
             RaiseStateChanged();
         }
 
         return result;
+    }
+
+    private async Task RevertFailedConsentInstallAsync(
+        AdditionInstaller installer,
+        AdditionId id,
+        bool wasInstalled,
+        CancellationToken cancellationToken)
+    {
+        if (wasInstalled)
+        {
+            var rolledBack = await installer.RollbackAsync(id, cancellationToken).ConfigureAwait(false);
+            if (rolledBack.IsSuccess)
+            {
+                _logger.LogWarning("扩展 {Addition} 授权写入失败，已自动回滚到上一版本 {Version}。", id.Value, rolledBack.Value!.Version);
+                return;
+            }
+
+            _logger.LogWarning(
+                "扩展 {Addition} 授权写入失败且回滚上一版本失败：{Code} {Message}；保留当前安装状态供人工处理。",
+                id.Value,
+                rolledBack.Error!.Code,
+                rolledBack.Error.Message);
+            return;
+        }
+
+        await installer.UninstallAsync(id, force: true, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static bool IsCatalogNewer(AdditionCatalog candidate, AdditionCatalog baseline)
+    {
+        var baselineById = baseline.Additions.ToDictionary(item => item.Id);
+        var hasNewerEntry = false;
+        foreach (var entry in candidate.Additions)
+        {
+            if (!baselineById.TryGetValue(entry.Id, out var existing))
+            {
+                hasNewerEntry = true;
+                continue;
+            }
+
+            var comparison = entry.Version.CompareTo(existing.Version);
+            if (comparison > 0)
+            {
+                hasNewerEntry = true;
+            }
+            else if (comparison < 0)
+            {
+                return false;
+            }
+        }
+
+        return hasNewerEntry;
     }
 
     public async Task<Result<InstalledAddition>> RollbackAsync(
@@ -848,7 +967,7 @@ public sealed class AdditionsService : IAdditionsService
 
         var bundled = await TryLoadBundledCatalogAsync(trust.Value!, cancellationToken).ConfigureAwait(false);
         var chosen = bundled is not null &&
-                     (cachedVerified is null || bundled.Catalog.Additions.Count > cachedVerified.Catalog.Additions.Count)
+                     (cachedVerified is null || IsCatalogNewer(bundled.Catalog, cachedVerified.Catalog))
             ? bundled
             : cachedVerified;
         if (chosen is null)

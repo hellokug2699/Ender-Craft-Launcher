@@ -53,6 +53,8 @@ public partial class App : Application
     {
         base.OnStartup(e);
 
+        WaitForPreviousProcessIfRequested(e.Args);
+
         var elevation = ProcessElevationGuard.InspectCurrentProcess();
         if (ProcessElevationGuard.GetRejectionMessage(elevation) is { } elevationMessage)
         {
@@ -125,7 +127,11 @@ public partial class App : Application
             // 关于页的外部链接与只读更新检查：只读取并校验，不下载或替换程序文件。
             services.AddSingleton<IExternalLinkService, ExternalLinkService>();
             services.AddSingleton<IUpdateCheckService, UpdateCheckService>();
-            services.AddSingleton<IAppUpdateService, AppUpdateService>();
+            services.AddSingleton<IAppUpdateService>(provider => new AppUpdateService(
+                provider.GetRequiredService<IHttpClientProvider>(),
+                logger: provider.GetService<ILogger<AppUpdateService>>(),
+                loggerFactory: provider.GetService<ILoggerFactory>(),
+                downloadTasks: provider.GetService<Ecl.App.Services.Downloads.IDownloadTaskManager>()));
             // F-12：登录启动注册、通知中心、更新调度、确认策略、关闭协调与会话恢复的唯一组合根。
             services.AddEclDeploymentStartup();
             // 领域服务允许缺省系统时钟；组合根显式登记一次，使所有时间相关服务共享同一来源。
@@ -141,7 +147,8 @@ public partial class App : Application
                 provider.GetRequiredService<TimeProvider>(),
                 provider.GetRequiredService<ILogger<UpdateCheckScheduler>>(),
                 provider.GetService<ILocalizer>(),
-                provider.GetService<IAppUpdateService>()));
+                provider.GetService<IAppUpdateService>(),
+                provider.GetService<Ecl.App.Services.IAdditionsService>()));
             services.AddSingleton<IConfirmationPolicy, ConfirmationPolicy>();
             // 结果弹窗复用统一弹窗引擎；宿主不可用时回退到兼容对话框，不吞掉结论。
             services.AddSingleton<IResultDialogService>(provider => new ResultDialogService(
@@ -201,7 +208,16 @@ public partial class App : Application
             services.AddSingleton<Ecl.App.ViewModels.Settings.SettingsJavaPageViewModel>();
             services.AddSingleton<LogSessionsViewModel>();
             // 扩展生命周期与目录读取收敛到领域入口；设置 → 扩展管理页只做呈现与确认。
-            services.AddSingleton<Ecl.App.Services.IAdditionsService, Ecl.App.Services.AdditionsService>();
+            services.AddSingleton<Ecl.App.Services.IAdditionsService>(provider =>
+                new Ecl.App.Services.AdditionsService(
+                    provider.GetRequiredService<IAppPaths>(),
+                    provider.GetRequiredService<IDownloadService>(),
+                    provider.GetRequiredService<IHttpClientProvider>(),
+                    provider.GetService<ILogger<Ecl.App.Services.AdditionsService>>(),
+                    provider.GetService<Ecl.Minecraft.Instances.IInstanceService>(),
+                    provider.GetService<ILoggerFactory>(),
+                    provider.GetService<Ecl.App.Services.Downloads.IDownloadTaskManager>(),
+                    (id, ct) => provider.GetRequiredService<IAdditionFeatureService>().DeactivateAsync(id, ct)));
             // 隔离扩展运行时使用的受控领域网关：网络走现有下载代理配置，实例走实例引擎与事务，凭据只走脱敏代理。
             services.AddSingleton<IAdditionNetworkGateway>(provider =>
                 new HostManagedNetworkGateway(provider.GetRequiredService<IHttpClientProvider>()));
@@ -525,6 +541,39 @@ public partial class App : Application
                 MessageBoxButton.OK,
                 MessageBoxImage.Error);
             Shutdown(-1);
+        }
+    }
+
+    /// <summary>
+    /// 应用内更新/回滚重启交接：若启动参数携带 <c>--wait-pid &lt;pid&gt;</c>，先短时等待旧进程退出，
+    /// 避免新旧实例并发读写配置、日志与托盘图标。
+    /// </summary>
+    private static void WaitForPreviousProcessIfRequested(string[] args)
+    {
+        for (var i = 0; i < args.Length - 1; i++)
+        {
+            if (!string.Equals(args[i], "--wait-pid", StringComparison.OrdinalIgnoreCase))
+            {
+                continue;
+            }
+
+            if (!int.TryParse(args[i + 1], NumberStyles.Integer, CultureInfo.InvariantCulture, out var pid) ||
+                pid <= 0 || pid == Environment.ProcessId)
+            {
+                return;
+            }
+
+            try
+            {
+                using var process = System.Diagnostics.Process.GetProcessById(pid);
+                process.WaitForExit(5000);
+            }
+            catch (Exception)
+            {
+                // 旧进程已退出或无访问权限时直接继续启动。
+            }
+
+            return;
         }
     }
 

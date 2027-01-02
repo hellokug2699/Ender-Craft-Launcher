@@ -357,4 +357,23 @@ public sealed class AdditionCapabilityManager(AdditionGrantStore grantStore)
             (timeProvider ?? TimeProvider.System).GetUtcNow()));
         return GrantStore.Save(load.Document);
     }
+
+    /// <summary>卸载扩展后清理该扩展在授权存储中的 Consent 与 Grant 残留记录。</summary>
+    public Result RemoveGrants(AdditionId id)
+    {
+        var load = GrantStore.Load();
+        if (load.IsCorrupt)
+        {
+            return Result.Fail("additions.grants_corrupt", "授权记录文件损坏，无法清理授权记录。", load.Error);
+        }
+
+        var removedConsents = load.Document.Consents.RemoveAll(record => record.Id == id);
+        var removedGrants = load.Document.Grants.RemoveAll(grant => grant.Id == id);
+        if (removedConsents == 0 && removedGrants == 0)
+        {
+            return Result.Ok();
+        }
+
+        return GrantStore.Save(load.Document);
+    }
 }
