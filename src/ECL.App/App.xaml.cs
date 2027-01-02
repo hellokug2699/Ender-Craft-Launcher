@@ -24,10 +24,12 @@ using Ecl.App.Workspace.ViewModels;
 using Ecl.Auth;
 using Ecl.Configuration;
 using Ecl.Configuration.Network;
+using Ecl.Configuration.Privacy;
 using Ecl.Configuration.Settings;
 using Ecl.Core;
 using Ecl.Core.Localization;
 using Ecl.Core.Logging;
+using Ecl.Core.Privacy;
 using Ecl.Core.Runtime;
 using Ecl.Core.Storage;
 using Ecl.Core.Workspace;
@@ -116,6 +118,12 @@ public partial class App : Application
 
             services.AddEclCore(paths, culture);
             services.AddEclConfiguration();
+            services.AddSingleton<ICrossBorderConsentService>(provider =>
+                new CrossBorderConsentService(
+                    provider.GetRequiredService<ISettingsService>(),
+                    () => InstallManifestStore.TryReadInstallInstanceId(AppContext.BaseDirectory)));
+            services.AddSingleton<ICrossBorderTransferPolicy>(provider =>
+                provider.GetRequiredService<ICrossBorderConsentService>());
             services.AddEclDownload();
             services.AddEclAuth();
             services.AddEclJava();
@@ -400,6 +408,26 @@ public partial class App : Application
             // ADR 0039：组合根建立后进入 Starting，初始化完成后再进入 Running。
             var lifecycle = _services.GetRequiredService<IApplicationLifecycle>();
             lifecycle.BeginStart();
+
+            // 跨境数据传输告知与单独同意（首次启动、覆盖重装或告知书版本变化时征询）。
+            // 必须在工作区引导、主窗口与任何后台网络任务启动之前完成决策。
+            var crossBorderConsent = _services.GetRequiredService<ICrossBorderConsentService>();
+            if (crossBorderConsent.NeedsPrompt)
+            {
+                splash?.Close();
+                splash = null;
+                var consentDialog = new CrossBorderConsentWindow(
+                    new CrossBorderConsentViewModel(
+                        crossBorderConsent,
+                        _services.GetRequiredService<ILocalizer>(),
+                        isMandatoryFirstRun: true));
+                if (consentDialog.ShowDialog() != true)
+                {
+                    _logger.LogInformation("用户在跨境数据传输告知书未作出选择并关闭窗口，启动器已安全退出。");
+                    Shutdown(0);
+                    return;
+                }
+            }
 
             // ADR 0018：首次启动必须先确认 Minecraft 工作区，之后才允许创建实例或下载。
             var workspace = _services.GetRequiredService<IWorkspaceService>();
@@ -1007,6 +1035,27 @@ public partial class App : Application
         }
 
         base.OnExit(e);
+    }
+
+    public bool ShowCrossBorderConsentDialog(bool startOnDeclineWarning = false)
+    {
+        if (_services is null)
+        {
+            return false;
+        }
+
+        var dialog = new CrossBorderConsentWindow(
+            new CrossBorderConsentViewModel(
+                _services.GetRequiredService<ICrossBorderConsentService>(),
+                _services.GetRequiredService<ILocalizer>(),
+                isMandatoryFirstRun: false,
+                startOnDeclineWarning: startOnDeclineWarning));
+        if (MainWindow is { IsVisible: true } owner)
+        {
+            dialog.Owner = owner;
+        }
+
+        return dialog.ShowDialog() == true;
     }
 
     private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)

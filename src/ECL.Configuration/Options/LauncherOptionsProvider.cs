@@ -889,6 +889,45 @@ internal sealed class LauncherOptionsProvider : IOptionProvider
             IsHidden = true,
             Order = 90,
         };
+
+        yield return new OptionDefinition<string>
+        {
+            Key = LauncherKeys.CrossBorderConsentStatus,
+            Kind = OptionKind.Text,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.launcher",
+            DisplayNameKey = "option.privacy.crossBorderConsent.status.name",
+            DescriptionKey = "option.privacy.crossBorderConsent.status.desc",
+            Default = LauncherKeys.CrossBorderConsentStatuses.Unset,
+            IsHidden = true,
+            Order = 92,
+        };
+
+        yield return new OptionDefinition<string>
+        {
+            Key = LauncherKeys.CrossBorderConsentNoticeVersion,
+            Kind = OptionKind.Text,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.launcher",
+            DisplayNameKey = "option.privacy.crossBorderConsent.noticeVersion.name",
+            DescriptionKey = "option.privacy.crossBorderConsent.noticeVersion.desc",
+            Default = string.Empty,
+            IsHidden = true,
+            Order = 94,
+        };
+
+        yield return new OptionDefinition<string>
+        {
+            Key = LauncherKeys.CrossBorderConsentInstallId,
+            Kind = OptionKind.Text,
+            Scope = OptionScope.Global,
+            CategoryKey = "category.launcher",
+            DisplayNameKey = "option.privacy.crossBorderConsent.installInstanceId.name",
+            DescriptionKey = "option.privacy.crossBorderConsent.installInstanceId.desc",
+            Default = string.Empty,
+            IsHidden = true,
+            Order = 96,
+        };
     }
 
     /// <summary>

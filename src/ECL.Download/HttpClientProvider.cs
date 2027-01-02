@@ -4,6 +4,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using Ecl.Configuration.Network;
 using Ecl.Configuration.Settings;
+using Ecl.Core.Privacy;
 using Microsoft.Extensions.Logging;
 
 namespace Ecl.Download;
@@ -29,7 +30,8 @@ public interface IHttpClientProvider
 public sealed class SettingsHttpClientProvider(
     ISettingsService settings,
     IProxyCredentialStore credentials,
-    ILogger<SettingsHttpClientProvider> logger) : IHttpClientProvider
+    ILogger<SettingsHttpClientProvider> logger,
+    ICrossBorderTransferPolicy? crossBorderPolicy = null) : IHttpClientProvider
 {
     public HttpClient CreateClient() => CreateClientCore(allowAutoRedirect: true);
 
@@ -94,7 +96,11 @@ public sealed class SettingsHttpClientProvider(
                 break;
         }
 
-        var client = new HttpClient(handler)
+        HttpMessageHandler pipeline = crossBorderPolicy is null
+            ? handler
+            : new CrossBorderBlockingHandler(crossBorderPolicy) { InnerHandler = handler };
+
+        var client = new HttpClient(pipeline)
         {
             Timeout = Timeout.InfiniteTimeSpan,
         };
@@ -115,5 +121,21 @@ public sealed class SettingsHttpClientProvider(
             HttpRequestMessage request,
             CancellationToken cancellationToken) =>
             Task.FromException<HttpResponseMessage>(new HttpRequestException(message));
+    }
+
+    private sealed class CrossBorderBlockingHandler(ICrossBorderTransferPolicy policy) : DelegatingHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request,
+            CancellationToken cancellationToken)
+        {
+            if (policy.IsRestricted && request.RequestUri is { } uri && !policy.IsHostAllowed(uri))
+            {
+                return Task.FromException<HttpResponseMessage>(
+                    new HttpRequestException(CrossBorderErrors.DeclinedMessage));
+            }
+
+            return base.SendAsync(request, cancellationToken);
+        }
     }
 }

@@ -3,6 +3,7 @@
 using System.Buffers.Binary;
 using System.Text;
 using System.Text.Json;
+using Ecl.Core.Privacy;
 using Microsoft.Extensions.Logging;
 
 namespace Ecl.Auth;
@@ -102,12 +103,14 @@ public sealed class AccountAppearanceService : IAccountAppearanceService
     private readonly IAuthServerService _authServers;
     private readonly ILogger<AccountAppearanceService>? _logger;
     private readonly HttpClient _httpClient;
+    private readonly ICrossBorderTransferPolicy? _crossBorderPolicy;
 
     public AccountAppearanceService(
         IAccountService accounts,
         IAuthServerService authServers,
-        ILogger<AccountAppearanceService>? logger = null)
-        : this(accounts, authServers, logger, CreateDefaultHttpClient())
+        ILogger<AccountAppearanceService>? logger = null,
+        ICrossBorderTransferPolicy? crossBorderPolicy = null)
+        : this(accounts, authServers, logger, CreateDefaultHttpClient(), crossBorderPolicy)
     {
     }
 
@@ -125,12 +128,14 @@ public sealed class AccountAppearanceService : IAccountAppearanceService
         IAccountService accounts,
         IAuthServerService authServers,
         ILogger<AccountAppearanceService>? logger,
-        HttpClient httpClient)
+        HttpClient httpClient,
+        ICrossBorderTransferPolicy? crossBorderPolicy = null)
     {
         _accounts = accounts ?? throw new ArgumentNullException(nameof(accounts));
         _authServers = authServers ?? throw new ArgumentNullException(nameof(authServers));
         _logger = logger;
         _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
+        _crossBorderPolicy = crossBorderPolicy;
     }
 
     public async Task<AccountAppearance> GetCurrentAsync(
@@ -173,6 +178,11 @@ public sealed class AccountAppearanceService : IAccountAppearanceService
     private async Task<AccountAppearance> ReadMicrosoftAsync(Account account, CancellationToken cancellationToken)
     {
         const AccountAppearanceSource source = AccountAppearanceSource.Microsoft;
+        if (_crossBorderPolicy?.IsRestricted == true)
+        {
+            return AccountAppearance.Unavailable(source, "appearance.cross_border_declined");
+        }
+
         if (string.IsNullOrWhiteSpace(account.AccessToken))
         {
             return AccountAppearance.Failed(source, "appearance.credentials_missing");

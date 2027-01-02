@@ -7,6 +7,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Ecl.Core;
+using Ecl.Core.Privacy;
 using Microsoft.Extensions.Logging;
 
 namespace Ecl.Auth;
@@ -83,11 +84,13 @@ public sealed class MicrosoftAuthenticationService : IMicrosoftAuthenticationSer
     private readonly HttpClient _httpClient;
     private readonly ILogger<MicrosoftAuthenticationService>? _logger;
     private readonly Func<string, int, ILogger?, Result<IMicrosoftLoopbackServer>> _startLoopbackServer;
+    private readonly ICrossBorderTransferPolicy? _crossBorderPolicy;
 
     public MicrosoftAuthenticationService(
         HttpClient? httpClient = null,
-        ILogger<MicrosoftAuthenticationService>? logger = null)
-        : this(httpClient, logger, HttpListenerLoopbackServer.Start)
+        ILogger<MicrosoftAuthenticationService>? logger = null,
+        ICrossBorderTransferPolicy? crossBorderPolicy = null)
+        : this(httpClient, logger, HttpListenerLoopbackServer.Start, crossBorderPolicy)
     {
     }
 
@@ -95,11 +98,13 @@ public sealed class MicrosoftAuthenticationService : IMicrosoftAuthenticationSer
     internal MicrosoftAuthenticationService(
         HttpClient? httpClient,
         ILogger<MicrosoftAuthenticationService>? logger,
-        Func<string, int, ILogger?, Result<IMicrosoftLoopbackServer>> startLoopbackServer)
+        Func<string, int, ILogger?, Result<IMicrosoftLoopbackServer>> startLoopbackServer,
+        ICrossBorderTransferPolicy? crossBorderPolicy = null)
     {
         _httpClient = httpClient ?? new HttpClient();
         _logger = logger;
         _startLoopbackServer = startLoopbackServer ?? throw new ArgumentNullException(nameof(startLoopbackServer));
+        _crossBorderPolicy = crossBorderPolicy;
     }
 
     public Result<IMicrosoftLoginSession> BeginSignIn(
@@ -109,6 +114,13 @@ public sealed class MicrosoftAuthenticationService : IMicrosoftAuthenticationSer
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(openBrowser);
+
+        if (_crossBorderPolicy?.IsRestricted == true)
+        {
+            return Result<IMicrosoftLoginSession>.Fail(
+                CrossBorderErrors.DeclinedCode,
+                CrossBorderErrors.DeclinedMessage);
+        }
 
         if (!Guid.TryParse(options.ClientId, out _))
         {
@@ -235,6 +247,13 @@ public sealed class MicrosoftAuthenticationService : IMicrosoftAuthenticationSer
         string microsoftRefreshToken,
         CancellationToken cancellationToken = default)
     {
+        if (_crossBorderPolicy?.IsRestricted == true)
+        {
+            return Result<AccountCredentials>.Fail(
+                CrossBorderErrors.DeclinedCode,
+                CrossBorderErrors.DeclinedMessage);
+        }
+
         if (!Guid.TryParse(options.ClientId, out _))
         {
             return Result<AccountCredentials>.Fail("auth.invalid_client_id", "Microsoft Client ID 无效。");

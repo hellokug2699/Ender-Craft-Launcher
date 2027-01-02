@@ -4,6 +4,7 @@ using System.IO;
 using System.Net.Http;
 using Ecl.Configuration.Settings;
 using Ecl.Core;
+using Ecl.Core.Privacy;
 using Ecl.Deployment;
 using Ecl.Download;
 using Microsoft.Extensions.Logging;
@@ -103,12 +104,14 @@ public sealed class UpdateCheckService : IUpdateCheckService
     private readonly IHttpClientProvider _http;
     private readonly ILogger<UpdateCheckService> _logger;
     private readonly UpdateCheckEnvironment _environment;
+    private readonly ICrossBorderTransferPolicy? _crossBorderPolicy;
 
     public UpdateCheckService(
         ISettingsService settings,
         IHttpClientProvider http,
         ILogger<UpdateCheckService>? logger = null,
-        UpdateCheckEnvironment? environment = null)
+        UpdateCheckEnvironment? environment = null,
+        ICrossBorderTransferPolicy? crossBorderPolicy = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(http);
@@ -117,6 +120,7 @@ public sealed class UpdateCheckService : IUpdateCheckService
         _http = http;
         _logger = logger ?? NullLogger<UpdateCheckService>.Instance;
         _environment = environment ?? UpdateCheckEnvironment.FromProcess();
+        _crossBorderPolicy = crossBorderPolicy;
     }
 
     public Task<UpdateCheckReport> CheckAsync(CancellationToken cancellationToken = default) =>
@@ -125,6 +129,21 @@ public sealed class UpdateCheckService : IUpdateCheckService
     public async Task<UpdateCheckReport> CheckAsync(bool userInitiated, CancellationToken cancellationToken = default)
     {
         var channel = ResolveChannel();
+        if (_crossBorderPolicy?.IsRestricted == true)
+        {
+            return userInitiated
+                ? Unavailable(channel, CrossBorderErrors.DeclinedCode, CrossBorderErrors.DeclinedMessage)
+                : new UpdateCheckReport(
+                    UpdateCheckOutcome.Disabled,
+                    channel.ToApiValue(),
+                    CurrentVersionText(),
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
+        }
+
         if (!userInitiated && !_settings.Get<bool>(CheckUpdatesKey))
         {
             return new UpdateCheckReport(
