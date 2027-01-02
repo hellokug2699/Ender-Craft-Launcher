@@ -11,16 +11,16 @@
     -->
     <UserControl.Resources>
         <Style x:Key="AdditionRowToolButton" TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
-            <Setter Property="Padding" Value="7,2" />
-            <Setter Property="MinHeight" Value="26" />
-            <Setter Property="FontSize" Value="9" />
-            <Setter Property="Margin" Value="0,0,4,0" />
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Margin" Value="0,0,4,4" />
         </Style>
 
         <Style x:Key="AdditionTableHeaderText" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceSubtleBrush}" />
             <Setter Property="FontFamily" Value="{DynamicResource UiMediumFontFamily}" />
-            <Setter Property="FontSize" Value="9" />
+            <Setter Property="FontSize" Value="11" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
@@ -42,12 +42,12 @@
              名称列固定三行（名称 / 扩展 ID / 一行说明），说明优先显示阻塞原因；
              完整文本都在 ToolTip 中，不换行撑高表格，也不再把表格挤成横向滚动。 -->
         <DataTemplate x:Key="InstalledAdditionRowTemplate">
-            <Grid Height="72" Margin="10,0">
+            <Grid MinHeight="72" Margin="10,4">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="84" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="116" />
-                    <ColumnDefinition Width="128" />
+                    <ColumnDefinition Width="164" />
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="8,0">
@@ -139,8 +139,15 @@
                 </StackPanel>
 
 
-                <!-- 操作列固定两行两列（启用/更新、回滚/移除），窄窗口下也不会被截断。 -->
-                <WrapPanel Grid.Column="3" Orientation="Horizontal" Width="128" VerticalAlignment="Center">
+                <!-- 操作列支持「打开 / 启用 / 权限 / 更新 / 回滚 / 移除」，按钮字号清晰可读。 -->
+                <WrapPanel Grid.Column="3" Orientation="Horizontal" Width="164" VerticalAlignment="Center">
+                    <Button Content="打开"
+                            Command="{Binding DataContext.OpenAdditionCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                            CommandParameter="{Binding}"
+                            Style="{StaticResource AdditionRowToolButton}"
+                            Foreground="{DynamicResource MdPrimaryBrush}"
+                            Visibility="{Binding CanOpen, Converter={StaticResource BoolToVisibility}}"
+                            AutomationProperties.Name="打开扩展" />
                     <Button Content="{Binding ToggleText}"
                             Command="{Binding DataContext.ToggleEnabledCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
                             CommandParameter="{Binding}"
@@ -410,7 +417,7 @@
                                         <ColumnDefinition Width="84" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="116" />
-                                        <ColumnDefinition Width="128" />
+                                        <ColumnDefinition Width="164" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="{loc:Loc Key=settings.page.additions.installed.column.state}" Style="{StaticResource AdditionTableHeaderText}" Margin="8,0" />
                                     <TextBlock Grid.Column="1" Text="{loc:Loc Key=settings.page.additions.installed.column.name}" Style="{StaticResource AdditionTableHeaderText}" Margin="8,0" />

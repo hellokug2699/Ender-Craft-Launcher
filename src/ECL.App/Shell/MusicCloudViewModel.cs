@@ -4,6 +4,8 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ecl.App.Services;
 using Ecl.Core.Localization;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Ecl.App.Shell;
 
@@ -19,6 +21,7 @@ public sealed partial class MusicCloudViewModel : ObservableObject, IDisposable
     private readonly ICoreAudioPlaybackService? _audio;
     private readonly IAdditionsService? _additions;
     private readonly ILocalizer _localizer;
+    private readonly ILogger<MusicCloudViewModel> _logger;
     private readonly SynchronizationContext? _ownerContext;
     private bool _updatingVolumeFromSnapshot;
     private bool _updatingProgressFromSnapshot;
@@ -28,13 +31,15 @@ public sealed partial class MusicCloudViewModel : ObservableObject, IDisposable
     public MusicCloudViewModel(
         ILocalizer localizer,
         ICoreAudioPlaybackService? audio = null,
-        IAdditionsService? additions = null)
+        IAdditionsService? additions = null,
+        ILogger<MusicCloudViewModel>? logger = null)
     {
         ArgumentNullException.ThrowIfNull(localizer);
 
         _localizer = localizer;
         _audio = audio;
         _additions = additions;
+        _logger = logger ?? NullLogger<MusicCloudViewModel>.Instance;
         _ownerContext = SynchronizationContext.Current;
 
         if (_audio is not null)
@@ -102,6 +107,9 @@ public sealed partial class MusicCloudViewModel : ObservableObject, IDisposable
 
     public bool IsActivePlayback => IsPlaying || IsPaused;
 
+    /// <summary>仅当已安装音乐播放器扩展或正在播放时显示顶栏流体云胶囊，保持主标题栏清爽。</summary>
+    public bool IsCloudVisible => IsInstalled || IsActivePlayback;
+
     public bool CanStop => IsPlaying || IsPaused;
 
     public bool CanSeek => HasTrack && _durationMs > 0;
@@ -153,6 +161,10 @@ public sealed partial class MusicCloudViewModel : ObservableObject, IDisposable
         {
             ApplySnapshot(switched.Value!);
         }
+        else
+        {
+            _logger.LogWarning("流体云切换上一曲失败：{Error}", switched.Error?.Message);
+        }
     }
 
     [RelayCommand]
@@ -167,6 +179,10 @@ public sealed partial class MusicCloudViewModel : ObservableObject, IDisposable
         if (switched.IsSuccess)
         {
             ApplySnapshot(switched.Value!);
+        }
+        else
+        {
+            _logger.LogWarning("流体云切换下一曲失败：{Error}", switched.Error?.Message);
         }
     }
 
@@ -189,6 +205,10 @@ public sealed partial class MusicCloudViewModel : ObservableObject, IDisposable
             {
                 ApplySnapshot(paused.Value!);
             }
+            else
+            {
+                _logger.LogWarning("流体云暂停播放失败：{Error}", paused.Error?.Message);
+            }
 
             return;
         }
@@ -199,6 +219,10 @@ public sealed partial class MusicCloudViewModel : ObservableObject, IDisposable
             if (resumed.IsSuccess)
             {
                 ApplySnapshot(resumed.Value!);
+            }
+            else
+            {
+                _logger.LogWarning("流体云恢复播放失败：{Error}", resumed.Error?.Message);
             }
 
             return;
@@ -219,6 +243,10 @@ public sealed partial class MusicCloudViewModel : ObservableObject, IDisposable
         if (stopped.IsSuccess)
         {
             ApplySnapshot(stopped.Value!);
+        }
+        else
+        {
+            _logger.LogWarning("流体云停止播放失败：{Error}", stopped.Error?.Message);
         }
     }
 
@@ -256,6 +284,7 @@ public sealed partial class MusicCloudViewModel : ObservableObject, IDisposable
         }
 
         IsInstalled = installed;
+        OnPropertyChanged(nameof(IsCloudVisible));
         UpdateStateBadge();
         UpdateStatusHint();
     }
@@ -315,6 +344,7 @@ public sealed partial class MusicCloudViewModel : ObservableObject, IDisposable
 
         UpdateStatusHint();
         OnPropertyChanged(nameof(IsActivePlayback));
+        OnPropertyChanged(nameof(IsCloudVisible));
         OnPropertyChanged(nameof(CanStop));
         OnPropertyChanged(nameof(CanSeek));
         OnPropertyChanged(nameof(HasQueueBadge));

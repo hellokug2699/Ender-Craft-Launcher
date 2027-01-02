@@ -1397,6 +1397,27 @@ public sealed class ContentInstallService(
                 return failed;
             }
 
+            try
+            {
+                var gameDir = InstancePaths.GetGameDirectory(paths, instance);
+                var manifestResult = ModpackInPlaceUpdater.RecordInitialManifest(
+                    gameDir,
+                    request.ArchivePath,
+                    import.Value?.Name,
+                    import.Value?.Version);
+                if (!manifestResult.IsSuccess)
+                {
+                    logger.LogWarning(
+                        "记录整合包初始托管清单失败（实例 {InstanceId}）：{Error}",
+                        instance.Id,
+                        manifestResult.Error?.Message);
+                }
+            }
+            catch (Exception exception)
+            {
+                logger.LogWarning(exception, "记录整合包初始托管清单时发生异常（实例 {InstanceId}）。", instance.Id);
+            }
+
             Finish(operation, import);
             return import;
         }

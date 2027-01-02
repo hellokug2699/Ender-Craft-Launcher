@@ -704,10 +704,17 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <TextBox Text="{Binding MachineSearchQuery, UpdateSourceTrigger=PropertyChanged}" ToolTip="搜索 ModularMachinery 机器名或 ID（支持 GreedyCraft 2 与 Nova Engineering）" />
                     <Button Grid.Column="1" Content="刷新机器列表" Command="{Binding LoadMachineBlueprintsCommand}" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" />
                     <Button Grid.Column="2" Content="导出 .nbt 联动投影" Command="{Binding ExportMachineNbtCommand}" Style="{StaticResource TonalButton}" Margin="6,0,0,0" />
+                    <Button Grid.Column="3"
+                            Content="在投影预览中打开"
+                            Command="{Binding OpenExportedInSchematicPreviewCommand}"
+                            Style="{StaticResource PrimaryButton}"
+                            Margin="6,0,0,0"
+                            Visibility="{Binding HasLastExportedSchematic, Converter={StaticResource BoolToVisibility}}" />
                 </Grid>
 
                 <!-- 3D 交互预览（复用支持 Vulkan / OpenGL / WPF 3D 切换的 NativeUiHostView） -->

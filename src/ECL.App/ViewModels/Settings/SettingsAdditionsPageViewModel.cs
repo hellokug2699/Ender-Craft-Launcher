@@ -195,6 +195,44 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
     {
     }
 
+    /// <summary>打开指定已安装扩展的工具工作区（由 Shell 注入）。</summary>
+    public Action<string>? OpenInstalledToolByAdditionId { get; set; }
+
+    /// <summary>判断指定扩展 ID 是否具有可打开的工具工作区。</summary>
+    public Func<string, bool>? CanOpenToolByAdditionId { get; set; }
+
+    /// <summary>从工具中心或未安装扩展页跳入时自动筛选到指定扩展，未装时自动刷新目录。</summary>
+    public void FocusAddition(string additionId)
+    {
+        if (string.IsNullOrWhiteSpace(additionId))
+        {
+            return;
+        }
+
+        Activate();
+        FilterText = additionId.Trim();
+        if (StatusFilters.FirstOrDefault() is { } allFilter)
+        {
+            SelectedStatusFilter = allFilter;
+        }
+
+        if (_catalog is null && !IsBusy)
+        {
+            _ = CheckCatalogAsync();
+        }
+    }
+
+    [RelayCommand]
+    private void OpenAddition(InstalledAdditionRowViewModel? row)
+    {
+        if (row is not { CanOpen: true })
+        {
+            return;
+        }
+
+        OpenInstalledToolByAdditionId?.Invoke(row.IdText);
+    }
+
     /// <summary>进入页面只读本地安装记录；官方目录需要用户显式检查。</summary>
     public void Activate()
     {
@@ -937,7 +975,8 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
             record.Enabled ? _text.Get("action.toggle.disable") : _text.Get("action.toggle.enable"),
             enableBlocked,
             removeBlocked,
-            isReadOnly: IsStateCorrupt);
+            isReadOnly: IsStateCorrupt,
+            canOpen: CanOpenToolByAdditionId?.Invoke(record.Id.Value) ?? false);
     }
 
     private AvailableAdditionRowViewModel BuildAvailableRow(AdditionEntry entry)

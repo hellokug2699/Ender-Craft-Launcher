@@ -78,10 +78,11 @@ public sealed partial class JavaManagementRowViewModel(
             var major = _validation.Version?.Major ?? Runtime.Version?.Major;
             return major switch
             {
-                <= 8 and > 0 => "推荐适配：MC 1.7.10 – 1.16.5",
+                <= 8 and > 0 => "推荐适配：MC 1.7.10 – 1.16.5（1.12.2 传统 Forge 必选）",
+                >= 9 and <= 15 => "推荐适配：MC 1.13 – 1.16.5（Java 11 兼容区间）",
                 16 or 17 => "推荐适配：MC 1.17 – 1.20.4 · GTNH (LWJGL3ify)",
-                >= 18 and <= 21 => "推荐适配：MC 1.20.5+ · Cleanroom · GTNH (LWJGL3ify)",
-                >= 22 => "推荐适配：MC 26.1+ · GTNH (Java 17–25)",
+                >= 18 and <= 21 => "推荐适配：MC 1.20.5 – 1.21.x · Cleanroom 1.12.2 · GTNH",
+                >= 22 => "推荐适配：MC 26.1+ · Cleanroom 1.12.2 (支持 CompactObjectHeaders) · GTNH (Java 17–25)",
                 _ => string.Empty,
             };
         }

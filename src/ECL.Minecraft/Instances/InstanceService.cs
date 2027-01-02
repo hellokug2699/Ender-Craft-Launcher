@@ -1163,6 +1163,65 @@ public sealed partial class InstanceService : IInstanceService
         }
 
         await _store.SaveAsync(instance with { LastPlayedAt = DateTimeOffset.UtcNow }, cancellationToken).ConfigureAwait(false);
+        InstanceChangeEvents.NotifyUpdated(instanceId);
+    }
+
+    public async Task<Result<GameInstance>> UpdateLaunchHooksAsync(
+        string instanceId,
+        string? preLaunchCommand,
+        string? postExitCommand,
+        IReadOnlyDictionary<string, string>? customEnvironmentVariables,
+        CancellationToken cancellationToken = default)
+    {
+        if (!AppPaths.IsValidInstanceId(instanceId))
+        {
+            return Result<GameInstance>.Fail("instance.invalid_id", "实例 ID 无效。");
+        }
+
+        var leaseResult = await _gate.AcquireAsync(instanceId, cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+        if (!leaseResult.IsSuccess)
+        {
+            return Result<GameInstance>.Fail(leaseResult.Error!);
+        }
+
+        await using var lease = leaseResult.Value!;
+        var instance = await _store.GetAsync(instanceId, cancellationToken).ConfigureAwait(false);
+        if (instance is null)
+        {
+            return Result<GameInstance>.Fail("instance.not_found", $"实例不存在：{instanceId}");
+        }
+
+        var normalizedPre = string.IsNullOrWhiteSpace(preLaunchCommand) ? null : preLaunchCommand.Trim();
+        var normalizedPost = string.IsNullOrWhiteSpace(postExitCommand) ? null : postExitCommand.Trim();
+        Dictionary<string, string>? normalizedEnv = null;
+        if (customEnvironmentVariables is { Count: > 0 })
+        {
+            var dict = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var pair in customEnvironmentVariables)
+            {
+                if (!string.IsNullOrWhiteSpace(pair.Key))
+                {
+                    dict[pair.Key.Trim()] = pair.Value ?? string.Empty;
+                }
+            }
+
+            if (dict.Count > 0)
+            {
+                normalizedEnv = dict;
+            }
+        }
+
+        var updated = instance with
+        {
+            PreLaunchCommand = normalizedPre,
+            PostExitCommand = normalizedPost,
+            CustomEnvironmentVariables = normalizedEnv,
+        };
+        await _store.SaveAsync(updated, cancellationToken).ConfigureAwait(false);
+        InstanceChangeEvents.NotifyUpdated(instanceId);
+        _logger.LogInformation("已更新实例 {Name}（{InstanceId}）的启动钩子与环境变量。", updated.Name, instanceId);
+        return Result<GameInstance>.Ok(updated);
     }
 
     private async Task<string> CreateUniqueIdAsync(string name, CancellationToken cancellationToken)

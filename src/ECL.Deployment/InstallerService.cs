@@ -566,7 +566,7 @@ public sealed class InstallerService
 
         var assemblyVersion = Assembly.GetExecutingAssembly().GetName().Version;
         return assemblyVersion is null
-            ? ReleaseVersion.Parse("0.9.4")
+            ? ReleaseVersion.Parse("0.9.5")
             : ReleaseVersion.Parse($"{assemblyVersion.Major}.{assemblyVersion.Minor}.{assemblyVersion.Build}");
     }
 

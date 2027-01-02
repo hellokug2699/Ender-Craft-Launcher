@@ -79,6 +79,7 @@ public partial class App : Application
         {
             var paths = AppPaths.Create();
             InstallDataMigration.MigrateLegacyIfNeeded(paths);
+            Ecl.App.Controls.NativeUi.Voxel3DPreviewControl.ConfigurePreferenceFile(paths.ConfigDirectory);
 
             // ADR 0073：Splash 在 DI 容器建立前显示，必须先按持久化模式与系统偏好
             // 选择颜色字典并同步 Windows 原生标题栏深浅色，避免启动窗口闪烁或标题栏割裂。
@@ -208,7 +209,8 @@ public partial class App : Application
                 new HostManagedInstanceGateway(
                     provider.GetRequiredService<Ecl.Minecraft.Instances.IInstanceService>(),
                     provider.GetRequiredService<Ecl.Minecraft.Engine.Files.InstanceFileAccessService>(),
-                    provider.GetRequiredService<Ecl.Minecraft.Engine.Transactions.IInstanceTransactionService>()));
+                    provider.GetRequiredService<Ecl.Minecraft.Engine.Transactions.IInstanceTransactionService>(),
+                    provider.GetRequiredService<IAppPaths>()));
             services.AddSingleton<IAdditionCredentialGateway>(provider =>
                 new HostManagedCredentialGateway(provider.GetRequiredService<IAccountService>()));
             services.AddSingleton<IAdditionProfilerGateway>(provider =>
@@ -782,19 +784,62 @@ public partial class App : Application
 
     private static async Task TriggerDirectInstanceLaunchAsync(IServiceProvider services, string instanceId)
     {
+        var logger = services.GetRequiredService<ILogger<App>>();
+        var notifications = services.GetService<INotificationService>();
         var instances = services.GetRequiredService<InstancesViewModel>();
         var target = instances.Instances.FirstOrDefault(item =>
             string.Equals(item.Model.Id, instanceId, StringComparison.OrdinalIgnoreCase));
         if (target is null)
         {
+            var message = $"未找到实例（ID：{instanceId}），可能已被删除或移除。";
+            logger.LogWarning("桌面快捷方式直启失败：{Message}", message);
+            if (notifications is not null)
+            {
+                notifications.Publish(new AppNotification(
+                    $"shortcut-launch:{instanceId}:missing",
+                    AppNotificationCategory.TaskFailed,
+                    AppNotificationSeverity.Error,
+                    "桌面快捷方式启动失败",
+                    message,
+                    DateTimeOffset.UtcNow,
+                    NavigationDestination: NotificationDestinations.Instances,
+                    IsMandatory: true));
+            }
+            else
+            {
+                MessageBox.Show(message, "Ender Craft Launcher", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+
             return;
         }
 
         instances.SelectedInstance = target;
-        if (instances.LaunchCommand.CanExecute(null))
+        if (!instances.LaunchCommand.CanExecute(null))
         {
-            await instances.LaunchCommand.ExecuteAsync(null);
+            var message = $"实例「{target.Name}」当前无法自动启动，请检查账号登录与工作区配置。";
+            logger.LogWarning("桌面快捷方式直启被阻止：{Message}", message);
+            if (notifications is not null)
+            {
+                notifications.Publish(new AppNotification(
+                    $"shortcut-launch:{target.Model.Id}:blocked",
+                    AppNotificationCategory.TaskFailed,
+                    AppNotificationSeverity.Warning,
+                    "无法自动启动实例",
+                    message,
+                    DateTimeOffset.UtcNow,
+                    NavigationDestination: NotificationDestinations.Instances,
+                    IsMandatory: true));
+            }
+            else
+            {
+                MessageBox.Show(message, "Ender Craft Launcher", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+
+            return;
         }
+
+        logger.LogInformation("桌面快捷方式正在直启实例：{Name}（{InstanceId}）。", target.Name, target.Model.Id);
+        await instances.LaunchCommand.ExecuteAsync(null);
     }
 
     private static async Task RunStartupRestoreAsync(IServiceProvider services, ShellViewModel shell)

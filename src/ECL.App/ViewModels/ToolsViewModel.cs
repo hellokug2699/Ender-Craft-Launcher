@@ -25,12 +25,14 @@ public sealed partial class ToolsViewModel : ObservableObject
     private readonly IAdditionsService _additions;
     private readonly ILocalizer _localizer;
     private readonly ILogger<ToolsViewModel> _logger;
+    private readonly string? _favoritesFilePath;
 
     public ToolsViewModel(
         IAdditionsService additions,
         IToolsCenterCatalog catalog,
         ILocalizer localizer,
-        ILogger<ToolsViewModel>? logger = null)
+        ILogger<ToolsViewModel>? logger = null,
+        Ecl.Core.IAppPaths? paths = null)
     {
         ArgumentNullException.ThrowIfNull(additions);
         ArgumentNullException.ThrowIfNull(catalog);
@@ -39,7 +41,11 @@ public sealed partial class ToolsViewModel : ObservableObject
         _additions = additions;
         _localizer = localizer;
         _logger = logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<ToolsViewModel>.Instance;
+        _favoritesFilePath = paths is null
+            ? null
+            : Path.Combine(paths.ConfigDirectory, "tool-favorites.json");
         Tools = catalog.GetTools();
+        LoadFavorites();
         var additionStatus = _localizer.Get("tools.entry.status.addition");
         NativeTools = Tools.Where(t => !string.Equals(t.StatusText, additionStatus, StringComparison.Ordinal)).ToArray();
         ExtensionTools = Tools.Where(t => string.Equals(t.StatusText, additionStatus, StringComparison.Ordinal)).ToArray();
@@ -59,6 +65,15 @@ public sealed partial class ToolsViewModel : ObservableObject
 
     /// <summary>打开设置中心「扩展管理」的入口；由 Shell 注入，页面不自行导航。</summary>
     public Action? OpenAdditionsManagement { get; set; }
+
+    /// <summary>打开设置中心「扩展管理」并自动定位到指定扩展 ID。</summary>
+    public Action<string>? OpenAdditionInManagement { get; set; }
+
+    /// <summary>将工具作为独立的中央 Workspace 标签打开（支持多标签/分屏/分离窗口）。</summary>
+    public Func<ToolsCenterTool, Task>? OpenToolInWorkspace { get; set; }
+
+    /// <summary>工具安装状态同步完成后触发，便于右侧 Rail 与首页即时更新。</summary>
+    public event EventHandler? ToolsStateChanged;
 
     /// <summary>工具中心全部已登记条目（含内置与扩展工具）。</summary>
     public IReadOnlyList<ToolsCenterTool> Tools { get; }
@@ -168,7 +183,31 @@ public sealed partial class ToolsViewModel : ObservableObject
 
         if (tool.Content is Stage2AdditionPageViewModel stage2)
         {
-            stage2.OpenAdditionsManagement = () => OpenAdditionsManagement?.Invoke();
+            stage2.OpenAdditionsManagement = () =>
+            {
+                if (OpenAdditionInManagement is not null)
+                {
+                    OpenAdditionInManagement(stage2.AdditionId.Value);
+                }
+                else
+                {
+                    OpenAdditionsManagement?.Invoke();
+                }
+            };
+        }
+
+        // 未安装或已禁用的扩展点击主按钮时直接带入 ID 跳转到扩展管理，减少来回翻找。
+        if (tool.NeedsInstallOrEnable && tool.AdditionId is { } addId && OpenAdditionInManagement is not null)
+        {
+            OpenAdditionInManagement(addId);
+            return;
+        }
+
+        // Shell 注入工作区打开器时，优先在独立 Workspace 标签打开，支持多标签/分屏/分离对照。
+        if (OpenToolInWorkspace is not null)
+        {
+            await OpenToolInWorkspace(tool).ConfigureAwait(true);
+            return;
         }
 
         SelectedTool = tool;
@@ -182,6 +221,18 @@ public sealed partial class ToolsViewModel : ObservableObject
             // 工具内容仍负责显示自己的真实状态。
             _logger.LogWarning(exception, "工具激活失败：{Tool}", tool.Key);
         }
+    }
+
+    [RelayCommand]
+    private void InstallOrManageTool(ToolsCenterTool? tool)
+    {
+        if (tool?.AdditionId is { } id && OpenAdditionInManagement is not null)
+        {
+            OpenAdditionInManagement(id);
+            return;
+        }
+
+        OpenAdditionsManagement?.Invoke();
     }
 
     [RelayCommand]
@@ -206,7 +257,66 @@ public sealed partial class ToolsViewModel : ObservableObject
             _favoriteToolKeys.Remove(tool.Key);
         }
 
+        tool.IsFavorite = _favoriteToolKeys.Contains(tool.Key);
+        SaveFavorites();
         ApplyToolFilter();
+        ToolsStateChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void LoadFavorites()
+    {
+        _favoriteToolKeys.Clear();
+        if (!string.IsNullOrWhiteSpace(_favoritesFilePath) && File.Exists(_favoritesFilePath))
+        {
+            try
+            {
+                var saved = System.Text.Json.JsonSerializer.Deserialize<string[]>(File.ReadAllText(_favoritesFilePath));
+                if (saved is not null)
+                {
+                    foreach (var key in saved)
+                    {
+                        if (!string.IsNullOrWhiteSpace(key))
+                        {
+                            _favoriteToolKeys.Add(key.Trim());
+                        }
+                    }
+                }
+            }
+            catch (Exception exception)
+            {
+                _logger.LogDebug(exception, "读取工具收藏列表失败：{Path}", _favoritesFilePath);
+            }
+        }
+
+        foreach (var tool in Tools)
+        {
+            tool.IsFavorite = _favoriteToolKeys.Contains(tool.Key);
+        }
+    }
+
+    private void SaveFavorites()
+    {
+        if (string.IsNullOrWhiteSpace(_favoritesFilePath))
+        {
+            return;
+        }
+
+        try
+        {
+            var dir = Path.GetDirectoryName(_favoritesFilePath);
+            if (!string.IsNullOrEmpty(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
+
+            File.WriteAllText(
+                _favoritesFilePath,
+                System.Text.Json.JsonSerializer.Serialize(_favoriteToolKeys.OrderBy(k => k, StringComparer.OrdinalIgnoreCase).ToArray()));
+        }
+        catch (Exception exception)
+        {
+            _logger.LogDebug(exception, "保存工具收藏列表失败：{Path}", _favoritesFilePath);
+        }
     }
 
     public bool IsToolFavorite(string key) => _favoriteToolKeys.Contains(key);
@@ -222,6 +332,12 @@ public sealed partial class ToolsViewModel : ObservableObject
 
         bool Matches(ToolsCenterTool tool)
         {
+            // 底层依赖包仅在用户显式搜索时出现，避免挤占面向玩家的货架。
+            if (tool.IsInternalDependency && query.Length == 0 && category != "收藏")
+            {
+                return false;
+            }
+
             if (category == "收藏" && !_favoriteToolKeys.Contains(tool.Key))
             {
                 return false;
@@ -236,7 +352,8 @@ public sealed partial class ToolsViewModel : ObservableObject
             if (query.Length > 0 &&
                 !tool.Title.Contains(query, StringComparison.OrdinalIgnoreCase) &&
                 !tool.Description.Contains(query, StringComparison.OrdinalIgnoreCase) &&
-                !tool.Key.Contains(query, StringComparison.OrdinalIgnoreCase))
+                !tool.Key.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                !(tool.AdditionId?.Contains(query, StringComparison.OrdinalIgnoreCase) ?? false))
             {
                 return false;
             }
@@ -253,7 +370,9 @@ public sealed partial class ToolsViewModel : ObservableObject
 
         FilteredExtensionTools.Clear();
         foreach (var tool in ExtensionTools.Where(Matches)
-                     .OrderByDescending(t => _favoriteToolKeys.Contains(t.Key)))
+                     .OrderByDescending(t => _favoriteToolKeys.Contains(t.Key))
+                     .ThenByDescending(t => t.IsAdditionInstalled && t.IsAdditionEnabled)
+                     .ThenByDescending(t => t.IsAdditionInstalled))
         {
             FilteredExtensionTools.Add(tool);
         }
@@ -328,6 +447,35 @@ public sealed partial class ToolsViewModel : ObservableObject
         {
             InstalledAdditions.Add(CreateRow(addition));
         }
+
+        var installedMap = load.Document.Additions.ToDictionary(
+            a => a.Id.Value,
+            a => a,
+            StringComparer.OrdinalIgnoreCase);
+        foreach (var tool in Tools)
+        {
+            if (string.IsNullOrWhiteSpace(tool.AdditionId))
+            {
+                tool.RuntimeStatusBadge = "内置";
+                continue;
+            }
+
+            if (installedMap.TryGetValue(tool.AdditionId, out var rec))
+            {
+                tool.IsAdditionInstalled = true;
+                tool.IsAdditionEnabled = rec.Enabled;
+                tool.RuntimeStatusBadge = rec.Enabled ? "已就绪" : "已禁用";
+            }
+            else
+            {
+                tool.IsAdditionInstalled = false;
+                tool.IsAdditionEnabled = false;
+                tool.RuntimeStatusBadge = "未安装";
+            }
+        }
+
+        ApplyToolFilter();
+        ToolsStateChanged?.Invoke(this, EventArgs.Empty);
 
         AdditionsStatus = InstalledAdditions.Count == 0
             ? _localizer.Get("tools.additions.status.none")

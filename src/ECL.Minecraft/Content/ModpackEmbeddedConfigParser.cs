@@ -84,13 +84,34 @@ public static class JvmArgumentCompatibilityInspector
             reasons.Count == 0 ? null : string.Join("；", reasons));
     }
 
-    /// <summary>移除指定 Java 主版本不支持的实验性 JVM 参数（用于兼容降级模式）。</summary>
+    /// <summary>移除指定 Java 主版本不支持的实验性或跨代 JVM 参数（用于兼容降级模式）。</summary>
     public static string StripIncompatibleFlagsForJavaMajor(string rawJvmArguments, int targetJavaMajor)
     {
         var tokens = CommandLineBuilder.SplitArguments(rawJvmArguments);
         var kept = new List<string>(tokens.Count);
-        foreach (var token in tokens)
+        for (var i = 0; i < tokens.Count; i++)
         {
+            var token = tokens[i];
+            if (targetJavaMajor < 9)
+            {
+                if (token.StartsWith("--add-opens=", StringComparison.OrdinalIgnoreCase) ||
+                    token.StartsWith("--add-exports=", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                if (token.Equals("--add-opens", StringComparison.OrdinalIgnoreCase) ||
+                    token.Equals("--add-exports", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (i + 1 < tokens.Count)
+                    {
+                        i++;
+                    }
+
+                    continue;
+                }
+            }
+
             if (targetJavaMajor < 24 &&
                 token.Equals("-XX:+UseCompactObjectHeaders", StringComparison.OrdinalIgnoreCase))
             {
@@ -583,7 +604,8 @@ public static class ModpackEmbeddedConfigApplier
         string instanceId,
         ModpackEmbeddedConfig? config,
         bool importSafeSettings,
-        bool approveJavaAgents)
+        bool approveJavaAgents,
+        int? maxCompatibleJavaMajor = null)
     {
         ArgumentNullException.ThrowIfNull(settings);
         if (string.IsNullOrWhiteSpace(instanceId) || config is null || (!importSafeSettings && !approveJavaAgents))
@@ -620,7 +642,7 @@ public static class ModpackEmbeddedConfigApplier
         }
 
         var jvmArguments = importSafeSettings
-            ? config.BuildEffectiveJvmArguments(includeJavaAgents: approveJavaAgents)
+            ? config.BuildEffectiveJvmArguments(includeJavaAgents: approveJavaAgents, targetJavaMajor: maxCompatibleJavaMajor)
             : approveJavaAgents
                 ? string.Join(' ', config.JavaAgents.Select(agent => agent.RawArgument)).Trim()
                 : string.Empty;

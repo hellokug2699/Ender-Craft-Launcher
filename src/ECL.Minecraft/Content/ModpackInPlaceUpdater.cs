@@ -79,6 +79,37 @@ public static class ModpackInPlaceUpdater
             preservedUserMods.OrderBy(m => m, StringComparer.OrdinalIgnoreCase).ToArray()));
     }
 
+    public static Result<int> RecordInitialManifest(
+        string instanceGameDirectory,
+        string archivePath,
+        string? packName = null,
+        string? packVersion = null)
+    {
+        if (string.IsNullOrWhiteSpace(instanceGameDirectory) || !Directory.Exists(instanceGameDirectory))
+        {
+            return Result<int>.Fail("modpack.update.instance_missing", "目标实例游戏目录不存在。");
+        }
+
+        if (string.IsNullOrWhiteSpace(archivePath) || !File.Exists(archivePath))
+        {
+            return Result<int>.Fail("modpack.update.archive_missing", "整合包归档不存在。");
+        }
+
+        var (managedMods, _) = ReadArchiveEntries(archivePath);
+        var manifestPath = Path.Combine(instanceGameDirectory, ManagedManifestFileName);
+        File.WriteAllText(
+            manifestPath,
+            JsonSerializer.Serialize(new
+            {
+                packName = string.IsNullOrWhiteSpace(packName) ? Path.GetFileNameWithoutExtension(archivePath) : packName,
+                packVersion,
+                updatedAtUtc = DateTimeOffset.UtcNow,
+                managedMods = managedMods.OrderBy(m => m, StringComparer.OrdinalIgnoreCase).ToArray(),
+            }));
+
+        return Result<int>.Ok(managedMods.Count);
+    }
+
     public static Result<int> ApplyOverridesAndRecordManifest(
         string instanceGameDirectory,
         string newArchivePath,

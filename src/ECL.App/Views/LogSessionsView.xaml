@@ -194,20 +194,23 @@
                         </ItemsControl.ItemsPanel>
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
-                                <Border Background="{DynamicResource MdSurfaceBrush}"
-                                        BorderBrush="{DynamicResource MdOutlineVariantBrush}"
-                                        BorderThickness="1"
-                                        CornerRadius="{StaticResource MdShapeSmall}"
-                                        Padding="8,4"
-                                        Margin="0,0,6,0"
-                                        ToolTip="{Binding Detail}">
-                                    <TextBlock Text="{Binding ButtonLabel}"
-                                               FontSize="11"
-                                               Foreground="{DynamicResource MdPrimaryBrush}" />
-                                </Border>
+                                <Button Content="{Binding ButtonLabel}"
+                                        Command="{Binding DataContext.ExecuteCrashFixCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding}"
+                                        Style="{StaticResource GhostButton}"
+                                        Padding="10,4"
+                                        Margin="0,0,6,4"
+                                        FontSize="11"
+                                        ToolTip="{Binding Detail}" />
                             </DataTemplate>
                         </ItemsControl.ItemTemplate>
                     </ItemsControl>
+                    <TextBlock Text="{Binding CrashFixFeedback}"
+                               Foreground="{DynamicResource MdOnErrorContainerBrush}"
+                               FontSize="11"
+                               Margin="0,4,0,0"
+                               TextWrapping="Wrap"
+                               Visibility="{Binding CrashFixFeedback, Converter={StaticResource StringToVisibility}}" />
                 </StackPanel>
             </Border>
 

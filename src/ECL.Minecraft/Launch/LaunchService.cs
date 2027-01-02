@@ -36,6 +36,25 @@ public interface ILaunchService
         CancellationToken cancellationToken = default,
         IProgress<LaunchStepProgress>? progress = null,
         SecurityRiskConsentHandler? confirmSecurityRisk = null);
+
+    /// <summary>支持 QuickPlay 一键直连单人世界/服务器的启动重载。</summary>
+    Task<LaunchReport> LaunchAsync(
+        string instanceId,
+        bool dryRun,
+        bool acceptJavaRisk,
+        bool acceptSecurityRisk,
+        QuickPlayTarget? quickPlay,
+        CancellationToken cancellationToken = default,
+        IProgress<LaunchStepProgress>? progress = null,
+        SecurityRiskConsentHandler? confirmSecurityRisk = null) =>
+        LaunchAsync(
+            instanceId,
+            dryRun,
+            acceptJavaRisk,
+            acceptSecurityRisk,
+            cancellationToken,
+            progress,
+            confirmSecurityRisk);
 }
 
 public sealed class LaunchService : ILaunchService
@@ -85,11 +104,30 @@ public sealed class LaunchService : ILaunchService
         CancellationToken cancellationToken = default) =>
         LaunchAsync(instanceId, dryRun, acceptJavaRisk: false, acceptSecurityRisk: false, cancellationToken);
 
-    public async Task<LaunchReport> LaunchAsync(
+    public Task<LaunchReport> LaunchAsync(
         string instanceId,
         bool dryRun,
         bool acceptJavaRisk,
         bool acceptSecurityRisk = false,
+        CancellationToken cancellationToken = default,
+        IProgress<LaunchStepProgress>? progress = null,
+        SecurityRiskConsentHandler? confirmSecurityRisk = null) =>
+        LaunchAsync(
+            instanceId,
+            dryRun,
+            acceptJavaRisk,
+            acceptSecurityRisk,
+            quickPlay: null,
+            cancellationToken,
+            progress,
+            confirmSecurityRisk);
+
+    public async Task<LaunchReport> LaunchAsync(
+        string instanceId,
+        bool dryRun,
+        bool acceptJavaRisk,
+        bool acceptSecurityRisk,
+        QuickPlayTarget? quickPlay,
         CancellationToken cancellationToken = default,
         IProgress<LaunchStepProgress>? progress = null,
         SecurityRiskConsentHandler? confirmSecurityRisk = null)
@@ -106,6 +144,7 @@ public sealed class LaunchService : ILaunchService
             dryRun,
             acceptJavaRisk,
             acceptSecurityRisk,
+            quickPlay,
             cancellationToken,
             progress,
             confirmSecurityRisk).ConfigureAwait(false);
@@ -123,6 +162,7 @@ public sealed class LaunchService : ILaunchService
         bool dryRun,
         bool acceptJavaRisk,
         bool acceptSecurityRisk,
+        QuickPlayTarget? quickPlay,
         CancellationToken cancellationToken,
         IProgress<LaunchStepProgress>? progress,
         SecurityRiskConsentHandler? confirmSecurityRisk)
@@ -210,6 +250,7 @@ public sealed class LaunchService : ILaunchService
             DryRun = dryRun,
             AcceptJavaRisk = acceptJavaRisk,
             AcceptSecurityRisk = acceptSecurityRisk,
+            QuickPlay = quickPlay,
             ConfirmSecurityRisk = dryRun ? null : confirmSecurityRisk,
         };
 

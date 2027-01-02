@@ -21,6 +21,7 @@
                 <ResourceDictionary Source="Themes/Theme.xaml" />
                 <ResourceDictionary Source="Themes/Material3Tokens.xaml" />
                 <ResourceDictionary Source="Themes/Brand.xaml" />
+                <ResourceDictionary Source="Themes/ToolPageTemplates.xaml" />
             </ResourceDictionary.MergedDictionaries>
 
             <BooleanToVisibilityConverter x:Key="BoolToVisibility" />

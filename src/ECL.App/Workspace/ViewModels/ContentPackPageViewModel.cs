@@ -212,6 +212,20 @@ public sealed partial class ContentPackPageViewModel : ObservableObject, IDispos
     /// </summary>
     public Action<string, ContentPackKind>? OpenPackBrowser { get; set; }
 
+    /// <summary>打开光影工作室扩展并聚焦当前实例（仅光影包页生效）。</summary>
+    public Action<string>? OpenShaderStudio { get; set; }
+
+    public bool CanOpenShaderStudio => _kind == ContentPackKind.ShaderPack && OpenShaderStudio is not null;
+
+    [RelayCommand]
+    private void OpenShaderStudioPage()
+    {
+        if (CanOpenShaderStudio)
+        {
+            OpenShaderStudio!(_instanceId);
+        }
+    }
+
     public string InstanceId => _instanceId;
 
     public ContentPackKind Kind => _kind;

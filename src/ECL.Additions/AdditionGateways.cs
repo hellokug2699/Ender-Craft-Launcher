@@ -447,8 +447,10 @@ public sealed class HostManagedNetworkGateway(IHttpClientProvider httpClientProv
 public sealed class HostManagedInstanceGateway(
     IInstanceService instances,
     InstanceFileAccessService fileAccess,
-    IInstanceTransactionService transactions) : IAdditionInstanceGateway
+    IInstanceTransactionService transactions,
+    IAppPaths? paths = null) : IAdditionInstanceGateway
 {
+    public const string VanillaClientJarVirtualPath = ".ecl-vanilla-client.jar";
     public async Task<Result<IReadOnlyList<AdditionInstanceSummary>>> ListAsync(
         CancellationToken cancellationToken = default)
     {
@@ -693,6 +695,11 @@ public sealed class HostManagedInstanceGateway(
             return Result<string>.Fail("additions.instance_id_invalid", "实例 ID 无效。");
         }
 
+        if (string.Equals(relativePath, VanillaClientJarVirtualPath, StringComparison.OrdinalIgnoreCase))
+        {
+            return await ResolveVanillaClientJarPathAsync(instanceId, cancellationToken).ConfigureAwait(false);
+        }
+
         var opened = await fileAccess.OpenAsync(instanceId, cancellationToken).ConfigureAwait(false);
         if (!opened.IsSuccess)
         {
@@ -707,6 +714,61 @@ public sealed class HostManagedInstanceGateway(
         {
             return Result<string>.Fail("additions.instance_path_invalid", exception.Message);
         }
+    }
+
+    private async Task<Result<string>> ResolveVanillaClientJarPathAsync(
+        string instanceId,
+        CancellationToken cancellationToken)
+    {
+        var instance = await instances.GetAsync(instanceId, cancellationToken).ConfigureAwait(false);
+        if (instance is null)
+        {
+            return Result<string>.Fail("files.not_found", "未找到目标实例。");
+        }
+
+        var gameVersion = instance.GameVersion?.Trim();
+        var candidates = new List<string>();
+        var opened = await fileAccess.OpenAsync(instanceId, cancellationToken).ConfigureAwait(false);
+        if (opened.IsSuccess)
+        {
+            var root = opened.Value!.RootPath;
+            if (!string.IsNullOrWhiteSpace(gameVersion))
+            {
+                candidates.Add(Path.Combine(root, $"{gameVersion}.jar"));
+            }
+
+            var folderName = Path.GetFileName(Path.TrimEndingDirectorySeparator(root));
+            if (!string.IsNullOrWhiteSpace(folderName))
+            {
+                candidates.Add(Path.Combine(root, $"{folderName}.jar"));
+            }
+
+            if (!string.IsNullOrWhiteSpace(instance.VersionId))
+            {
+                candidates.Add(Path.Combine(root, $"{instance.VersionId.Trim()}.jar"));
+            }
+        }
+
+        if (paths is not null && !string.IsNullOrWhiteSpace(gameVersion))
+        {
+            candidates.Add(Path.Combine(paths.VersionsDirectory, gameVersion, $"{gameVersion}.jar"));
+        }
+
+        foreach (var candidate in candidates)
+        {
+            try
+            {
+                if (File.Exists(candidate))
+                {
+                    return Result<string>.Ok(Path.GetFullPath(candidate));
+                }
+            }
+            catch (Exception)
+            {
+            }
+        }
+
+        return Result<string>.Fail("files.not_found", "未找到该实例对应的原版客户端 JAR。");
     }
 
     public async Task<Result<AdditionInstanceCommitResult>> CommitStagedFileAsync(
@@ -1840,8 +1902,10 @@ public sealed class HostManagedLogSessionGateway(
 /// <summary>
 /// 受控 ZIP 归档读取网关（ADR 0055 §11）：宿主解析归档绝对路径，强制校验 zip-slip、条目数、
 /// 单条目/总解压尺寸与压缩比；只返回相对条目路径和有界内容分块，不向扩展暴露宿主路径。
+/// 内置短生命周期只读 <see cref="ZipArchive"/> LRU 缓存（最多 8 个归档，空闲 20 秒回收），
+/// 避免大型整合包扫描与贴图按需加载时反复重解析 ZIP 中央目录。
 /// </summary>
-public sealed class HostManagedArchiveGateway : IAdditionArchiveGateway
+public sealed class HostManagedArchiveGateway : IAdditionArchiveGateway, IDisposable
 {
     public const int MaxEntries = 32_768;
     public const int MaxListReturnedEntries = 3_500;
@@ -1849,45 +1913,421 @@ public sealed class HostManagedArchiveGateway : IAdditionArchiveGateway
     public const long MaxTotalUncompressedBytes = 512L * 1024 * 1024;
     public const int MaxCompressionRatio = 100;
     public const long CompressionRatioCheckMinBytes = 64 * 1024;
+    public const int MaxCachedArchives = 8;
+    public static readonly TimeSpan CacheIdleTtl = TimeSpan.FromSeconds(20);
 
-    public Task<Result<string>> ListAsync(string sourceAbsolutePath, CancellationToken cancellationToken = default)
+    private readonly object _cacheLock = new();
+    private readonly Dictionary<string, CachedArchive> _cache = new(StringComparer.OrdinalIgnoreCase);
+    private bool _disposed;
+
+    public async Task<Result<string>> ListAsync(string sourceAbsolutePath, CancellationToken cancellationToken = default)
     {
+        var acquired = AcquireArchive(sourceAbsolutePath, cancellationToken);
+        if (!acquired.IsSuccess)
+        {
+            return Result<string>.Fail(acquired.Error!);
+        }
+
+        var cached = acquired.Value!;
         try
         {
-            using var stream = OpenArchive(sourceAbsolutePath);
-            using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false);
+            await cached.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                return Result<string>.Ok(cached.SerializedListJson);
+            }
+            finally
+            {
+                cached.Gate.Release();
+            }
+        }
+        finally
+        {
+            ReleaseArchive(cached);
+        }
+    }
+
+    public async Task<Result<AdditionArchiveEntrySlice>> ReadEntryAsync(
+        string sourceAbsolutePath,
+        string normalizedEntryPath,
+        long offset,
+        int length,
+        CancellationToken cancellationToken = default)
+    {
+        if (offset < 0 || length is < 1 or > AdditionResourceBroker.MaxInstanceStreamChunkBytes ||
+            !TryNormalizeEntryPath(normalizedEntryPath, out var entryPath))
+        {
+            return Result<AdditionArchiveEntrySlice>.Fail("archive.slice_invalid", "归档条目读取参数无效。");
+        }
+
+        var acquired = AcquireArchive(sourceAbsolutePath, cancellationToken);
+        if (!acquired.IsSuccess)
+        {
+            return Result<AdditionArchiveEntrySlice>.Fail(acquired.Error!);
+        }
+
+        var cached = acquired.Value!;
+        try
+        {
+            await cached.Gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                if (!cached.EntriesByNormalizedPath.TryGetValue(entryPath, out var entry))
+                {
+                    return Result<AdditionArchiveEntrySlice>.Fail("archive.entry_missing", "归档条目不存在。");
+                }
+
+                if (entry.Length > MaxEntryBytes)
+                {
+                    return Result<AdditionArchiveEntrySlice>.Fail("archive.entry_too_large", "归档条目超出大小上限。");
+                }
+
+                if (offset > entry.Length)
+                {
+                    return Result<AdditionArchiveEntrySlice>.Fail("archive.slice_invalid", "读取偏移超出条目长度。");
+                }
+
+                var toRead = (int)Math.Min(length, entry.Length - offset);
+                var buffer = new byte[toRead];
+                var read = 0;
+                long actualDecompressed = 0;
+                await using (var content = entry.Open())
+                {
+                    if (offset > 0)
+                    {
+                        var skipped = 0L;
+                        var skipBuffer = new byte[8192];
+                        while (skipped < offset)
+                        {
+                            var skip = await content.ReadAsync(skipBuffer.AsMemory(0, (int)Math.Min(skipBuffer.Length, offset - skipped)), cancellationToken)
+                                .ConfigureAwait(false);
+                            if (skip == 0)
+                            {
+                                break;
+                            }
+
+                            skipped += skip;
+                            actualDecompressed += skip;
+                            if (actualDecompressed > MaxEntryBytes)
+                            {
+                                return Result<AdditionArchiveEntrySlice>.Fail("archive.entry_too_large", "归档条目实际解压长度超出上限。");
+                            }
+                        }
+                    }
+
+                    while (read < toRead)
+                    {
+                        var count = await content.ReadAsync(buffer.AsMemory(read, toRead - read), cancellationToken).ConfigureAwait(false);
+                        if (count == 0)
+                        {
+                            break;
+                        }
+
+                        read += count;
+                        actualDecompressed += count;
+                        if (actualDecompressed > MaxEntryBytes)
+                        {
+                            return Result<AdditionArchiveEntrySlice>.Fail("archive.entry_too_large", "归档条目实际解压长度超出上限。");
+                        }
+                    }
+                }
+
+                return Result<AdditionArchiveEntrySlice>.Ok(new AdditionArchiveEntrySlice(
+                    read == buffer.Length ? buffer : buffer[..read],
+                    entry.Length,
+                    offset));
+            }
+            catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                InvalidateCached(cached);
+                return Result<AdditionArchiveEntrySlice>.Fail(
+                    "archive.corrupt",
+                    "归档条目无法安全读取。",
+                    exception.Message);
+            }
+            finally
+            {
+                cached.Gate.Release();
+            }
+        }
+        finally
+        {
+            ReleaseArchive(cached);
+        }
+    }
+
+    public void Dispose()
+    {
+        List<CachedArchive> toDispose;
+        lock (_cacheLock)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            toDispose = [];
+            foreach (var entry in _cache.Values)
+            {
+                entry.Evicted = true;
+                if (entry.ActiveUsers == 0)
+                {
+                    toDispose.Add(entry);
+                }
+            }
+
+            _cache.Clear();
+        }
+
+        foreach (var entry in toDispose)
+        {
+            entry.DisposeUnderlying();
+        }
+    }
+
+    private Result<CachedArchive> AcquireArchive(string sourceAbsolutePath, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(sourceAbsolutePath) || !Path.IsPathFullyQualified(sourceAbsolutePath))
+        {
+            return Result<CachedArchive>.Fail("archive.corrupt", "归档无法安全读取。", "归档路径无效。");
+        }
+
+        var fullPath = Path.GetFullPath(sourceAbsolutePath);
+        DateTime lastWriteUtc;
+        long fileLength;
+        try
+        {
+            var info = new FileInfo(fullPath);
+            if (!info.Exists)
+            {
+                return Result<CachedArchive>.Fail("archive.corrupt", "归档无法安全读取。", "归档文件不存在。");
+            }
+
+            lastWriteUtc = info.LastWriteTimeUtc;
+            fileLength = info.Length;
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+        {
+            return Result<CachedArchive>.Fail("archive.corrupt", "归档无法安全读取。", exception.Message);
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        List<CachedArchive> toDispose = [];
+        lock (_cacheLock)
+        {
+            if (_disposed)
+            {
+                return Result<CachedArchive>.Fail("archive.corrupt", "归档网关已释放。");
+            }
+
+            EvictExpiredLocked(now, toDispose);
+
+            if (_cache.TryGetValue(fullPath, out var existing))
+            {
+                if (!existing.Evicted &&
+                    existing.LastWriteUtc == lastWriteUtc &&
+                    existing.FileLength == fileLength)
+                {
+                    existing.LastAccessUtc = now;
+                    existing.ActiveUsers++;
+                    DisposeOutsideLock(toDispose);
+                    return Result<CachedArchive>.Ok(existing);
+                }
+
+                _cache.Remove(fullPath);
+                existing.Evicted = true;
+                if (existing.ActiveUsers == 0)
+                {
+                    toDispose.Add(existing);
+                }
+            }
+        }
+
+        DisposeOutsideLock(toDispose);
+
+        var built = OpenAndIndexArchive(fullPath, lastWriteUtc, fileLength, now, cancellationToken);
+        if (!built.IsSuccess)
+        {
+            return built;
+        }
+
+        var created = built.Value!;
+        List<CachedArchive> evicted = [];
+        lock (_cacheLock)
+        {
+            if (_disposed)
+            {
+                created.DisposeUnderlying();
+                return Result<CachedArchive>.Fail("archive.corrupt", "归档网关已释放。");
+            }
+
+            if (_cache.TryGetValue(fullPath, out var raced))
+            {
+                if (!raced.Evicted && raced.LastWriteUtc == lastWriteUtc && raced.FileLength == fileLength)
+                {
+                    raced.LastAccessUtc = now;
+                    raced.ActiveUsers++;
+                    created.DisposeUnderlying();
+                    return Result<CachedArchive>.Ok(raced);
+                }
+
+                _cache.Remove(fullPath);
+                raced.Evicted = true;
+                if (raced.ActiveUsers == 0)
+                {
+                    evicted.Add(raced);
+                }
+            }
+
+            created.ActiveUsers = 1;
+            _cache[fullPath] = created;
+            TrimToCapacityLocked(evicted);
+        }
+
+        DisposeOutsideLock(evicted);
+        return Result<CachedArchive>.Ok(created);
+    }
+
+    private void ReleaseArchive(CachedArchive cached)
+    {
+        var shouldDispose = false;
+        lock (_cacheLock)
+        {
+            cached.ActiveUsers--;
+            cached.LastAccessUtc = DateTimeOffset.UtcNow;
+            if (cached.Evicted && cached.ActiveUsers == 0)
+            {
+                shouldDispose = true;
+            }
+        }
+
+        if (shouldDispose)
+        {
+            cached.DisposeUnderlying();
+        }
+    }
+
+    private void InvalidateCached(CachedArchive cached)
+    {
+        lock (_cacheLock)
+        {
+            if (_cache.TryGetValue(cached.FullPath, out var current) && ReferenceEquals(current, cached))
+            {
+                _cache.Remove(cached.FullPath);
+            }
+
+            cached.Evicted = true;
+        }
+    }
+
+    private void EvictExpiredLocked(DateTimeOffset now, List<CachedArchive> toDispose)
+    {
+        List<string>? expiredKeys = null;
+        foreach (var pair in _cache)
+        {
+            if (pair.Value.ActiveUsers == 0 && now - pair.Value.LastAccessUtc > CacheIdleTtl)
+            {
+                expiredKeys ??= [];
+                expiredKeys.Add(pair.Key);
+            }
+        }
+
+        if (expiredKeys is null)
+        {
+            return;
+        }
+
+        foreach (var key in expiredKeys)
+        {
+            var entry = _cache[key];
+            _cache.Remove(key);
+            entry.Evicted = true;
+            toDispose.Add(entry);
+        }
+    }
+
+    private void TrimToCapacityLocked(List<CachedArchive> toDispose)
+    {
+        while (_cache.Count > MaxCachedArchives)
+        {
+            var victim = _cache
+                .Where(pair => pair.Value.ActiveUsers == 0)
+                .OrderBy(pair => pair.Value.LastAccessUtc)
+                .Select(pair => pair.Key)
+                .FirstOrDefault();
+            if (victim is null)
+            {
+                break;
+            }
+
+            var entry = _cache[victim];
+            _cache.Remove(victim);
+            entry.Evicted = true;
+            toDispose.Add(entry);
+        }
+    }
+
+    private static void DisposeOutsideLock(List<CachedArchive> items)
+    {
+        foreach (var item in items)
+        {
+            item.DisposeUnderlying();
+        }
+    }
+
+    private static Result<CachedArchive> OpenAndIndexArchive(
+        string fullPath,
+        DateTime lastWriteUtc,
+        long fileLength,
+        DateTimeOffset now,
+        CancellationToken cancellationToken)
+    {
+        FileStream? stream = null;
+        ZipArchive? archive = null;
+        try
+        {
+            stream = OpenArchive(fullPath);
+            archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false);
             if (archive.Entries.Count > MaxEntries)
             {
-                return Task.FromResult(Result<string>.Fail("archive.too_many_entries", $"归档条目超过 {MaxEntries} 个上限。"));
+                archive.Dispose();
+                return Result<CachedArchive>.Fail("archive.too_many_entries", $"归档条目超过 {MaxEntries} 个上限。");
             }
 
             long total = 0;
             var entries = new List<AdditionArchiveEntryInfo>(archive.Entries.Count);
+            var lookup = new Dictionary<string, ZipArchiveEntry>(archive.Entries.Count, StringComparer.Ordinal);
             foreach (var entry in archive.Entries)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 if (!TryNormalizeEntryPath(entry.FullName, out var normalized))
                 {
-                    return Task.FromResult(Result<string>.Fail("archive.unsafe_entry", $"归档包含不安全条目路径：{entry.FullName}"));
+                    archive.Dispose();
+                    return Result<CachedArchive>.Fail("archive.unsafe_entry", $"归档包含不安全条目路径：{entry.FullName}");
                 }
 
                 if (entry.Length > MaxEntryBytes)
                 {
-                    return Task.FromResult(Result<string>.Fail("archive.entry_too_large", $"归档条目超出 {MaxEntryBytes} 字节上限：{normalized}"));
+                    archive.Dispose();
+                    return Result<CachedArchive>.Fail("archive.entry_too_large", $"归档条目超出 {MaxEntryBytes} 字节上限：{normalized}");
                 }
 
                 total += entry.Length;
                 if (total > MaxTotalUncompressedBytes)
                 {
-                    return Task.FromResult(Result<string>.Fail("archive.total_too_large", $"归档解压总量超出 {MaxTotalUncompressedBytes} 字节上限。"));
+                    archive.Dispose();
+                    return Result<CachedArchive>.Fail("archive.total_too_large", $"归档解压总量超出 {MaxTotalUncompressedBytes} 字节上限。");
                 }
 
                 if (entry.Length > CompressionRatioCheckMinBytes && entry.CompressedLength > 0 &&
                     entry.Length / entry.CompressedLength > MaxCompressionRatio)
                 {
-                    return Task.FromResult(Result<string>.Fail("archive.ratio_exceeded", $"归档条目压缩比异常：{normalized}"));
+                    archive.Dispose();
+                    return Result<CachedArchive>.Fail("archive.ratio_exceeded", $"归档条目压缩比异常：{normalized}");
                 }
 
+                lookup.TryAdd(normalized, entry);
                 entries.Add(new AdditionArchiveEntryInfo(
                     Path.GetFileName(normalized),
                     normalized,
@@ -1910,115 +2350,59 @@ public sealed class HostManagedArchiveGateway : IAdditionArchiveGateway
             }
 
             entries.Sort((left, right) => StringComparer.OrdinalIgnoreCase.Compare(left.RelativePath, right.RelativePath));
-            return Task.FromResult(Result<string>.Ok(JsonSerializer.Serialize(
-                new { entries = entries, truncated },
-                AdditionRuntimeProtocol.JsonOptions)));
+            var listJson = JsonSerializer.Serialize(
+                new { entries, truncated },
+                AdditionRuntimeProtocol.JsonOptions);
+            return Result<CachedArchive>.Ok(new CachedArchive(
+                fullPath,
+                lastWriteUtc,
+                fileLength,
+                stream,
+                archive,
+                lookup,
+                listJson,
+                now));
         }
         catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
         {
-            return Task.FromResult(Result<string>.Fail(
+            archive?.Dispose();
+            if (archive is null)
+            {
+                stream?.Dispose();
+            }
+
+            return Result<CachedArchive>.Fail(
                 "archive.corrupt",
                 "归档无法安全读取。",
-                exception.Message));
+                exception.Message);
         }
     }
 
-    public async Task<Result<AdditionArchiveEntrySlice>> ReadEntryAsync(
-        string sourceAbsolutePath,
-        string normalizedEntryPath,
-        long offset,
-        int length,
-        CancellationToken cancellationToken = default)
+    private sealed class CachedArchive(
+        string fullPath,
+        DateTime lastWriteUtc,
+        long fileLength,
+        FileStream stream,
+        ZipArchive archive,
+        Dictionary<string, ZipArchiveEntry> entriesByNormalizedPath,
+        string serializedListJson,
+        DateTimeOffset lastAccessUtc)
     {
-        if (offset < 0 || length is < 1 or > AdditionResourceBroker.MaxInstanceStreamChunkBytes ||
-            !TryNormalizeEntryPath(normalizedEntryPath, out var entryPath))
+        public string FullPath { get; } = fullPath;
+        public DateTime LastWriteUtc { get; } = lastWriteUtc;
+        public long FileLength { get; } = fileLength;
+        public Dictionary<string, ZipArchiveEntry> EntriesByNormalizedPath { get; } = entriesByNormalizedPath;
+        public string SerializedListJson { get; } = serializedListJson;
+        public SemaphoreSlim Gate { get; } = new(1, 1);
+        public DateTimeOffset LastAccessUtc { get; set; } = lastAccessUtc;
+        public int ActiveUsers { get; set; }
+        public bool Evicted { get; set; }
+
+        public void DisposeUnderlying()
         {
-            return Result<AdditionArchiveEntrySlice>.Fail("archive.slice_invalid", "归档条目读取参数无效。");
-        }
-
-        try
-        {
-            using var stream = OpenArchive(sourceAbsolutePath);
-            using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false);
-            if (archive.Entries.Count > MaxEntries)
-            {
-                return Result<AdditionArchiveEntrySlice>.Fail("archive.too_many_entries", "归档条目数量超出上限。");
-            }
-
-            var entry = archive.Entries.FirstOrDefault(item =>
-                TryNormalizeEntryPath(item.FullName, out var normalized) &&
-                string.Equals(normalized, entryPath, StringComparison.Ordinal));
-            if (entry is null)
-            {
-                return Result<AdditionArchiveEntrySlice>.Fail("archive.entry_missing", "归档条目不存在。");
-            }
-
-            if (entry.Length > MaxEntryBytes)
-            {
-                return Result<AdditionArchiveEntrySlice>.Fail("archive.entry_too_large", "归档条目超出大小上限。");
-            }
-
-            if (offset > entry.Length)
-            {
-                return Result<AdditionArchiveEntrySlice>.Fail("archive.slice_invalid", "读取偏移超出条目长度。");
-            }
-
-            var toRead = (int)Math.Min(length, entry.Length - offset);
-            var buffer = new byte[toRead];
-            var read = 0;
-            long actualDecompressed = 0;
-            await using (var content = entry.Open())
-            {
-                if (offset > 0)
-                {
-                    var skipped = 0L;
-                    var skipBuffer = new byte[8192];
-                    while (skipped < offset)
-                    {
-                        var skip = await content.ReadAsync(skipBuffer.AsMemory(0, (int)Math.Min(skipBuffer.Length, offset - skipped)), cancellationToken)
-                            .ConfigureAwait(false);
-                        if (skip == 0)
-                        {
-                            break;
-                        }
-
-                        skipped += skip;
-                        actualDecompressed += skip;
-                        if (actualDecompressed > MaxEntryBytes)
-                        {
-                            return Result<AdditionArchiveEntrySlice>.Fail("archive.entry_too_large", "归档条目实际解压长度超出上限。");
-                        }
-                    }
-                }
-
-                while (read < toRead)
-                {
-                    var count = await content.ReadAsync(buffer.AsMemory(read, toRead - read), cancellationToken).ConfigureAwait(false);
-                    if (count == 0)
-                    {
-                        break;
-                    }
-
-                    read += count;
-                    actualDecompressed += count;
-                    if (actualDecompressed > MaxEntryBytes)
-                    {
-                        return Result<AdditionArchiveEntrySlice>.Fail("archive.entry_too_large", "归档条目实际解压长度超出上限。");
-                    }
-                }
-            }
-
-            return Result<AdditionArchiveEntrySlice>.Ok(new AdditionArchiveEntrySlice(
-                read == buffer.Length ? buffer : buffer[..read],
-                entry.Length,
-                offset));
-        }
-        catch (Exception exception) when (exception is IOException or InvalidDataException or UnauthorizedAccessException)
-        {
-            return Result<AdditionArchiveEntrySlice>.Fail(
-                "archive.corrupt",
-                "归档条目无法安全读取。",
-                exception.Message);
+            archive.Dispose();
+            stream.Dispose();
+            Gate.Dispose();
         }
     }
 

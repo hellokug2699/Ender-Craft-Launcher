@@ -63,7 +63,67 @@ public static partial class CrashAutoDiagnosis
                 evidence);
         }
 
-        // 2. Java 字节码版本不兼容（UnsupportedClassVersionError）
+        // 2. Java 版本过高（传统 1.7.10–1.12.2 Forge / LaunchWrapper 在 Java 9+ 上强转 URLClassLoader 或缺失 javax.xml.bind）
+        if ((text.Contains("ClassCastException", StringComparison.OrdinalIgnoreCase) &&
+             text.Contains("AppClassLoader", StringComparison.OrdinalIgnoreCase) &&
+             text.Contains("URLClassLoader", StringComparison.OrdinalIgnoreCase)) ||
+            (text.Contains("NoClassDefFoundError", StringComparison.OrdinalIgnoreCase) &&
+             text.Contains("javax/xml/bind", StringComparison.OrdinalIgnoreCase)) ||
+            (text.Contains("InaccessibleObjectException", StringComparison.OrdinalIgnoreCase) &&
+             text.Contains("launchwrapper", StringComparison.OrdinalIgnoreCase)))
+        {
+            var evidence = FindFirstLine(text, "URLClassLoader", "javax/xml/bind", "InaccessibleObjectException");
+            return new CrashAutoDiagnosisResult(
+                "java",
+                "Java 版本过高（传统 1.7.10–1.12.2 Forge 需使用 Java 8）",
+                "传统 LaunchWrapper / Forge 依赖 Java 8 的 URLClassLoader 与旧标准库，在 Java 9+ 上无法启动。请切换回 Java 8，或在 1.12.2 上改用 Cleanroom。",
+                [
+                    new CrashFixSuggestion(
+                        CrashFixActionKind.SwitchJava,
+                        "切换到 Java 8 运行时",
+                        "打开实例 Java 设置并选择 64 位 Java 8（JDK 8）。",
+                        "8"),
+                ],
+                evidence);
+        }
+
+        // 2b. JVM 参数与当前 Java 主版本不匹配（如 JDK 24+ CompactObjectHeaders / 已移除的 CMS GC）
+        if (text.Contains("Unrecognized VM option 'UseCompactObjectHeaders'", StringComparison.OrdinalIgnoreCase))
+        {
+            var evidence = FindFirstLine(text, "UseCompactObjectHeaders");
+            return new CrashAutoDiagnosisResult(
+                "java",
+                "当前 Java 不支持 -XX:+UseCompactObjectHeaders（需要 Java 24+）",
+                "实例 JVM 参数包含 JDK 24+ 专属参数 -XX:+UseCompactObjectHeaders，请升级到 Java 24/25 或移除该参数。",
+                [
+                    new CrashFixSuggestion(
+                        CrashFixActionKind.SwitchJava,
+                        "切换到 Java 24/25 运行时",
+                        "打开实例 Java 设置并选择 64 位 Java 24/25，或移除该实验性参数。",
+                        "24"),
+                ],
+                evidence);
+        }
+
+        if (text.Contains("Unrecognized VM option 'CMSIncrementalMode'", StringComparison.OrdinalIgnoreCase) ||
+            text.Contains("Unrecognized VM option 'UseConcMarkSweepGC'", StringComparison.OrdinalIgnoreCase))
+        {
+            var evidence = FindFirstLine(text, "CMSIncrementalMode", "UseConcMarkSweepGC");
+            return new CrashAutoDiagnosisResult(
+                "java",
+                "当前 Java 已移除旧版 CMS 垃圾回收参数",
+                "CMS GC（-XX:+UseConcMarkSweepGC / -XX:+CMSIncrementalMode）已在 Java 14+ 中移除。请改用 G1GC/ZGC 或切换回 Java 8。",
+                [
+                    new CrashFixSuggestion(
+                        CrashFixActionKind.SwitchJava,
+                        "切换到 Java 8 运行时",
+                        "打开实例 Java 设置并选择 Java 8，或将 JVM 预设改为 G1GC。",
+                        "8"),
+                ],
+                evidence);
+        }
+
+        // 2c. Java 字节码版本不兼容（UnsupportedClassVersionError）
         var classVerMatch = ClassFileVersionRegex().Match(text);
         if (classVerMatch.Success ||
             text.Contains("UnsupportedClassVersionError", StringComparison.OrdinalIgnoreCase))

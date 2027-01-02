@@ -43,6 +43,7 @@ public sealed partial class ContentDiscoveryViewModel : ObservableObject
     private readonly IDialogEngine _dialogEngine;
     private readonly IDialogService _dialogs;
     private readonly ILocalizer _localizer;
+    private readonly ISettingsService _settings;
     private readonly IShaderSupportService _shaderSupport;
     private readonly IDatapackService _datapacks;
     private readonly IDownloadTaskManager? _globalTasks;
@@ -80,6 +81,7 @@ public sealed partial class ContentDiscoveryViewModel : ObservableObject
         _dialogEngine = dialogEngine;
         _dialogs = dialogs;
         _localizer = localizer;
+        _settings = settings;
         _shaderSupport = shaderSupport;
         _datapacks = datapacks;
         _globalTasks = downloadTasks;
@@ -1045,10 +1047,25 @@ public sealed partial class ContentDiscoveryViewModel : ObservableObject
         if (globalTask is not null)
         {
             globalTask.RetryAction = () => QueueRowAction(row, targetSummary, action, successText);
+            globalTask.SwitchMirrorRetryAction = () =>
+            {
+                ToggleDownloadMirror();
+                QueueRowAction(row, targetSummary, action, successText);
+            };
         }
 
         _downloadTasks.RemoveAll(task => task.IsCompleted);
         _downloadTasks.Add(RunRowActionAsync(row, targetSummary, action, successText, globalTask, cts));
+    }
+
+    private void ToggleDownloadMirror()
+    {
+        var current = _settings.GetRawString("network.downloadSource")?.Trim();
+        var next = string.Equals(current, "mirror-first", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(current, "mirror-only", StringComparison.OrdinalIgnoreCase)
+            ? "official-first"
+            : "mirror-first";
+        _settings.TrySetRaw("network.downloadSource", next, null, out _);
     }
 
     private async Task RunRowActionAsync<T>(

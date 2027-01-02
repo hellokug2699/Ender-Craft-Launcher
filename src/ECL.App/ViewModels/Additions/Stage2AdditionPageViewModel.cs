@@ -17,6 +17,9 @@ namespace Ecl.App.ViewModels;
 /// <summary>工具中心阶段 2 扩展页面的单个动作按钮描述。</summary>
 public sealed record Stage2PageAction(string Label, IRelayCommand Command, bool IsPrimary = false);
 
+/// <summary>阶段 2/3 扩展页面的可点击快捷列表项（如发现的投影文件或曲库曲目）。</summary>
+public sealed record Stage2SelectableItem(string Title, string Subtitle, string PayloadValue);
+
 /// <summary>ABA（Audio Bridge Agent）安装下拉选项，带自动推荐标记与字节码兼容性元数据。</summary>
 public sealed record AbaVariantOption(
     AudioBridgeVariant Variant,
@@ -76,6 +79,46 @@ public abstract partial class Stage2AdditionPageViewModel : ObservableObject, II
     public ObservableCollection<InstanceChoice> Instances { get; } = [];
 
     public ObservableCollection<Stage2PageAction> Actions { get; } = [];
+
+    /// <summary>可点击快捷列表（例如投影文件列表、本地音乐曲库），减少手填路径。</summary>
+    public ObservableCollection<Stage2SelectableItem> QuickListItems { get; } = [];
+
+    public bool HasQuickListItems => QuickListItems.Count > 0;
+
+    public virtual IReadOnlyList<string> PrimaryInputChoices => [];
+
+    public bool HasPrimaryInputChoices => PrimaryInputChoices.Count > 0;
+
+    public virtual IReadOnlyList<string> SecondaryInputChoices => [];
+
+    public bool HasSecondaryInputChoices => SecondaryInputChoices.Count > 0;
+
+    [ObservableProperty]
+    private string _formattedOutput = string.Empty;
+
+    [RelayCommand]
+    private async Task SelectQuickListItemAsync(Stage2SelectableItem? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        await OnQuickListItemSelectedAsync(item).ConfigureAwait(true);
+    }
+
+    protected virtual Task OnQuickListItemSelectedAsync(Stage2SelectableItem item) => Task.CompletedTask;
+
+    protected void ReplaceQuickListItems(IEnumerable<Stage2SelectableItem> items)
+    {
+        QuickListItems.Clear();
+        foreach (var item in items)
+        {
+            QuickListItems.Add(item);
+        }
+
+        OnPropertyChanged(nameof(HasQuickListItems));
+    }
 
     public Action? OpenAdditionsManagement { get; set; }
 
@@ -429,6 +472,15 @@ public sealed partial class SchematicPreviewPageViewModel : Stage2AdditionPageVi
 
     public override string SecondaryInputLabel => "Y 切片层索引（0 基）";
 
+    /// <summary>由配方图鉴等其他扩展调用：聚焦实例、填入 .nbt/.litematic 路径并立即执行结构检查。</summary>
+    public async Task OpenAndInspectSchematicAsync(string instanceId, string relativePath)
+    {
+        FocusInstance(instanceId);
+        PrimaryInput = relativePath;
+        await ActivateAsync().ConfigureAwait(true);
+        await InspectAsync().ConfigureAwait(true);
+    }
+
     [RelayCommand]
     private async Task DiscoverAsync()
     {
@@ -438,10 +490,44 @@ public sealed partial class SchematicPreviewPageViewModel : Stage2AdditionPageVi
             return;
         }
 
-        await ExecuteAdditionCommandAsync(
+        var raw = await ExecuteAdditionCommandAsync(
             "discover",
             new { instanceId = SelectedInstance.Id, relativeDirectory = PrimaryInput },
             null).ConfigureAwait(true);
+        if (!string.IsNullOrWhiteSpace(raw))
+        {
+            var items = new List<Stage2SelectableItem>();
+            try
+            {
+                using var doc = JsonDocument.Parse(raw);
+                if (doc.RootElement.TryGetProperty("files", out var filesEl) && filesEl.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var f in filesEl.EnumerateArray())
+                    {
+                        var rel = f.TryGetProperty("relativePath", out var rp) ? rp.GetString() : null;
+                        var name = f.TryGetProperty("name", out var nm) ? nm.GetString() : rel;
+                        if (!string.IsNullOrWhiteSpace(rel))
+                        {
+                            items.Add(new Stage2SelectableItem(name ?? rel, rel, rel));
+                        }
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+            }
+
+            ReplaceQuickListItems(items);
+            FormattedOutput = items.Count > 0
+                ? $"已发现 {items.Count} 个投影文件，点击下方条目即可直接检查结构。"
+                : "当前目录下未发现 .litematic / .schem / .schematic / .nbt 文件。";
+        }
+    }
+
+    protected override async Task OnQuickListItemSelectedAsync(Stage2SelectableItem item)
+    {
+        PrimaryInput = item.PayloadValue;
+        await InspectAsync().ConfigureAwait(true);
     }
 
     [RelayCommand]
@@ -1161,8 +1247,45 @@ public sealed partial class MusicPlayerPageViewModel : Stage2AdditionPageViewMod
         await ExecuteAdditionCommandAsync("library.import", new { }, null).ConfigureAwait(true);
 
     [RelayCommand]
-    private async Task ListLibraryAsync() =>
-        await ExecuteAdditionCommandAsync("library.list", null, null).ConfigureAwait(true);
+    private async Task ListLibraryAsync()
+    {
+        var raw = await ExecuteAdditionCommandAsync("library.list", null, null).ConfigureAwait(true);
+        if (!string.IsNullOrWhiteSpace(raw))
+        {
+            var items = new List<Stage2SelectableItem>();
+            try
+            {
+                using var doc = JsonDocument.Parse(raw);
+                var propName = doc.RootElement.TryGetProperty("tracks", out _) ? "tracks" : "items";
+                if (doc.RootElement.TryGetProperty(propName, out var listEl) && listEl.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var entry in listEl.EnumerateArray())
+                    {
+                        var id = entry.TryGetProperty("id", out var idEl) ? idEl.GetString() : null;
+                        var title = entry.TryGetProperty("title", out var tEl) ? tEl.GetString() : id;
+                        var artist = entry.TryGetProperty("artist", out var aEl) ? aEl.GetString() : "本地曲目";
+                        if (!string.IsNullOrWhiteSpace(id))
+                        {
+                            items.Add(new Stage2SelectableItem(title ?? id, artist ?? "本地曲目", id));
+                        }
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+            }
+
+            ReplaceQuickListItems(items);
+            FormattedOutput = items.Count > 0
+                ? $"曲库共有 {items.Count} 首曲目，点击任意曲目即可开始播放。"
+                : "曲库暂无曲目，请先点击「导入本地音频」。";
+        }
+    }
+
+    protected override async Task OnQuickListItemSelectedAsync(Stage2SelectableItem item)
+    {
+        await ExecuteAdditionCommandAsync("playback.play", new { trackId = item.PayloadValue }, null).ConfigureAwait(true);
+    }
 
     [RelayCommand]
     private async Task BridgeStatusAsync() =>

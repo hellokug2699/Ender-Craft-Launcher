@@ -49,6 +49,9 @@ public sealed partial class InstanceOperationsViewModel : ObservableObject, IDis
     private Task RepairFilesAsync() => _instances.RepairForAsync(_state.Item, Operation);
 
     [RelayCommand]
+    private Task UpdateModpackInPlaceAsync() => _instances.UpdateModpackInPlaceForAsync(_state.Item, Operation);
+
+    [RelayCommand]
     private Task AnalyzeCrashAsync() => _instances.AnalyzeCrashForAsync(_state.Item, Operation);
 
     [RelayCommand]

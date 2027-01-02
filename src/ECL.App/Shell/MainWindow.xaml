@@ -126,8 +126,10 @@
                     </StackPanel>
 
                     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                        <!-- 全局「流体云」音乐播放器胶囊：在全部页面可见，点击展开播放/暂停/进度/音量浮层，右侧内联按钮可直接播放或暂停 -->
-                        <Grid Margin="0,0,10,0" VerticalAlignment="Center">
+                        <!-- 全局「流体云」音乐播放器胶囊：仅在已安装音乐扩展或正在播放时显示，保持标题栏清爽 -->
+                        <Grid Margin="0,0,10,0"
+                              VerticalAlignment="Center"
+                              Visibility="{Binding MusicCloud.IsCloudVisible, Converter={StaticResource BoolToVisibility}}">
                             <Border x:Name="MusicCloudAnchor"
                                     CornerRadius="{StaticResource MdShapeFull}"
                                     BorderThickness="1"
@@ -860,9 +862,16 @@
                                                        FontSize="11"
                                                        Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                        TextWrapping="Wrap"
-                                                       Margin="4,0,4,12" />
+                                                       Margin="4,0,4,8" />
 
-                                            <ItemsControl ItemsSource="{Binding Rail.Tools}">
+                                            <TextBox Text="{Binding Rail.SearchQuery, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                                     Padding="8,5"
+                                                     FontSize="12"
+                                                     Margin="0,0,0,10"
+                                                     ToolTip="搜索工具或扩展"
+                                                     AutomationProperties.Name="搜索右侧栏工具" />
+
+                                            <ItemsControl ItemsSource="{Binding Rail.VisibleTools}">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate>
                                                         <Button Style="{StaticResource RailToolButton}"
@@ -875,7 +884,7 @@
                                                                            FontSize="12"
                                                                            Style="{StaticResource EmphasisText}"
                                                                            TextWrapping="Wrap" />
-                                                                <TextBlock Text="{Binding StatusText}"
+                                                                <TextBlock Text="{Binding RuntimeStatusBadge}"
                                                                            FontSize="11"
                                                                            Foreground="{DynamicResource MdPrimaryBrush}"
                                                                            Margin="0,2,0,0" />

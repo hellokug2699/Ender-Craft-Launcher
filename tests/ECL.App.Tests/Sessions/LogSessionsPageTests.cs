@@ -94,6 +94,67 @@ public sealed class LogSessionsPageTests : IDisposable
     }
 
     [Fact]
+    public async Task ExecuteCrashFixCommand_PersistsMemoryAndInvokesNavigationDelegates()
+    {
+        using var ui = new UiThread();
+        var session = CreateSession("alpha", "1.21.1");
+        File.WriteAllText(Path.Combine(session.DirectoryPath, "game.log"), "java.lang.OutOfMemoryError: Java heap space\n");
+        var settings = new FakeSettingsService();
+        settings.TrySetRaw("instance.java.memoryMb", "6144", "alpha", out _);
+
+        var vm = await ui.InvokeAsync(() => CreateViewModel(settings: settings));
+        ui.Invoke(() => vm.Activate());
+        await ui.InvokeAsync(() => vm.WaitForSourceLoadAsync()).Unwrap();
+
+        string? javaTarget = null;
+        string? bisectTarget = null;
+        string? depInstance = null;
+        string? depQuery = null;
+        vm.OpenInstanceRuntimeSettings = id => javaTarget = id;
+        vm.OpenInstanceModsBisect = id => bisectTarget = id;
+        vm.OpenDependencySearch = (id, query) =>
+        {
+            depInstance = id;
+            depQuery = query;
+        };
+
+        ui.Invoke(() => vm.ExecuteCrashFixCommand.Execute(
+            new Ecl.Minecraft.Diagnostics.CrashFixSuggestion(
+                Ecl.Minecraft.Diagnostics.CrashFixActionKind.IncreaseMemory,
+                "一键提升至 9216 MB",
+                "detail",
+                "9216")));
+        Assert.Equal("9216", settings.GetRawString("instance.java.memoryMb", "alpha"));
+        Assert.Contains("9216 MB", vm.CrashFixFeedback, StringComparison.Ordinal);
+
+        ui.Invoke(() => vm.ExecuteCrashFixCommand.Execute(
+            new Ecl.Minecraft.Diagnostics.CrashFixSuggestion(
+                Ecl.Minecraft.Diagnostics.CrashFixActionKind.SwitchJava,
+                "切换 Java",
+                "detail",
+                "8")));
+        Assert.Equal("alpha", javaTarget);
+
+        ui.Invoke(() => vm.ExecuteCrashFixCommand.Execute(
+            new Ecl.Minecraft.Diagnostics.CrashFixSuggestion(
+                Ecl.Minecraft.Diagnostics.CrashFixActionKind.OpenModsBisect,
+                "二分排错",
+                "detail")));
+        Assert.Equal("alpha", bisectTarget);
+
+        ui.Invoke(() => vm.ExecuteCrashFixCommand.Execute(
+            new Ecl.Minecraft.Diagnostics.CrashFixSuggestion(
+                Ecl.Minecraft.Diagnostics.CrashFixActionKind.InstallMissingDependency,
+                "安装前置",
+                "detail",
+                "fabric-api")));
+        Assert.Equal("alpha", depInstance);
+        Assert.Equal("fabric-api", depQuery);
+
+        ui.Invoke(() => vm.Dispose());
+    }
+
+    [Fact]
     public async Task FocusUnknownSessionKeepsBannerAndDoesNotSelectAnother()
     {
         using var ui = new UiThread();

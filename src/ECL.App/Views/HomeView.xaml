@@ -198,7 +198,8 @@
                             <Grid>
                                 <controls:SkinPreview3DControl SkinSource="{Binding CurrentFullSkinImage}"
                                                                IsSlimModel="{Binding IsCurrentSkinSlim}"
-                                                               ToolTip="拖拽可 360° 预览当前账号皮肤"
+                                                               ClickCommand="{Binding OpenAccountManagerCommand}"
+                                                               ToolTip="拖拽可 360° 旋转预览皮肤，单击打开账号管理"
                                                                Visibility="{Binding HasCurrentFullSkin, Converter={StaticResource BoolToVisibility}}" />
                                 <Grid Visibility="{Binding HasCurrentFullSkin, Converter={StaticResource InverseBoolToVisibility}}">
                                     <TextBlock Text="{Binding AvatarPlaceholder}"
@@ -1202,7 +1203,8 @@
                 <ContentControl Grid.Row="4" Content="{Binding}" ContentTemplate="{StaticResource MultiplayerCardTemplate}" />
             </Grid>
 
-            <!-- ==================== 4. 主页扩展工作台（性能分析 / 音乐播放 / 常用实例工具） ==================== -->
+            <!-- ==================== 4. 主页扩展工作台（仅在安装了对应扩展时展示，保持新用户主页精简） ==================== -->
+            <StackPanel Visibility="{Binding ShowExtensionsWorkbench, Converter={StaticResource BoolToVisibility}}">
             <TextBlock Text="{loc:Loc Key=home.extensions.section}"
                        Style="{StaticResource SectionText}"
                        Margin="0,18,0,8" />
@@ -1246,6 +1248,7 @@
                 <ContentControl Content="{Binding}" ContentTemplate="{StaticResource HomeProfilerCardTemplate}" Margin="0,0,0,10" />
                 <ContentControl Content="{Binding}" ContentTemplate="{StaticResource HomeMusicCardTemplate}" Margin="0,0,0,10" />
                 <ContentControl Content="{Binding}" ContentTemplate="{StaticResource HomeToolsCardTemplate}" />
+            </StackPanel>
             </StackPanel>
         </StackPanel>
     </ScrollViewer>

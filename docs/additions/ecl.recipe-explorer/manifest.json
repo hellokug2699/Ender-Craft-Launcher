@@ -96,8 +96,8 @@
     {
       "version": "0.1.0",
       "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.recipe-explorer-0.1.0/ecl.recipe-explorer-0.1.0.zip",
-      "size": 117190,
-      "sha256": "3dc2215d3d06c22b4973cb6daf0a02e0d2332e22cd2fbfa246a963c0ef9ed5ce",
+      "size": 123691,
+      "sha256": "bf0754e9ed83f326e26d56ed3eef716b2b9f00d4aef557eb2b6bee7c9bd57fb3",
       "publishedAtUtc": "2026-12-30T15:28:46Z",
       "signature": {
         "scheme": "catalog-detached-signature",

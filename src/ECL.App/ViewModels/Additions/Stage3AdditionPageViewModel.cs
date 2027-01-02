@@ -196,17 +196,43 @@ public sealed partial class AiPageViewModel : Stage2AdditionPageViewModel
     public override bool ShowPrimaryInput => true;
     public override string PrimaryInputLabel => "提问或崩溃日志片段";
     public override bool ShowSecondaryInput => true;
-    public override string SecondaryInputLabel => "工作模式（chat / knowledge / diagnostic）";
+    public override string SecondaryInputLabel => "工作模式";
+    public override IReadOnlyList<string> SecondaryInputChoices => ["chat", "knowledge", "diagnostic"];
 
     [RelayCommand]
-    private Task SendMessageAsync() => ExecuteAdditionCommandAsync("chat.send", new
+    private async Task SendMessageAsync()
     {
-        mode = SecondaryInput,
-        prompt = PrimaryInput,
-        instanceId = SelectedInstance?.Id,
-        includeSharedKnowledge = true,
-        allowWebSearch = false,
-    });
+        var raw = await ExecuteAdditionCommandAsync("chat.send", new
+        {
+            mode = SecondaryInput,
+            prompt = PrimaryInput,
+            instanceId = SelectedInstance?.Id,
+            includeSharedKnowledge = true,
+            allowWebSearch = false,
+        }).ConfigureAwait(true);
+        if (!string.IsNullOrWhiteSpace(raw))
+        {
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(raw);
+                if (doc.RootElement.TryGetProperty("reply", out var reply) && reply.ValueKind == System.Text.Json.JsonValueKind.String)
+                {
+                    FormattedOutput = reply.GetString() ?? string.Empty;
+                }
+                else if (doc.RootElement.TryGetProperty("answer", out var ans) && ans.ValueKind == System.Text.Json.JsonValueKind.String)
+                {
+                    FormattedOutput = ans.GetString() ?? string.Empty;
+                }
+                else if (doc.RootElement.TryGetProperty("summary", out var sum) && sum.ValueKind == System.Text.Json.JsonValueKind.String)
+                {
+                    FormattedOutput = sum.GetString() ?? string.Empty;
+                }
+            }
+            catch (System.Text.Json.JsonException)
+            {
+            }
+        }
+    }
 
     [RelayCommand]
     private Task InspectRequestAsync() => ExecuteAdditionCommandAsync("request.inspect", new
@@ -324,9 +350,13 @@ public sealed partial class ShaderStudioPageViewModel : Stage2AdditionPageViewMo
     }
 
     public override bool ShowPrimaryInput => true;
-    public override string PrimaryInputLabel => "官方场景 ID（standard-natural / biome-snowy-taiga / biome-desert / biome-lush-caves / biome-jungle）";
+    public override string PrimaryInputLabel => "官方场景";
+    public override IReadOnlyList<string> PrimaryInputChoices =>
+        ["standard-natural", "biome-snowy-taiga", "biome-desert", "biome-lush-caves", "biome-jungle"];
     public override bool ShowSecondaryInput => true;
-    public override string SecondaryInputLabel => "时间光照预设（sunrise / day / sunset / night）";
+    public override string SecondaryInputLabel => "时间光照预设";
+    public override IReadOnlyList<string> SecondaryInputChoices =>
+        ["sunrise", "day", "sunset", "night"];
 
     [RelayCommand]
     private Task ListScenesAsync() => ExecuteAdditionCommandAsync("scenes.list", nativeUiPropertyName: null);
@@ -476,7 +506,7 @@ public sealed partial class BrowserPageViewModel : Stage2AdditionPageViewModel
             localizer)
     {
         PrimaryInput = "https://minecraft.wiki/";
-        SecondaryInput = "default";
+        SecondaryInput = "bing";
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.browser.navigate"), NavigateCommand, true));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.browser.searchEngines"), ListSearchEnginesCommand));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.browser.checkProtection"), CheckProtectionCommand));
@@ -489,7 +519,9 @@ public sealed partial class BrowserPageViewModel : Stage2AdditionPageViewModel
     public override bool ShowPrimaryInput => true;
     public override string PrimaryInputLabel => "目标网页 URL 或搜索关键词（默认 Bing，支持 @mcw / @wiki / @mod）";
     public override bool ShowSecondaryInput => true;
-    public override string SecondaryInputLabel => "Profile ID 或搜索引擎 ID（bing / google / duckduckgo / baidu）";
+    public override string SecondaryInputLabel => "搜索引擎";
+    public override IReadOnlyList<string> SecondaryInputChoices =>
+        ["bing", "google", "duckduckgo", "baidu"];
 
     [RelayCommand]
     private Task NavigateAsync() => ExecuteAdditionCommandAsync("navigate", new { url = PrimaryInput.Trim() });

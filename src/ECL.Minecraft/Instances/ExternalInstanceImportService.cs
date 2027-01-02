@@ -57,6 +57,7 @@ public sealed partial class ExternalInstanceImportService : IExternalInstanceImp
     private readonly InstanceIdentityService _identity;
     private readonly IInstanceWriteGate _gate;
     private readonly IAppPaths _paths;
+    private readonly Ecl.Configuration.Settings.ISettingsService? _settings;
     private readonly ILogger<ExternalInstanceImportService> _logger;
 
     public ExternalInstanceImportService(
@@ -65,13 +66,15 @@ public sealed partial class ExternalInstanceImportService : IExternalInstanceImp
         InstanceIdentityService identity,
         IInstanceWriteGate gate,
         IAppPaths paths,
-        ILogger<ExternalInstanceImportService>? logger = null)
+        ILogger<ExternalInstanceImportService>? logger = null,
+        Ecl.Configuration.Settings.ISettingsService? settings = null)
     {
         _discovery = discovery;
         _store = store;
         _identity = identity;
         _gate = gate;
         _paths = paths;
+        _settings = settings;
         _logger = logger ?? NullLogger<ExternalInstanceImportService>.Instance;
     }
 
@@ -276,6 +279,11 @@ public sealed partial class ExternalInstanceImportService : IExternalInstanceImp
         var parsed = PrismInstanceParser.TryParseDirectory(prismDirectory);
         if (!parsed.IsSuccess)
         {
+            _logger.LogWarning(
+                "导入 Prism/MultiMC 实例失败（{Directory}）：{Code} {Message}",
+                prismDirectory,
+                parsed.Error?.Code,
+                parsed.Error?.Message);
             return Result<GameInstance>.Fail(parsed.Error!);
         }
 
@@ -345,6 +353,43 @@ public sealed partial class ExternalInstanceImportService : IExternalInstanceImp
         {
             await RollbackRecordAsync(instance, all, cancellationToken).ConfigureAwait(false);
             return Result<GameInstance>.Fail(registered.Error!);
+        }
+
+        if (_settings is not null)
+        {
+            var importedSettings = new List<string>();
+            if (prism.MaxMemoryMb is { } maxMem)
+            {
+                var clamped = Math.Clamp(maxMem, 1024, 65536);
+                if (_settings.TrySetRaw(
+                        "instance.java.memoryMb",
+                        clamped.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                        instance.Id,
+                        out _))
+                {
+                    importedSettings.Add($"memory={clamped}MB");
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(prism.PreferredJavaPath) &&
+                _settings.TrySetRaw("instance.java.executablePath", prism.PreferredJavaPath, instance.Id, out _))
+            {
+                importedSettings.Add($"java={prism.PreferredJavaPath}");
+            }
+
+            if (!string.IsNullOrWhiteSpace(prism.ExtraJvmArgs) &&
+                _settings.TrySetRaw("instance.java.extraArguments", prism.ExtraJvmArgs, instance.Id, out _))
+            {
+                importedSettings.Add("jvmArgs");
+            }
+
+            if (importedSettings.Count > 0)
+            {
+                _logger.LogInformation(
+                    "已从 Prism instance.cfg 导入实例 {Name} 的运行参数：{Items}",
+                    instance.Name,
+                    string.Join("、", importedSettings));
+            }
         }
 
         _logger.LogInformation(

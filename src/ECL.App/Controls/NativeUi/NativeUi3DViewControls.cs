@@ -336,7 +336,42 @@ public sealed class Voxel3DPreviewControl : Border
     private double _dragStartPitch;
     private double _baseDistance = 18d;
     private double _zoom = 1d;
-    private GraphicsBackendKind _preferredBackend = GraphicsBackendKind.Auto;
+    private static string? _preferenceFilePath;
+    private static GraphicsBackendKind _sharedPreferredBackend = GraphicsBackendKind.Auto;
+    private static readonly object PreferenceLock = new();
+
+    public static event EventHandler<GraphicsBackendKind>? SharedPreferredBackendChanged;
+
+    /// <summary>配置全局 3D 渲染后端偏好文件（如 <c>&lt;ConfigDir&gt;/graphics-backend.txt</c>），并立即加载。</summary>
+    public static void ConfigurePreferenceFile(string configDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(configDirectory))
+        {
+            return;
+        }
+
+        var path = System.IO.Path.Combine(configDirectory, "graphics-backend.txt");
+        lock (PreferenceLock)
+        {
+            _preferenceFilePath = path;
+            try
+            {
+                if (System.IO.File.Exists(path))
+                {
+                    var raw = System.IO.File.ReadAllText(path).Trim();
+                    if (Enum.TryParse<GraphicsBackendKind>(raw, ignoreCase: true, out var parsed))
+                    {
+                        _sharedPreferredBackend = parsed;
+                    }
+                }
+            }
+            catch (Exception)
+            {
+            }
+        }
+    }
+
+    private GraphicsBackendKind _preferredBackend = _sharedPreferredBackend;
     private GraphicsBackendSelection _graphicsSelection;
     private List<HardwareVoxelRenderer.VoxelFaceQuad> _cachedQuads = [];
     private WriteableBitmap? _hardwareBitmap;
@@ -359,6 +394,17 @@ public sealed class Voxel3DPreviewControl : Border
             GraphicsCapabilityProbe.ProbeCached(),
             GraphicsWorkloadKind.General3D,
             _preferredBackend);
+        SharedPreferredBackendChanged += OnSharedPreferenceChanged;
+        Unloaded += (_, _) => SharedPreferredBackendChanged -= OnSharedPreferenceChanged;
+        Loaded += (_, _) =>
+        {
+            SharedPreferredBackendChanged -= OnSharedPreferenceChanged;
+            SharedPreferredBackendChanged += OnSharedPreferenceChanged;
+            if (_preferredBackend != _sharedPreferredBackend)
+            {
+                ApplyPreferenceLocal(_sharedPreferredBackend);
+            }
+        };
 
         ConfigureBackendButton(_autoBackendButton, GraphicsBackendKind.Auto);
         ConfigureBackendButton(_vulkanBackendButton, GraphicsBackendKind.Vulkan);
@@ -412,6 +458,43 @@ public sealed class Voxel3DPreviewControl : Border
     public GraphicsBackendSelection GraphicsSelection => _graphicsSelection;
 
     public void SelectGraphicsBackend(GraphicsBackendKind preference)
+    {
+        lock (PreferenceLock)
+        {
+            _sharedPreferredBackend = preference;
+            if (!string.IsNullOrWhiteSpace(_preferenceFilePath))
+            {
+                try
+                {
+                    var dir = System.IO.Path.GetDirectoryName(_preferenceFilePath);
+                    if (!string.IsNullOrEmpty(dir))
+                    {
+                        System.IO.Directory.CreateDirectory(dir);
+                    }
+
+                    System.IO.File.WriteAllText(_preferenceFilePath, preference.ToString());
+                }
+                catch (Exception)
+                {
+                }
+            }
+        }
+
+        ApplyPreferenceLocal(preference);
+        SharedPreferredBackendChanged?.Invoke(this, preference);
+    }
+
+    private void OnSharedPreferenceChanged(object? sender, GraphicsBackendKind preference)
+    {
+        if (ReferenceEquals(sender, this) || _preferredBackend == preference)
+        {
+            return;
+        }
+
+        Dispatcher.BeginInvoke(() => ApplyPreferenceLocal(preference));
+    }
+
+    private void ApplyPreferenceLocal(GraphicsBackendKind preference)
     {
         _preferredBackend = preference;
         _graphicsSelection = GraphicsBackendSelector.Select(

@@ -40,6 +40,18 @@ internal sealed class ResolveVersionStep(IVersionResolver versionResolver, ILoca
                 context.ExtraClasspathEntries.AddRange(prism.LocalLibraryPaths);
                 context.ExtraPrismJvmArguments.AddRange(prism.ExtraPatchJvmArgs);
                 context.ExtraTweakers.AddRange(prism.Tweakers);
+                var existingUserArgs = context.Settings.Get<string?>("instance.java.extraArguments", context.Instance.Id);
+                if (string.IsNullOrWhiteSpace(existingUserArgs) && !string.IsNullOrWhiteSpace(prism.ExtraJvmArgs))
+                {
+                    var existingSet = new HashSet<string>(context.ExtraPrismJvmArguments, StringComparer.Ordinal);
+                    foreach (var arg in CommandLineBuilder.SplitArguments(prism.ExtraJvmArgs))
+                    {
+                        if (!string.IsNullOrWhiteSpace(arg) && existingSet.Add(arg))
+                        {
+                            context.ExtraPrismJvmArguments.Add(arg);
+                        }
+                    }
+                }
                 return new LaunchStepResult(
                     Id,
                     LaunchStepStatus.Success,

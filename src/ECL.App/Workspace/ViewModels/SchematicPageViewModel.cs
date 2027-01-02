@@ -192,6 +192,23 @@ public sealed class SchematicFormatSupportViewModel
 public sealed partial class SchematicPageViewModel : ObservableObject, IDisposable
 {
     private readonly string _instanceId;
+
+    /// <summary>在投影预览扩展工作区中打开当前实例（可选带入选中投影相对路径）。</summary>
+    public Action<string, string?>? OpenSchematicPreview { get; set; }
+
+    public bool CanOpenSchematicPreview => OpenSchematicPreview is not null;
+
+    [RelayCommand]
+    private void OpenInSchematicPreview()
+    {
+        if (OpenSchematicPreview is null)
+        {
+            return;
+        }
+
+        var selected = Items.FirstOrDefault(i => i.IsSelected);
+        OpenSchematicPreview(_instanceId, selected?.RelativePath);
+    }
     private readonly ISchematicService _schematics;
     private readonly ISchematicSupportService _support;
     private readonly IDialogService _dialogs;

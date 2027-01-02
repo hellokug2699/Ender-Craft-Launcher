@@ -28,6 +28,18 @@ public sealed class SkinPreview3DControl : Border
         typeof(SkinPreview3DControl),
         new PropertyMetadata(false, OnSkinVisualChanged));
 
+    public static readonly DependencyProperty ClickCommandProperty = DependencyProperty.Register(
+        nameof(ClickCommand),
+        typeof(ICommand),
+        typeof(SkinPreview3DControl),
+        new PropertyMetadata(null));
+
+    public static readonly DependencyProperty ClickCommandParameterProperty = DependencyProperty.Register(
+        nameof(ClickCommandParameter),
+        typeof(object),
+        typeof(SkinPreview3DControl),
+        new PropertyMetadata(null));
+
     private readonly Viewport3D _viewport = new();
     private readonly AxisAngleRotation3D _yawRotation = new(new Vector3D(0, 1, 0), 22);
     private readonly AxisAngleRotation3D _pitchRotation = new(new Vector3D(1, 0, 0), -8);
@@ -36,6 +48,7 @@ public sealed class SkinPreview3DControl : Border
     private Point? _dragStart;
     private double _dragStartYaw;
     private double _dragStartPitch;
+    private bool _dragMoved;
 
     public SkinPreview3DControl()
     {
@@ -61,6 +74,18 @@ public sealed class SkinPreview3DControl : Border
     {
         get => (bool)GetValue(IsSlimModelProperty);
         set => SetValue(IsSlimModelProperty, value);
+    }
+
+    public ICommand? ClickCommand
+    {
+        get => (ICommand?)GetValue(ClickCommandProperty);
+        set => SetValue(ClickCommandProperty, value);
+    }
+
+    public object? ClickCommandParameter
+    {
+        get => GetValue(ClickCommandParameterProperty);
+        set => SetValue(ClickCommandParameterProperty, value);
     }
 
     private static void OnSkinVisualChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -386,6 +411,7 @@ public sealed class SkinPreview3DControl : Border
         _dragStart = e.GetPosition(this);
         _dragStartYaw = _yawRotation.Angle;
         _dragStartPitch = _pitchRotation.Angle;
+        _dragMoved = false;
         CaptureMouse();
         e.Handled = true;
     }
@@ -399,6 +425,11 @@ public sealed class SkinPreview3DControl : Border
 
         var current = e.GetPosition(this);
         var delta = current - _dragStart.Value;
+        if (!_dragMoved && (Math.Abs(delta.X) >= 4 || Math.Abs(delta.Y) >= 4))
+        {
+            _dragMoved = true;
+        }
+
         _yawRotation.Angle = _dragStartYaw + delta.X * 0.9;
         _pitchRotation.Angle = Math.Clamp(_dragStartPitch + delta.Y * 0.5, -45, 45);
         e.Handled = true;
@@ -408,9 +439,16 @@ public sealed class SkinPreview3DControl : Border
     {
         if (_dragStart is not null)
         {
+            var wasClick = !_dragMoved;
             _dragStart = null;
+            _dragMoved = false;
             ReleaseMouseCapture();
             e.Handled = true;
+
+            if (wasClick && ClickCommand?.CanExecute(ClickCommandParameter) == true)
+            {
+                ClickCommand.Execute(ClickCommandParameter);
+            }
         }
     }
 

@@ -917,6 +917,68 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>补全/修复指定实例：确认后走与安装相同的受控流程。</summary>
+    internal Task UpdateModpackInPlaceForAsync(InstanceItemViewModel? item, InstanceOperationState state)
+    {
+        if (item is null)
+        {
+            StatusMessage = _localizer.Get("instances.selectFirst");
+            return Task.CompletedTask;
+        }
+
+        var archivePath = _dialogs.PickOpenFile(
+            "选择新版整合包归档",
+            "整合包 (*.mrpack;*.zip)|*.mrpack;*.zip|所有文件 (*.*)|*.*");
+        if (string.IsNullOrWhiteSpace(archivePath))
+        {
+            return Task.CompletedTask;
+        }
+
+        var gameDir = InstancePaths.GetGameDirectory(_paths, item.Model);
+        var planResult = Ecl.Minecraft.Content.ModpackInPlaceUpdater.BuildPlan(gameDir, archivePath);
+        if (!planResult.IsSuccess)
+        {
+            state.DiagnosticStatus = $"原地升级计划失败：{planResult.Error?.Message}";
+            _logger?.LogWarning("实例 {Instance} 构建原地升级计划失败：{Error}", item.Name, planResult.Error?.Message);
+            _dialogs.ShowInfo("无法原地升级整合包", planResult.Error?.Message ?? "无法解析该整合包归档。");
+            return Task.CompletedTask;
+        }
+
+        var plan = planResult.Value!;
+        var versionLabel = string.IsNullOrWhiteSpace(plan.NewPackVersion) ? string.Empty : $"（{plan.NewPackVersion}）";
+        var summary =
+            $"即将把实例「{item.Name}」原地升级至 {plan.NewPackName}{versionLabel}：\n\n" +
+            $"• 清单新增托管模组：{plan.AddedManagedFiles.Count} 个\n" +
+            $"• 清单移除旧托管模组：{plan.RemovedManagedFiles.Count} 个\n" +
+            $"• 覆写配置文件：{plan.UpdatedOverrideFiles.Count} 个\n" +
+            $"• 保留玩家自加模组：{plan.PreservedUserMods.Count} 个\n" +
+            "• 所有世界存档（saves/）将严格保留，不会被覆盖。\n\n" +
+            "注：新增的远端托管模组可通过「下载中心」或手动补充；现在先移除旧托管模组、应用覆写并更新托管清单。是否继续？";
+
+        if (!_dialogs.Confirm("确认原地升级整合包", summary))
+        {
+            return Task.CompletedTask;
+        }
+
+        var applyResult = Ecl.Minecraft.Content.ModpackInPlaceUpdater.ApplyOverridesAndRecordManifest(
+            gameDir,
+            archivePath,
+            plan);
+        if (!applyResult.IsSuccess)
+        {
+            state.DiagnosticStatus = $"原地升级失败：{applyResult.Error?.Message}";
+            _logger?.LogWarning("实例 {Instance} 原地升级失败：{Error}", item.Name, applyResult.Error?.Message);
+            _dialogs.ShowInfo("原地升级失败", applyResult.Error?.Message ?? "应用覆写时出错。");
+            return Task.CompletedTask;
+        }
+
+        var message = $"已完成原地升级至 {plan.NewPackName}{versionLabel}：已处理 {applyResult.Value} 项移除/覆写，保留 {plan.PreservedUserMods.Count} 个自加模组与全部存档。";
+        state.DiagnosticStatus = message;
+        StatusMessage = message;
+        _logger?.LogInformation("实例 {Instance}：{Message}", item.Name, message);
+        _dialogs.ShowInfo("原地升级完成", message);
+        return Task.CompletedTask;
+    }
+
     internal async Task RepairForAsync(InstanceItemViewModel? item, InstanceOperationState state)
     {
         if (item is null)
@@ -1543,7 +1605,8 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
             _worldWorkbench,
             _dialogs,
             item.Model.Id,
-            item.Name)
+            item.Name,
+            launchQuickPlay: target => LaunchForAsync(item, Operation, dryRun: false, quickPlay: target))
         {
             Owner = Application.Current.MainWindow,
         };
@@ -1790,7 +1853,9 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
             _versionResolver,
             _downloads,
             _dialogs,
-            _localizer);
+            _localizer,
+            _instances,
+            _paths);
 
     private async Task RefreshJavaSelectionAsync() => await UpdateJavaStatusAsync().ConfigureAwait(true);
 
@@ -1831,7 +1896,8 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
         InstanceItemViewModel? item,
         InstanceOperationState state,
         bool dryRun,
-        IProgress<LaunchStepProgress>? progress = null)
+        IProgress<LaunchStepProgress>? progress = null,
+        Ecl.Minecraft.Launch.QuickPlayTarget? quickPlay = null)
     {
         ArgumentNullException.ThrowIfNull(state);
         if (item is null)
@@ -1868,6 +1934,7 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
                     dryRun,
                     acceptJavaRisk: false,
                     acceptSecurityRisk: false,
+                    quickPlay: quickPlay,
                     cancellationToken: default,
                     progress: progress,
                     // 启动前安全检查发现未接受的风险时由界面披露并取回决定（ADR 0043 §6）；
@@ -2362,6 +2429,8 @@ public sealed partial class AccountItemViewModel : ObservableObject
     public bool HasSkinImage => SkinImage is not null;
 
     public bool HasFullSkinImage => FullSkinImage is not null;
+
+    public bool IsSlimModel => SkinModel == AccountSkinModel.Slim;
 
     [ObservableProperty]
     private bool _isDefault;

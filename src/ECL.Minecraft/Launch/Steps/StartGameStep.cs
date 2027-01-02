@@ -202,6 +202,7 @@ internal sealed class StartGameStep(
                 LaunchCount = current.LaunchCount + 1,
             };
             await store.SaveAsync(updated).ConfigureAwait(false);
+            InstanceChangeEvents.NotifyUpdated(exitInfo.InstanceId);
         }
         catch (Exception exception)
         {

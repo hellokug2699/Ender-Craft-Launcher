@@ -267,6 +267,15 @@ public sealed partial class RecipeExplorerPageViewModel : Stage2AdditionPageView
     private string _selectedMachineId = string.Empty;
 
     [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasLastExportedSchematic))]
+    private string _lastExportedSchematicPath = string.Empty;
+
+    public bool HasLastExportedSchematic => !string.IsNullOrWhiteSpace(LastExportedSchematicPath);
+
+    /// <summary>由 Shell 注入：一键跳转至投影预览扩展并加载刚刚导出的模块化机械 .nbt 文件。</summary>
+    public Action<string, string>? OpenInSchematicPreview { get; set; }
+
+    [ObservableProperty]
     private int _selectedTabIndex;
 
     [ObservableProperty]
@@ -376,6 +385,7 @@ public sealed partial class RecipeExplorerPageViewModel : Stage2AdditionPageView
                     instanceId = SelectedInstance.Id,
                     minecraftVersion = mcVer,
                     loader,
+                    vanillaJarRelativePath = ".ecl-vanilla-client.jar",
                     archiveOffset = offset,
                     archiveBatchSize = batchSize,
                 });
@@ -889,12 +899,24 @@ public sealed partial class RecipeExplorerPageViewModel : Stage2AdditionPageView
             var fileName = doc.RootElement.GetProperty("fileName").GetString();
             var sizeBytes = doc.RootElement.GetProperty("sizeBytes").GetInt32();
             var savedPath = doc.RootElement.GetProperty("savedRelativePath").GetString();
-            Status = $"已导出标准投影结构 {fileName}（{sizeBytes} 字节，位于 {savedPath}），可直接由投影预览扩展加载分层切片。";
+            LastExportedSchematicPath = savedPath ?? string.Empty;
+            Status = $"已导出标准投影结构 {fileName}（{sizeBytes} 字节，位于 {savedPath}），可直接点击「在投影预览中打开」查看分层切片。";
         }
         finally
         {
             IsBusy = false;
         }
+    }
+
+    [RelayCommand]
+    private void OpenExportedInSchematicPreview()
+    {
+        if (SelectedInstance is null || string.IsNullOrWhiteSpace(LastExportedSchematicPath))
+        {
+            return;
+        }
+
+        OpenInSchematicPreview?.Invoke(SelectedInstance.Id, LastExportedSchematicPath);
     }
 
     [RelayCommand]

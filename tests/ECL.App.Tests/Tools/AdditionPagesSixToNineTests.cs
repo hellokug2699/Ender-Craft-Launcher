@@ -540,7 +540,7 @@ public sealed class AdditionPagesSixToNineTests
         Assert.Contains("\"nbt-explorer-addition\"", catalog, StringComparison.Ordinal);
         Assert.Contains("\"github-project-center\"", catalog, StringComparison.Ordinal);
 
-        var xaml = ReadSource("src/ECL.App/Views/ToolsView.xaml");
+        var xaml = ReadSource("src/ECL.App/Views/ToolsView.xaml") + "\n" + ReadSource("src/ECL.App/Themes/ToolPageTemplates.xaml");
         Assert.Contains("DataType=\"{x:Type vm:PerformanceProfilerPageViewModel}\"", xaml, StringComparison.Ordinal);
         Assert.Contains("DataType=\"{x:Type vm:NetworkDiagnosticsPageViewModel}\"", xaml, StringComparison.Ordinal);
         Assert.Contains("DataType=\"{x:Type vm:NbtExplorerPageViewModel}\"", xaml, StringComparison.Ordinal);

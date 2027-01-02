@@ -1,6 +1,8 @@
 # Ender Craft Launcher（ECL）
 
-> 面向 Windows 的开源模块化 Minecraft 启动器与工具工作区，基于 C# / .NET 10 / WPF 构建（当前版本：`0.9.4`）。
+> 面向 Windows 的开源模块化 Minecraft 启动器与工具工作区，基于 C# / .NET 10 / WPF 构建（当前版本：`0.9.5`）。
+
+> **0.9.5 重点更新**：收口扩展入口与真实状态徽标（工具中心/右侧 Rail/主页流体云/实例侧栏联动），重型工具支持独立多标签 Workspace 打开并拆分 `ToolPageTemplates.xaml`；阶段 2/3 高频扩展升级下拉选择/快捷列表并默认折叠原始 JSON；完善崩溃自动诊断一键修复、Java 精确闭区间与随附参数安全剥离、整合包原地增量升级、模组二分排错持久化、Prism/GTNH 运行参数保留、下载镜像重试、QuickPlay 直连、智能内存推荐、启动钩子/环境变量 UI、游玩时长实时刷新与工具收藏/3D 后端持久化。
 
 ECL 以 Minecraft 实例工作区为核心，提供游戏与多加载器部署、多版本 Java 管理、账户认证、模组与内容管理、日志/崩溃诊断、存储安全清理、独立安装更新链、CLI 以及基于隔离宿主的官方 Additions 扩展生态。
 
@@ -152,7 +154,7 @@ dotnet run --project src/ECL.Cli -- launch <实例ID> --dry-run
 
 ## 反馈
 
-提交 Issue 时请尽量提供 ECL 版本（如 `0.9.4`）、Windows / Java / Minecraft / 加载器版本、复现步骤以及脱敏后的日志或诊断包。
+提交 Issue 时请尽量提供 ECL 版本（如 `0.9.5`）、Windows / Java / Minecraft / 加载器版本、复现步骤以及脱敏后的日志或诊断包。
 
 ## 许可证
 

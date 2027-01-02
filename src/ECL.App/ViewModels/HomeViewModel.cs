@@ -361,6 +361,9 @@ public sealed partial class HomeViewModel : ObservableObject
         }
     }
 
+    [ObservableProperty]
+    private bool _showExtensionsWorkbench;
+
     private void RefreshExtensionHighlights()
     {
         var profilerReady = false;
@@ -410,6 +413,7 @@ public sealed partial class HomeViewModel : ObservableObject
         HomeMusicInstalledBadgeText = musicReady
             ? _localizer.Get("home.extensions.status.ready")
             : _localizer.Get("home.extensions.status.notInstalled");
+        ShowExtensionsWorkbench = profilerReady || monitorReady || musicReady;
 
         ApplyAudioSnapshot(_audioPlayback?.GetSnapshot() ?? new CoreAudioPlaybackSnapshot("stopped", null, 0.8, 0, 0, false));
     }

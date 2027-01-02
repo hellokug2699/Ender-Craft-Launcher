@@ -1,6 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+using System.Text.Json;
+
 namespace Ecl.Minecraft.Mods;
+
+/// <summary>可持久化的模组二分排错状态（防止关闭工作区或重启启动器后丢失恢复清单）。</summary>
+public sealed record ModBisectPersistedState(
+    IReadOnlyList<string> OriginalEnabled,
+    IReadOnlyList<string> Suspects,
+    IReadOnlyList<string> ActiveHalf,
+    IReadOnlyList<string> DisabledHalf,
+    int StepNumber,
+    string? Culprit);
 
 /// <summary>单步二分排错状态快照，供模组页面展示当前轮次、活跃批、禁用批与锁定元凶。</summary>
 public sealed record ModBisectSnapshot(
@@ -83,6 +94,78 @@ public sealed class ModBisectSession
         _suspects = [.. _disabledHalf];
         PrepareNextSplit();
         return Snapshot;
+    }
+
+    public ModBisectPersistedState ExportState() => new(
+        [.. _originalEnabled],
+        [.. _suspects],
+        [.. _activeHalf],
+        [.. _disabledHalf],
+        _stepNumber,
+        _culprit);
+
+    public static ModBisectSession Restore(ModBisectPersistedState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        var session = new ModBisectSession(state.OriginalEnabled)
+        {
+            _suspects = state.Suspects.ToList(),
+            _activeHalf = state.ActiveHalf.ToList(),
+            _disabledHalf = state.DisabledHalf.ToList(),
+            _stepNumber = state.StepNumber,
+            _culprit = state.Culprit,
+        };
+        return session;
+    }
+
+    public static void SaveToFile(string filePath, ModBisectSession session)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(filePath);
+        ArgumentNullException.ThrowIfNull(session);
+        var directory = Path.GetDirectoryName(filePath);
+        if (!string.IsNullOrEmpty(directory))
+        {
+            Directory.CreateDirectory(directory);
+        }
+
+        File.WriteAllText(filePath, JsonSerializer.Serialize(session.ExportState()));
+    }
+
+    public static ModBisectSession? TryLoadFromFile(string filePath)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+            {
+                return null;
+            }
+
+            var state = JsonSerializer.Deserialize<ModBisectPersistedState>(File.ReadAllText(filePath));
+            if (state is null || state.OriginalEnabled.Count == 0)
+            {
+                return null;
+            }
+
+            return Restore(state);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    public static void DeleteStateFile(string filePath)
+    {
+        try
+        {
+            if (!string.IsNullOrWhiteSpace(filePath) && File.Exists(filePath))
+            {
+                File.Delete(filePath);
+            }
+        }
+        catch (Exception)
+        {
+        }
     }
 
     private void PrepareNextSplit()

@@ -192,10 +192,10 @@
                                    FontSize="12"
                                    Style="{StaticResource EmphasisText}"
                                    Margin="10,4,0,6" />
-                        <ItemsControl ItemsSource="{Binding ExtensionShortcuts}" Margin="2,0,2,8">
+                        <ItemsControl ItemsSource="{Binding VisibleExtensionShortcuts}" Margin="2,0,2,8">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate>
-                                    <Button Content="{Binding Title}"
+                                    <Button Content="{Binding DisplayLabel}"
                                             Command="{Binding DataContext.OpenExtensionShortcutCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
                                             CommandParameter="{Binding}"
                                             Style="{StaticResource GhostButton}"
@@ -220,14 +220,14 @@
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <!-- 窄窗口（<640）下用页面选择器替代左侧导航，避免内容区被压缩到不可用。 -->
-            <ComboBox Grid.Row="0"
-                      ItemsSource="{Binding Navigation.Items}"
+            <!-- 窄窗口（<640）下用页面选择器替代左侧导航，并保留已安装扩展快捷入口。 -->
+            <StackPanel Grid.Row="0"
+                        Margin="0,0,0,10"
+                        Visibility="{Binding IsNavigationCollapsed, Converter={StaticResource BoolToVisibility}}">
+            <ComboBox ItemsSource="{Binding Navigation.Items}"
                       SelectedItem="{Binding Navigation.SelectedItem, Mode=TwoWay}"
                       ItemContainerStyle="{StaticResource InstanceNavComboItemStyle}"
-                      Margin="0,0,0,10"
-                      AutomationProperties.Name="{loc:Loc Key=instance.nav.title}"
-                      Visibility="{Binding IsNavigationCollapsed, Converter={StaticResource BoolToVisibility}}">
+                      AutomationProperties.Name="{loc:Loc Key=instance.nav.title}">
                 <ComboBox.ItemTemplate>
                     <DataTemplate>
                         <Grid>
@@ -254,6 +254,26 @@
                     </DataTemplate>
                 </ComboBox.ItemTemplate>
             </ComboBox>
+            <ItemsControl ItemsSource="{Binding VisibleExtensionShortcuts}" Margin="0,6,0,0">
+                <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                        <WrapPanel Orientation="Horizontal" />
+                    </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <Button Content="{Binding DisplayLabel}"
+                                Command="{Binding DataContext.OpenExtensionShortcutCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                CommandParameter="{Binding}"
+                                Style="{StaticResource GhostButton}"
+                                Padding="8,3"
+                                MinHeight="26"
+                                FontSize="11"
+                                Margin="0,0,4,4" />
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            </StackPanel>
 
             <ContentControl Grid.Row="1"
                             Content="{Binding Navigation.CurrentPage}"

@@ -1796,24 +1796,13 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
 
                 _modpackInstanceId = result.Value!.InstanceId;
                 _createdInstanceId = _modpackInstanceId;
-                if (_settings is not null && !string.IsNullOrWhiteSpace(_modpackInstanceId))
-                {
-                    ModpackEmbeddedConfigApplier.Apply(
-                        _settings,
-                        _modpackInstanceId,
-                        metadata.EmbeddedConfig,
-                        ImportEmbeddedConfig,
-                        ApproveEmbeddedJavaAgents);
-                    if (metadata.EmbeddedConfig is not null && (ImportEmbeddedConfig || ApproveEmbeddedJavaAgents))
-                    {
-                        _logger?.LogInformation(
-                            "已为整合包实例 {Instance} 导入随附配置（来源：{Source}，加载器：{Loader}，授权 Agent：{ApprovedAgents}）。",
-                            name,
-                            metadata.EmbeddedConfig.SourceFile,
-                            effectiveLoader,
-                            ApproveEmbeddedJavaAgents);
-                    }
-                }
+                ApplyModpackEmbeddedConfig(
+                    _modpackInstanceId,
+                    name,
+                    metadata,
+                    effectiveLoader,
+                    ImportEmbeddedConfig,
+                    ApproveEmbeddedJavaAgents);
 
                 _modpackInstalledMods = result.Value!.DownloadedFiles;
                 UpdateModpackModCountText();
@@ -1835,6 +1824,56 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
             OnPropertyChanged(nameof(CanStartDownload));
             NotifyModpackStateChanged();
         }
+    }
+
+    private void ApplyModpackEmbeddedConfig(
+        string? instanceId,
+        string instanceName,
+        ModpackArchiveInspector.ModpackMetadata metadata,
+        string effectiveLoader,
+        bool importEmbedded,
+        bool approveAgents)
+    {
+        if (_settings is null || string.IsNullOrWhiteSpace(instanceId) || metadata.EmbeddedConfig is null || (!importEmbedded && !approveAgents))
+        {
+            return;
+        }
+
+        int? maxCompatibleJavaMajor;
+        if (string.Equals(effectiveLoader, LoaderKinds.Cleanroom, StringComparison.OrdinalIgnoreCase))
+        {
+            maxCompatibleJavaMajor = 25;
+        }
+        else
+        {
+            var probeInstance = new GameInstance
+            {
+                Id = instanceId,
+                Name = instanceName,
+                GameVersion = metadata.GameVersion ?? string.Empty,
+                VersionId = metadata.GameVersion ?? string.Empty,
+                Loader = effectiveLoader,
+            };
+            maxCompatibleJavaMajor = Ecl.Minecraft.Java.JavaRequirementAggregation
+                .Resolve(probeInstance, version: null)
+                .MaximumMajor;
+        }
+
+        ModpackEmbeddedConfigApplier.Apply(
+            _settings,
+            instanceId,
+            metadata.EmbeddedConfig,
+            importEmbedded,
+            approveAgents,
+            maxCompatibleJavaMajor);
+
+        _logger?.LogInformation(
+            "已为整合包实例 {Instance} 导入随附配置（来源：{Source}，加载器：{Loader}，Java 参数上限：{MaxJava}，授权 Agent：{ApprovedAgents}）。",
+            instanceName,
+            metadata.EmbeddedConfig.SourceFile,
+            effectiveLoader,
+            maxCompatibleJavaMajor?.ToString(System.Globalization.CultureInfo.InvariantCulture) ?? "无限制",
+            approveAgents);
     }
 
     private async Task RunModpackInstallAsync(string instanceId)
@@ -2216,6 +2255,39 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
         var fabricApiSize = FabricApiItem.SizeText;
         var optiFineSize = OptiFineItem.SizeText;
 
+        EnqueueBackgroundInstanceDownload(
+            name,
+            version,
+            loader,
+            loaderVersion,
+            fabricApiVersion,
+            optiFineVersion,
+            loaderDisplay,
+            gameSize,
+            loaderSize,
+            fabricApiSize,
+            optiFineSize);
+        return Task.CompletedTask;
+    }
+
+    private void EnqueueBackgroundInstanceDownload(
+        string name,
+        string version,
+        string loader,
+        string? loaderVersion,
+        string? fabricApiVersion,
+        string? optiFineVersion,
+        string loaderDisplay,
+        string gameSize,
+        string loaderSize,
+        string fabricApiSize,
+        string optiFineSize)
+    {
+        if (_downloadTasks is null)
+        {
+            return;
+        }
+
         var cts = new CancellationTokenSource();
         var taskItem = _downloadTasks.RegisterInstanceTask(
             name,
@@ -2225,6 +2297,16 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
             modpackName: null,
             modpackVersion: null,
             cts);
+        taskItem.RetryAction = () => EnqueueBackgroundInstanceDownload(
+            name, version, loader, loaderVersion, fabricApiVersion, optiFineVersion,
+            loaderDisplay, gameSize, loaderSize, fabricApiSize, optiFineSize);
+        taskItem.SwitchMirrorRetryAction = () =>
+        {
+            ToggleDownloadMirrorSource();
+            EnqueueBackgroundInstanceDownload(
+                name, version, loader, loaderVersion, fabricApiVersion, optiFineVersion,
+                loaderDisplay, gameSize, loaderSize, fabricApiSize, optiFineSize);
+        };
 
         var detail = taskItem.InstanceDetail!;
         detail.GameItem.IsIncluded = true;
@@ -2267,7 +2349,6 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
             fabricApiVersion,
             optiFineVersion,
             cts));
-        return Task.CompletedTask;
     }
 
     private async Task RunConcurrentNormalDeployAsync(
@@ -2368,32 +2449,85 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
                 ? DescribeLoader(effectiveLoader)
                 : $"{DescribeLoader(effectiveLoader)} {effectiveLoaderVersion}";
 
+        var modpackName = ModpackName;
+        var modpackVersion = ModpackVersion;
+        var modpackSize = ModpackArchiveSize;
+        var gameSize = FormatDownloadSize(_gameDownloadSize);
+        var loaderSize = FormatDownloadSize(_loaderDownloadSize);
+
+        EnqueueBackgroundModpackDeployment(
+            name,
+            preparation,
+            metadata,
+            effectiveLoader,
+            effectiveLoaderVersion,
+            loaderDisplay,
+            modpackName,
+            modpackVersion,
+            modpackSize,
+            gameSize,
+            loaderSize,
+            importEmbedded,
+            approveAgents);
+        return Task.CompletedTask;
+    }
+
+    private void EnqueueBackgroundModpackDeployment(
+        string name,
+        ModpackPreparation preparation,
+        ModpackArchiveInspector.ModpackMetadata metadata,
+        string effectiveLoader,
+        string? effectiveLoaderVersion,
+        string loaderDisplay,
+        string modpackName,
+        string modpackVersion,
+        string modpackSize,
+        string gameSize,
+        string loaderSize,
+        bool importEmbedded,
+        bool approveAgents)
+    {
+        if (_downloadTasks is null)
+        {
+            return;
+        }
+
         var cts = new CancellationTokenSource();
         var taskItem = _downloadTasks.RegisterInstanceTask(
             name,
             metadata.GameVersion!,
             loaderDisplay,
             isModpackMode: true,
-            modpackName: ModpackName,
-            modpackVersion: ModpackVersion,
+            modpackName: modpackName,
+            modpackVersion: modpackVersion,
             cts);
+        taskItem.RetryAction = () => EnqueueBackgroundModpackDeployment(
+            name, preparation, metadata, effectiveLoader, effectiveLoaderVersion, loaderDisplay,
+            modpackName, modpackVersion, modpackSize, gameSize, loaderSize, importEmbedded, approveAgents);
+        taskItem.SwitchMirrorRetryAction = () =>
+        {
+            ToggleDownloadMirrorSource();
+            EnqueueBackgroundModpackDeployment(
+                name, preparation, metadata, effectiveLoader, effectiveLoaderVersion, loaderDisplay,
+                modpackName, modpackVersion, modpackSize, gameSize, loaderSize, importEmbedded, approveAgents);
+        };
 
         var detail = taskItem.InstanceDetail!;
         detail.ModpackItem.IsIncluded = true;
-        detail.ModpackItem.VersionText = ModpackVersion;
-        detail.ModpackItem.SizeText = ModpackArchiveSize;
+        detail.ModpackItem.VersionText = modpackVersion;
+        detail.ModpackItem.SizeText = modpackSize;
         detail.ModpackItem.MarkQueued();
 
         detail.GameItem.IsIncluded = true;
         detail.GameItem.VersionText = metadata.GameVersion!;
-        detail.GameItem.SizeText = FormatDownloadSize(_gameDownloadSize);
+        detail.GameItem.SizeText = gameSize;
         detail.GameItem.MarkQueued();
 
         if (!string.Equals(effectiveLoader, LoaderKinds.Vanilla, StringComparison.OrdinalIgnoreCase))
         {
             detail.LoaderItem.IsIncluded = true;
             detail.LoaderItem.VersionText = loaderDisplay;
-            detail.LoaderItem.SizeText = FormatDownloadSize(_loaderDownloadSize);
+            detail.LoaderItem.SizeText = loaderSize;
             detail.LoaderItem.MarkQueued();
         }
 
@@ -2408,7 +2542,24 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
             importEmbedded,
             approveAgents,
             cts));
-        return Task.CompletedTask;
+    }
+
+    private void ToggleDownloadMirrorSource()
+    {
+        if (_settings is null)
+        {
+            return;
+        }
+
+        var current = _settings.GetRawString("network.downloadSource")?.Trim();
+        var next = string.Equals(current, "mirror-first", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(current, "mirror-only", StringComparison.OrdinalIgnoreCase)
+            ? "official-first"
+            : "mirror-first";
+        if (_settings.TrySetRaw("network.downloadSource", next, null, out _))
+        {
+            _logger?.LogInformation("下载任务重试：已切换下载源策略为 {Source}。", next);
+        }
     }
 
     private async Task RunConcurrentModpackDeployAsync(
@@ -2451,24 +2602,13 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
                 return;
             }
 
-            if (_settings is not null)
-            {
-                ModpackEmbeddedConfigApplier.Apply(
-                    _settings,
-                    instanceId,
-                    metadata.EmbeddedConfig,
-                    importEmbedded,
-                    approveAgents);
-                if (metadata.EmbeddedConfig is not null && (importEmbedded || approveAgents))
-                {
-                    _logger?.LogInformation(
-                        "已为整合包实例 {Instance} 导入随附配置（来源：{Source}，加载器：{Loader}，授权 Agent：{ApprovedAgents}）。",
-                        name,
-                        metadata.EmbeddedConfig.SourceFile,
-                        effectiveLoader,
-                        approveAgents);
-                }
-            }
+            ApplyModpackEmbeddedConfig(
+                instanceId,
+                name,
+                metadata,
+                effectiveLoader,
+                importEmbedded,
+                approveAgents);
 
             detail.ModpackItem.MarkCompleted();
             await RefreshInstanceNamesAsync().ConfigureAwait(true);

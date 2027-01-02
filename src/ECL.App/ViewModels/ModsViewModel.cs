@@ -25,6 +25,8 @@ public sealed partial class ModsViewModel : ObservableObject, IDisposable
     private readonly IModDependencyInstaller _dependencies;
     private readonly IDialogService _dialogs;
     private readonly ILocalizer _localizer;
+    private readonly Microsoft.Extensions.Logging.ILogger<ModsViewModel> _logger;
+    private string? _modsDirectory;
 
     /// <summary>
     /// 由 Shell 注入的下载入口：打开下载中心并带入本实例的稳定 InstanceId、Minecraft 版本、
@@ -104,7 +106,8 @@ public sealed partial class ModsViewModel : ObservableObject, IDisposable
         IDialogService dialogs,
         ILocalizer localizer,
         string instanceId,
-        string instanceName)
+        string instanceName,
+        Microsoft.Extensions.Logging.ILogger<ModsViewModel>? logger = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(instanceId);
         _mods = mods;
@@ -112,6 +115,7 @@ public sealed partial class ModsViewModel : ObservableObject, IDisposable
         _dependencies = dependencies;
         _dialogs = dialogs;
         _localizer = localizer;
+        _logger = logger ?? Microsoft.Extensions.Logging.Abstractions.NullLogger<ModsViewModel>.Instance;
         InstanceId = instanceId;
         InstanceName = instanceName;
 
@@ -185,6 +189,8 @@ public sealed partial class ModsViewModel : ObservableObject, IDisposable
             }
 
             var report = result.Value!;
+            _modsDirectory = report.ModsDirectory;
+            TryRestoreBisectSessionFromDisk();
             var selectedFileName = SelectedMod?.FileName;
             foreach (var mod in Mods)
             {
@@ -725,6 +731,12 @@ public sealed partial class ModsViewModel : ObservableObject, IDisposable
         }
 
         _bisectSession = ModBisectSession.Start(enabledFiles);
+        PersistBisectSession();
+        Microsoft.Extensions.Logging.LoggerExtensions.LogInformation(
+            _logger,
+            "实例 {Instance} 启动模组二分排错，参与模组 {Count} 个。",
+            InstanceName,
+            enabledFiles.Length);
         await ApplyBisectStepAsync().ConfigureAwait(true);
     }
 
@@ -736,7 +748,13 @@ public sealed partial class ModsViewModel : ObservableObject, IDisposable
             return;
         }
 
-        _bisectSession.ReportStillCrashes();
+        var snap = _bisectSession.ReportStillCrashes();
+        PersistBisectSession();
+        Microsoft.Extensions.Logging.LoggerExtensions.LogInformation(
+            _logger,
+            "实例 {Instance} 二分排错反馈：仍崩溃 → {Summary}",
+            InstanceName,
+            snap.Summary);
         await ApplyBisectStepAsync().ConfigureAwait(true);
     }
 
@@ -748,7 +766,13 @@ public sealed partial class ModsViewModel : ObservableObject, IDisposable
             return;
         }
 
-        _bisectSession.ReportNormal();
+        var snap = _bisectSession.ReportNormal();
+        PersistBisectSession();
+        Microsoft.Extensions.Logging.LoggerExtensions.LogInformation(
+            _logger,
+            "实例 {Instance} 二分排错反馈：恢复正常 → {Summary}",
+            InstanceName,
+            snap.Summary);
         await ApplyBisectStepAsync().ConfigureAwait(true);
     }
 
@@ -769,6 +793,7 @@ public sealed partial class ModsViewModel : ObservableObject, IDisposable
                 await _mods.SetEnabledAsync(InstanceId, file, true).ConfigureAwait(true);
             }
 
+            DeleteBisectStateFile();
             _bisectSession = null;
             IsBisectActive = false;
             BisectSummary = string.Empty;
@@ -777,11 +802,83 @@ public sealed partial class ModsViewModel : ObservableObject, IDisposable
             OnPropertyChanged(nameof(CanBisectReport));
             await RefreshAsync().ConfigureAwait(true);
             StatusMessage = $"已结束二分排错，并恢复原本启用的 {originals.Count} 个模组。";
+            Microsoft.Extensions.Logging.LoggerExtensions.LogInformation(
+                _logger,
+                "实例 {Instance} 已结束二分排错并恢复 {Count} 个模组。",
+                InstanceName,
+                originals.Count);
         }
         finally
         {
             IsBusy = false;
         }
+    }
+
+    private string? GetBisectStatePath()
+    {
+        if (string.IsNullOrWhiteSpace(_modsDirectory))
+        {
+            return null;
+        }
+
+        var gameDir = System.IO.Path.GetDirectoryName(_modsDirectory) ?? _modsDirectory;
+        return System.IO.Path.Combine(gameDir, ".ecl-bisect-state.json");
+    }
+
+    private void PersistBisectSession()
+    {
+        if (_bisectSession is null || GetBisectStatePath() is not { } path)
+        {
+            return;
+        }
+
+        try
+        {
+            ModBisectSession.SaveToFile(path, _bisectSession);
+        }
+        catch (Exception exception)
+        {
+            Microsoft.Extensions.Logging.LoggerExtensions.LogWarning(
+                _logger,
+                exception,
+                "保存模组二分排错状态失败：{Path}",
+                path);
+        }
+    }
+
+    private void DeleteBisectStateFile()
+    {
+        if (GetBisectStatePath() is { } path)
+        {
+            ModBisectSession.DeleteStateFile(path);
+        }
+    }
+
+    private void TryRestoreBisectSessionFromDisk()
+    {
+        if (_bisectSession is not null || GetBisectStatePath() is not { } path)
+        {
+            return;
+        }
+
+        var restored = ModBisectSession.TryLoadFromFile(path);
+        if (restored is null)
+        {
+            return;
+        }
+
+        _bisectSession = restored;
+        var snapshot = restored.Snapshot;
+        IsBisectActive = snapshot.IsActive;
+        BisectSummary = snapshot.Summary;
+        BisectCulprit = snapshot.CulpritMod;
+        OnPropertyChanged(nameof(HasBisectCulprit));
+        OnPropertyChanged(nameof(CanBisectReport));
+        Microsoft.Extensions.Logging.LoggerExtensions.LogInformation(
+            _logger,
+            "实例 {Instance} 已从磁盘恢复未完成的模组二分排错：{Summary}",
+            InstanceName,
+            snapshot.Summary);
     }
 
     private async Task ApplyBisectStepAsync()

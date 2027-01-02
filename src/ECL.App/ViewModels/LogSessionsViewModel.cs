@@ -195,7 +195,25 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private Ecl.Minecraft.Diagnostics.CrashAutoDiagnosisResult? _autoCrashDiagnosis;
 
+    [ObservableProperty]
+    private string _crashFixFeedback = string.Empty;
+
     public bool HasAutoCrashDiagnosis => AutoCrashDiagnosis is not null;
+
+    /// <summary>崩溃修复建议跳转：打开指定实例的运行/Java 设置。</summary>
+    public Action<string>? OpenInstanceRuntimeSettings { get; set; }
+
+    /// <summary>崩溃修复建议跳转：打开全局 Java 管理设置。</summary>
+    public Action? OpenJavaSettings { get; set; }
+
+    /// <summary>崩溃修复建议跳转：打开指定实例的模组页（便于执行二分排错）。</summary>
+    public Action<string>? OpenInstanceModsBisect { get; set; }
+
+    /// <summary>崩溃修复建议跳转：前往下载中心为指定实例搜索缺失前置模组。</summary>
+    public Action<string, string?>? OpenDependencySearch { get; set; }
+
+    /// <summary>崩溃修复建议跳转：打开指定实例的光影包页检查渲染配置。</summary>
+    public Action<string>? OpenInstanceShaders { get; set; }
 
     [ObservableProperty]
     private LogSourceViewModel? _selectedSource;
@@ -1412,6 +1430,7 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
 
     private void UpdateAutoCrashDiagnosis(LogSessionRowViewModel? session)
     {
+        CrashFixFeedback = string.Empty;
         if (session?.Session.Manifest.ExitCode is not { } exitCode || exitCode == 0)
         {
             AutoCrashDiagnosis = null;
@@ -1451,8 +1470,134 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         {
         }
 
-        AutoCrashDiagnosis = Ecl.Minecraft.Diagnostics.CrashAutoDiagnosis.Analyze(exitCode, snippet);
+        var currentMemoryMb = ResolveSessionMemoryMb(session.Manifest.InstanceId);
+        AutoCrashDiagnosis = Ecl.Minecraft.Diagnostics.CrashAutoDiagnosis.Analyze(exitCode, snippet, currentMemoryMb);
         OnPropertyChanged(nameof(HasAutoCrashDiagnosis));
+    }
+
+    private int ResolveSessionMemoryMb(string? instanceId)
+    {
+        if (!string.IsNullOrWhiteSpace(instanceId))
+        {
+            var instanceRaw = _settings.GetRawString("instance.java.memoryMb", instanceId);
+            if (!string.IsNullOrWhiteSpace(instanceRaw) &&
+                int.TryParse(instanceRaw.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var instanceMb) &&
+                instanceMb >= 512)
+            {
+                return instanceMb;
+            }
+        }
+
+        var globalRaw = _settings.GetRawString("java.memoryMb");
+        if (!string.IsNullOrWhiteSpace(globalRaw) &&
+            int.TryParse(globalRaw.Trim(), System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var globalMb) &&
+            globalMb >= 512)
+        {
+            return globalMb;
+        }
+
+        return 4096;
+    }
+
+    [RelayCommand]
+    private void ExecuteCrashFix(Ecl.Minecraft.Diagnostics.CrashFixSuggestion? suggestion)
+    {
+        if (suggestion is null)
+        {
+            return;
+        }
+
+        var instanceId = SelectedSession?.Manifest.InstanceId;
+        var hasInstance = !string.IsNullOrWhiteSpace(instanceId);
+
+        switch (suggestion.Kind)
+        {
+            case Ecl.Minecraft.Diagnostics.CrashFixActionKind.IncreaseMemory:
+                {
+                    if (!int.TryParse(suggestion.TargetValue, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var targetMb))
+                    {
+                        targetMb = Math.Clamp(ResolveSessionMemoryMb(instanceId) + 2048, 4096, 16384);
+                    }
+
+                    targetMb = Math.Clamp(targetMb, 1024, 65536);
+                    var key = hasInstance ? "instance.java.memoryMb" : "java.memoryMb";
+                    var scope = hasInstance ? instanceId : null;
+                    if (_settings.TrySetRaw(key, targetMb.ToString(System.Globalization.CultureInfo.InvariantCulture), scope, out var error))
+                    {
+                        CrashFixFeedback = hasInstance
+                            ? $"已将该实例最大内存调整为 {targetMb} MB，请重新启动游戏。"
+                            : $"已将全局最大内存调整为 {targetMb} MB，请重新启动游戏。";
+                        _logger.LogInformation("崩溃诊断一键修复：已将 {Key}（作用域：{Scope}）调整为 {MemoryMb} MB。", key, scope ?? "global", targetMb);
+                    }
+                    else
+                    {
+                        CrashFixFeedback = $"内存设置写入失败：{error ?? "未知错误"}";
+                        _logger.LogWarning("崩溃诊断一键修复内存写入失败：{Error}", error);
+                    }
+
+                    break;
+                }
+
+            case Ecl.Minecraft.Diagnostics.CrashFixActionKind.SwitchJava:
+                if (hasInstance && OpenInstanceRuntimeSettings is not null)
+                {
+                    OpenInstanceRuntimeSettings(instanceId!);
+                    CrashFixFeedback = "已打开实例工作区，请在 Java 卡片中切换兼容运行时。";
+                }
+                else
+                {
+                    OpenJavaSettings?.Invoke();
+                    CrashFixFeedback = "已打开全局 Java 管理设置。";
+                }
+
+                _logger.LogInformation("崩溃诊断一键修复：引导切换 Java（目标：Java {Target}，实例：{Instance}）。", suggestion.TargetValue ?? "auto", instanceId ?? "global");
+                break;
+
+            case Ecl.Minecraft.Diagnostics.CrashFixActionKind.OpenModsBisect:
+                if (hasInstance && OpenInstanceModsBisect is not null)
+                {
+                    OpenInstanceModsBisect(instanceId!);
+                    CrashFixFeedback = "已打开实例模组页，可点击「二分排错」定位冲突模组。";
+                    _logger.LogInformation("崩溃诊断一键修复：打开实例 {Instance} 模组页执行二分排错。", instanceId);
+                }
+                else
+                {
+                    CrashFixFeedback = "无法定位目标实例，请手动打开对应实例的模组页。";
+                }
+
+                break;
+
+            case Ecl.Minecraft.Diagnostics.CrashFixActionKind.InstallMissingDependency:
+                if (hasInstance && OpenDependencySearch is not null)
+                {
+                    OpenDependencySearch(instanceId!, suggestion.TargetValue);
+                    CrashFixFeedback = string.IsNullOrWhiteSpace(suggestion.TargetValue)
+                        ? "已打开下载中心模组浏览页。"
+                        : $"已在下载中心搜索缺失前置：{suggestion.TargetValue}";
+                    _logger.LogInformation("崩溃诊断一键修复：搜索实例 {Instance} 的缺失前置 {Dependency}。", instanceId, suggestion.TargetValue ?? "(unknown)");
+                }
+                else
+                {
+                    CrashFixFeedback = "无法定位目标实例，请手动前往下载中心安装前置模组。";
+                }
+
+                break;
+
+            case Ecl.Minecraft.Diagnostics.CrashFixActionKind.CheckGraphicsDriver:
+                if (hasInstance && OpenInstanceShaders is not null)
+                {
+                    OpenInstanceShaders(instanceId!);
+                    CrashFixFeedback = "已打开实例光影包页，可尝试关闭光影或更新显卡驱动后重试。";
+                }
+                else if (hasInstance && OpenInstanceRuntimeSettings is not null)
+                {
+                    OpenInstanceRuntimeSettings(instanceId!);
+                    CrashFixFeedback = "已打开实例工作区，请检查显卡驱动与渲染设置。";
+                }
+
+                _logger.LogInformation("崩溃诊断一键修复：引导检查实例 {Instance} 的显卡/光影设置。", instanceId ?? "global");
+                break;
+        }
     }
 
     private void RebuildVisibleLines()
