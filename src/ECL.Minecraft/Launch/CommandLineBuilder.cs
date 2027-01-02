@@ -63,6 +63,20 @@ public static class CommandLineBuilder
             context.Version?.Arguments,
             ReplacePlaceholders));
 
+        // 由 Prism/MultiMC 补丁（如 GTNH LWJGL3ify）提供的额外 JVM 参数（--add-opens / 自定义类加载器等）。
+        foreach (var prismArg in context.ExtraPrismJvmArguments)
+        {
+            if (!string.IsNullOrWhiteSpace(prismArg))
+            {
+                arguments.Add(prismArg);
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(context.Instance.CustomWindowTitle))
+        {
+            arguments.Add($"-DECL.windowTitle={context.Instance.CustomWindowTitle}");
+        }
+
         // Authlib-Injector 只对第三方账户注入；Microsoft/离线账户这里始终为空。
         if (!string.IsNullOrWhiteSpace(context.JavaAgentArgument))
         {
@@ -130,6 +144,35 @@ public static class CommandLineBuilder
         arguments.AddRange(VersionArgumentResolver.ResolveGameArguments(
             context.Version?.Arguments,
             ReplacePlaceholders));
+
+        // Prism / MultiMC 补丁声明的额外 tweaker（如 FMLTweaker），避免重复追加。
+        foreach (var tweaker in context.ExtraTweakers)
+        {
+            if (string.IsNullOrWhiteSpace(tweaker))
+            {
+                continue;
+            }
+
+            var alreadyPresent = false;
+            for (var index = 0; index < arguments.Count - 1; index++)
+            {
+                if (string.Equals(arguments[index], "--tweakClass", StringComparison.Ordinal) &&
+                    string.Equals(arguments[index + 1], tweaker, StringComparison.Ordinal))
+                {
+                    alreadyPresent = true;
+                    break;
+                }
+            }
+
+            if (!alreadyPresent)
+            {
+                arguments.Add("--tweakClass");
+                arguments.Add(tweaker);
+            }
+        }
+
+        // QuickPlay 一键直连存档/服务器：MC 1.20+ 使用原生 --quickPlay*，旧版本多人服回退到 --server / --port。
+        AppendQuickPlayArguments(arguments, context.QuickPlay, context.Instance.GameVersion);
 
         var display = BuildDisplay(context.JavaExecutable, arguments);
         return new LaunchCommand(context.JavaExecutable, arguments, display);
@@ -236,15 +279,89 @@ public static class CommandLineBuilder
             Versions.LibraryRules.CurrentOsName,
             Versions.LibraryRules.CurrentArch);
 
-        var entries = Versions.PlatformLibrarySelector.GetClasspathArtifacts(plan)
-            .Select(artifact => Versions.VersionFilePlanner.GetLibraryPath(context.Paths, artifact))
-            .ToList();
+        var entries = new List<string>();
+        foreach (var extra in context.ExtraClasspathEntries)
+        {
+            if (!string.IsNullOrWhiteSpace(extra) && !entries.Contains(extra, StringComparer.OrdinalIgnoreCase))
+            {
+                entries.Add(extra);
+            }
+        }
+
+        entries.AddRange(Versions.PlatformLibrarySelector.GetClasspathArtifacts(plan)
+            .Select(artifact => Versions.VersionFilePlanner.GetLibraryPath(context.Paths, artifact)));
 
         entries.Add(Versions.VersionFilePlanner.ResolveClientJarPath(
             context.Paths,
             context.Version,
             context.Instance.VersionId));
         return string.Join(Path.PathSeparator, entries);
+    }
+
+    internal static void AppendQuickPlayArguments(
+        List<string> arguments,
+        QuickPlayTarget? quickPlay,
+        string gameVersion)
+    {
+        if (quickPlay is null || string.IsNullOrWhiteSpace(quickPlay.Value))
+        {
+            return;
+        }
+
+        var target = quickPlay.Value.Trim();
+        var supportsModernQuickPlay = SupportsModernQuickPlay(gameVersion);
+        if (quickPlay.Kind == QuickPlayKind.Singleplayer)
+        {
+            if (supportsModernQuickPlay)
+            {
+                arguments.Add("--quickPlaySingleplayer");
+                arguments.Add(target);
+            }
+
+            return;
+        }
+
+        if (supportsModernQuickPlay)
+        {
+            arguments.Add("--quickPlayMultiplayer");
+            arguments.Add(target);
+            return;
+        }
+
+        var host = target;
+        string? port = null;
+        var lastColon = target.LastIndexOf(':');
+        if (lastColon > 0 && lastColon < target.Length - 1 && !target.EndsWith(']'))
+        {
+            host = target[..lastColon];
+            port = target[(lastColon + 1)..];
+        }
+
+        arguments.Add("--server");
+        arguments.Add(host);
+        if (!string.IsNullOrWhiteSpace(port))
+        {
+            arguments.Add("--port");
+            arguments.Add(port);
+        }
+    }
+
+    private static bool SupportsModernQuickPlay(string? gameVersion)
+    {
+        if (string.IsNullOrWhiteSpace(gameVersion))
+        {
+            return false;
+        }
+
+        var parts = gameVersion.Split('.');
+        if (parts.Length >= 2 &&
+            int.TryParse(parts[0], out var major) &&
+            int.TryParse(parts[1], out var minor))
+        {
+            return major > 1 || (major == 1 && minor >= 20);
+        }
+
+        return false;
     }
 
     /// <summary>

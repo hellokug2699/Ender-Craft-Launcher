@@ -21,12 +21,42 @@ public static class JavaRequirementAggregation
         var sources = new List<JavaRequirementSource>();
         var gameVersion = instance.GameVersion;
         var inferred = JavaRequirements.TryInferMinimumMajor(gameVersion);
-        var declared = version?.JavaVersion?.MajorVersion ?? 0;
-        var component = version?.JavaVersion?.Component;
+        var effectiveVersion = version;
+        IReadOnlyList<int>? prismCompatibleMajors = null;
+        var usesLwjgl3ify = false;
+
+        if (!string.IsNullOrWhiteSpace(instance.PrismInstanceRoot))
+        {
+            var prism = PrismInstanceParser.TryParseDirectory(instance.PrismInstanceRoot);
+            if (prism.IsSuccess)
+            {
+                effectiveVersion ??= prism.Value!.ResolvedVersion;
+                prismCompatibleMajors = prism.Value!.CompatibleJavaMajors;
+                usesLwjgl3ify = prism.Value.UsesLwjgl3ify;
+            }
+        }
+
+        var declared = effectiveVersion?.JavaVersion?.MajorVersion ?? 0;
+        var component = effectiveVersion?.JavaVersion?.Component;
         var isVanilla = string.IsNullOrWhiteSpace(instance.Loader) ||
                         string.Equals(instance.Loader, LoaderKinds.Vanilla, StringComparison.OrdinalIgnoreCase);
 
-        if (declared > 0)
+        if (prismCompatibleMajors is { Count: > 0 })
+        {
+            var minMajor = prismCompatibleMajors.Min();
+            var maxMajor = prismCompatibleMajors.Max();
+            sources.Add(new JavaRequirementSource(
+                JavaRequirementKind.Loader,
+                usesLwjgl3ify ? "prism:lwjgl3ify" : $"prism:{instance.Id}",
+                JavaRequirementEvidence.DeclaredByVersionMetadata,
+                usesLwjgl3ify
+                    ? $"LWJGL3ify / Prism 补丁声明兼容 Java {minMajor}–{maxMajor}"
+                    : $"Prism 补丁声明兼容 Java {minMajor}–{maxMajor}",
+                MinimumMajor: minMajor,
+                MaximumMajor: maxMajor,
+                Component: component ?? (usesLwjgl3ify ? "lwjgl3ify" : "prism")));
+        }
+        else if (declared > 0)
         {
             if (!isVanilla && inferred is { } baseMajor && declared > baseMajor)
             {

@@ -77,9 +77,59 @@
                         <Button Content="{loc:Loc Key=mods.action.updateSelected}"
                                 Command="{Binding UpdateSelectedCommand}"
                                 Style="{StaticResource GhostButton}"
+                                Margin="0,0,8,0"
                                 ToolTip="{Binding UpdateUnavailableHint}"
                                 ToolTipService.ShowOnDisabled="True" />
+                        <Button Content="二分排错向导"
+                                Command="{Binding StartBisectCommand}"
+                                Style="{StaticResource TonalButton}"
+                                ToolTip="当大型整合包崩溃时，自动折半禁用模组以快速定位崩溃元凶" />
                     </WrapPanel>
+
+                    <!-- 二分排错向导（Bisect）活动面板 -->
+                    <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                            BorderBrush="{DynamicResource MdPrimaryBrush}"
+                            BorderThickness="1"
+                            CornerRadius="{StaticResource MdShapeSmall}"
+                            Padding="12,10"
+                            Margin="0,10,0,0"
+                            Visibility="{Binding IsBisectActive, Converter={StaticResource BoolToVisibility}}">
+                        <StackPanel>
+                            <TextBlock Text="模组二分排错向导（进行中）"
+                                       FontSize="12"
+                                       Style="{StaticResource EmphasisText}"
+                                       Foreground="{DynamicResource MdPrimaryBrush}" />
+                            <TextBlock Text="{Binding BisectSummary}"
+                                       FontSize="11"
+                                       TextWrapping="Wrap"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                       Margin="0,4,0,8" />
+                            <WrapPanel>
+                                <Button Content="仍然崩溃（缩小到前半批）"
+                                        Command="{Binding BisectStillCrashesCommand}"
+                                        Style="{StaticResource DangerButton}"
+                                        Padding="10,4"
+                                        MinHeight="0"
+                                        FontSize="11"
+                                        Margin="0,0,8,0"
+                                        Visibility="{Binding CanBisectReport, Converter={StaticResource BoolToVisibility}}" />
+                                <Button Content="恢复正常（排查后半批）"
+                                        Command="{Binding BisectNormalCommand}"
+                                        Style="{StaticResource PrimaryButton}"
+                                        Padding="10,4"
+                                        MinHeight="0"
+                                        FontSize="11"
+                                        Margin="0,0,8,0"
+                                        Visibility="{Binding CanBisectReport, Converter={StaticResource BoolToVisibility}}" />
+                                <Button Content="结束并恢复全部模组"
+                                        Command="{Binding BisectRestoreAllCommand}"
+                                        Style="{StaticResource GhostButton}"
+                                        Padding="10,4"
+                                        MinHeight="0"
+                                        FontSize="11" />
+                            </WrapPanel>
+                        </StackPanel>
+                    </Border>
 
                     <!-- 第三行（mods.md §3）：左侧排序约 1/2，右侧状态筛选约 1/2，筛选项两行。 -->
                     <Grid Margin="0,14,0,0">

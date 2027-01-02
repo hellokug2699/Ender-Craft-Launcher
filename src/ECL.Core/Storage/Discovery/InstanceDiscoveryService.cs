@@ -765,8 +765,30 @@ public sealed class InstanceDiscoveryService : IInstanceDiscoveryService
             }
 
             var manifestPath = Path.Combine(directory, versionId + ".json");
+            var prismPackPath = Path.Combine(directory, "mmc-pack.json");
             if (!File.Exists(manifestPath))
             {
+                if (File.Exists(prismPackPath))
+                {
+                    var prismMeta = readMetadata
+                        ? ReadPrismPackSummary(directory, prismPackPath, counters)
+                        : (GameVersion: (string?)null, Loader: "unknown", ProblemCode: (string?)null, ProblemDetail: (string?)null);
+                    var prismGameDir = Directory.Exists(Path.Combine(directory, ".minecraft"))
+                        ? Path.Combine(directory, ".minecraft")
+                        : Directory.Exists(Path.Combine(directory, "minecraft"))
+                            ? Path.Combine(directory, "minecraft")
+                            : directory;
+                    candidates.Add(new PendingVersion(
+                        prismGameDir,
+                        versionId,
+                        prismMeta.GameVersion,
+                        prismMeta.Loader,
+                        Isolated: true,
+                        prismMeta.ProblemCode,
+                        prismMeta.ProblemDetail));
+                    continue;
+                }
+
                 counters.SkippedByExclusion++;
                 continue;
             }
@@ -1412,6 +1434,86 @@ public sealed class InstanceDiscoveryService : IInstanceDiscoveryService
         {
             problemCode = "discovery.invalid_metadata";
             return false;
+        }
+    }
+
+    private static (string? GameVersion, string Loader, string? ProblemCode, string? ProblemDetail) ReadPrismPackSummary(
+        string directory,
+        string packPath,
+        ScanCounters counters)
+    {
+        try
+        {
+            var info = new FileInfo(packPath);
+            if (info.Length > MaxManifestBytes)
+            {
+                return (null, "unknown", "discovery.invalid_manifest", "Prism mmc-pack.json 超过大小限制。");
+            }
+
+            counters.FilesInspected++;
+            using var stream = File.OpenRead(packPath);
+            using var document = JsonDocument.Parse(stream, new JsonDocumentOptions { MaxDepth = MaxJsonDepth });
+            if (!document.RootElement.TryGetProperty("components", out var components) ||
+                components.ValueKind != JsonValueKind.Array)
+            {
+                return (null, "unknown", "discovery.invalid_manifest", "Prism mmc-pack.json 缺少 components 列表。");
+            }
+
+            string? gameVersion = null;
+            var loader = "vanilla";
+            foreach (var item in components.EnumerateArray())
+            {
+                var uid = item.TryGetProperty("uid", out var uidEl) && uidEl.ValueKind == JsonValueKind.String
+                    ? uidEl.GetString()
+                    : null;
+                var version = (item.TryGetProperty("version", out var vEl) && vEl.ValueKind == JsonValueKind.String ? vEl.GetString() : null)
+                              ?? (item.TryGetProperty("cachedVersion", out var cvEl) && cvEl.ValueKind == JsonValueKind.String ? cvEl.GetString() : null);
+                if (string.IsNullOrWhiteSpace(uid))
+                {
+                    continue;
+                }
+
+                if (uid.Equals("net.minecraft", StringComparison.OrdinalIgnoreCase))
+                {
+                    gameVersion = version;
+                }
+                else if (uid.Contains("cleanroom", StringComparison.OrdinalIgnoreCase))
+                {
+                    loader = "cleanroom";
+                }
+                else if (uid.Equals("net.neoforged", StringComparison.OrdinalIgnoreCase) ||
+                         uid.Equals("net.neoforged.neoforge", StringComparison.OrdinalIgnoreCase))
+                {
+                    loader = "neoforge";
+                }
+                else if (uid.Equals("net.fabricmc.fabric-loader", StringComparison.OrdinalIgnoreCase))
+                {
+                    loader = "fabric";
+                }
+                else if (uid.Equals("org.quiltmc.quilt-loader", StringComparison.OrdinalIgnoreCase))
+                {
+                    loader = "quilt";
+                }
+                else if (uid.Equals("net.minecraftforge", StringComparison.OrdinalIgnoreCase))
+                {
+                    loader = "forge";
+                }
+                else if (uid.Equals("com.mumfrey.liteloader", StringComparison.OrdinalIgnoreCase))
+                {
+                    loader = "liteloader";
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(gameVersion))
+            {
+                return (null, loader, "discovery.invalid_manifest", $"无法从 {Path.GetFileName(directory)} 的 mmc-pack.json 识别 Minecraft 版本。");
+            }
+
+            return (gameVersion, loader, null, null);
+        }
+        catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return (null, "unknown", "discovery.invalid_manifest", $"读取 mmc-pack.json 失败：{exception.Message}");
         }
     }
 

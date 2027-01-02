@@ -69,6 +69,7 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
     private readonly Ecl.App.Services.SecurityRiskConsent _securityConsent;
     private readonly Ecl.Minecraft.Engine.Lifecycle.IInstanceDeletionService _deletions;
     private readonly IResultDialogService? _resultDialogs;
+    private readonly IExternalInstanceImportService? _externalImport;
     private readonly Microsoft.Extensions.Logging.ILogger<InstancesViewModel>? _logger;
     private readonly IAccountAppearanceService? _appearances;
     private readonly IAccountSkinImageLoader? _skinImages;
@@ -246,9 +247,11 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
         IAccountSkinImageLoader? skinImages = null,
         Ecl.Core.Storage.Discovery.IInstanceDiscoveryService? discovery = null,
         IResultDialogService? resultDialogs = null,
-        Microsoft.Extensions.Logging.ILogger<InstancesViewModel>? logger = null)
+        Microsoft.Extensions.Logging.ILogger<InstancesViewModel>? logger = null,
+        IExternalInstanceImportService? externalImport = null)
     {
         _instances = instances;
+        _externalImport = externalImport;
         _accounts = accounts;
         _authServers = authServers;
         _microsoftLoginSessions = microsoftLoginSessions;
@@ -424,6 +427,100 @@ public sealed partial class InstancesViewModel : ObservableObject, IDisposable
         }
 
         await ImportModpackFileAsync(archive).ConfigureAwait(true);
+    }
+
+    /// <summary>直接导入 Prism Launcher / MultiMC 实例目录（含 GTNH Java 17-25 + LWJGL3ify）。</summary>
+    [RelayCommand]
+    private async Task ImportPrismInstanceAsync()
+    {
+        if (_externalImport is null)
+        {
+            StatusMessage = "当前环境未启用 Prism 实例导入服务。";
+            return;
+        }
+
+        var folder = _dialogs.PickFolder("选择 Prism / MultiMC 实例目录（包含 mmc-pack.json 或 instance.cfg）");
+        if (string.IsNullOrWhiteSpace(folder))
+        {
+            return;
+        }
+
+        var imported = await _externalImport.ImportPrismDirectoryAsync(folder).ConfigureAwait(true);
+        if (!imported.IsSuccess)
+        {
+            StatusMessage = imported.Error?.Message ?? "导入 Prism 实例失败。";
+            _dialogs.ShowError("导入 Prism/MultiMC 实例失败", StatusMessage);
+            return;
+        }
+
+        await RefreshAsync().ConfigureAwait(true);
+        StatusMessage = $"已导入 Prism/MultiMC 实例：{imported.Value!.Name}（MC {imported.Value.GameVersion}）。";
+        NavigateToDetails?.Invoke(imported.Value.Id);
+    }
+
+    /// <summary>为指定实例在桌面创建双击直启快捷方式。</summary>
+    [RelayCommand]
+    private void CreateInstanceShortcut(InstanceItemViewModel? item)
+    {
+        var target = item ?? SelectedInstance;
+        if (target is null)
+        {
+            return;
+        }
+
+        var exe = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(exe) || !File.Exists(exe))
+        {
+            StatusMessage = "无法定位 ECL 可执行文件，未创建快捷方式。";
+            return;
+        }
+
+        var result = Ecl.Deployment.ShortcutService.CreateInstanceDesktopShortcut(
+            target.Model.Name,
+            target.Model.Id,
+            exe,
+            target.Model.IconPath);
+        StatusMessage = result.IsSuccess
+            ? $"已在桌面创建直启快捷方式：{Path.GetFileName(result.Value!)}"
+            : result.Error?.Message ?? "创建快捷方式失败。";
+    }
+
+    /// <summary>在文件资源管理器中打开指定实例的游戏目录。</summary>
+    [RelayCommand]
+    private void OpenInstanceDirectory(InstanceItemViewModel? item)
+    {
+        var target = item ?? SelectedInstance;
+        if (target is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var dir = InstancePaths.GetGameDirectory(_paths, target.Model);
+            Directory.CreateDirectory(dir);
+            Process.Start(new ProcessStartInfo { FileName = dir, UseShellExecute = true });
+        }
+        catch (Exception exception)
+        {
+            StatusMessage = $"打开实例目录失败：{exception.Message}";
+        }
+    }
+
+    /// <summary>直接启动指定实例（供实例卡片右键菜单调用）。</summary>
+    [RelayCommand]
+    private async Task LaunchSpecificInstanceAsync(InstanceItemViewModel? item)
+    {
+        if (item is null)
+        {
+            return;
+        }
+
+        SelectedInstance = item;
+        if (LaunchCommand.CanExecute(null))
+        {
+            await LaunchCommand.ExecuteAsync(null).ConfigureAwait(true);
+        }
     }
 
     /// <summary>主动选择与全局拖拽共用的解析入口。</summary>

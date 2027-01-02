@@ -36,6 +36,7 @@ public partial class MainWindow : Window
         DataContext = viewModel;
         viewModel.DownloadTasks.OpenTasksWindow = OpenOrActivateDownloadTasksWindow;
         viewModel.BringMainWindowToFront = BringToFront;
+        viewModel.CommandPalette.Opened += OnCommandPaletteOpened;
         InitializeWorkspacePresentation();
         PreviewKeyDown += OnPreviewKeyDown;
         SourceInitialized += OnSourceInitialized;
@@ -226,12 +227,30 @@ public partial class MainWindow : Window
         _ = viewModel.HandleDroppedFilesAsync(files);
     }
 
-    /// <summary>Ctrl+1…9 直接激活对应导航目的地；其余快捷键由 XAML InputBindings 声明。</summary>
+    /// <summary>Ctrl+K 打开全局命令面板；Ctrl+1…9 直接激活对应导航目的地；其余快捷键由 XAML InputBindings 声明。</summary>
     private void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (!ViewModel.Dialogs.IsShellInteractive || Keyboard.Modifiers != ModifierKeys.Control ||
-            DataContext is not ShellViewModel viewModel)
+        if (DataContext is not ShellViewModel viewModel)
         {
+            return;
+        }
+
+        if (e.Key == Key.Escape && viewModel.CommandPalette.IsOpen)
+        {
+            viewModel.CommandPalette.CloseCommand.Execute(null);
+            e.Handled = true;
+            return;
+        }
+
+        if (!ViewModel.Dialogs.IsShellInteractive || Keyboard.Modifiers != ModifierKeys.Control)
+        {
+            return;
+        }
+
+        if (e.Key == Key.K)
+        {
+            viewModel.CommandPalette.ToggleCommand.Execute(null);
+            e.Handled = true;
             return;
         }
 
@@ -255,4 +274,42 @@ public partial class MainWindow : Window
             e.Handled = true;
         }
     }
+
+    private void OnCommandPaletteOpened(object? sender, EventArgs e)
+    {
+        Dispatcher.BeginInvoke(() =>
+        {
+            CommandPaletteSearchBox.Focus();
+            CommandPaletteSearchBox.SelectAll();
+        });
+    }
+
+    private void OnCommandPaletteBackdropClick(object sender, MouseButtonEventArgs e) =>
+        ViewModel.CommandPalette.CloseCommand.Execute(null);
+
+    private void OnCommandPaletteKeyDown(object sender, KeyEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case Key.Down:
+                ViewModel.CommandPalette.MoveSelection(1);
+                e.Handled = true;
+                break;
+            case Key.Up:
+                ViewModel.CommandPalette.MoveSelection(-1);
+                e.Handled = true;
+                break;
+            case Key.Enter:
+                ViewModel.CommandPalette.ExecuteItemCommand.Execute(null);
+                e.Handled = true;
+                break;
+            case Key.Escape:
+                ViewModel.CommandPalette.CloseCommand.Execute(null);
+                e.Handled = true;
+                break;
+        }
+    }
+
+    private void OnCommandPaletteItemActivate(object sender, MouseButtonEventArgs e) =>
+        ViewModel.CommandPalette.ExecuteItemCommand.Execute(null);
 }

@@ -82,6 +82,21 @@ public sealed partial class ModsViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     private bool _isBusy;
 
+    private ModBisectSession? _bisectSession;
+
+    [ObservableProperty]
+    private bool _isBisectActive;
+
+    [ObservableProperty]
+    private string _bisectSummary = string.Empty;
+
+    [ObservableProperty]
+    private string? _bisectCulprit;
+
+    public bool HasBisectCulprit => !string.IsNullOrWhiteSpace(BisectCulprit);
+
+    public bool CanBisectReport => IsBisectActive && !HasBisectCulprit && !IsBusy;
+
     public ModsViewModel(
         IModService mods,
         IModpackService modpacks,
@@ -691,6 +706,119 @@ public sealed partial class ModsViewModel : ObservableObject, IDisposable
         HasSelection = hasSelection;
         EnableSelectedCommand.NotifyCanExecuteChanged();
         DisableSelectedCommand.NotifyCanExecuteChanged();
+    }
+
+    /// <summary>启动大型整合包模组二分排错向导：自动对已启用模组折半禁用并引导定位崩溃元凶。</summary>
+    [RelayCommand]
+    private async Task StartBisectAsync()
+    {
+        if (IsBusy)
+        {
+            return;
+        }
+
+        var enabledFiles = Mods.Where(m => m.Enabled).Select(m => m.FileName).ToArray();
+        if (enabledFiles.Length < 2)
+        {
+            StatusMessage = "至少需要 2 个已启用模组才能启动二分排错向导。";
+            return;
+        }
+
+        _bisectSession = ModBisectSession.Start(enabledFiles);
+        await ApplyBisectStepAsync().ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task BisectStillCrashesAsync()
+    {
+        if (_bisectSession is null || IsBusy)
+        {
+            return;
+        }
+
+        _bisectSession.ReportStillCrashes();
+        await ApplyBisectStepAsync().ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task BisectNormalAsync()
+    {
+        if (_bisectSession is null || IsBusy)
+        {
+            return;
+        }
+
+        _bisectSession.ReportNormal();
+        await ApplyBisectStepAsync().ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task BisectRestoreAllAsync()
+    {
+        if (_bisectSession is null || IsBusy)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var originals = _bisectSession.Snapshot.OriginalEnabledMods;
+            foreach (var file in originals)
+            {
+                await _mods.SetEnabledAsync(InstanceId, file, true).ConfigureAwait(true);
+            }
+
+            _bisectSession = null;
+            IsBisectActive = false;
+            BisectSummary = string.Empty;
+            BisectCulprit = null;
+            OnPropertyChanged(nameof(HasBisectCulprit));
+            OnPropertyChanged(nameof(CanBisectReport));
+            await RefreshAsync().ConfigureAwait(true);
+            StatusMessage = $"已结束二分排错，并恢复原本启用的 {originals.Count} 个模组。";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private async Task ApplyBisectStepAsync()
+    {
+        if (_bisectSession is null)
+        {
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var toEnable = _bisectSession.GetFilesToEnableForCurrentStep();
+            var toDisable = _bisectSession.GetFilesToDisableForCurrentStep();
+            foreach (var file in toEnable)
+            {
+                await _mods.SetEnabledAsync(InstanceId, file, true).ConfigureAwait(true);
+            }
+
+            foreach (var file in toDisable)
+            {
+                await _mods.SetEnabledAsync(InstanceId, file, false).ConfigureAwait(true);
+            }
+
+            var snapshot = _bisectSession.Snapshot;
+            IsBisectActive = snapshot.IsActive;
+            BisectSummary = snapshot.Summary;
+            BisectCulprit = snapshot.CulpritMod;
+            OnPropertyChanged(nameof(HasBisectCulprit));
+            OnPropertyChanged(nameof(CanBisectReport));
+            await RefreshAsync().ConfigureAwait(true);
+            StatusMessage = snapshot.Summary;
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     private void RefreshFilteredMods()

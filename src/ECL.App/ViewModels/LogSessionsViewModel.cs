@@ -193,6 +193,11 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
     private LogSessionRowViewModel? _selectedSession;
 
     [ObservableProperty]
+    private Ecl.Minecraft.Diagnostics.CrashAutoDiagnosisResult? _autoCrashDiagnosis;
+
+    public bool HasAutoCrashDiagnosis => AutoCrashDiagnosis is not null;
+
+    [ObservableProperty]
     private LogSourceViewModel? _selectedSource;
 
     [ObservableProperty]
@@ -796,6 +801,7 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         // F-09 S5：切换会话后停滞提示必须重新判定，不能沿用上一个会话的静默状态。
         SetStallHint(string.Empty);
         UpdateLineSelection([]);
+        UpdateAutoCrashDiagnosis(value);
 
         if (value is null)
         {
@@ -1402,6 +1408,51 @@ public sealed partial class LogSessionsViewModel : ObservableObject, IDisposable
         {
             _allLines[index].DisplayNumber = index + 1;
         }
+    }
+
+    private void UpdateAutoCrashDiagnosis(LogSessionRowViewModel? session)
+    {
+        if (session?.Session.Manifest.ExitCode is not { } exitCode || exitCode == 0)
+        {
+            AutoCrashDiagnosis = null;
+            OnPropertyChanged(nameof(HasAutoCrashDiagnosis));
+            return;
+        }
+
+        string? snippet = null;
+        try
+        {
+            var candidates = new[]
+            {
+                session.Session.StderrPath,
+                session.Session.StdoutPath,
+                Path.Combine(session.Session.DirectoryPath, "game.log"),
+            };
+            var sb = new System.Text.StringBuilder();
+            foreach (var file in candidates)
+            {
+                if (!File.Exists(file))
+                {
+                    continue;
+                }
+
+                // 读取尾部最多 64 KB 以定位异常堆栈，避免大日志文件阻塞 UI。
+                using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                var length = stream.Length;
+                var start = Math.Max(0, length - 65536);
+                stream.Seek(start, SeekOrigin.Begin);
+                using var reader = new StreamReader(stream);
+                sb.AppendLine(reader.ReadToEnd());
+            }
+
+            snippet = sb.ToString();
+        }
+        catch (Exception)
+        {
+        }
+
+        AutoCrashDiagnosis = Ecl.Minecraft.Diagnostics.CrashAutoDiagnosis.Analyze(exitCode, snippet);
+        OnPropertyChanged(nameof(HasAutoCrashDiagnosis));
     }
 
     private void RebuildVisibleLines()

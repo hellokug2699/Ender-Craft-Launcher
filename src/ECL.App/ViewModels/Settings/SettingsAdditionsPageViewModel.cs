@@ -277,6 +277,23 @@ public sealed partial class SettingsAdditionsPageViewModel : ObservableObject, I
             return;
         }
 
+        await ImportLocalPackageFilesAsync(files).ConfigureAwait(true);
+    }
+
+    /// <summary>供文件选择与主窗口全局拖拽共用的本地 .zip 扩展包导入入口（执行完整 A/B/C 三段安全校验）。</summary>
+    public async Task ImportLocalPackageFilesAsync(IReadOnlyList<string> files)
+    {
+        if (IsBusy || files.Count == 0)
+        {
+            return;
+        }
+
+        if (IsStateCorrupt)
+        {
+            StatusMessage = _text.Get("blocked.corrupt");
+            return;
+        }
+
         IsBusy = true;
         var installedCount = 0;
         var failures = new List<string>();

@@ -396,6 +396,30 @@
                             </Popup>
                         </Grid>
 
+                        <!-- 全局命令面板入口（Ctrl+K）：快速跳转页面、实例、工具与设置 -->
+                        <Button Command="{Binding CommandPalette.OpenCommand}"
+                                Style="{StaticResource GhostButton}"
+                                Padding="10,5"
+                                MinHeight="0"
+                                Margin="0,0,8,0"
+                                ToolTip="全局快速搜索与跳转 (Ctrl+K)"
+                                AutomationProperties.Name="全局命令面板">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="快速跳转"
+                                           FontSize="11"
+                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                           VerticalAlignment="Center" />
+                                <Border Background="{DynamicResource MdSurfaceContainerHighestBrush}"
+                                        CornerRadius="{StaticResource MdShapeSmall}"
+                                        Padding="5,1"
+                                        Margin="6,0,0,0">
+                                    <TextBlock Text="Ctrl+K"
+                                               FontSize="11"
+                                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
+                                </Border>
+                            </StackPanel>
+                        </Button>
+
                         <!-- 全局「下载任务」入口：自启动无任务时隐藏；点击弹出独立下载任务窗口；边缘按完成/进行中/失败呈现绿/黄/红进度条 -->
                         <Button Command="{Binding OpenDownloadTasksWindowCommand}"
                                 Margin="0,0,10,0"
@@ -886,5 +910,94 @@
 
         <!-- 统一弹窗层：覆盖整个窗口客户区；没有弹窗时不参与命中测试 -->
         <dialogs:DialogHostView DataContext="{Binding Dialogs}" Panel.ZIndex="10" />
+
+        <!-- 全局命令面板层（Ctrl+K）：浮动居中检索框，支持键盘上下选择与回车执行 -->
+        <Grid Panel.ZIndex="11"
+              Visibility="{Binding CommandPalette.IsOpen, Converter={StaticResource BoolToVisibility}}">
+            <Border Background="{DynamicResource MdPreviewOverlayBrush}"
+                    MouseLeftButtonDown="OnCommandPaletteBackdropClick" />
+            <Border Width="540"
+                    MaxHeight="440"
+                    VerticalAlignment="Top"
+                    HorizontalAlignment="Center"
+                    Margin="0,72,0,0"
+                    Background="{DynamicResource MdSurfaceBrush}"
+                    BorderBrush="{DynamicResource MdOutlineVariantBrush}"
+                    BorderThickness="1"
+                    CornerRadius="{StaticResource MdShapeLarge}"
+                    Padding="14,12">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
+
+                    <Grid Margin="0,0,0,10">
+                        <TextBox x:Name="CommandPaletteSearchBox"
+                                 Text="{Binding CommandPalette.Query, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
+                                 PreviewKeyDown="OnCommandPaletteKeyDown"
+                                 FontSize="13"
+                                 Padding="10,8"
+                                 AutomationProperties.Name="搜索页面、实例、工具或设置" />
+                        <TextBlock Text="搜索实例、工具、页面或设置（↑↓ 选择，Enter 执行，Esc 关闭）"
+                                   FontSize="12"
+                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                   Margin="12,0,0,0"
+                                   VerticalAlignment="Center"
+                                   IsHitTestVisible="False">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding CommandPalette.Query}" Value="">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+
+                    <ListBox Grid.Row="1"
+                             ItemsSource="{Binding CommandPalette.Results}"
+                             SelectedItem="{Binding CommandPalette.SelectedItem, Mode=TwoWay}"
+                             Background="Transparent"
+                             BorderThickness="0"
+                             MaxHeight="340"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             MouseDoubleClick="OnCommandPaletteItemActivate">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid Margin="4,4">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="72" />
+                                        <ColumnDefinition Width="*" />
+                                    </Grid.ColumnDefinitions>
+                                    <Border Background="{DynamicResource MdSurfaceContainerHighBrush}"
+                                            CornerRadius="{StaticResource MdShapeSmall}"
+                                            Padding="6,2"
+                                            HorizontalAlignment="Left"
+                                            VerticalAlignment="Center">
+                                        <TextBlock Text="{Binding Category}"
+                                                   FontSize="11"
+                                                   Foreground="{DynamicResource MdPrimaryBrush}" />
+                                    </Border>
+                                    <StackPanel Grid.Column="1" Margin="8,0,0,0">
+                                        <TextBlock Text="{Binding Title}"
+                                                   FontSize="12"
+                                                   Style="{StaticResource EmphasisText}"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding Subtitle}"
+                                                   FontSize="11"
+                                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                                                   TextTrimming="CharacterEllipsis" />
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </Border>
+        </Grid>
     </Grid>
 </Window>

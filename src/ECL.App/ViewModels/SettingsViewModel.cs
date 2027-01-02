@@ -76,6 +76,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     public SettingsStoragePageViewModel? StoragePage =>
         Navigation.Find(SettingsPageKeys.Storage)?.Page as SettingsStoragePageViewModel;
 
+    /// <summary>扩展管理页；Shell 用它接入全局拖拽导入本地 .zip 扩展包。</summary>
+    public SettingsAdditionsPageViewModel? AdditionsPage =>
+        Navigation.Find(SettingsPageKeys.Additions)?.Page as SettingsAdditionsPageViewModel;
+
     public ObservableCollection<SettingsSearchResultViewModel> SearchResults { get; } = [];
 
     /// <summary>窄窗口下的布局收缩状态（ADR 0050）：导航收为内容区顶部的页面选择器。</summary>

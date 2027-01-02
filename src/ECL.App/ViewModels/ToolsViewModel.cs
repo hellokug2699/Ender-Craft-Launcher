@@ -45,6 +45,7 @@ public sealed partial class ToolsViewModel : ObservableObject
         ExtensionTools = Tools.Where(t => string.Equals(t.StatusText, additionStatus, StringComparison.Ordinal)).ToArray();
         AdditionsStatus = _localizer.Get("tools.additions.status.loading");
         _additions.StateChanged += OnAdditionsStateChanged;
+        ApplyToolFilter();
     }
 
     private void OnAdditionsStateChanged(object? sender, EventArgs e)
@@ -67,6 +68,32 @@ public sealed partial class ToolsViewModel : ObservableObject
 
     /// <summary>由可选官方扩展提供的工具入口。</summary>
     public IReadOnlyList<ToolsCenterTool> ExtensionTools { get; }
+
+    public ObservableCollection<ToolsCenterTool> FilteredNativeTools { get; } = [];
+
+    public ObservableCollection<ToolsCenterTool> FilteredExtensionTools { get; } = [];
+
+    private readonly HashSet<string> _favoriteToolKeys = new(StringComparer.OrdinalIgnoreCase);
+
+    public IReadOnlyList<string> ToolCategories { get; } =
+    [
+        "全部",
+        "收藏",
+        "实例与调试",
+        "世界与建筑",
+        "视听与外观",
+        "资料与系统",
+    ];
+
+    [ObservableProperty]
+    private string _toolSearchQuery = string.Empty;
+
+    [ObservableProperty]
+    private string _selectedToolCategory = "全部";
+
+    public bool HasFilteredNativeTools => FilteredNativeTools.Count > 0;
+
+    public bool HasFilteredExtensionTools => FilteredExtensionTools.Count > 0;
 
     public bool HasExtensionTools => ExtensionTools.Count > 0;
 
@@ -165,6 +192,99 @@ public sealed partial class ToolsViewModel : ObservableObject
 
     [RelayCommand]
     private void RefreshAdditions() => LoadInstalledAdditions();
+
+    [RelayCommand]
+    private void ToggleFavoriteTool(ToolsCenterTool? tool)
+    {
+        if (tool is null)
+        {
+            return;
+        }
+
+        if (!_favoriteToolKeys.Add(tool.Key))
+        {
+            _favoriteToolKeys.Remove(tool.Key);
+        }
+
+        ApplyToolFilter();
+    }
+
+    public bool IsToolFavorite(string key) => _favoriteToolKeys.Contains(key);
+
+    partial void OnToolSearchQueryChanged(string value) => ApplyToolFilter();
+
+    partial void OnSelectedToolCategoryChanged(string value) => ApplyToolFilter();
+
+    private void ApplyToolFilter()
+    {
+        var query = ToolSearchQuery.Trim();
+        var category = SelectedToolCategory;
+
+        bool Matches(ToolsCenterTool tool)
+        {
+            if (category == "收藏" && !_favoriteToolKeys.Contains(tool.Key))
+            {
+                return false;
+            }
+
+            if (category != "全部" && category != "收藏" &&
+                !string.Equals(ClassifyToolCategory(tool), category, StringComparison.Ordinal))
+            {
+                return false;
+            }
+
+            if (query.Length > 0 &&
+                !tool.Title.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                !tool.Description.Contains(query, StringComparison.OrdinalIgnoreCase) &&
+                !tool.Key.Contains(query, StringComparison.OrdinalIgnoreCase))
+            {
+                return false;
+            }
+
+            return true;
+        }
+
+        FilteredNativeTools.Clear();
+        foreach (var tool in NativeTools.Where(Matches)
+                     .OrderByDescending(t => _favoriteToolKeys.Contains(t.Key)))
+        {
+            FilteredNativeTools.Add(tool);
+        }
+
+        FilteredExtensionTools.Clear();
+        foreach (var tool in ExtensionTools.Where(Matches)
+                     .OrderByDescending(t => _favoriteToolKeys.Contains(t.Key)))
+        {
+            FilteredExtensionTools.Add(tool);
+        }
+
+        OnPropertyChanged(nameof(HasFilteredNativeTools));
+        OnPropertyChanged(nameof(HasFilteredExtensionTools));
+    }
+
+    private static string ClassifyToolCategory(ToolsCenterTool tool)
+    {
+        var key = tool.Key.ToLowerInvariant();
+        if (key.Contains("nbt") || key.Contains("diagnostic") || key.Contains("performance") ||
+            key.Contains("profiler") || key.Contains("network") || key.Contains("engine"))
+        {
+            return "实例与调试";
+        }
+
+        if (key.Contains("world") || key.Contains("region") || key.Contains("schematic") ||
+            key.Contains("map-art") || key.Contains("mapart"))
+        {
+            return "世界与建筑";
+        }
+
+        if (key.Contains("music") || key.Contains("media") || key.Contains("shader") ||
+            key.Contains("resource-pack") || key.Contains("appearance") || key.Contains("player"))
+        {
+            return "视听与外观";
+        }
+
+        return "资料与系统";
+    }
 
     partial void OnSelectedToolChanged(ToolsCenterTool? value)
     {

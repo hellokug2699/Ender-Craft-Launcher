@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Windows.Data;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -11,6 +12,7 @@ using Ecl.App.Dialogs;
 using Ecl.App.Dialogs.ViewModels;
 using Ecl.App.Services;
 using Ecl.App.Services.Downloads;
+using Ecl.App.Services.Notifications;
 using Ecl.App.Shell.Inspector;
 using Ecl.App.Shell.Notifications;
 using Ecl.App.Shell.Output;
@@ -23,6 +25,7 @@ using Ecl.Core;
 using Ecl.Core.Localization;
 using Ecl.Core.Storage;
 using Ecl.Core.Workspace;
+using Ecl.Minecraft.Instances;
 using Ecl.Minecraft.Mods;
 using Ecl.Minecraft.Storage;
 using Microsoft.Extensions.Logging;
@@ -42,6 +45,8 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     private readonly IDialogEngine _dialogs;
     private readonly ILocalizer _localizer;
     private readonly ILogger<ShellViewModel> _logger;
+    private readonly INotificationService? _notificationService;
+    private readonly IExternalInstanceImportService? _externalImport;
     private readonly RunningGamesViewModel? _runningGames;
     private readonly bool _ownsMusicCloud;
     private readonly HomeViewModel _home;
@@ -102,9 +107,14 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         ILogger<ShellViewModel> logger,
         RunningGamesViewModel? runningGames = null,
         IDownloadTaskManager? downloadTasks = null,
-        MusicCloudViewModel? musicCloud = null)
+        MusicCloudViewModel? musicCloud = null,
+        INotificationService? notificationService = null,
+        IExternalInstanceImportService? externalImport = null)
     {
         _home = home;
+        _notificationService = notificationService;
+        _externalImport = externalImport;
+        CommandPalette = new CommandPaletteViewModel(BuildCommandPaletteItems);
         _download = download;
         _instances = instances;
         _logs = logSessions;
@@ -278,6 +288,9 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
 
     /// <summary>应用内通知宿主；由主窗口右下角呈现，点击只做导航。</summary>
     public NotificationHostViewModel Notifications { get; }
+
+    /// <summary>全局命令面板（Ctrl+K）：快速直达导航页、实例、25 个扩展工具与设置子页。</summary>
+    public CommandPaletteViewModel CommandPalette { get; }
 
     [ObservableProperty]
     private ShellNavigationItem? _selectedNavigationItem;
@@ -632,11 +645,105 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
     }
 
     /// <summary>
-    /// 全局拖拽入口（instances.md §5.2）：只接收 .zip / .mrpack，并走与主动选择相同的解析流程。
-    /// 其它文件类型不触发任何导入，也不改变当前页面。
+    /// <summary>
+    /// 全局智能拖拽入口（instances.md §5.2 增强版）：
+    /// 1) 拖入 Prism/MultiMC 实例目录（含 GTNH）→ 直接导入并提示；
+    /// 2) 拖入 ECL 扩展包 .zip（含 addition.json）→ 跳转扩展管理执行三段安全校验导入；
+    /// 3) 拖入 .jar 模组或 .litematic/.schem/.schematic 投影文件 → 写入当前活跃或选中的实例；
+    /// 4) 拖入 .mrpack / 整合包 .zip → 沿用既有整合包导入流程。
     /// </summary>
     public async Task HandleDroppedFilesAsync(IReadOnlyList<string> files)
     {
+        if (files.Count == 0)
+        {
+            return;
+        }
+
+        // 1. Prism / MultiMC 实例目录拖拽导入（例如 GTNH 2.8.4 Java 17-25）
+        var prismDirectory = files.FirstOrDefault(path =>
+            Directory.Exists(path) && PrismInstanceParser.IsPrismInstanceDirectory(path));
+        if (prismDirectory is not null && _externalImport is not null)
+        {
+            var imported = await _externalImport.ImportPrismDirectoryAsync(prismDirectory).ConfigureAwait(true);
+            if (imported.IsSuccess)
+            {
+                await _instances.InitializeAsync().ConfigureAwait(true);
+                PublishToast(
+                    "已导入 Prism/MultiMC 实例",
+                    $"{imported.Value!.Name}（MC {imported.Value.GameVersion}）已加入实例列表。",
+                    AppNotificationSeverity.Success,
+                    NotificationDestinations.Instances);
+                OpenInstanceWorkspace(imported.Value.Id);
+            }
+            else
+            {
+                PublishToast(
+                    "Prism 实例导入失败",
+                    imported.Error?.Message ?? "无法导入该目录。",
+                    AppNotificationSeverity.Error);
+            }
+
+            return;
+        }
+
+        // 2. ECL 扩展包 .zip（包内含 addition.json）
+        var additionZips = files
+            .Where(path => File.Exists(path) &&
+                           string.Equals(Path.GetExtension(path), ".zip", StringComparison.OrdinalIgnoreCase) &&
+                           IsAdditionPackageZip(path))
+            .ToArray();
+        if (additionZips.Length > 0 && _settings.AdditionsPage is { } additionsPage)
+        {
+            ActivateDestination("settings");
+            _settings.Navigation.SelectedItem = _settings.Navigation.Find(SettingsPageKeys.Additions);
+            additionsPage.Activate();
+            await additionsPage.ImportLocalPackageFilesAsync(additionZips).ConfigureAwait(true);
+            return;
+        }
+
+        // 3. 模组 .jar 或投影文件直接拖入当前实例
+        var modOrSchematicFiles = files
+            .Where(path => File.Exists(path) && IsModOrSchematicFile(path))
+            .ToArray();
+        if (modOrSchematicFiles.Length > 0)
+        {
+            var targetInstance = ResolveActiveOrSelectedInstance();
+            if (targetInstance is not null)
+            {
+                var installedCount = 0;
+                var gameDir = InstancePaths.GetGameDirectory(_paths, targetInstance);
+                foreach (var file in modOrSchematicFiles)
+                {
+                    var ext = Path.GetExtension(file);
+                    var subFolder = string.Equals(ext, ".jar", StringComparison.OrdinalIgnoreCase)
+                        ? "mods"
+                        : "schematics";
+                    var destDir = Path.Combine(gameDir, subFolder);
+                    try
+                    {
+                        Directory.CreateDirectory(destDir);
+                        File.Copy(file, Path.Combine(destDir, Path.GetFileName(file)), overwrite: true);
+                        installedCount++;
+                    }
+                    catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+                    {
+                        _logger.LogWarning(exception, "拖拽复制文件失败：{File}", file);
+                    }
+                }
+
+                if (installedCount > 0)
+                {
+                    PublishToast(
+                        "已通过拖拽添加文件",
+                        $"已将 {installedCount} 个文件放入实例「{targetInstance.Name}」。",
+                        AppNotificationSeverity.Success);
+                }
+
+                return;
+            }
+        }
+
+        // 4. 标准整合包 .mrpack / .zip
         var archive = files.FirstOrDefault(file =>
         {
             var extension = System.IO.Path.GetExtension(file);
@@ -651,6 +758,140 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
         }
 
         await _instances.ImportModpackFileAsync(archive).ConfigureAwait(true);
+    }
+
+    private IReadOnlyList<CommandPaletteItem> BuildCommandPaletteItems()
+    {
+        var items = new List<CommandPaletteItem>();
+
+        foreach (var nav in NavigationItems)
+        {
+            var key = nav.Key;
+            items.Add(new CommandPaletteItem(
+                $"nav:{key}",
+                "导航",
+                nav.Title,
+                $"前往「{nav.Title}」页面",
+                $"{key} {nav.Group}",
+                () => ActivateDestination(key)));
+        }
+
+        foreach (var inst in _instances.Instances)
+        {
+            var id = inst.Model.Id;
+            var name = inst.Name;
+            var meta = $"{inst.Model.GameVersion} · {inst.Model.Loader}";
+            items.Add(new CommandPaletteItem(
+                $"inst-open:{id}",
+                "实例工作区",
+                name,
+                $"打开实例详情 · {meta}",
+                $"{id} {meta} instance open",
+                () => OpenInstanceWorkspace(id)));
+            items.Add(new CommandPaletteItem(
+                $"inst-launch:{id}",
+                "快速启动",
+                $"启动 {name}",
+                $"立即启动实例 · {meta}",
+                $"{id} {meta} launch play run 启动",
+                () =>
+                {
+                    _instances.SelectedInstance = inst;
+                    ActivateDestination("home");
+                    if (_instances.LaunchCommand.CanExecute(null))
+                    {
+                        _instances.LaunchCommand.Execute(null);
+                    }
+                }));
+        }
+
+        foreach (var tool in _tools.Tools)
+        {
+            var entry = tool;
+            items.Add(new CommandPaletteItem(
+                $"tool:{entry.Key}",
+                "工具中心",
+                entry.Title,
+                entry.Description,
+                $"{entry.Key} tool 扩展",
+                () =>
+                {
+                    ActivateDestination("tools");
+                    if (_tools.OpenToolCommand.CanExecute(entry))
+                    {
+                        _tools.OpenToolCommand.Execute(entry);
+                    }
+                }));
+        }
+
+        foreach (var pageItem in _settings.Navigation.Items)
+        {
+            var key = pageItem.Key;
+            var title = pageItem.Title;
+            items.Add(new CommandPaletteItem(
+                $"settings:{key}",
+                "设置",
+                $"设置 · {title}",
+                $"打开设置分类「{title}」",
+                $"{key} settings 设置",
+                () =>
+                {
+                    ActivateDestination("settings");
+                    _settings.Navigation.SelectedItem = _settings.Navigation.Find(key);
+                }));
+        }
+
+        return items;
+    }
+
+    private GameInstance? ResolveActiveOrSelectedInstance()
+    {
+        if (_activePage is InstanceDetailPageViewModel detail)
+        {
+            return detail.State.Model;
+        }
+
+        return _instances.SelectedInstance?.Model;
+    }
+
+    private void PublishToast(
+        string title,
+        string message,
+        AppNotificationSeverity severity = AppNotificationSeverity.Info,
+        string? destination = null)
+    {
+        _notificationService?.Publish(new AppNotification(
+            $"shell-toast:{Guid.NewGuid():N}",
+            severity == AppNotificationSeverity.Error ? AppNotificationCategory.TaskFailed : AppNotificationCategory.TaskCompleted,
+            severity,
+            title,
+            message,
+            DateTimeOffset.UtcNow,
+            NavigationDestination: destination));
+    }
+
+    private static bool IsAdditionPackageZip(string path)
+    {
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+            using var archive = new ZipArchive(stream, ZipArchiveMode.Read, leaveOpen: false);
+            return archive.Entries.Any(entry =>
+                string.Equals(entry.FullName.Replace('\\', '/').TrimStart('/'), "addition.json", StringComparison.OrdinalIgnoreCase));
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+    }
+
+    private static bool IsModOrSchematicFile(string path)
+    {
+        var ext = Path.GetExtension(path);
+        return string.Equals(ext, ".jar", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(ext, ".litematic", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(ext, ".schem", StringComparison.OrdinalIgnoreCase) ||
+               string.Equals(ext, ".schematic", StringComparison.OrdinalIgnoreCase);
     }
 
     private async Task OpenModBrowserAsync(string instanceId, string? query)

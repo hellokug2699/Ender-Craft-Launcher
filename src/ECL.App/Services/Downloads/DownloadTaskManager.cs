@@ -405,6 +405,34 @@ public sealed partial class DownloadTaskItem : ObservableObject
 
     public bool HasError => !string.IsNullOrWhiteSpace(ErrorText);
 
+    /// <summary>任务失败或取消后触发的重试委托（由发起方绑定）。</summary>
+    public Action? RetryAction { get; set; }
+
+    /// <summary>任务失败后切换下载源并重试的委托。</summary>
+    public Action? SwitchMirrorRetryAction { get; set; }
+
+    public bool CanRetry => IsFailed && RetryAction is not null;
+
+    public bool CanSwitchMirrorRetry => IsFailed && SwitchMirrorRetryAction is not null;
+
+    [RelayCommand]
+    private void Retry()
+    {
+        if (CanRetry)
+        {
+            RetryAction?.Invoke();
+        }
+    }
+
+    [RelayCommand]
+    private void SwitchMirrorRetry()
+    {
+        if (CanSwitchMirrorRetry)
+        {
+            SwitchMirrorRetryAction?.Invoke();
+        }
+    }
+
     [RelayCommand]
     private void Cancel()
     {
@@ -517,6 +545,8 @@ public sealed partial class DownloadTaskItem : ObservableObject
         OnPropertyChanged(nameof(IsFailed));
         OnPropertyChanged(nameof(CanCancel));
         OnPropertyChanged(nameof(HasError));
+        OnPropertyChanged(nameof(CanRetry));
+        OnPropertyChanged(nameof(CanSwitchMirrorRetry));
         InstanceDetail?.NotifyTaskStateChanged();
     }
 

@@ -393,10 +393,16 @@
                            Foreground="{DynamicResource MdOnSurfaceBrush}"
                            FontSize="12"
                            VerticalAlignment="Center" />
-                <Button Grid.Column="1"
-                        Content="{Binding CloseText}"
-                        Command="{Binding ClosePreviewCommand}"
-                        Style="{StaticResource ToolbarButton}" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Content="复制图片"
+                            Command="{Binding CopyPreviewImageCommand}"
+                            Style="{StaticResource TonalButton}"
+                            Margin="0,0,8,0"
+                            Visibility="{Binding PreviewImage, Converter={StaticResource NullToVisibility}}" />
+                    <Button Content="{Binding CloseText}"
+                            Command="{Binding ClosePreviewCommand}"
+                            Style="{StaticResource ToolbarButton}" />
+                </StackPanel>
             </Grid>
 
             <Grid Grid.Row="1" Margin="20,0,20,8">

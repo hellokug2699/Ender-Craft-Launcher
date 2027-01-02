@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+using System.Diagnostics;
 using Ecl.Core.Localization;
+using Ecl.Minecraft.Instances;
 using Ecl.Minecraft.Performance;
 using Ecl.Sessions;
 using Microsoft.Extensions.Logging;
@@ -12,7 +14,8 @@ internal sealed class StartGameStep(
     IGameSessionService sessions,
     IPerformanceMonitorService performanceMonitor,
     ILocalizer localizer,
-    ILogger<StartGameStep> logger) : ILaunchStep
+    ILogger<StartGameStep> logger,
+    IInstanceStore? instanceStore = null) : ILaunchStep
 {
     public string Id => "start";
 
@@ -93,12 +96,26 @@ internal sealed class StartGameStep(
 
         try
         {
+            // 启动前自定义 Hook（如同步配置、挂载工具）
+            if (!string.IsNullOrWhiteSpace(context.Instance.PreLaunchCommand))
+            {
+                TryRunPreLaunchHook(context.Instance.PreLaunchCommand, context.GameDirectory, logger);
+            }
+
+            var launchOptions = new GameProcessLaunchOptions
+            {
+                EnvironmentVariables = context.Instance.CustomEnvironmentVariables,
+                PostExitCommand = context.Instance.PostExitCommand,
+                OnExited = exitInfo => _ = RecordPlayTimeAsync(instanceStore, exitInfo, logger),
+            };
+
             var processId = processLauncher.Start(
                 context.Command!,
                 context.GameDirectory,
                 showConsole,
                 context.Instance.Id,
-                sessionId);
+                sessionId,
+                launchOptions);
             context.ProcessId = processId;
 
             try
@@ -131,4 +148,64 @@ internal sealed class StartGameStep(
         }
     }
 
+    private static void TryRunPreLaunchHook(string command, string workingDirectory, ILogger logger)
+    {
+        try
+        {
+            var startInfo = OperatingSystem.IsWindows()
+                ? new ProcessStartInfo("cmd.exe")
+                {
+                    WorkingDirectory = workingDirectory,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    ArgumentList = { "/d", "/c", command },
+                }
+                : new ProcessStartInfo("/bin/sh")
+                {
+                    WorkingDirectory = workingDirectory,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    ArgumentList = { "-c", command },
+                };
+            using var hook = Process.Start(startInfo);
+            hook?.WaitForExit(15_000);
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "执行实例启动前 Hook 失败：{Command}", command);
+        }
+    }
+
+    private static async Task RecordPlayTimeAsync(
+        IInstanceStore? store,
+        GameProcessExitInfo exitInfo,
+        ILogger logger)
+    {
+        if (store is null)
+        {
+            return;
+        }
+
+        try
+        {
+            var current = await store.GetAsync(exitInfo.InstanceId).ConfigureAwait(false);
+            if (current is null)
+            {
+                return;
+            }
+
+            var addedSeconds = Math.Max(0, (long)Math.Round(exitInfo.Duration.TotalSeconds));
+            var updated = current with
+            {
+                LastPlayedAt = DateTimeOffset.UtcNow,
+                TotalPlayTimeSeconds = current.TotalPlayTimeSeconds + addedSeconds,
+                LaunchCount = current.LaunchCount + 1,
+            };
+            await store.SaveAsync(updated).ConfigureAwait(false);
+        }
+        catch (Exception exception)
+        {
+            logger.LogDebug(exception, "写入实例游玩时长失败：{InstanceId}", exitInfo.InstanceId);
+        }
+    }
 }

@@ -156,6 +156,9 @@ public sealed record ContentProgress(
     public long TotalBytes { get; init; }
 
     public string? CurrentFile { get; init; }
+
+    /// <summary>当前正在下载的文件是否属于自动解析的必需前置模组。</summary>
+    public bool IsDependency { get; init; }
 }
 
 public sealed record ContentInstallReport(

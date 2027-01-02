@@ -160,6 +160,57 @@
         </Grid>
 
         <StackPanel Grid.Row="1">
+            <!-- 崩溃自动诊断卡片：仅当所选会话非零退出码时自动分析根因并给出修复建议 -->
+            <Border Margin="24,0,24,8"
+                    Padding="14,10"
+                    CornerRadius="{StaticResource MdShapeMedium}"
+                    Background="{DynamicResource MdErrorContainerBrush}"
+                    BorderBrush="{DynamicResource MdErrorBrush}"
+                    BorderThickness="3,1,1,1"
+                    Visibility="{Binding HasAutoCrashDiagnosis, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel>
+                    <TextBlock Text="{Binding AutoCrashDiagnosis.Headline}"
+                               Foreground="{DynamicResource MdOnErrorContainerBrush}"
+                               FontSize="13"
+                               FontWeight="SemiBold"
+                               TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding AutoCrashDiagnosis.Explanation}"
+                               Foreground="{DynamicResource MdOnErrorContainerBrush}"
+                               FontSize="11"
+                               TextWrapping="Wrap"
+                               Margin="0,3,0,0" />
+                    <TextBlock Text="{Binding AutoCrashDiagnosis.EvidenceLine}"
+                               Foreground="{DynamicResource MdOnErrorContainerBrush}"
+                               FontFamily="Consolas, Cascadia Mono, monospace"
+                               FontSize="11"
+                               TextTrimming="CharacterEllipsis"
+                               Margin="0,4,0,0"
+                               Visibility="{Binding AutoCrashDiagnosis.EvidenceLine, Converter={StaticResource StringToVisibility}}" />
+                    <ItemsControl ItemsSource="{Binding AutoCrashDiagnosis.Suggestions}" Margin="0,6,0,0">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{DynamicResource MdSurfaceBrush}"
+                                        BorderBrush="{DynamicResource MdOutlineVariantBrush}"
+                                        BorderThickness="1"
+                                        CornerRadius="{StaticResource MdShapeSmall}"
+                                        Padding="8,4"
+                                        Margin="0,0,6,0"
+                                        ToolTip="{Binding Detail}">
+                                    <TextBlock Text="{Binding ButtonLabel}"
+                                               FontSize="11"
+                                               Foreground="{DynamicResource MdPrimaryBrush}" />
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </StackPanel>
+            </Border>
+
             <!-- 目标会话不可用（logs.md §7.1）：保留说明，不静默改看其它会话。 -->
             <Border Margin="24,0,24,8"
                     Padding="12,8"

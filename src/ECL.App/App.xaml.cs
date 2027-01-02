@@ -466,6 +466,13 @@ public partial class App : Application
             await RunStartupRestoreAsync(provider, shell);
             // 询问结束后才开始记录新快照，避免覆盖“上次退出”的会话。
             provider.GetRequiredService<WorkspaceSessionTracker>().EnableCapture();
+
+            // 桌面直启实例快捷方式（--launch-instance <id>）：直接定位并触发启动。
+            var directLaunchId = ReadCommandLineValue(e.Args, "--launch-instance");
+            if (!string.IsNullOrWhiteSpace(directLaunchId))
+            {
+                await TriggerDirectInstanceLaunchAsync(provider, directLaunchId);
+            }
         }
         catch (Exception exception)
         {
@@ -760,6 +767,36 @@ public partial class App : Application
     /// F-12 启动恢复询问：只在有效快照存在时询问；用户拒绝或没有快照时按
     /// <c>launcher.showHomeOnStartup</c> 决定落点。恢复目标由 Shell 导航实现。
     /// </summary>
+    private static string? ReadCommandLineValue(string[] args, string flag)
+    {
+        for (var index = 0; index < args.Length - 1; index++)
+        {
+            if (string.Equals(args[index], flag, StringComparison.OrdinalIgnoreCase))
+            {
+                return args[index + 1]?.Trim();
+            }
+        }
+
+        return null;
+    }
+
+    private static async Task TriggerDirectInstanceLaunchAsync(IServiceProvider services, string instanceId)
+    {
+        var instances = services.GetRequiredService<InstancesViewModel>();
+        var target = instances.Instances.FirstOrDefault(item =>
+            string.Equals(item.Model.Id, instanceId, StringComparison.OrdinalIgnoreCase));
+        if (target is null)
+        {
+            return;
+        }
+
+        instances.SelectedInstance = target;
+        if (instances.LaunchCommand.CanExecute(null))
+        {
+            await instances.LaunchCommand.ExecuteAsync(null);
+        }
+    }
+
     private static async Task RunStartupRestoreAsync(IServiceProvider services, ShellViewModel shell)
     {
         var logger = services.GetRequiredService<ILogger<App>>();
