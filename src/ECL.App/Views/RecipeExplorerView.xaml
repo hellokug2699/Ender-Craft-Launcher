@@ -75,6 +75,7 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel>
                         <TextBlock Text="{loc:Loc Key=tools.stage2.instanceLabel}"
@@ -94,6 +95,13 @@
                             VerticalAlignment="Bottom"
                             Margin="8,0,0,0" />
                     <Button Grid.Column="2"
+                            Content="导入 L3 快照"
+                            Command="{Binding ImportRuntimeSnapshotCommand}"
+                            ToolTip="读取实例目录 .ecl/recipe-snapshot.json 以切换到 L3 运行时完整模式"
+                            Style="{StaticResource TonalButton}"
+                            VerticalAlignment="Bottom"
+                            Margin="8,0,0,0" />
+                    <Button Grid.Column="3"
                             Content="{loc:Loc Key=tools.stage3.recipe.bridgeSpec}"
                             Command="{Binding ShowBridgeSpecCommand}"
                             Style="{StaticResource GhostButton}"
@@ -284,7 +292,7 @@
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
 
-                                        <!-- 有序合成 3x3 真实格网 -->
+                                        <!-- 有序合成 3x3 真实格网（像素贴图 + 精简名） -->
                                         <ItemsControl ItemsSource="{Binding GridSlots}"
                                                       Visibility="{Binding IsGrid3x3, Converter={StaticResource BoolToVisibility}}">
                                             <ItemsControl.ItemsPanel>
@@ -297,12 +305,21 @@
                                                     <Button Command="{Binding DataContext.InspectSlotRecipeCommand, ElementName=RootView}"
                                                             CommandParameter="{Binding ItemOrTag}"
                                                             ToolTip="{Binding ToolTipText}"
-                                                            Width="66"
-                                                            Height="44"
+                                                            Width="70"
+                                                            Height="52"
                                                             Margin="2"
                                                             Padding="3"
                                                             Style="{StaticResource GhostButton}">
-                                                        <TextBlock Text="{Binding ShortLabel}" FontSize="11" TextWrapping="Wrap" TextAlignment="Center" />
+                                                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                            <Image Source="{Binding IconImage}"
+                                                                   Width="20"
+                                                                   Height="20"
+                                                                   RenderOptions.BitmapScalingMode="NearestNeighbor"
+                                                                   HorizontalAlignment="Center"
+                                                                   Margin="0,0,0,2"
+                                                                   Visibility="{Binding HasIcon, Converter={StaticResource BoolToVisibility}}" />
+                                                            <TextBlock Text="{Binding ShortLabel}" FontSize="11" TextTrimming="CharacterEllipsis" TextAlignment="Center" />
+                                                        </StackPanel>
                                                     </Button>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
@@ -322,7 +339,7 @@
                                             </ItemsControl.Style>
                                             <ItemsControl.ItemsPanel>
                                                 <ItemsPanelTemplate>
-                                                    <WrapPanel MaxWidth="260" />
+                                                    <WrapPanel MaxWidth="280" />
                                                 </ItemsPanelTemplate>
                                             </ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemTemplate>
@@ -333,9 +350,15 @@
                                                             Margin="0,0,6,6"
                                                             Padding="8,5"
                                                             Style="{StaticResource GhostButton}">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <TextBlock Text="{Binding ShortLabel}" FontSize="11" />
-                                                            <TextBlock Text="{Binding CountBadge}" FontSize="11" Foreground="{DynamicResource MdPrimaryBrush}" Margin="4,0,0,0" />
+                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <Image Source="{Binding IconImage}"
+                                                                   Width="18"
+                                                                   Height="18"
+                                                                   RenderOptions.BitmapScalingMode="NearestNeighbor"
+                                                                   Margin="0,0,6,0"
+                                                                   Visibility="{Binding HasIcon, Converter={StaticResource BoolToVisibility}}" />
+                                                            <TextBlock Text="{Binding CleanDisplayName}" FontSize="11" VerticalAlignment="Center" />
+                                                            <TextBlock Text="{Binding CountBadge}" FontSize="11" Foreground="{DynamicResource MdPrimaryBrush}" Margin="4,0,0,0" VerticalAlignment="Center" />
                                                         </StackPanel>
                                                     </Button>
                                                 </DataTemplate>
@@ -359,9 +382,15 @@
                                                             Margin="0,0,6,4"
                                                             Padding="10,6"
                                                             Style="{StaticResource TonalButton}">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <TextBlock Text="{Binding DisplayName}" FontSize="11" FontWeight="SemiBold" />
-                                                            <TextBlock Text="{Binding CountBadge}" FontSize="11" Margin="4,0,0,0" />
+                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <Image Source="{Binding IconImage}"
+                                                                   Width="20"
+                                                                   Height="20"
+                                                                   RenderOptions.BitmapScalingMode="NearestNeighbor"
+                                                                   Margin="0,0,6,0"
+                                                                   Visibility="{Binding HasIcon, Converter={StaticResource BoolToVisibility}}" />
+                                                            <TextBlock Text="{Binding CleanDisplayName}" FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                                            <TextBlock Text="{Binding CountBadge}" FontSize="11" Margin="4,0,0,0" VerticalAlignment="Center" />
                                                         </StackPanel>
                                                     </Button>
                                                 </DataTemplate>

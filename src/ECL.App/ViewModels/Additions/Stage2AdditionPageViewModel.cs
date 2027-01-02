@@ -10,6 +10,7 @@ using Ecl.Core.Json;
 using Ecl.Core.Localization;
 using Ecl.Minecraft.Instances;
 using Ecl.Minecraft.Java;
+using Microsoft.Extensions.Logging;
 
 namespace Ecl.App.ViewModels;
 
@@ -37,6 +38,7 @@ public abstract partial class Stage2AdditionPageViewModel : ObservableObject, II
     private readonly IAdditionFeatureService _additions;
     private readonly IInstanceService? _instances;
     private readonly ILocalizer _localizer;
+    private readonly ILogger? _logger;
     private string? _pendingInstanceId;
 
     protected Stage2AdditionPageViewModel(
@@ -46,7 +48,8 @@ public abstract partial class Stage2AdditionPageViewModel : ObservableObject, II
         string boundaryNotice,
         IAdditionFeatureService additions,
         ILocalizer localizer,
-        IInstanceService? instances = null)
+        IInstanceService? instances = null,
+        ILogger? logger = null)
     {
         AdditionId = additionId;
         Heading = heading;
@@ -55,6 +58,7 @@ public abstract partial class Stage2AdditionPageViewModel : ObservableObject, II
         _additions = additions;
         _localizer = localizer;
         _instances = instances;
+        _logger = logger;
         NativeUi = new NativeUiHostViewModel(additions, localizer);
         _availabilityText = localizer.Get("tools.additions.status.loading");
     }
@@ -112,6 +116,12 @@ public abstract partial class Stage2AdditionPageViewModel : ObservableObject, II
 
     [ObservableProperty]
     private bool _isBusy;
+
+    partial void OnIsBusyChanged(bool value) => OnBusyChanged(value);
+
+    protected virtual void OnBusyChanged(bool value)
+    {
+    }
 
     [ObservableProperty]
     private string _availabilityText;
@@ -245,12 +255,14 @@ public abstract partial class Stage2AdditionPageViewModel : ObservableObject, II
             if (!result.IsSuccess)
             {
                 Status = $"{result.Error!.Code}: {result.Error.Message}";
+                _logger?.LogWarning("扩展 {Addition} 执行命令 {Command} 失败：{Code} {Message}", AdditionId.Value, command, result.Error.Code, result.Error.Message);
                 return null;
             }
 
             var raw = result.Value ?? string.Empty;
             ResultSummary = FormatReadableJson(raw);
             Status = _localizer.Get("additions.native_ui.actionCompleted", command);
+            _logger?.LogInformation("扩展 {Addition} 已完成命令 {Command}。", AdditionId.Value, command);
 
             if (!string.IsNullOrWhiteSpace(nativeUiPropertyName) && !string.IsNullOrWhiteSpace(raw))
             {
@@ -652,10 +664,13 @@ public sealed partial class MusicPlayerPageViewModel : Stage2AdditionPageViewMod
 {
     public static readonly AdditionId Id = AdditionId.Parse("ecl.music-player");
     private readonly IInstanceService _instanceService;
+    private readonly IAdditionFeatureService _featureService;
     private readonly ICoreAudioPlaybackService _audio;
+    private readonly ILocalizer _musicLocalizer;
     private readonly IJavaSelectionService? _javaSelection;
     private readonly IAdditionsService? _additionsService;
     private readonly IDialogService? _dialogs;
+    private readonly ILogger<MusicPlayerPageViewModel>? _musicLogger;
     private readonly Dictionary<string, GameInstance> _instanceMap = new(StringComparer.Ordinal);
     private IReadOnlyList<AudioBridgeVariant> _abaCatalog = AudioBridgeRecommendationEngine.BuiltInVariants;
     private AudioBridgeRecommendation? _currentRecommendation;
@@ -668,7 +683,8 @@ public sealed partial class MusicPlayerPageViewModel : Stage2AdditionPageViewMod
         ILocalizer localizer,
         IJavaSelectionService? javaSelection = null,
         IAdditionsService? additionsService = null,
-        IDialogService? dialogs = null)
+        IDialogService? dialogs = null,
+        ILogger<MusicPlayerPageViewModel>? logger = null)
         : base(
             Id,
             localizer.Get("tools.entry.music-player.title"),
@@ -676,13 +692,17 @@ public sealed partial class MusicPlayerPageViewModel : Stage2AdditionPageViewMod
             localizer.Get("tools.entry.music-player.boundary"),
             additions,
             localizer,
-            instances)
+            instances,
+            logger)
     {
         _instanceService = instances;
+        _featureService = additions;
         _audio = audio;
+        _musicLocalizer = localizer;
         _javaSelection = javaSelection;
         _additionsService = additionsService;
         _dialogs = dialogs;
+        _musicLogger = logger;
         _audio.StateChanged += (_, snapshot) => UpdateCoreAudioText(snapshot);
         UpdateCoreAudioText(_audio.GetSnapshot());
 
@@ -700,14 +720,53 @@ public sealed partial class MusicPlayerPageViewModel : Stage2AdditionPageViewMod
     [ObservableProperty]
     private string _abaActionNotice = string.Empty;
 
-    public bool CanClickInstallAba => !IsBusy;
+    [ObservableProperty]
+    private bool _isAbaInstalledForInstance;
+
+    [ObservableProperty]
+    private string? _installedAbaVariantId;
+
+    [ObservableProperty]
+    private string _installedAbaBadgeText = string.Empty;
+
+    public bool IsSelectedVariantAlreadyInstalled =>
+        IsAbaInstalledForInstance &&
+        !string.IsNullOrWhiteSpace(InstalledAbaVariantId) &&
+        SelectedAbaVariant is not null &&
+        string.Equals(InstalledAbaVariantId, SelectedAbaVariant.Variant.VariantId, StringComparison.OrdinalIgnoreCase);
+
+    public bool CanClickInstallAba => !IsBusy && !IsSelectedVariantAlreadyInstalled;
+
+    public bool CanReleaseAba => IsReady && !IsBusy && IsAbaInstalledForInstance;
+
+    public string InstallAbaButtonText => IsSelectedVariantAlreadyInstalled
+        ? "已为当前实例启用"
+        : IsAbaInstalledForInstance
+            ? "切换为所选 ABA"
+            : _musicLocalizer.Get("tools.stage2.music.aba.installAction");
+
+    private void NotifyAbaInstallStateChanged()
+    {
+        OnPropertyChanged(nameof(IsSelectedVariantAlreadyInstalled));
+        OnPropertyChanged(nameof(CanClickInstallAba));
+        OnPropertyChanged(nameof(CanReleaseAba));
+        OnPropertyChanged(nameof(InstallAbaButtonText));
+    }
+
+    protected override void OnBusyChanged(bool value) => NotifyAbaInstallStateChanged();
+
+    partial void OnSelectedAbaVariantChanged(AbaVariantOption? value) => NotifyAbaInstallStateChanged();
+
+    partial void OnIsAbaInstalledForInstanceChanged(bool value) => NotifyAbaInstallStateChanged();
+
+    partial void OnInstalledAbaVariantIdChanged(string? value) => NotifyAbaInstallStateChanged();
 
     protected override void OnStateRefreshed(AdditionFeatureState? state)
     {
         IsAudioBridgeGranted = state is { IsReady: true } &&
             state.IsCapabilityGranted(AdditionCapabilityCatalog.MinecraftAudioBridge);
         UpdateAbaActionNotice(state);
-        OnPropertyChanged(nameof(CanClickInstallAba));
+        NotifyAbaInstallStateChanged();
     }
 
     private void UpdateAbaActionNotice(AdditionFeatureState? state)
@@ -861,15 +920,81 @@ public sealed partial class MusicPlayerPageViewModel : Stage2AdditionPageViewMod
                 instance.LoaderVersion,
                 detectedJava,
                 $"目标实例：{instance.Name}");
+            await RefreshAbaInstalledStatusAsync(instance.Id, instance.Name).ConfigureAwait(true);
         }
         else
         {
+            ClearInstalledAbaState();
             ApplyRecommendationForParameters(
                 AbaPreviewGameVersion,
                 AbaPreviewLoader,
                 null,
                 null,
                 "按 Minecraft 版本与加载器预览推荐");
+        }
+    }
+
+    private void ClearInstalledAbaState()
+    {
+        IsAbaInstalledForInstance = false;
+        InstalledAbaVariantId = null;
+        InstalledAbaBadgeText = string.Empty;
+    }
+
+    private async Task RefreshAbaInstalledStatusAsync(string instanceId, string instanceName)
+    {
+        if (!IsReady || !IsAudioBridgeGranted || string.IsNullOrWhiteSpace(instanceId))
+        {
+            ClearInstalledAbaState();
+            return;
+        }
+
+        try
+        {
+            var payload = JsonSerializer.Serialize(new { instanceId }, EclJson.Default);
+            var res = await _featureService.ExecuteCommandAsync(Id, "bridge.status", payload).ConfigureAwait(true);
+            if (!res.IsSuccess || string.IsNullOrWhiteSpace(res.Value))
+            {
+                return;
+            }
+
+            using var doc = JsonDocument.Parse(res.Value);
+            var root = doc.RootElement;
+            if (root.TryGetProperty("instances", out var arr) && arr.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in arr.EnumerateArray())
+                {
+                    var id = item.TryGetProperty("instanceId", out var idEl) && idEl.ValueKind == JsonValueKind.String
+                        ? idEl.GetString()
+                        : null;
+                    if (!string.Equals(id, instanceId, StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    var variantId = item.TryGetProperty("variantId", out var vEl) && vEl.ValueKind == JsonValueKind.String
+                        ? vEl.GetString()
+                        : null;
+                    var connected = item.TryGetProperty("connected", out var cEl) && cEl.ValueKind == JsonValueKind.True;
+                    var variantDisplay = AbaVariants.FirstOrDefault(v =>
+                        string.Equals(v.Variant.VariantId, variantId, StringComparison.OrdinalIgnoreCase))?.Variant.DisplayName
+                        ?? variantId
+                        ?? "Audio Bridge Agent";
+
+                    IsAbaInstalledForInstance = true;
+                    InstalledAbaVariantId = variantId;
+                    InstalledAbaBadgeText = connected
+                        ? $"已为「{instanceName}」启用并已连接：{variantDisplay}"
+                        : $"已为「{instanceName}」启用：{variantDisplay}（下次启动该实例自动生效）";
+                    return;
+                }
+            }
+
+            ClearInstalledAbaState();
+        }
+        catch (Exception)
+        {
+            // 状态回读失败不阻塞页面交互
         }
     }
 
@@ -963,7 +1088,13 @@ public sealed partial class MusicPlayerPageViewModel : Stage2AdditionPageViewMod
                 }
                 else
                 {
+                    IsAbaInstalledForInstance = true;
+                    InstalledAbaVariantId = chosen.Variant.VariantId;
+                    InstalledAbaBadgeText = $"已为「{SelectedInstance.Name}」启用：{chosen.Variant.DisplayName}（下次启动该实例自动生效）";
+                    AbaActionNotice = $"安装完成：已为实例「{SelectedInstance.Name}」启用 {chosen.Variant.DisplayName}。如需更换版本，可在上方改选其他变体后切换。";
                     Status = $"已为实例「{SelectedInstance.Name}」安装并启用 {chosen.Variant.DisplayName}，下次启动该实例时生效。";
+                    _musicLogger?.LogInformation("已为实例 {Instance} 安装并启用 ABA 变体 {Variant}。", SelectedInstance.Name, chosen.Variant.VariantId);
+                    await RefreshAbaInstalledStatusAsync(SelectedInstance.Id, SelectedInstance.Name).ConfigureAwait(true);
                 }
             }
             catch (JsonException)
@@ -981,7 +1112,14 @@ public sealed partial class MusicPlayerPageViewModel : Stage2AdditionPageViewMod
             return;
         }
 
-        await ExecuteAdditionCommandAsync("bridge.release", new { instanceId = SelectedInstance.Id }, null).ConfigureAwait(true);
+        var raw = await ExecuteAdditionCommandAsync("bridge.release", new { instanceId = SelectedInstance.Id }, null).ConfigureAwait(true);
+        if (raw is not null)
+        {
+            ClearInstalledAbaState();
+            AbaActionNotice = $"已解除实例「{SelectedInstance.Name}」的 Audio Bridge Agent，可随时重新安装。";
+            Status = AbaActionNotice;
+            _musicLogger?.LogInformation("已解除实例 {Instance} 的 Audio Bridge Agent。", SelectedInstance.Name);
+        }
     }
 
     [RelayCommand]

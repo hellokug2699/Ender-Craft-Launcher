@@ -7,6 +7,7 @@ using Ecl.App.ViewModels;
 using Ecl.Core.Localization;
 using Ecl.Minecraft.Content;
 using Ecl.Minecraft.Install;
+using Microsoft.Extensions.Logging;
 
 namespace Ecl.App.Services.Downloads;
 
@@ -508,6 +509,7 @@ public sealed partial class DownloadTaskItem : ObservableObject
             ProgressText = message;
             ErrorText = string.Empty;
             NotifyStatusChanged();
+            _manager.LogTaskEvent(LogLevel.Information, "下载任务已完成：{Title}（{Message}）", Title, message);
             _manager.RecalculateSummary();
         });
     }
@@ -521,6 +523,7 @@ public sealed partial class DownloadTaskItem : ObservableObject
             ProgressText = message;
             ErrorText = message;
             NotifyStatusChanged();
+            _manager.LogTaskEvent(LogLevel.Warning, "下载任务失败：{Title}（{Message}）", Title, message);
             _manager.RecalculateSummary();
         });
     }
@@ -534,6 +537,7 @@ public sealed partial class DownloadTaskItem : ObservableObject
             ProgressText = message;
             ErrorText = message;
             NotifyStatusChanged();
+            _manager.LogTaskEvent(LogLevel.Information, "下载任务已取消：{Title}", Title);
             _manager.RecalculateSummary();
         });
     }
@@ -603,12 +607,22 @@ public interface IDownloadTaskManager
 public sealed partial class DownloadTaskManager : ObservableObject, IDownloadTaskManager
 {
     private readonly ILocalizer _localizer;
+    private readonly ILogger<DownloadTaskManager>? _logger;
     private readonly SynchronizationContext? _ownerContext;
 
-    public DownloadTaskManager(ILocalizer localizer)
+    public DownloadTaskManager(ILocalizer localizer, ILogger<DownloadTaskManager>? logger = null)
     {
         _localizer = localizer ?? throw new ArgumentNullException(nameof(localizer));
+        _logger = logger;
         _ownerContext = SynchronizationContext.Current;
+    }
+
+    internal void LogTaskEvent(LogLevel level, string message, params object?[] args)
+    {
+        if (_logger is not null)
+        {
+            _logger.Log(level, message, args);
+        }
     }
 
     public ObservableCollection<DownloadTaskItem> Tasks { get; } = [];
@@ -664,6 +678,7 @@ public sealed partial class DownloadTaskManager : ObservableObject, IDownloadTas
             openDetail: null);
         item.ProgressText = _localizer.Get("downloads.deploy.status.queued");
         InsertTaskAtTop(item);
+        LogTaskEvent(LogLevel.Information, "已加入下载任务：{Title}（{Subtitle}）", title, subtitle);
         return item;
     }
 
@@ -698,6 +713,7 @@ public sealed partial class DownloadTaskManager : ObservableObject, IDownloadTas
             _localizer);
         item.ProgressText = _localizer.Get("downloads.deploy.preparing");
         InsertTaskAtTop(item);
+        LogTaskEvent(LogLevel.Information, "已加入实例部署任务：{Instance}（{Version} · {Loader}）", instanceName, gameVersion, loaderDisplayText);
         return item;
     }
 

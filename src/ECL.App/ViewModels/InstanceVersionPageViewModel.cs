@@ -17,6 +17,7 @@ using Ecl.Minecraft.Install;
 using Ecl.Minecraft.Instances;
 using Ecl.Minecraft.Loaders;
 using Ecl.Minecraft.Versions;
+using Microsoft.Extensions.Logging;
 
 namespace Ecl.App.ViewModels;
 
@@ -47,6 +48,7 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
     private readonly IAppPaths _paths;
     private readonly IDownloadTaskManager? _downloadTasks;
     private readonly ISettingsService? _settings;
+    private readonly ILogger<InstanceVersionPageViewModel>? _logger;
     private readonly List<Task> _concurrentDeployTasks = [];
 
     private IReadOnlyList<MinecraftGameVersion> _allVersions = [];
@@ -84,7 +86,8 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
         ILocalizer localizer,
         IAppPaths paths,
         IDownloadTaskManager? downloadTasks = null,
-        ISettingsService? settings = null)
+        ISettingsService? settings = null,
+        ILogger<InstanceVersionPageViewModel>? logger = null)
     {
         _instances = instances;
         _install = install;
@@ -100,6 +103,7 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
         _paths = paths;
         _downloadTasks = downloadTasks;
         _settings = settings;
+        _logger = logger;
 
         VersionTypes.Add(new GameVersionTypeChoice(
             MinecraftVersionKind.Release,
@@ -1800,6 +1804,15 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
                         metadata.EmbeddedConfig,
                         ImportEmbeddedConfig,
                         ApproveEmbeddedJavaAgents);
+                    if (metadata.EmbeddedConfig is not null && (ImportEmbeddedConfig || ApproveEmbeddedJavaAgents))
+                    {
+                        _logger?.LogInformation(
+                            "已为整合包实例 {Instance} 导入随附配置（来源：{Source}，加载器：{Loader}，授权 Agent：{ApprovedAgents}）。",
+                            name,
+                            metadata.EmbeddedConfig.SourceFile,
+                            effectiveLoader,
+                            ApproveEmbeddedJavaAgents);
+                    }
                 }
 
                 _modpackInstalledMods = result.Value!.DownloadedFiles;
@@ -2446,6 +2459,15 @@ public sealed partial class InstanceVersionPageViewModel : ObservableObject
                     metadata.EmbeddedConfig,
                     importEmbedded,
                     approveAgents);
+                if (metadata.EmbeddedConfig is not null && (importEmbedded || approveAgents))
+                {
+                    _logger?.LogInformation(
+                        "已为整合包实例 {Instance} 导入随附配置（来源：{Source}，加载器：{Loader}，授权 Agent：{ApprovedAgents}）。",
+                        name,
+                        metadata.EmbeddedConfig.SourceFile,
+                        effectiveLoader,
+                        approveAgents);
+                }
             }
 
             detail.ModpackItem.MarkCompleted();

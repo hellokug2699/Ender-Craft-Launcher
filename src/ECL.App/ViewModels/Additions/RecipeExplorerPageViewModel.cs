@@ -10,6 +10,7 @@ using Ecl.App.Controls.NativeUi;
 using Ecl.App.Services;
 using Ecl.Core.Localization;
 using Ecl.Minecraft.Instances;
+using Microsoft.Extensions.Logging;
 
 namespace Ecl.App.ViewModels;
 
@@ -57,16 +58,61 @@ public sealed record MachineMaterialRow(string BlockId, string DisplayName, int 
         : Count.ToString();
 }
 
-public sealed record RecipeSlotItem(string ItemOrTag, string DisplayName, int Count, string? ChanceText = null)
+public sealed record RecipeSlotItem(
+    string ItemOrTag,
+    string DisplayName,
+    int Count,
+    string? ChanceText = null,
+    ImageSource? IconImage = null)
 {
     public bool IsEmpty => string.IsNullOrWhiteSpace(ItemOrTag);
-    public string ShortLabel => IsEmpty ? string.Empty : (DisplayName.Length > 10 ? DisplayName[..10] + "…" : DisplayName);
+    public bool HasIcon => IconImage is not null;
+
+    /// <summary>将物品名称与 ID 合并为干净的单一展示标签：优先本地化名，缺失时美化短名，完整 ID 放入悬停提示。</summary>
+    public string CleanDisplayName
+    {
+        get
+        {
+            if (IsEmpty)
+            {
+                return string.Empty;
+            }
+
+            if (!string.IsNullOrWhiteSpace(DisplayName) &&
+                !string.Equals(DisplayName, ItemOrTag, StringComparison.OrdinalIgnoreCase))
+            {
+                return DisplayName;
+            }
+
+            var raw = ItemOrTag.TrimStart('#');
+            var colon = raw.IndexOf(':');
+            var shortPart = colon >= 0 && colon < raw.Length - 1 ? raw[(colon + 1)..] : raw;
+            return shortPart.Replace('_', ' ');
+        }
+    }
+
+    public string ShortLabel
+    {
+        get
+        {
+            var label = CleanDisplayName;
+            if (string.IsNullOrEmpty(label))
+            {
+                return string.Empty;
+            }
+
+            var maxLen = HasIcon ? 6 : 9;
+            return label.Length > maxLen ? label[..maxLen] + "…" : label;
+        }
+    }
+
     public string CountBadge => Count > 1 ? $"×{Count}" : string.Empty;
+
     public string ToolTipText => IsEmpty
         ? "空槽位"
         : string.IsNullOrWhiteSpace(ChanceText)
-            ? $"{DisplayName}\n{ItemOrTag}\n点击查询合成（R）"
-            : $"{DisplayName}\n{ItemOrTag}\n概率：{ChanceText}\n点击查询合成（R）";
+            ? $"{CleanDisplayName}\nID：{ItemOrTag}\n点击查询合成（R）"
+            : $"{CleanDisplayName}\nID：{ItemOrTag}\n概率：{ChanceText}\n点击查询合成（R）";
 }
 
 public sealed record RecipeCardItem(
@@ -161,12 +207,14 @@ public sealed partial class RecipeExplorerPageViewModel : Stage2AdditionPageView
     private static readonly TimeSpan LargePackBatchTimeout = TimeSpan.FromSeconds(AdditionRuntimeProtocol.LongCommandTimeoutSeconds);
     private readonly IAdditionFeatureService _featureService;
     private readonly IInstanceService _instanceService;
+    private readonly ILogger<RecipeExplorerPageViewModel>? _logger;
     private CancellationTokenSource? _indexCts;
 
     public RecipeExplorerPageViewModel(
         IInstanceService instances,
         IAdditionFeatureService additions,
-        ILocalizer localizer)
+        ILocalizer localizer,
+        ILogger<RecipeExplorerPageViewModel>? logger = null)
         : base(
             Id,
             localizer.Get("tools.entry.recipe-explorer.title"),
@@ -174,11 +222,14 @@ public sealed partial class RecipeExplorerPageViewModel : Stage2AdditionPageView
             localizer.Get("tools.entry.recipe-explorer.boundary"),
             additions,
             localizer,
-            instances)
+            instances,
+            logger)
     {
         _featureService = additions;
         _instanceService = instances;
-        PrimaryInput = "minecraft:crafting_table";
+        _logger = logger;
+        // 默认保持搜索框为空，避免点击具体机器分类（如模块化机械）时被残留关键词过滤为 0 条。
+        PrimaryInput = string.Empty;
         SecondaryInput = "4";
 
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage3.recipe.buildIndex"), BuildIndexCommand, true));
@@ -307,6 +358,7 @@ public sealed partial class RecipeExplorerPageViewModel : Stage2AdditionPageView
         IndexProgressPercent = 0;
         IndexProgressText = "正在扫描实例模组列表与整合包配置…";
         TweakerAdvisory = string.Empty;
+        _logger?.LogInformation("配方图鉴开始为实例 {Instance}（{McVersion} / {Loader}）构建配方与矿物索引。", SelectedInstance.Name, mcVer, loader);
 
         try
         {
@@ -334,6 +386,7 @@ public sealed partial class RecipeExplorerPageViewModel : Stage2AdditionPageView
                 if (!res.IsSuccess || string.IsNullOrWhiteSpace(res.Value))
                 {
                     Status = $"{res.Error?.Code ?? "recipe_explorer.error"}: {res.Error?.Message ?? "索引失败"}";
+                    _logger?.LogWarning("配方图鉴索引失败（实例 {Instance}，偏移 {Offset}）：{Error}", SelectedInstance.Name, offset, Status);
                     return;
                 }
 
@@ -356,7 +409,7 @@ public sealed partial class RecipeExplorerPageViewModel : Stage2AdditionPageView
                 IndexProgressPercent = Math.Clamp(offset * 100.0 / total, 5, 100);
                 IndexProgressText = hasMore
                     ? $"正在分批扫描模组 {Math.Min(offset, total)} / {total} · 已收录 {recipes} 条配方、{ores} 条矿物分布（已用时 {elapsedSec}s）…"
-                    : $"索引完成：已扫描 {scanned}/{total} 个归档 · {recipes} 条配方 · {ores} 条矿物分布（共耗时 {elapsedSec}s）";
+                    : $"索引完成：已扫描 {scanned}/{total} 个归档 · {recipes} 条配方 · {ores} 条矿物分布（模式：{mode}，共耗时 {elapsedSec}s）";
 
                 if (root.TryGetProperty("tweakerAdvisory", out var adv) && adv.ValueKind == JsonValueKind.String)
                 {
@@ -368,6 +421,7 @@ public sealed partial class RecipeExplorerPageViewModel : Stage2AdditionPageView
             {
                 ResultSummary = lastJson;
                 Status = IndexProgressText;
+                _logger?.LogInformation("配方图鉴索引完成：{Summary}", IndexProgressText);
             }
 
             await RefreshCategoriesAsync().ConfigureAwait(true);
@@ -380,6 +434,7 @@ public sealed partial class RecipeExplorerPageViewModel : Stage2AdditionPageView
         {
             IndexProgressText = "已取消配方索引扫描。";
             Status = IndexProgressText;
+            _logger?.LogInformation("用户取消了配方图鉴索引扫描。");
         }
         finally
         {
@@ -387,6 +442,56 @@ public sealed partial class RecipeExplorerPageViewModel : Stage2AdditionPageView
             IsBusy = false;
             _indexCts?.Dispose();
             _indexCts = null;
+        }
+    }
+
+    [RelayCommand]
+    private async Task ImportRuntimeSnapshotAsync()
+    {
+        if (!IsReady)
+        {
+            Status = AvailabilityText;
+            return;
+        }
+
+        if (SelectedInstance is null)
+        {
+            Status = "请先选择目标实例，再导入 .ecl/recipe-snapshot.json 运行时快照。";
+            return;
+        }
+
+        IsBusy = true;
+        try
+        {
+            var res = await _featureService.ExecuteCommandAsync(
+                Id,
+                "snapshot.import",
+                JsonSerializer.Serialize(new { instanceId = SelectedInstance.Id }),
+                LargePackBatchTimeout).ConfigureAwait(true);
+            if (!res.IsSuccess || string.IsNullOrWhiteSpace(res.Value))
+            {
+                Status = $"未导入 L3 快照（请确认实例目录已生成 .ecl/recipe-snapshot.json）：{res.Error?.Message}";
+                _logger?.LogWarning("配方图鉴 L3 快照导入失败（实例 {Instance}）：{Error}", SelectedInstance.Name, res.Error?.Message);
+                return;
+            }
+
+            ResultSummary = res.Value;
+            using var doc = JsonDocument.Parse(res.Value);
+            var root = doc.RootElement;
+            IndexModeBadge = root.TryGetProperty("indexMode", out var im) ? im.GetString() ?? "Hybrid-L3-RuntimeVerified" : "Hybrid-L3-RuntimeVerified";
+            var total = root.TryGetProperty("totalRecipes", out var tr) ? tr.GetInt32() : 0;
+            TweakerAdvisory = string.Empty;
+            Status = $"已成功应用 L3 运行时配方快照（{IndexModeBadge}），当前共 {total} 条配方。";
+            _logger?.LogInformation("配方图鉴已切换到 {Mode}，总计 {Total} 条配方。", IndexModeBadge, total);
+
+            await RefreshCategoriesAsync().ConfigureAwait(true);
+            await SearchRecipesCoreAsync(string.Empty, SelectedCategoryId).ConfigureAwait(true);
+            await LoadOreAndDimensionGuideCoreAsync().ConfigureAwait(true);
+            await LoadVillagerTradesCoreAsync().ConfigureAwait(true);
+        }
+        finally
+        {
+            IsBusy = false;
         }
     }
 
@@ -409,7 +514,22 @@ public sealed partial class RecipeExplorerPageViewModel : Stage2AdditionPageView
         }
 
         SelectedTabIndex = 0;
-        await SearchRecipesAsync().ConfigureAwait(true);
+        if (!IsReady)
+        {
+            Status = AvailabilityText;
+            return;
+        }
+
+        // 点击具体分类标签时直接展示该分类下的全部配方，不被搜索框历史关键词误杀（需按词筛选时再点「搜索」）。
+        IsBusy = true;
+        try
+        {
+            await SearchRecipesCoreAsync(string.Empty, SelectedCategoryId).ConfigureAwait(true);
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     [RelayCommand]
@@ -886,7 +1006,9 @@ public sealed partial class RecipeExplorerPageViewModel : Stage2AdditionPageView
                         gridSlots.Add(new RecipeSlotItem(
                             cell.GetProperty("itemOrTag").GetString() ?? string.Empty,
                             cell.GetProperty("displayName").GetString() ?? string.Empty,
-                            cell.TryGetProperty("count", out var cnt) ? cnt.GetInt32() : 1));
+                            cell.TryGetProperty("count", out var cnt) ? cnt.GetInt32() : 1,
+                            ChanceText: null,
+                            IconImage: TryDecodeIcon(cell)));
                     }
                     else
                     {
@@ -903,7 +1025,9 @@ public sealed partial class RecipeExplorerPageViewModel : Stage2AdditionPageView
                     inputs.Add(new RecipeSlotItem(
                         i.GetProperty("itemOrTag").GetString() ?? string.Empty,
                         i.GetProperty("displayName").GetString() ?? string.Empty,
-                        i.TryGetProperty("count", out var cnt) ? cnt.GetInt32() : 1));
+                        i.TryGetProperty("count", out var cnt) ? cnt.GetInt32() : 1,
+                        ChanceText: null,
+                        IconImage: TryDecodeIcon(i)));
                 }
             }
 
@@ -919,7 +1043,8 @@ public sealed partial class RecipeExplorerPageViewModel : Stage2AdditionPageView
                         o.GetProperty("itemId").GetString() ?? string.Empty,
                         o.GetProperty("displayName").GetString() ?? string.Empty,
                         o.TryGetProperty("count", out var cnt) ? cnt.GetInt32() : 1,
-                        chanceText));
+                        chanceText,
+                        TryDecodeIcon(o)));
                 }
             }
 
@@ -995,6 +1120,18 @@ public sealed partial class RecipeExplorerPageViewModel : Stage2AdditionPageView
                 inputs,
                 outputs));
         }
+    }
+
+    private static ImageSource? TryDecodeIcon(JsonElement element)
+    {
+        if (element.TryGetProperty("iconDataUri", out var iconEl) &&
+            iconEl.ValueKind == JsonValueKind.String &&
+            NativeUiMediaParser.TryDecodeDataImage(iconEl.GetString(), out var decoded))
+        {
+            return decoded;
+        }
+
+        return null;
     }
 
     private async Task LoadMachineBlueprintsCoreAsync()

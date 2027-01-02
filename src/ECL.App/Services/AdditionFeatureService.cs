@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+using System.Diagnostics;
 using System.IO;
 using Ecl.Additions;
 using Ecl.Core;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Ecl.App.Services;
 
@@ -62,6 +65,7 @@ public sealed class AdditionFeatureService : IAdditionFeatureService, IAsyncDisp
     private readonly AdditionCapabilityManager _capabilities;
     private readonly AdditionDataStore _data;
     private readonly AdditionRuntime _runtime;
+    private readonly ILogger<AdditionFeatureService> _logger;
 
     public AdditionFeatureService(
         IAppPaths paths,
@@ -78,7 +82,9 @@ public sealed class AdditionFeatureService : IAdditionFeatureService, IAsyncDisp
         IAdditionEventBus? eventBus = null,
         IAdditionFileExportGateway? fileExport = null,
         IAdditionAudioPlaybackGateway? audioPlayback = null,
-        IAdditionAudioBridgeGateway? audioBridge = null)
+        IAdditionAudioBridgeGateway? audioBridge = null,
+        ILogger<AdditionFeatureService>? logger = null,
+        ILogger<AdditionRuntime>? runtimeLogger = null)
     {
         ArgumentNullException.ThrowIfNull(paths);
         ArgumentNullException.ThrowIfNull(network);
@@ -90,6 +96,7 @@ public sealed class AdditionFeatureService : IAdditionFeatureService, IAsyncDisp
         ArgumentNullException.ThrowIfNull(documents);
         ArgumentNullException.ThrowIfNull(appearance);
 
+        _logger = logger ?? NullLogger<AdditionFeatureService>.Instance;
         var root = paths.AdditionsDirectory;
         _state = new AdditionStateStore(Path.Combine(root, "installed.json"));
         _capabilities = new AdditionCapabilityManager(new AdditionGrantStore(Path.Combine(root, "grants.json")));
@@ -98,6 +105,7 @@ public sealed class AdditionFeatureService : IAdditionFeatureService, IAsyncDisp
             _state,
             root,
             AdditionCoreApi.Version,
+            logger: runtimeLogger,
             capabilityManager: _capabilities,
             gateways: new AdditionRuntimeGateways(
                 network,
@@ -210,10 +218,33 @@ public sealed class AdditionFeatureService : IAdditionFeatureService, IAsyncDisp
         var activated = await _runtime.ActivateAsync(id, cancellationToken).ConfigureAwait(false);
         if (!activated.IsSuccess)
         {
+            _logger.LogWarning("激活扩展 {Addition} 失败：{Code} {Message}", id.Value, activated.Error!.Code, activated.Error.Message);
             return Result<string?>.Fail(activated.Error!);
         }
 
-        return await _runtime.ExecuteAsync(id, command, payload, cancellationToken, timeout).ConfigureAwait(false);
+        var sw = Stopwatch.StartNew();
+        var result = await _runtime.ExecuteAsync(id, command, payload, cancellationToken, timeout).ConfigureAwait(false);
+        sw.Stop();
+        if (!result.IsSuccess)
+        {
+            _logger.LogWarning(
+                "扩展 {Addition} 命令 {Command} 失败（{ElapsedMs} ms）：{Code} {Message}",
+                id.Value,
+                command,
+                sw.ElapsedMilliseconds,
+                result.Error!.Code,
+                result.Error.Message);
+        }
+        else if (sw.ElapsedMilliseconds >= 1000 || command is "index.build" or "snapshot.import" or "bridge.configure" or "bridge.release")
+        {
+            _logger.LogInformation(
+                "扩展 {Addition} 命令 {Command} 执行完成（{ElapsedMs} ms）。",
+                id.Value,
+                command,
+                sw.ElapsedMilliseconds);
+        }
+
+        return result;
     }
 
     public Task<Result<byte[]>> ReadDataFileAsync(

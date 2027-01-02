@@ -203,6 +203,18 @@
                     </StackPanel>
                 </WrapPanel>
 
+                <Border Background="{DynamicResource MdPrimaryContainerBrush}"
+                        CornerRadius="{StaticResource MdShapeSmall}"
+                        Padding="10,7"
+                        Margin="0,8,0,0"
+                        Visibility="{Binding IsAbaInstalledForInstance, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="{Binding InstalledAbaBadgeText}"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource MdOnPrimaryContainerBrush}"
+                               TextWrapping="Wrap" />
+                </Border>
+
                 <TextBlock Text="{Binding AbaActionNotice}"
                            FontSize="12"
                            Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
@@ -211,13 +223,13 @@
                            Visibility="{Binding AbaActionNotice, Converter={StaticResource StringToVisibility}}" />
 
                 <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
-                    <Button Content="{loc:Loc Key=tools.stage2.music.aba.installAction}"
+                    <Button Content="{Binding InstallAbaButtonText}"
                             Command="{Binding InstallRecommendedAbaCommand}"
                             IsEnabled="{Binding CanClickInstallAba}"
                             Style="{StaticResource PrimaryButton}" />
                     <Button Content="{loc:Loc Key=tools.stage2.music.aba.releaseAction}"
                             Command="{Binding ReleaseAbaCommand}"
-                            IsEnabled="{Binding IsReady}"
+                            IsEnabled="{Binding CanReleaseAba}"
                             Style="{StaticResource GhostButton}"
                             Margin="8,0,0,0" />
                     <Button Content="{loc:Loc Key=tools.stage2.music.aba.refreshAction}"
