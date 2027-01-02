@@ -49,6 +49,12 @@ public sealed partial class GitHubProjectCenterPageViewModel : ObservableObject
         _authNote = localizer.Get("additions.github.auth.note");
     }
 
+    /// <summary>打开设置中心「扩展管理」并定位到本扩展（由 Shell 注入）。</summary>
+    public Action? OpenAdditionsManagement { get; set; }
+
+    [RelayCommand]
+    private void ManageAdditions() => OpenAdditionsManagement?.Invoke();
+
     public ObservableCollection<GitHubItemRow> Items { get; } = [];
 
     public ObservableCollection<GitHubDiscussionRow> Discussions { get; } = [];

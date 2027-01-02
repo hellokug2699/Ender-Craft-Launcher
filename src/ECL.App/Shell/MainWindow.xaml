@@ -880,10 +880,18 @@
                                                                 AutomationProperties.Name="{Binding Title}"
                                                                 AutomationProperties.HelpText="{Binding Description}">
                                                             <StackPanel>
-                                                                <TextBlock Text="{Binding Title}"
-                                                                           FontSize="12"
-                                                                           Style="{StaticResource EmphasisText}"
-                                                                           TextWrapping="Wrap" />
+                                                                <StackPanel Orientation="Horizontal">
+                                                                    <TextBlock Text="{Binding IconGlyph}"
+                                                                               FontSize="12"
+                                                                               Margin="0,0,6,0"
+                                                                               VerticalAlignment="Center"
+                                                                               Foreground="{DynamicResource MdPrimaryBrush}" />
+                                                                    <TextBlock Text="{Binding Title}"
+                                                                               FontSize="12"
+                                                                               Style="{StaticResource EmphasisText}"
+                                                                               TextWrapping="Wrap"
+                                                                               VerticalAlignment="Center" />
+                                                                </StackPanel>
                                                                 <TextBlock Text="{Binding RuntimeStatusBadge}"
                                                                            FontSize="11"
                                                                            Foreground="{DynamicResource MdPrimaryBrush}"

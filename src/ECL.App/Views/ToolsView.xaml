@@ -32,15 +32,28 @@
 
                     <Grid Grid.Row="0">
                         <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
-                        <TextBlock Text="{Binding Title}"
+                        <Border Width="28" Height="28"
+                                CornerRadius="{StaticResource MdShapeSmall}"
+                                Background="{DynamicResource MdPrimaryContainerBrush}"
+                                Margin="0,0,10,0"
+                                VerticalAlignment="Center">
+                            <TextBlock Text="{Binding IconGlyph}"
+                                       FontSize="13"
+                                       HorizontalAlignment="Center"
+                                       VerticalAlignment="Center"
+                                       Foreground="{DynamicResource MdOnPrimaryContainerBrush}" />
+                        </Border>
+                        <TextBlock Grid.Column="1"
+                                   Text="{Binding Title}"
                                    FontSize="16"
                                    Style="{StaticResource EmphasisText}"
                                    TextWrapping="Wrap"
                                    VerticalAlignment="Center" />
-                        <Border Grid.Column="1"
+                        <Border Grid.Column="2"
                                 Style="{StaticResource Badge}"
                                 Margin="10,0,0,0">
                             <TextBlock Text="{Binding RuntimeStatusBadge}"

@@ -48,6 +48,12 @@ public sealed partial class PerformanceMonitorPageViewModel : ObservableObject, 
         _tickStatus = string.Empty;
     }
 
+    /// <summary>打开设置中心「扩展管理」并定位到本扩展（由 Shell 注入）。</summary>
+    public Action? OpenAdditionsManagement { get; set; }
+
+    [RelayCommand]
+    private void ManageAdditions() => OpenAdditionsManagement?.Invoke();
+
     public ObservableCollection<InstanceChoice> Instances { get; } = [];
 
     public ObservableCollection<PerformanceAssessmentRow> Assessments { get; } = [];

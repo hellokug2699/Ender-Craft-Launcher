@@ -141,6 +141,22 @@
                                TextWrapping="Wrap"
                                Foreground="{DynamicResource MdOnSurfaceBrush}" />
                 </Border>
+
+                <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                        BorderBrush="{DynamicResource MdOutlineSubtleBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{StaticResource MdShapeSmall}"
+                        Padding="10,8"
+                        Margin="0,8,0,0"
+                        Visibility="{Binding HasFormattedOutput, Converter={StaticResource BoolToVisibility}}">
+                    <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto">
+                        <TextBlock Text="{Binding FormattedOutput}"
+                                   FontSize="11"
+                                   FontFamily="Consolas"
+                                   TextWrapping="Wrap"
+                                   Foreground="{DynamicResource MdOnSurfaceBrush}" />
+                    </ScrollViewer>
+                </Border>
             </StackPanel>
         </Border>
 
@@ -706,7 +722,7 @@
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBox Text="{Binding MachineSearchQuery, UpdateSourceTrigger=PropertyChanged}" ToolTip="搜索 ModularMachinery 机器名或 ID（支持 GreedyCraft 2 与 Nova Engineering）" />
+                    <TextBox Text="{Binding MachineSearchQuery, UpdateSourceTrigger=PropertyChanged}" ToolTip="搜索 ModularMachinery 机器名或 ID（支持大型魔改整合包与模块化机械结构扫描）" />
                     <Button Grid.Column="1" Content="刷新机器列表" Command="{Binding LoadMachineBlueprintsCommand}" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" />
                     <Button Grid.Column="2" Content="导出 .nbt 联动投影" Command="{Binding ExportMachineNbtCommand}" Style="{StaticResource TonalButton}" Margin="6,0,0,0" />
                     <Button Grid.Column="3"

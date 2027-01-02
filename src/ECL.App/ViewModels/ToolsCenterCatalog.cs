@@ -51,6 +51,37 @@ public sealed partial class ToolsCenterTool : ObservableObject
 
     public string Description { get; }
 
+    /// <summary>工具卡片与侧边栏使用的轻量图标字形。</summary>
+    public string IconGlyph => Key switch
+    {
+        "engine-tools" => "⚙",
+        "diagnostics" or "diagnostic-engine-addition" => "🩺",
+        "diagnostic-knowledge-base" => "📚",
+        "vanilla-toolkit" or "vanilla-toolkit-data" => "⛏",
+        "performance-monitor-addition" => "📈",
+        "performance-profiler-addition" => "🔥",
+        "network-diagnostics-addition" => "🌐",
+        "nbt-explorer-addition" => "🧩",
+        "github-project-center" => "🐙",
+        "world-region-selector" => "🗺",
+        "schematic-preview" => "📐",
+        "resource-pack-studio" => "🎨",
+        "appearance-enhance" => "👤",
+        "map-art-studio" => "🖼",
+        "music-player" => "♫",
+        "media-engine" => "🎬",
+        "player-workspace" => "📋",
+        "world-generation-analysis" => "🧭",
+        "ai-agent-runtime" => "🤖",
+        "ecl-ai" => "✦",
+        "ecl-multiplayer" => "🔗",
+        "shader-studio" => "✨",
+        "publisher-trust-database" => "🛡",
+        "ecl-browser" => "🧭",
+        "recipe-explorer" => "⚒",
+        _ => "◆",
+    };
+
     /// <summary>当前真实可用状态；只陈述已核实的能力，不表示“已实现”之外的承诺。</summary>
     public string StatusText { get; }
 
@@ -166,6 +197,15 @@ public sealed class NativeToolsCenterCatalog(
             localizer.Get("tools.entry.toolkit.description"),
             localizer.Get("tools.entry.status.addition"),
             localizer.Get("tools.entry.toolkit.note"),
+            toolkit,
+            toolkit.ActivateAsync,
+            additionId: "ecl.vanilla-toolkit-data"),
+        new ToolsCenterTool(
+            "vanilla-toolkit",
+            "原版规则计算器",
+            "提供坐标/区块换算、经验等级计算、铁砧惩罚与版本化指令语法辅助。",
+            localizer.Get("tools.entry.status.addition"),
+            null,
             toolkit,
             toolkit.ActivateAsync,
             additionId: "ecl.vanilla-toolkit"),

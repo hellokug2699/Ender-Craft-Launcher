@@ -397,7 +397,7 @@ public sealed partial class ToolsViewModel : ObservableObject
         }
 
         if (key.Contains("music") || key.Contains("media") || key.Contains("shader") ||
-            key.Contains("resource-pack") || key.Contains("appearance") || key.Contains("player"))
+            key.Contains("resource-pack") || key.Contains("appearance"))
         {
             return "视听与外观";
         }
@@ -505,12 +505,16 @@ public sealed partial class ToolsViewModel : ObservableObject
         var statusText = addition.Enabled
             ? _localizer.Get("tools.additions.state.enabled")
             : _localizer.Get("tools.additions.state.disabled");
+        var hasWorkspace = Tools.Any(t => string.Equals(t.AdditionId, addition.Id.Value, StringComparison.OrdinalIgnoreCase));
+        var note = hasWorkspace
+            ? (addition.Enabled ? "已在工具中心提供工作区入口。" : "启用后可在工具中心打开工作区。")
+            : _localizer.Get("tools.additions.runtimeUnavailable");
         return new AdditionToolRow(
             addition.Id.Value,
             addition.Version.ToString(),
             typeText,
             statusText,
-            _localizer.Get("tools.additions.runtimeUnavailable"));
+            note);
     }
 }
 

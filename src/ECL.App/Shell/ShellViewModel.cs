@@ -243,6 +243,39 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
                 var targetId = stage2.AdditionId.Value;
                 stage2.OpenAdditionsManagement = () => OpenAdditionInManagement(targetId);
             }
+            else if (tool.Content is VanillaToolkitPageViewModel toolkitPage)
+            {
+                var targetId = tool.AdditionId ?? VanillaToolkitPageViewModel.DataAdditionId.Value;
+                toolkitPage.OpenAdditionsManagement = () => OpenAdditionInManagement(targetId);
+            }
+            else if (tool.Content is DiagnosticEnginePageViewModel diagPage)
+            {
+                diagPage.OpenAdditionsManagement = () => OpenAdditionInManagement(DiagnosticEnginePageViewModel.EngineAdditionId.Value);
+            }
+            else if (tool.Content is KnowledgeBasePageViewModel kbPage)
+            {
+                kbPage.OpenAdditionsManagement = () => OpenAdditionInManagement(KnowledgeBasePageViewModel.DataAdditionId.Value);
+            }
+            else if (tool.Content is PerformanceMonitorPageViewModel perfMonPage)
+            {
+                perfMonPage.OpenAdditionsManagement = () => OpenAdditionInManagement(PerformanceMonitorPageViewModel.MonitorAdditionId.Value);
+            }
+            else if (tool.Content is PerformanceProfilerPageViewModel perfProfPage)
+            {
+                perfProfPage.OpenAdditionsManagement = () => OpenAdditionInManagement(PerformanceProfilerPageViewModel.ProfilerAdditionId.Value);
+            }
+            else if (tool.Content is NetworkDiagnosticsPageViewModel netDiagPage)
+            {
+                netDiagPage.OpenAdditionsManagement = () => OpenAdditionInManagement(NetworkDiagnosticsPageViewModel.NetworkAdditionId.Value);
+            }
+            else if (tool.Content is NbtExplorerPageViewModel nbtPage)
+            {
+                nbtPage.OpenAdditionsManagement = () => OpenAdditionInManagement(NbtExplorerPageViewModel.NbtAdditionId.Value);
+            }
+            else if (tool.Content is GitHubProjectCenterPageViewModel ghPage)
+            {
+                ghPage.OpenAdditionsManagement = () => OpenAdditionInManagement(GitHubProjectCenterPageViewModel.GitHubAdditionId.Value);
+            }
         }
         // 关于页的「项目协作」未安装扩展时同样进入扩展管理，不跳转 GitHub 网页替代。
         about.OpenAdditionsManagement = OpenAdditionsManagement;

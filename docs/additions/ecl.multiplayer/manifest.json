@@ -4,7 +4,7 @@
   "name": "ECL Multiplayer",
   "type": "Feature",
   "category": "Multiplayer",
-  "summary": "ECL 自研的私人 Minecraft 联机体验与会话管理能力，包含联机环境检查与模组差异处理。",
+  "summary": "私人联机会话与邀请管理工具，支持局域网 TCP 转发与模组差异对比。",
   "registryStatus": "Available",
   "currentVersion": "0.1.0",
   "coreApiCompatibility": {
@@ -69,8 +69,8 @@
     {
       "version": "0.1.0",
       "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.multiplayer-0.1.0/ecl.multiplayer-0.1.0.zip",
-      "size": 31627,
-      "sha256": "8bdc46c347c02fa6daca6e0a9b6a5ebe270d38900e8f804fd7891a79d9422fce",
+      "size": 34674,
+      "sha256": "d7c7618d189ed03f6ddb87462dd686ad75ce208382e792425794dc8d23757cbe",
       "publishedAtUtc": "2026-12-30T15:28:46Z",
       "signature": {
         "scheme": "catalog-detached-signature",

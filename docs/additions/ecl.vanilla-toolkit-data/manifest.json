@@ -4,7 +4,7 @@
   "name": "Vanilla Toolkit Data",
   "type": "Data",
   "category": "Gameplay Data",
-  "summary": "供 Vanilla Toolkit 使用的 Minecraft 原版版本化结构化数据包，与工具实现分离并可独立更新.",
+  "summary": "Minecraft 原版版本化注册表数据包，与工具实现分离并可独立更新。",
   "registryStatus": "Available",
   "currentVersion": "1.0.0",
   "coreApiCompatibility": {
@@ -39,8 +39,8 @@
     {
       "version": "1.0.0",
       "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.vanilla-toolkit-data-1.0.0/ecl.vanilla-toolkit-data-1.0.0.zip",
-      "size": 2428,
-      "sha256": "b45c97b73fc416568bcf410265578a8534deb695dafe82b8181ae0f241801c79",
+      "size": 9694,
+      "sha256": "7243552e9f5bdbd4c2393a7537030cf51b9bc9707ac9da75a925286fb65c01bc",
       "publishedAtUtc": "2026-12-30T15:28:46Z",
       "signature": {
         "scheme": "catalog-detached-signature",

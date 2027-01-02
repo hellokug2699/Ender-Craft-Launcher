@@ -327,7 +327,7 @@
                             <TextBlock Text="{loc:Loc Key=additions.page.installHint}" FontSize="11" Margin="0,8,0,0"
                                        Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap" />
                             <Button Content="{loc:Loc Key=tools.additions.openManagement}"
-                                    Command="{Binding DataContext.ManageAdditionsCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                                    Command="{Binding ManageAdditionsCommand}"
                                     Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
                         <TextBlock Text="{Binding Status}" FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap"
@@ -524,7 +524,7 @@
                             <TextBlock Text="{loc:Loc Key=additions.page.installHint}" FontSize="11" Margin="0,8,0,0"
                                        Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap" />
                             <Button Content="{loc:Loc Key=tools.additions.openManagement}"
-                                    Command="{Binding DataContext.ManageAdditionsCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                                    Command="{Binding ManageAdditionsCommand}"
                                     Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
                         <TextBlock Text="{Binding Status}" FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap"
@@ -583,7 +583,7 @@
                                     <TextBlock Text="{loc:Loc Key=additions.diagnostic.session.capabilityRequired}" FontSize="11"
                                                Margin="0,6,0,0" Foreground="{DynamicResource MdWarningBrush}" TextWrapping="Wrap" />
                                     <Button Content="{loc:Loc Key=tools.additions.openManagement}"
-                                            Command="{Binding DataContext.ManageAdditionsCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                                            Command="{Binding ManageAdditionsCommand}"
                                             Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Margin="0,6,0,0" />
                                 </StackPanel>
                                 <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
@@ -733,7 +733,7 @@
                             <TextBlock Text="{loc:Loc Key=additions.page.installHint}" FontSize="11" Margin="0,8,0,0"
                                        Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap" />
                             <Button Content="{loc:Loc Key=tools.additions.openManagement}"
-                                    Command="{Binding DataContext.ManageAdditionsCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                                    Command="{Binding ManageAdditionsCommand}"
                                     Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
                         <TextBlock Text="{Binding Status}" FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap"
@@ -847,7 +847,7 @@
                             <TextBlock Text="{loc:Loc Key=additions.page.installHint}" FontSize="11" Margin="0,8,0,0"
                                        Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap" />
                             <Button Content="{loc:Loc Key=tools.additions.openManagement}"
-                                    Command="{Binding DataContext.ManageAdditionsCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                                    Command="{Binding ManageAdditionsCommand}"
                                     Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
                         <TextBlock Text="{Binding Status}" FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap"
@@ -957,7 +957,7 @@
                             <TextBlock Text="{loc:Loc Key=additions.page.installHint}" FontSize="11" Margin="0,8,0,0"
                                        Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap" />
                             <Button Content="{loc:Loc Key=tools.additions.openManagement}"
-                                    Command="{Binding DataContext.ManageAdditionsCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                                    Command="{Binding ManageAdditionsCommand}"
                                     Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
                         <TextBlock Text="{Binding Status}" FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap"
@@ -1099,7 +1099,7 @@
                             <TextBlock Text="{loc:Loc Key=additions.page.installHint}" FontSize="11" Margin="0,8,0,0"
                                        Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap" />
                             <Button Content="{loc:Loc Key=tools.additions.openManagement}"
-                                    Command="{Binding DataContext.ManageAdditionsCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                                    Command="{Binding ManageAdditionsCommand}"
                                     Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
                         <TextBlock Text="{Binding Status}" FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap"
@@ -1345,7 +1345,7 @@
                             <TextBlock Text="{loc:Loc Key=additions.page.installHint}" FontSize="11" Margin="0,8,0,0"
                                        Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap" />
                             <Button Content="{loc:Loc Key=tools.additions.openManagement}"
-                                    Command="{Binding DataContext.ManageAdditionsCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                                    Command="{Binding ManageAdditionsCommand}"
                                     Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
                         <TextBlock Text="{Binding Status}" FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap"
@@ -1439,20 +1439,30 @@
                             <ItemsControl ItemsSource="{Binding Nodes}">
                                 <ItemsControl.ItemTemplate>
                                     <DataTemplate>
-                                        <Grid Margin="0,3,0,0">
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="2*" />
-                                                <ColumnDefinition Width="110" />
-                                                <ColumnDefinition Width="3*" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="{Binding Path}" FontSize="11" FontFamily="Consolas"
-                                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}" />
-                                            <TextBlock Grid.Column="1" Text="{Binding Type}" FontSize="11"
-                                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
-                                            <TextBlock Grid.Column="2" Text="{Binding Value}" FontSize="11" FontFamily="Consolas"
-                                                       TextTrimming="CharacterEllipsis" ToolTip="{Binding Value}"
-                                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
-                                        </Grid>
+                                        <Button HorizontalContentAlignment="Stretch"
+                                                Padding="4,2"
+                                                Margin="0,1,0,0"
+                                                Background="Transparent"
+                                                BorderThickness="0"
+                                                Cursor="Hand"
+                                                ToolTip="点击将此节点路径填入下方编辑栏"
+                                                Command="{Binding DataContext.SelectNodeForEditCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                CommandParameter="{Binding}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="2*" />
+                                                    <ColumnDefinition Width="110" />
+                                                    <ColumnDefinition Width="3*" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="{Binding IndentedPath}" FontSize="11" FontFamily="Consolas"
+                                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Path}" />
+                                                <TextBlock Grid.Column="1" Text="{Binding Type}" FontSize="11"
+                                                           Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
+                                                <TextBlock Grid.Column="2" Text="{Binding Value}" FontSize="11" FontFamily="Consolas"
+                                                           TextTrimming="CharacterEllipsis" ToolTip="{Binding Value}"
+                                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                                            </Grid>
+                                        </Button>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>
@@ -1484,7 +1494,7 @@
                             <TextBlock Text="{loc:Loc Key=additions.page.installHint}" FontSize="11" Margin="0,8,0,0"
                                        Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap" />
                             <Button Content="{loc:Loc Key=tools.additions.openManagement}"
-                                    Command="{Binding DataContext.ManageAdditionsCommand, RelativeSource={RelativeSource AncestorType={x:Type UserControl}}}"
+                                    Command="{Binding ManageAdditionsCommand}"
                                     Style="{StaticResource GhostButton}" HorizontalAlignment="Left" Margin="0,8,0,0" />
                         </StackPanel>
                         <TextBlock Text="{Binding Status}" FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap"

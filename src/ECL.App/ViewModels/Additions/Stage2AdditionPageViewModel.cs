@@ -304,6 +304,12 @@ public abstract partial class Stage2AdditionPageViewModel : ObservableObject, II
 
             var raw = result.Value ?? string.Empty;
             ResultSummary = FormatReadableJson(raw);
+            var autoSummary = BuildReadableSummary(command, raw);
+            if (!string.IsNullOrWhiteSpace(autoSummary))
+            {
+                FormattedOutput = autoSummary;
+            }
+
             Status = _localizer.Get("additions.native_ui.actionCompleted", command);
             _logger?.LogInformation("扩展 {Addition} 已完成命令 {Command}。", AdditionId.Value, command);
 
@@ -343,6 +349,63 @@ public abstract partial class Stage2AdditionPageViewModel : ObservableObject, II
     }
 
     private static readonly JsonSerializerOptions PrettyJsonOptions = new() { WriteIndented = true };
+
+    private static string BuildReadableSummary(string command, string raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return string.Empty;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(raw);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return string.Empty;
+            }
+
+            var lines = new List<string>();
+            foreach (var prop in doc.RootElement.EnumerateObject())
+            {
+                if (string.Equals(prop.Name, "nativeUiDocument", StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                switch (prop.Value.ValueKind)
+                {
+                    case JsonValueKind.String:
+                        var s = prop.Value.GetString();
+                        if (!string.IsNullOrWhiteSpace(s) && s.Length <= 240)
+                        {
+                            lines.Add($"• {prop.Name}：{s}");
+                        }
+
+                        break;
+                    case JsonValueKind.Number:
+                    case JsonValueKind.True:
+                    case JsonValueKind.False:
+                        lines.Add($"• {prop.Name}：{prop.Value.GetRawText()}");
+                        break;
+                    case JsonValueKind.Array:
+                        lines.Add($"• {prop.Name}：共 {prop.Value.GetArrayLength()} 项");
+                        break;
+                }
+
+                if (lines.Count >= 10)
+                {
+                    break;
+                }
+            }
+
+            return lines.Count > 0 ? $"[{command}] 摘要\n" + string.Join("\n", lines) : string.Empty;
+        }
+        catch (JsonException)
+        {
+            return raw.Length <= 240 ? raw : string.Empty;
+        }
+    }
 
     private static string FormatReadableJson(string raw)
     {
@@ -405,7 +468,42 @@ public sealed partial class WorldRegionSelectorPageViewModel : Stage2AdditionPag
             return;
         }
 
-        await ExecuteAdditionCommandAsync("worlds.list", new { instanceId = SelectedInstance.Id }, null).ConfigureAwait(true);
+        var raw = await ExecuteAdditionCommandAsync("worlds.list", new { instanceId = SelectedInstance.Id }, null).ConfigureAwait(true);
+        if (!string.IsNullOrWhiteSpace(raw))
+        {
+            var items = new List<Stage2SelectableItem>();
+            try
+            {
+                using var doc = JsonDocument.Parse(raw);
+                if (doc.RootElement.TryGetProperty("worlds", out var worldsEl) && worldsEl.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var w in worldsEl.EnumerateArray())
+                    {
+                        var id = w.TryGetProperty("worldId", out var wid) ? wid.GetString() : (w.TryGetProperty("name", out var nm) ? nm.GetString() : null);
+                        var display = w.TryGetProperty("displayName", out var dn) ? dn.GetString() : id;
+                        if (!string.IsNullOrWhiteSpace(id))
+                        {
+                            items.Add(new Stage2SelectableItem(display ?? id, id, id));
+                        }
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+            }
+
+            ReplaceQuickListItems(items);
+            if (items.Count > 0)
+            {
+                FormattedOutput = $"已发现 {items.Count} 个存档世界，点击下方条目可直接渲染 Region 预览。";
+            }
+        }
+    }
+
+    protected override async Task OnQuickListItemSelectedAsync(Stage2SelectableItem item)
+    {
+        PrimaryInput = item.PayloadValue;
+        await RenderMapAsync().ConfigureAwait(true);
     }
 
     [RelayCommand]
@@ -461,6 +559,7 @@ public sealed partial class SchematicPreviewPageViewModel : Stage2AdditionPageVi
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.schematic.discover"), DiscoverCommand, true));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.schematic.inspect"), InspectCommand));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.schematic.importLocal"), ImportLocalCommand));
+        Actions.Add(new Stage2PageAction("查看 Y 层切片", SliceLayerCommand));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.schematic.voxel3d"), RenderVoxel3DCommand));
     }
 
@@ -564,6 +663,19 @@ public sealed partial class SchematicPreviewPageViewModel : Stage2AdditionPageVi
         await ExecuteAdditionCommandAsync("import-local", null, null).ConfigureAwait(true);
 
     [RelayCommand]
+    private async Task SliceLayerAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_lastDocumentId))
+        {
+            Status = "请先执行「检查结构」加载投影文件。";
+            return;
+        }
+
+        var layerIndex = int.TryParse(SecondaryInput, out var y) ? y : 0;
+        await ExecuteAdditionCommandAsync("slice", new { documentId = _lastDocumentId, axis = "y", index = layerIndex }).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
     private async Task RenderVoxel3DAsync()
     {
         if (string.IsNullOrWhiteSpace(_lastDocumentId))
@@ -596,6 +708,7 @@ public sealed partial class ResourcePackStudioPageViewModel : Stage2AdditionPage
         PrimaryInput = "resourcepacks/pack.zip";
         SecondaryInput = "assets/minecraft/blockstates/redstone_wire.json";
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.rp.open"), OpenPackCommand, true));
+        Actions.Add(new Stage2PageAction("列出包内文件", ListEntriesCommand));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.rp.import"), ImportPackCommand));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.rp.blockstate"), InspectBlockStateCommand));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.rp.diagnose"), DiagnosePackCommand));
@@ -619,6 +732,51 @@ public sealed partial class ResourcePackStudioPageViewModel : Stage2AdditionPage
             "pack.open",
             new { sourceScope = PrimaryInput.StartsWith("imports/", StringComparison.OrdinalIgnoreCase) ? "workspace" : "instance", instanceId = SelectedInstance?.Id, relativePath = PrimaryInput },
             null).ConfigureAwait(true);
+
+    [RelayCommand]
+    private async Task ListEntriesAsync()
+    {
+        var raw = await ExecuteAdditionCommandAsync(
+            "pack.list",
+            new { sourceScope = PrimaryInput.StartsWith("imports/", StringComparison.OrdinalIgnoreCase) ? "workspace" : "instance", instanceId = SelectedInstance?.Id, relativePath = PrimaryInput, limit = 100 },
+            null).ConfigureAwait(true);
+        if (!string.IsNullOrWhiteSpace(raw))
+        {
+            var items = new List<Stage2SelectableItem>();
+            try
+            {
+                using var doc = JsonDocument.Parse(raw);
+                if (doc.RootElement.TryGetProperty("entries", out var entriesEl) && entriesEl.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var e in entriesEl.EnumerateArray())
+                    {
+                        var rel = e.TryGetProperty("relativePath", out var rp) ? rp.GetString() : null;
+                        if (!string.IsNullOrWhiteSpace(rel))
+                        {
+                            items.Add(new Stage2SelectableItem(System.IO.Path.GetFileName(rel), rel, rel));
+                        }
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+            }
+
+            ReplaceQuickListItems(items);
+            if (items.Count > 0)
+            {
+                FormattedOutput = $"已列出 {items.Count} 个包内文件，点击条目可直接预览（支持 PNG 纹理）。";
+            }
+        }
+    }
+
+    protected override async Task OnQuickListItemSelectedAsync(Stage2SelectableItem item)
+    {
+        SecondaryInput = item.PayloadValue;
+        await ExecuteAdditionCommandAsync(
+            "pack.read-entry",
+            new { sourceScope = PrimaryInput.StartsWith("imports/", StringComparison.OrdinalIgnoreCase) ? "workspace" : "instance", instanceId = SelectedInstance?.Id, relativePath = PrimaryInput, entryPath = item.PayloadValue }).ConfigureAwait(true);
+    }
 
     [RelayCommand]
     private async Task InspectBlockStateAsync() =>
@@ -653,16 +811,71 @@ public sealed partial class AppearanceEnhancePageViewModel : Stage2AdditionPageV
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.appearance.read"), ReadAppearanceCommand, true));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.appearance.listWardrobe"), ListWardrobeCommand));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.appearance.importSkin"), ImportSkinCommand));
+        Actions.Add(new Stage2PageAction("删除选中皮肤", DeleteSelectedSkinCommand));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.appearance.recover"), RecoverDraftsCommand));
     }
+
+    private string? _selectedWardrobeItemId;
 
     [RelayCommand]
     private async Task ReadAppearanceAsync() =>
         await ExecuteAdditionCommandAsync("appearance.read", new { accountId = (string?)null }).ConfigureAwait(true);
 
     [RelayCommand]
-    private async Task ListWardrobeAsync() =>
-        await ExecuteAdditionCommandAsync("wardrobe.list", new { }, null).ConfigureAwait(true);
+    private async Task ListWardrobeAsync()
+    {
+        var raw = await ExecuteAdditionCommandAsync("wardrobe.list", new { }, null).ConfigureAwait(true);
+        if (!string.IsNullOrWhiteSpace(raw))
+        {
+            var items = new List<Stage2SelectableItem>();
+            try
+            {
+                using var doc = JsonDocument.Parse(raw);
+                if (doc.RootElement.TryGetProperty("items", out var arr) && arr.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var el in arr.EnumerateArray())
+                    {
+                        var id = el.TryGetProperty("id", out var idEl) ? idEl.GetString() : null;
+                        var name = el.TryGetProperty("displayName", out var nm) ? nm.GetString() : id;
+                        var model = el.TryGetProperty("model", out var md) ? md.GetString() : "classic";
+                        if (!string.IsNullOrWhiteSpace(id))
+                        {
+                            items.Add(new Stage2SelectableItem(name ?? id, $"模型：{model}", id));
+                        }
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+            }
+
+            ReplaceQuickListItems(items);
+            if (items.Count > 0)
+            {
+                FormattedOutput = $"衣柜共有 {items.Count} 套本地皮肤，点击条目即可 3D 预览。";
+            }
+        }
+    }
+
+    protected override async Task OnQuickListItemSelectedAsync(Stage2SelectableItem item)
+    {
+        _selectedWardrobeItemId = item.PayloadValue;
+        await ExecuteAdditionCommandAsync("wardrobe.preview", new { itemId = item.PayloadValue }).ConfigureAwait(true);
+    }
+
+    [RelayCommand]
+    private async Task DeleteSelectedSkinAsync()
+    {
+        if (string.IsNullOrWhiteSpace(_selectedWardrobeItemId))
+        {
+            Status = "请先在下方衣柜列表中点击要删除的皮肤。";
+            return;
+        }
+
+        await ExecuteAdditionCommandAsync("wardrobe.delete", new { itemId = _selectedWardrobeItemId }, null).ConfigureAwait(true);
+        _selectedWardrobeItemId = null;
+        await ListWardrobeAsync().ConfigureAwait(true);
+    }
 
     [RelayCommand]
     private async Task ImportSkinAsync() =>
@@ -694,6 +907,8 @@ public sealed partial class MapArtStudioPageViewModel : Stage2AdditionPageViewMo
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.mapart.importImage"), ImportImageCommand));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.mapart.analyzeSizes"), AnalyzeSizesCommand));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.mapart.materials"), AnalyzeMaterialsCommand));
+        Actions.Add(new Stage2PageAction("导出材料 CSV", ExportMaterialsCsvCommand));
+        Actions.Add(new Stage2PageAction("导出投影草案", ExportSchematicDraftCommand));
     }
 
     public override bool ShowPrimaryInput => true;
@@ -733,6 +948,14 @@ public sealed partial class MapArtStudioPageViewModel : Stage2AdditionPageViewMo
     [RelayCommand]
     private async Task AnalyzeMaterialsAsync() =>
         await ExecuteAdditionCommandAsync("materials.analyze", null, null).ConfigureAwait(true);
+
+    [RelayCommand]
+    private async Task ExportMaterialsCsvAsync() =>
+        await ExecuteAdditionCommandAsync("export.materials-csv", null, null).ConfigureAwait(true);
+
+    [RelayCommand]
+    private async Task ExportSchematicDraftAsync() =>
+        await ExecuteAdditionCommandAsync("export.schematic-draft", null, null).ConfigureAwait(true);
 
     private static (int Cols, int Rows) ParseGrid(string raw)
     {
@@ -1391,6 +1614,8 @@ public sealed partial class MediaEnginePageViewModel : Stage2AdditionPageViewMod
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.media.capabilities"), ListCapabilitiesCommand, true));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.media.import"), ImportMediaCommand));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.media.probe"), ProbeMediaCommand));
+        Actions.Add(new Stage2PageAction("转为 PNG 预览", ConvertToPngCommand));
+        Actions.Add(new Stage2PageAction("加载媒体预览", LoadNativeUiCommand));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.media.recover"), ListRecoverableCommand));
     }
 
@@ -1409,6 +1634,13 @@ public sealed partial class MediaEnginePageViewModel : Stage2AdditionPageViewMod
     [RelayCommand]
     private async Task ProbeMediaAsync() =>
         await ExecuteAdditionCommandAsync("media.probe", new { workspaceRelativePath = PrimaryInput }, null).ConfigureAwait(true);
+
+    [RelayCommand]
+    private async Task ConvertToPngAsync()
+    {
+        await ExecuteAdditionCommandAsync("image.process", new { sourceWorkspacePath = PrimaryInput, operation = "convert", outputFormat = "png" }, null).ConfigureAwait(true);
+        await LoadNativeUiAsync().ConfigureAwait(true);
+    }
 
     [RelayCommand]
     private async Task ListRecoverableAsync() =>
@@ -1435,28 +1667,71 @@ public sealed partial class PlayerWorkspacePageViewModel : Stage2AdditionPageVie
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.pw.summary"), LoadSummaryCommand, true));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.pw.addProject"), AddProjectCommand));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.pw.addNote"), AddNoteCommand));
+        Actions.Add(new Stage2PageAction("新增任务", AddTaskCommand));
         Actions.Add(new Stage2PageAction(localizer.Get("tools.stage2.pw.backup"), ExportBackupCommand));
     }
 
     public override bool ShowPrimaryInput => true;
 
-    public override string PrimaryInputLabel => "项目 / 分组名称（不限 Minecraft 用途）";
+    public override string PrimaryInputLabel => "项目 / 标题名称";
 
     public override bool ShowSecondaryInput => true;
 
-    public override string SecondaryInputLabel => "笔记 / 任务标题";
+    public override string SecondaryInputLabel => "笔记正文 / 任务说明";
 
     [RelayCommand]
-    private async Task LoadSummaryAsync() =>
-        await ExecuteAdditionCommandAsync("workspace.summary", null, null).ConfigureAwait(true);
+    private async Task LoadSummaryAsync()
+    {
+        var raw = await ExecuteAdditionCommandAsync("workspace.summary", null, null).ConfigureAwait(true);
+        if (!string.IsNullOrWhiteSpace(raw))
+        {
+            var items = new List<Stage2SelectableItem>();
+            try
+            {
+                using var doc = JsonDocument.Parse(raw);
+                if (doc.RootElement.TryGetProperty("projects", out var projects) && projects.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var p in projects.EnumerateArray())
+                    {
+                        var name = p.TryGetProperty("name", out var n) ? n.GetString() : null;
+                        if (!string.IsNullOrWhiteSpace(name))
+                        {
+                            items.Add(new Stage2SelectableItem($"项目：{name}", p.TryGetProperty("description", out var d) ? d.GetString() ?? "" : "", name));
+                        }
+                    }
+                }
+
+                if (doc.RootElement.TryGetProperty("notes", out var notes) && notes.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var n in notes.EnumerateArray())
+                    {
+                        var title = n.TryGetProperty("title", out var t) ? t.GetString() : null;
+                        if (!string.IsNullOrWhiteSpace(title))
+                        {
+                            items.Add(new Stage2SelectableItem($"笔记：{title}", n.TryGetProperty("body", out var b) ? b.GetString() ?? "" : "", title));
+                        }
+                    }
+                }
+            }
+            catch (JsonException)
+            {
+            }
+
+            ReplaceQuickListItems(items);
+        }
+    }
 
     [RelayCommand]
     private async Task AddProjectAsync() =>
-        await ExecuteAdditionCommandAsync("project.upsert", new { name = PrimaryInput, description = "本地玩家工作空间项目" }, null).ConfigureAwait(true);
+        await ExecuteAdditionCommandAsync("project.upsert", new { name = PrimaryInput, description = SecondaryInput }, null).ConfigureAwait(true);
 
     [RelayCommand]
     private async Task AddNoteAsync() =>
-        await ExecuteAdditionCommandAsync("note.upsert", new { title = SecondaryInput, body = PrimaryInput }, null).ConfigureAwait(true);
+        await ExecuteAdditionCommandAsync("note.upsert", new { title = PrimaryInput, body = SecondaryInput }, null).ConfigureAwait(true);
+
+    [RelayCommand]
+    private async Task AddTaskAsync() =>
+        await ExecuteAdditionCommandAsync("task.upsert", new { title = PrimaryInput, description = SecondaryInput, status = "todo" }, null).ConfigureAwait(true);
 
     [RelayCommand]
     private async Task ExportBackupAsync() =>

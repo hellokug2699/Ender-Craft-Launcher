@@ -4,7 +4,7 @@
   "name": "GitHub Project Center",
   "type": "Feature",
   "category": "Project Collaboration",
-  "summary": "在 ECL 原生 UI 中查看指定项目仓库的 Releases、Issues、Pull Requests、Discussions 等协作信息，并提供受控反馈能力.",
+  "summary": "在 ECL 内查看项目仓库的 Releases、Issues、Pull Requests 与 Discussions，并支持受控反馈。",
   "registryStatus": "Available",
   "currentVersion": "0.1.0",
   "coreApiCompatibility": {
@@ -56,8 +56,8 @@
     {
       "version": "0.1.0",
       "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.github-project-center-0.1.0/ecl.github-project-center-0.1.0.zip",
-      "size": 34014,
-      "sha256": "bc87b1a9e1ca25da529251836798a78c802e59feddc1841ddf7e173b0f3cda7e",
+      "size": 34016,
+      "sha256": "903a4c3076a957443a3c2a26eb0e4500d648d474ad1e2558ede029f066396b5d",
       "publishedAtUtc": "2026-12-30T15:28:46Z",
       "signature": {
         "scheme": "catalog-detached-signature",

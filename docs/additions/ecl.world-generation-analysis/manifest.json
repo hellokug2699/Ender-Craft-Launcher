@@ -4,7 +4,7 @@
   "name": "World Generation Analysis",
   "type": "Feature",
   "category": "World Analysis",
-  "summary": "ECL 自研的世界种子、群系分布与结构生成预测工具；Chunkbase 仅为体验参照，不构成服务或代码依赖。",
+  "summary": "世界种子分析工具，提供史莱姆区块、要塞环预测及近似群系与结构参考。",
   "registryStatus": "Available",
   "currentVersion": "0.1.0",
   "coreApiCompatibility": {
@@ -91,8 +91,8 @@
     {
       "version": "0.1.0",
       "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.world-generation-analysis-0.1.0/ecl.world-generation-analysis-0.1.0.zip",
-      "size": 45573,
-      "sha256": "349938790a91e4098c157c502788feba23cda97d63c770e79ea2ed66bafe1342",
+      "size": 46434,
+      "sha256": "64f795f0c9f76562b3b9d796fb66e2ff348823decade82467705c71254c1da2b",
       "publishedAtUtc": "2026-12-30T15:28:46Z",
       "signature": {
         "scheme": "catalog-detached-signature",

@@ -4,7 +4,7 @@
   "name": "Minecraft Diagnostic Engine",
   "type": "Feature",
   "category": "Diagnostics",
-  "summary": "本地 Minecraft 诊断引擎，负责日志与崩溃报告解析、环境关联、证据组织、规则执行和诊断报告，包括 Crash Analysis 工作流.",
+  "summary": "本地 Minecraft 诊断引擎，提供日志与崩溃报告解析、环境关联与问题定位报告。",
   "registryStatus": "Available",
   "currentVersion": "0.2.0",
   "coreApiCompatibility": {
@@ -64,8 +64,8 @@
     {
       "version": "0.2.0",
       "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.diagnostic-engine-0.2.0/ecl.diagnostic-engine-0.2.0.zip",
-      "size": 57010,
-      "sha256": "772b08473377e4b8598d1d843290ad47efd00ed992e0202778579ec860a6ad38",
+      "size": 57007,
+      "sha256": "461e523ed931dc4e6b341b1556f80ef4f2387825626fe56670b9d9367ad62068",
       "publishedAtUtc": "2026-12-30T15:28:46Z",
       "signature": {
         "scheme": "catalog-detached-signature",
