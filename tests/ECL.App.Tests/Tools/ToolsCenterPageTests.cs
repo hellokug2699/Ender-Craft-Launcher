@@ -2,6 +2,7 @@
 
 using System.Globalization;
 using System.IO;
+using System.Xml.Linq;
 using Ecl.Additions;
 using Ecl.App.Services;
 using Ecl.App.Tests.Support;
@@ -131,6 +132,58 @@ public sealed class ToolsCenterPageTests
         Assert.DoesNotContain("<TabControl", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("知识浏览", xaml, StringComparison.Ordinal);
         Assert.DoesNotContain("世界工具", xaml, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AllToolPageTemplatesAndViewsProvideRootWheelScrollViewer()
+    {
+        var presentationNs = XNamespace.Get("http://schemas.microsoft.com/winfx/2006/xaml/presentation");
+        var behaviorsNs = XNamespace.Get("clr-namespace:Ecl.App.Behaviors");
+        var wheelEnabledAttr = behaviorsNs + "WheelScroll.IsEnabled";
+
+        static void AssertWheelScrollViewer(XElement? element, XNamespace presNs, XName wheelAttr, string context)
+        {
+            Assert.NotNull(element);
+            Assert.Equal(presNs + "ScrollViewer", element!.Name);
+            Assert.Equal("Auto", element.Attribute("VerticalScrollBarVisibility")?.Value);
+            Assert.Equal("True", element.Attribute(wheelAttr)?.Value);
+        }
+
+        var stage2Doc = XDocument.Parse(ReadSource("src/ECL.App/Views/Stage2AdditionPageView.xaml"));
+        var stage2Content = stage2Doc.Root?.Elements().SingleOrDefault(e => e.Name.LocalName != "UserControl.Resources");
+        AssertWheelScrollViewer(stage2Content, presentationNs, wheelEnabledAttr, "Stage2AdditionPageView.xaml");
+
+        var recipeDoc = XDocument.Parse(ReadSource("src/ECL.App/Views/RecipeExplorerView.xaml"));
+        var recipeContent = recipeDoc.Root?.Elements().SingleOrDefault(e => e.Name.LocalName != "UserControl.Resources");
+        AssertWheelScrollViewer(recipeContent, presentationNs, wheelEnabledAttr, "RecipeExplorerView.xaml");
+
+        var templatesDoc = XDocument.Parse(ReadSource("src/ECL.App/Themes/ToolPageTemplates.xaml"));
+        var toolTemplates = templatesDoc.Root!
+            .Elements(presentationNs + "DataTemplate")
+            .Where(t => t.Attribute("DataType") is not null)
+            .ToArray();
+
+        var checkedCount = 0;
+        foreach (var template in toolTemplates)
+        {
+            var dataType = template.Attribute("DataType")!.Value;
+            if (dataType == "{x:Type vm:NativeUiHostViewModel}")
+            {
+                continue;
+            }
+
+            var rootElement = Assert.Single(template.Elements());
+            if (rootElement.Name.LocalName is "Stage2AdditionPageView" or "RecipeExplorerView")
+            {
+                checkedCount++;
+                continue;
+            }
+
+            AssertWheelScrollViewer(rootElement, presentationNs, wheelEnabledAttr, dataType);
+            checkedCount++;
+        }
+
+        Assert.True(checkedCount >= 26, $"预期校验至少 26 个工具页面模板，实际仅校验 {checkedCount} 个。");
     }
 
     private static InstalledAddition Installed(

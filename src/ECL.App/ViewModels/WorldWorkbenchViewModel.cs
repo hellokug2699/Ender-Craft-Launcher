@@ -122,16 +122,19 @@ public sealed partial class WorldWorkbenchViewModel : ObservableObject
     private readonly WorldWorkbenchService _service;
     private readonly IDialogService _dialogs;
     private readonly string _instanceId;
+    private readonly Func<Ecl.Minecraft.Launch.QuickPlayTarget, Task>? _launchQuickPlay;
 
     public WorldWorkbenchViewModel(
         WorldWorkbenchService service,
         IDialogService dialogs,
         string instanceId,
-        string instanceName)
+        string instanceName,
+        Func<Ecl.Minecraft.Launch.QuickPlayTarget, Task>? launchQuickPlay = null)
     {
         _service = service;
         _dialogs = dialogs;
         _instanceId = instanceId;
+        _launchQuickPlay = launchQuickPlay;
         InstanceName = instanceName;
         Layers =
         [
@@ -144,6 +147,8 @@ public sealed partial class WorldWorkbenchViewModel : ObservableObject
     }
 
     public string InstanceName { get; }
+
+    public bool CanQuickPlay => _launchQuickPlay is not null;
 
     public ObservableCollection<WorldItemViewModel> Worlds { get; } = [];
 
@@ -197,6 +202,34 @@ public sealed partial class WorldWorkbenchViewModel : ObservableObject
 
     [RelayCommand]
     private async Task RefreshAsync() => await LoadAllAsync();
+
+    [RelayCommand]
+    private async Task QuickPlayWorldAsync()
+    {
+        if (SelectedWorld is null || _launchQuickPlay is null)
+        {
+            return;
+        }
+
+        Status = $"正在启动并直连存档「{SelectedWorld.Name}」…";
+        await _launchQuickPlay(new Ecl.Minecraft.Launch.QuickPlayTarget(
+            Ecl.Minecraft.Launch.QuickPlayKind.Singleplayer,
+            SelectedWorld.Folder));
+    }
+
+    [RelayCommand]
+    private async Task QuickPlayServerAsync(ServerItemViewModel? server)
+    {
+        if (server is null || _launchQuickPlay is null || string.IsNullOrWhiteSpace(server.Address))
+        {
+            return;
+        }
+
+        Status = $"正在启动并直连服务器「{server.Name}」（{server.Address}）…";
+        await _launchQuickPlay(new Ecl.Minecraft.Launch.QuickPlayTarget(
+            Ecl.Minecraft.Launch.QuickPlayKind.Multiplayer,
+            server.Address));
+    }
 
     [RelayCommand]
     private async Task BackupSelectedWorldAsync()

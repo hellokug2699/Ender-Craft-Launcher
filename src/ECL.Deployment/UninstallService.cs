@@ -279,18 +279,59 @@ public static class UninstallService
             }
         }
 
-        // 6. 清理 ECL 应用数据目录（配置、缓存、日志与全部已安装 Additions），严格保留用户游戏数据。
+        // 6. 清理安装根目录下的 additions/ 与 data/（正式安装版默认目录），以及额外的旧版/自定义应用数据目录，
+        //    同时严格保留用户任何 Minecraft 实例与存档。
         var removedAppDataEntries = 0;
         var preservedUserGameData = false;
-        if (options is { RemoveEclAppData: true, AppDataRoot: { Length: > 0 } rawAppDataRoot })
+        if (options is { RemoveEclAppData: true })
         {
-            CleanEclAppData(
-                rawAppDataRoot,
-                log,
-                ref removedAppDataEntries,
-                ref failed,
-                errors,
-                out preservedUserGameData);
+            var installAdditionsDir = Path.GetFullPath(Path.Combine(root, "additions"));
+            if (UpdatePathSafety.IsContainedIn(root, installAdditionsDir) && Directory.Exists(installAdditionsDir))
+            {
+                var before = removedAppDataEntries;
+                DeleteDirectoryTreeSafely(
+                    installAdditionsDir,
+                    root,
+                    skipFilePath: null,
+                    ref removedAppDataEntries,
+                    ref failed,
+                    errors);
+                if (!Directory.Exists(installAdditionsDir) || removedAppDataEntries > before)
+                {
+                    log?.Report("已清理安装目录扩展文件夹：additions/");
+                }
+            }
+
+            var cleanedRoots = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var installDataDir = Path.GetFullPath(Path.Combine(root, "data"));
+            if (UpdatePathSafety.IsContainedIn(root, installDataDir) && Directory.Exists(installDataDir))
+            {
+                cleanedRoots.Add(Path.TrimEndingDirectorySeparator(installDataDir));
+                CleanEclAppData(
+                    installDataDir,
+                    log,
+                    ref removedAppDataEntries,
+                    ref failed,
+                    errors,
+                    out var preservedInInstallData);
+                preservedUserGameData |= preservedInInstallData;
+            }
+
+            if (!string.IsNullOrWhiteSpace(options.AppDataRoot))
+            {
+                var normalizedAppData = Path.TrimEndingDirectorySeparator(Path.GetFullPath(options.AppDataRoot));
+                if (cleanedRoots.Add(normalizedAppData))
+                {
+                    CleanEclAppData(
+                        normalizedAppData,
+                        log,
+                        ref removedAppDataEntries,
+                        ref failed,
+                        errors,
+                        out var preservedInLegacyData);
+                    preservedUserGameData |= preservedInLegacyData;
+                }
+            }
         }
 
         // 7. 若安装目录已完全为空则立即移除；若仅余卸载器本体则交由退出后自清理。

@@ -18,7 +18,8 @@ public sealed class ModsPageFactory(
     IModpackService modpacks,
     IModDependencyInstaller dependencies,
     IDialogService dialogs,
-    ILocalizer localizer)
+    ILocalizer localizer,
+    Microsoft.Extensions.Logging.ILogger<ModsViewModel>? logger = null)
 {
     /// <summary>
     /// 由 Shell 注入的下载入口：跳转到下载中心并带入实例 ID 与可选搜索词
@@ -34,7 +35,8 @@ public sealed class ModsPageFactory(
             dialogs,
             localizer,
             instanceId,
-            instanceName)
+            instanceName,
+            logger)
         {
             OpenModBrowser = OpenModBrowser,
         };

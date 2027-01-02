@@ -40,6 +40,10 @@ internal sealed class FakeSettingsService : ISettingsService
         ["shell.auxiliaryRail.mode"] = "inspector",
         // ADR 0073：主题模式默认跟随系统。
         ["launcher.themeMode"] = "system",
+        // 跨境数据传输告知与同意状态默认未设置。
+        ["privacy.crossBorderConsent.status"] = "unset",
+        ["privacy.crossBorderConsent.noticeVersion"] = string.Empty,
+        ["privacy.crossBorderConsent.installInstanceId"] = string.Empty,
     };
 
     public IReadOnlyList<OptionDefinition> GetDefinitions(OptionScope? scope = null) => [];

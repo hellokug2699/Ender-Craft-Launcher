@@ -48,6 +48,12 @@ public sealed partial class VanillaToolkitPageViewModel : ObservableObject
         RefreshCommandTemplates();
     }
 
+    /// <summary>打开设置中心「扩展管理」并定位到本扩展（由 Shell 注入）。</summary>
+    public Action? OpenAdditionsManagement { get; set; }
+
+    [RelayCommand]
+    private void ManageAdditions() => OpenAdditionsManagement?.Invoke();
+
     public ObservableCollection<RegistryResultRow> Results { get; } = [];
 
     public ObservableCollection<VanillaToolkitCalculators.CommandTemplate> CommandTemplates { get; } = [];

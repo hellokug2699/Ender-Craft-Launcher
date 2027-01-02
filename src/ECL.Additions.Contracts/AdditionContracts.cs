@@ -695,11 +695,12 @@ public static class AdditionRuntimeProtocol
     public const string EventMessageType = "event";
     public const string TokenEnvironmentVariable = "ECL_ADDITION_RUNTIME_TOKEN";
 
-    public const int MaxFrameBytes = 2 * 1024 * 1024;
+    public const int MaxFrameBytes = 8 * 1024 * 1024;
     public const int MaxDataBytes = 512 * 1024;
-    public const int MaxCommandsPerSecond = 200;
+    public const int MaxCommandsPerSecond = 1000;
     public const int MaxConcurrentHostRequests = 16;
-    public const int CommandTimeoutSeconds = 10;
+    public const int CommandTimeoutSeconds = 30;
+    public const int LongCommandTimeoutSeconds = 300;
     public const int HandshakeTimeoutSeconds = 5;
     public const int ShutdownTimeoutSeconds = 3;
 

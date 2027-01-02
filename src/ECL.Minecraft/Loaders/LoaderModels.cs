@@ -20,6 +20,8 @@ public static class LoaderKinds
     public const string Forge = "forge";
     public const string NeoForge = "neoforge";
     public const string Cleanroom = "cleanroom";
+    public const string Quilt = "quilt";
+    public const string LiteLoader = "liteloader";
 
     public static bool TryParse(string? value, out LoaderKind kind)
     {

@@ -9,6 +9,15 @@ using Ecl.Minecraft.Versions;
 
 namespace Ecl.Minecraft.Launch;
 
+public enum QuickPlayKind
+{
+    Singleplayer,
+    Multiplayer,
+}
+
+/// <summary>QuickPlay 直连目标：启动游戏后自动进入指定单人世界或多人服务器。</summary>
+public sealed record QuickPlayTarget(QuickPlayKind Kind, string Value);
+
 public sealed class LaunchContext
 {
     public required GameInstance Instance { get; init; }
@@ -65,6 +74,21 @@ public sealed class LaunchContext
     /// 与 <see cref="JavaAgentArgument"/> 彼此独立，允许第三方账户与 Audio Bridge 并存。
     /// </summary>
     public List<string> ExtraJavaAgentArguments { get; } = [];
+
+    /// <summary>Prism / MultiMC 实例（含 GTNH LWJGL3ify）解析信息。</summary>
+    public PrismInstanceInfo? PrismInfo { get; set; }
+
+    /// <summary>优先排在类路径最前方的本地库（例如 Prism <c>MMC-hint: local</c> 的 <c>lwjgl3ify-forgePatches.jar</c>）。</summary>
+    public List<string> ExtraClasspathEntries { get; } = [];
+
+    /// <summary>由 Prism <c>patches/*.json</c> 合并得到的额外 JVM 参数（如 <c>--add-opens</c>）。</summary>
+    public List<string> ExtraPrismJvmArguments { get; } = [];
+
+    /// <summary>由 Prism <c>patches/*.json</c> 合并得到的额外 tweaker 类名。</summary>
+    public List<string> ExtraTweakers { get; } = [];
+
+    /// <summary>可选 QuickPlay 直连目标（单人世界文件夹名或多人服务器地址）。</summary>
+    public QuickPlayTarget? QuickPlay { get; init; }
 
     public LaunchCommand? Command { get; set; }
 

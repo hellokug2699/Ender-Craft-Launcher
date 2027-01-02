@@ -4,7 +4,7 @@
   "name": "ECL Browser",
   "type": "Feature",
   "category": "Browser & Web Protection",
-  "summary": "由 ECL 管理的通用网页浏览器，提供 Profile 隔离、宿主权限控制和本地优先内容保护；不以固定 Minecraft 站点白名单限制正常互联网访问。",
+  "summary": "隔离多标签网页浏览器，提供独立配置、书签管理与本地优先内容过滤。",
   "registryStatus": "Available",
   "currentVersion": "0.1.0",
   "coreApiCompatibility": {
@@ -66,8 +66,8 @@
     {
       "version": "0.1.0",
       "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.browser-0.1.0/ecl.browser-0.1.0.zip",
-      "size": 48660,
-      "sha256": "76e74d9a3c037650087e902f0dce848e256a5ea1f2234b30a88ef6474364519a",
+      "size": 48651,
+      "sha256": "ca08d47e1556df7b78803c637503cfdce2469df11f9e318679f9c6864a261cce",
       "publishedAtUtc": "2026-12-30T15:28:46Z",
       "signature": {
         "scheme": "catalog-detached-signature",

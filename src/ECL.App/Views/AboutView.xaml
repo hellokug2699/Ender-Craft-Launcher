@@ -156,6 +156,18 @@
                                     Command="{Binding RestartToApplyUpdateCommand}"
                                     Style="{StaticResource PrimaryButton}"
                                     Visibility="{Binding IsRestartPending, Converter={StaticResource BoolToVisibility}}" />
+                            <Button Content="{Binding RollbackButtonText}"
+                                    Command="{Binding RollbackUpdateCommand}"
+                                    Style="{StaticResource GhostButton}"
+                                    Margin="0,0,8,0"
+                                    Visibility="{Binding CanRollbackUpdate, Converter={StaticResource BoolToVisibility}}"
+                                    AutomationProperties.Name="{Binding RollbackButtonText}" />
+                            <Button Content="{loc:Loc Key=about.update.cancel}"
+                                    Command="{Binding CancelUpdateCommand}"
+                                    Style="{StaticResource GhostButton}"
+                                    Margin="0,0,8,0"
+                                    Visibility="{Binding IsInstallingUpdate, Converter={StaticResource BoolToVisibility}}"
+                                    AutomationProperties.Name="{loc:Loc Key=about.update.cancel}" />
                             <Button Content="{Binding InstallUpdateText}"
                                     Command="{Binding InstallUpdateCommand}"
                                     IsEnabled="{Binding CanInstallUpdate}"
@@ -165,15 +177,30 @@
                             <Button Content="{Binding CheckUpdatesText}"
                                     Command="{Binding CheckForUpdatesCommand}"
                                     IsEnabled="{Binding IsUpdateCheckButtonEnabled}"
-                                    Style="{StaticResource PrimaryButton}"
-                                    Visibility="{Binding IsRestartPending, Converter={StaticResource InverseBoolToVisibility}}" />
+                                    Visibility="{Binding IsRestartPending, Converter={StaticResource InverseBoolToVisibility}}">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource PrimaryButton}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding CanInstallUpdate}" Value="True">
+                                                <Setter Property="Template" Value="{StaticResource TonalButtonTemplate}" />
+                                                <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource MdOnPrimaryContainerBrush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource MdOutlinePrimaryBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
+                            </Button>
                         </StackPanel>
                     </Grid>
 
                     <!-- 检查/下载安装进度条 -->
                     <ProgressBar Height="4"
                                  Margin="0,12,0,0"
-                                 IsIndeterminate="True"
+                                 Minimum="0"
+                                 Maximum="100"
+                                 Value="{Binding UpdateProgressPercentage, Mode=OneWay}"
+                                 IsIndeterminate="{Binding IsUpdateProgressIndeterminate, Mode=OneWay}"
                                  Visibility="{Binding IsUpdateBusy, Converter={StaticResource BoolToVisibility}}" />
 
                     <TextBlock Text="{Binding UpdateStatusText}"

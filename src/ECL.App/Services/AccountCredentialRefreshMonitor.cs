@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
 using Ecl.Auth;
+using Ecl.Core.Privacy;
 using Microsoft.Extensions.Logging;
 
 namespace Ecl.App.Services;
@@ -16,17 +17,20 @@ public sealed class AccountCredentialRefreshMonitor
     private readonly IAccountService _accounts;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<AccountCredentialRefreshMonitor> _logger;
+    private readonly ICrossBorderTransferPolicy? _crossBorderPolicy;
     private readonly object _gate = new();
     private Task? _loop;
 
     public AccountCredentialRefreshMonitor(
         IAccountService accounts,
         TimeProvider timeProvider,
-        ILogger<AccountCredentialRefreshMonitor> logger)
+        ILogger<AccountCredentialRefreshMonitor> logger,
+        ICrossBorderTransferPolicy? crossBorderPolicy = null)
     {
         _accounts = accounts ?? throw new ArgumentNullException(nameof(accounts));
         _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
         _logger = logger ?? throw new ArgumentNullException(nameof(logger));
+        _crossBorderPolicy = crossBorderPolicy;
     }
 
     /// <summary>启动后立即检查一次；此后每六小时主动续期。取消时安静结束。</summary>
@@ -48,6 +52,12 @@ public sealed class AccountCredentialRefreshMonitor
             foreach (var summary in accounts.Where(account => account.Type != AccountType.Offline))
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                if (summary.Type == AccountType.Microsoft && _crossBorderPolicy?.IsRestricted == true)
+                {
+                    _logger.LogDebug("已拒绝跨境数据传输，跳过 Microsoft 账户 {AccountId} 的后台自动续期。", summary.Id);
+                    continue;
+                }
+
                 var account = await _accounts
                     .GetAccountAsync(summary.Id, cancellationToken)
                     .ConfigureAwait(false);

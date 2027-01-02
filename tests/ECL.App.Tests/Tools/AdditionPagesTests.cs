@@ -720,7 +720,7 @@ public sealed class AdditionPagesTests
     [Fact]
     public void DiagnosticPageXamlAndLogsWorkspaceExposeSessionSourceAndDiagnosisEntry()
     {
-        var tools = ReadSource("src/ECL.App/Views/ToolsView.xaml");
+        var tools = ReadSource("src/ECL.App/Views/ToolsView.xaml") + "\n" + ReadSource("src/ECL.App/Themes/ToolPageTemplates.xaml");
         Assert.Contains("{Binding InputModes}", tools, StringComparison.Ordinal);
         Assert.Contains("{Binding SelectedSession}", tools, StringComparison.Ordinal);
         Assert.Contains("{Binding SelectedSessionSource}", tools, StringComparison.Ordinal);
@@ -746,7 +746,7 @@ public sealed class AdditionPagesTests
         Assert.Contains("\"performance-monitor-addition\"", catalog, StringComparison.Ordinal);
         Assert.Contains("tools.entry.status.addition", catalog, StringComparison.Ordinal);
 
-        var xaml = ReadSource("src/ECL.App/Views/ToolsView.xaml");
+        var xaml = ReadSource("src/ECL.App/Views/ToolsView.xaml") + "\n" + ReadSource("src/ECL.App/Themes/ToolPageTemplates.xaml");
         Assert.Contains("DataType=\"{x:Type vm:VanillaToolkitPageViewModel}\"", xaml, StringComparison.Ordinal);
         Assert.Contains("DataType=\"{x:Type vm:DiagnosticEnginePageViewModel}\"", xaml, StringComparison.Ordinal);
         Assert.Contains("DataType=\"{x:Type vm:KnowledgeBasePageViewModel}\"", xaml, StringComparison.Ordinal);

@@ -22,11 +22,13 @@ public partial class MainWindow : Window
         InitializeComponent();
         _installRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(installRoot));
         _appDataRoot = string.IsNullOrWhiteSpace(explicitAppDataRoot)
-            ? AppPaths.Create().Root
+            ? AppPaths.GetLegacyLocalAppDataRoot()
             : Path.TrimEndingDirectorySeparator(Path.GetFullPath(explicitAppDataRoot));
 
         InstallRootText.Text = $"程序安装目录：{_installRoot}";
-        AppDataRootText.Text = $"ECL 应用数据目录：{_appDataRoot}";
+        AppDataRootText.Text = string.IsNullOrWhiteSpace(explicitAppDataRoot)
+            ? $"ECL 数据与扩展目录：{Path.Combine(_installRoot, "data")} · {Path.Combine(_installRoot, "additions")}"
+            : $"ECL 应用数据目录：{_appDataRoot}";
 
         Loaded += (_, _) => InspectEnvironment();
         Closed += (_, _) =>

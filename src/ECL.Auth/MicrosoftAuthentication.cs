@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-only
 
+using System.Net;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Ecl.Core;
+using Ecl.Core.Privacy;
 using Microsoft.Extensions.Logging;
 
 namespace Ecl.Auth;
@@ -82,11 +84,13 @@ public sealed class MicrosoftAuthenticationService : IMicrosoftAuthenticationSer
     private readonly HttpClient _httpClient;
     private readonly ILogger<MicrosoftAuthenticationService>? _logger;
     private readonly Func<string, int, ILogger?, Result<IMicrosoftLoopbackServer>> _startLoopbackServer;
+    private readonly ICrossBorderTransferPolicy? _crossBorderPolicy;
 
     public MicrosoftAuthenticationService(
         HttpClient? httpClient = null,
-        ILogger<MicrosoftAuthenticationService>? logger = null)
-        : this(httpClient, logger, HttpListenerLoopbackServer.Start)
+        ILogger<MicrosoftAuthenticationService>? logger = null,
+        ICrossBorderTransferPolicy? crossBorderPolicy = null)
+        : this(httpClient, logger, HttpListenerLoopbackServer.Start, crossBorderPolicy)
     {
     }
 
@@ -94,11 +98,13 @@ public sealed class MicrosoftAuthenticationService : IMicrosoftAuthenticationSer
     internal MicrosoftAuthenticationService(
         HttpClient? httpClient,
         ILogger<MicrosoftAuthenticationService>? logger,
-        Func<string, int, ILogger?, Result<IMicrosoftLoopbackServer>> startLoopbackServer)
+        Func<string, int, ILogger?, Result<IMicrosoftLoopbackServer>> startLoopbackServer,
+        ICrossBorderTransferPolicy? crossBorderPolicy = null)
     {
         _httpClient = httpClient ?? new HttpClient();
         _logger = logger;
         _startLoopbackServer = startLoopbackServer ?? throw new ArgumentNullException(nameof(startLoopbackServer));
+        _crossBorderPolicy = crossBorderPolicy;
     }
 
     public Result<IMicrosoftLoginSession> BeginSignIn(
@@ -108,6 +114,13 @@ public sealed class MicrosoftAuthenticationService : IMicrosoftAuthenticationSer
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(openBrowser);
+
+        if (_crossBorderPolicy?.IsRestricted == true)
+        {
+            return Result<IMicrosoftLoginSession>.Fail(
+                CrossBorderErrors.DeclinedCode,
+                CrossBorderErrors.DeclinedMessage);
+        }
 
         if (!Guid.TryParse(options.ClientId, out _))
         {
@@ -234,6 +247,13 @@ public sealed class MicrosoftAuthenticationService : IMicrosoftAuthenticationSer
         string microsoftRefreshToken,
         CancellationToken cancellationToken = default)
     {
+        if (_crossBorderPolicy?.IsRestricted == true)
+        {
+            return Result<AccountCredentials>.Fail(
+                CrossBorderErrors.DeclinedCode,
+                CrossBorderErrors.DeclinedMessage);
+        }
+
         if (!Guid.TryParse(options.ClientId, out _))
         {
             return Result<AccountCredentials>.Fail("auth.invalid_client_id", "Microsoft Client ID 无效。");
@@ -622,15 +642,16 @@ public sealed class MicrosoftAuthenticationService : IMicrosoftAuthenticationSer
             if (!response.IsSuccessStatusCode)
             {
                 var body = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
-                var oauthError = ReadOAuthError(body);
+                var (oauthError, xerr) = ReadOAuthErrorDetails(body);
 
-                // 响应体可能包含 token 片段或账户标识：只把稳定的 error 代码写日志，
-                // 用户可见消息也只保留状态码与错误代码，绝不拼接响应体。
+                // 响应体可能包含 token 片段或账户标识：只把稳定的 error/XErr 代码写日志，
+                // 用户可见消息也只保留状态码与映射后的说明，绝不拼接响应体。
                 _logger?.LogWarning(
-                    "Microsoft OAuth 请求失败：{StatusCode} {OAuthError}。",
+                    "Microsoft OAuth 请求失败：{StatusCode} {OAuthError} xerr={XErr}。",
                     (int)response.StatusCode,
-                    oauthError ?? "unknown");
-                return Result<T>.Fail(errorCode, $"HTTP {(int)response.StatusCode}（{oauthError ?? "unknown"}）");
+                    oauthError ?? "unknown",
+                    xerr ?? "none");
+                return MapHttpFailure<T>(response.StatusCode, errorCode, oauthError, xerr);
             }
 
             var value = await response.Content.ReadFromJsonAsync<T>(cancellationToken: cancellationToken).ConfigureAwait(false);
@@ -640,6 +661,18 @@ public sealed class MicrosoftAuthenticationService : IMicrosoftAuthenticationSer
         {
             throw;
         }
+        catch (Exception exception) when (exception is TaskCanceledException or TimeoutException)
+        {
+            _logger?.LogWarning("Microsoft OAuth 请求超时：{ErrorType}。", exception.GetType().Name);
+            return Result<T>.Fail("auth.timeout", "连接微软或 Minecraft 认证服务器超时（服务器未响应），请检查网络或代理后重试。");
+        }
+        catch (HttpRequestException exception)
+        {
+            _logger?.LogWarning("Microsoft OAuth 请求异常：{ErrorType}。", exception.GetType().Name);
+            return IsTlsOrConnectionReset(exception)
+                ? Result<T>.Fail("auth.network_unstable", "与认证服务器的连接不稳定或 TLS 握手中断，请检查网络环境或代理设置后重试。")
+                : Result<T>.Fail("auth.network_unreachable", "无法连接微软或 Minecraft 认证服务器，请检查网络连接后重试。");
+        }
         catch (Exception exception)
         {
             _logger?.LogWarning("Microsoft OAuth 请求异常：{ErrorType}。", exception.GetType().Name);
@@ -647,24 +680,122 @@ public sealed class MicrosoftAuthenticationService : IMicrosoftAuthenticationSer
         }
     }
 
-    private static string? ReadOAuthError(string body)
+    private static Result<T> MapHttpFailure<T>(
+        HttpStatusCode statusCode,
+        string fallbackCode,
+        string? oauthError,
+        string? xerr)
+    {
+        if (!string.IsNullOrWhiteSpace(xerr))
+        {
+            return xerr switch
+            {
+                "2148916227" => Result<T>.Fail("auth.account_banned", "该 Xbox / Microsoft 账户已被封禁或暂停使用。"),
+                "2148916233" => Result<T>.Fail("auth.xsts_no_xbox_account", "该 Microsoft 账户尚未创建 Xbox 档案，请先登录 Xbox 官网建立档案后再试。"),
+                "2148916235" => Result<T>.Fail("auth.xsts_region_unavailable", "当前账户所在国家或地区暂不支持 Xbox Live 服务。"),
+                "2148916236" or "2148916237" => Result<T>.Fail("auth.xsts_adult_verification", "该账户需要在 Xbox / 微软官网完成成人身份验证后才能登录。"),
+                "2148916238" => Result<T>.Fail("auth.xsts_child_account", "该账户为未成年人账户，需由家长将其加入 Microsoft 家庭组并允许 Xbox 登录。"),
+                _ => Result<T>.Fail("auth.xsts", $"Xbox 身份验证失败（XErr {xerr}）。"),
+            };
+        }
+
+        if (fallbackCode == "auth.profile" && statusCode == HttpStatusCode.NotFound)
+        {
+            return Result<T>.Fail(
+                "auth.no_minecraft_profile",
+                "该账户已拥有 Minecraft 权益，但尚未创建游戏角色名（Profile），请先登录 minecraft.net 设置角色名。");
+        }
+
+        if (fallbackCode is "auth.minecraft" or "auth.profile" or "auth.entitlements"
+            && (statusCode == HttpStatusCode.Forbidden || ContainsBanIndicator(oauthError)))
+        {
+            return Result<T>.Fail("auth.account_banned", "该账户已被封禁或无权访问 Minecraft 服务。");
+        }
+
+        if (statusCode == HttpStatusCode.TooManyRequests)
+        {
+            return Result<T>.Fail("auth.rate_limited", "请求过于频繁，已被微软或 Minecraft 服务器暂时限流，请稍后再试。");
+        }
+
+        if ((int)statusCode >= 500)
+        {
+            return Result<T>.Fail(
+                "auth.server_unavailable",
+                $"微软或 Minecraft 认证服务器暂时不可用或维护中（HTTP {(int)statusCode}），请稍后再试。");
+        }
+
+        return Result<T>.Fail(fallbackCode, $"HTTP {(int)statusCode}（{oauthError ?? "unknown"}）");
+    }
+
+    private static bool ContainsBanIndicator(string? value) =>
+        !string.IsNullOrWhiteSpace(value)
+        && (value.Contains("banned", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("suspended", StringComparison.OrdinalIgnoreCase)
+            || value.Contains("disabled", StringComparison.OrdinalIgnoreCase));
+
+    private static bool IsTlsOrConnectionReset(HttpRequestException exception)
+    {
+        for (Exception? current = exception; current is not null; current = current.InnerException)
+        {
+            if (current is System.Security.Authentication.AuthenticationException or IOException)
+            {
+                return true;
+            }
+
+            var message = current.Message;
+            if (message.Contains("SSL", StringComparison.OrdinalIgnoreCase)
+                || message.Contains("TLS", StringComparison.OrdinalIgnoreCase)
+                || message.Contains("EOF", StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static (string? Error, string? XErr) ReadOAuthErrorDetails(string body)
     {
         if (string.IsNullOrWhiteSpace(body))
         {
-            return null;
+            return (null, null);
         }
 
         try
         {
             using var document = JsonDocument.Parse(body);
-            return document.RootElement.TryGetProperty("error", out var error)
-                && error.ValueKind == JsonValueKind.String
-                    ? SanitizeOAuthError(error.GetString())
+            if (document.RootElement.ValueKind != JsonValueKind.Object)
+            {
+                return (null, null);
+            }
+
+            string? error = document.RootElement.TryGetProperty("error", out var errorElement)
+                && errorElement.ValueKind == JsonValueKind.String
+                    ? SanitizeOAuthError(errorElement.GetString())
                     : null;
+
+            string? xerr = null;
+            if (document.RootElement.TryGetProperty("XErr", out var xerrElement))
+            {
+                if (xerrElement.ValueKind == JsonValueKind.Number && xerrElement.TryGetUInt64(out var numericXerr))
+                {
+                    xerr = numericXerr.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                }
+                else if (xerrElement.ValueKind == JsonValueKind.String)
+                {
+                    var raw = xerrElement.GetString()?.Trim();
+                    if (!string.IsNullOrEmpty(raw) && raw.All(char.IsAsciiDigit))
+                    {
+                        xerr = raw;
+                    }
+                }
+            }
+
+            return (error, xerr);
         }
         catch (JsonException)
         {
-            return null;
+            return (null, null);
         }
     }
 

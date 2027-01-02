@@ -39,8 +39,7 @@
             <ItemsControl.ItemTemplate>
                 <DataTemplate DataType="{x:Type vm:NativeUiHostBlock}">
                     <Grid Margin="0,0,0,8">
-                        <Border Padding="0" Margin="0">
-                            <StackPanel>
+                        <StackPanel>
                                 <!-- section -->
                                 <TextBlock Text="{Binding Title}"
                                            Style="{StaticResource SectionText}"
@@ -107,8 +106,7 @@
                                 <!-- mapview (v1.2) -->
                                 <nui:MapRegionViewControl Block="{Binding}"
                                                           Visibility="{Binding IsMapView, Converter={StaticResource BoolToVisibility}}" />
-                            </StackPanel>
-                        </Border>
+                        </StackPanel>
                     </Grid>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
@@ -119,7 +117,7 @@
                 Visibility="{Binding ResultText, Converter={StaticResource StringToVisibility}}">
             <TextBlock Text="{Binding ResultText}"
                        FontSize="12"
-                       FontFamily="Consolas"
+                       FontFamily="{DynamicResource UiMonoFontFamily}"
                        TextWrapping="Wrap"
                        Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
         </Border>

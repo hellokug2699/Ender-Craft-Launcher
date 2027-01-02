@@ -9,6 +9,7 @@ using Ecl.App.Services.Updates;
 using Ecl.App.Shell.Lifecycle;
 using Ecl.Configuration.Settings;
 using Ecl.Core.Localization;
+using Ecl.Core.Privacy;
 using Ecl.Deployment;
 using Microsoft.Extensions.Logging;
 
@@ -31,6 +32,7 @@ public sealed partial class SettingsGeneralPageViewModel : ObservableObject, ISe
     private readonly IDialogService _dialogs;
     private readonly IUpdateCheckScheduler _scheduler;
     private readonly ITrayHost _tray;
+    private readonly ICrossBorderConsentService? _crossBorderConsent;
     private readonly ILogger<SettingsGeneralPageViewModel>? _logger;
 
     private readonly OptionEditorViewModel _closeButtonAction;
@@ -45,13 +47,15 @@ public sealed partial class SettingsGeneralPageViewModel : ObservableObject, ISe
         AutoStartSectionViewModel autoStart,
         IUpdateCheckScheduler scheduler,
         ITrayHost tray,
-        ILogger<SettingsGeneralPageViewModel>? logger = null)
+        ILogger<SettingsGeneralPageViewModel>? logger = null,
+        ICrossBorderConsentService? crossBorderConsent = null)
     {
         _settings = settings ?? throw new ArgumentNullException(nameof(settings));
         _localizer = localizer ?? throw new ArgumentNullException(nameof(localizer));
         _dialogs = dialogs ?? throw new ArgumentNullException(nameof(dialogs));
         _scheduler = scheduler ?? throw new ArgumentNullException(nameof(scheduler));
         _tray = tray ?? throw new ArgumentNullException(nameof(tray));
+        _crossBorderConsent = crossBorderConsent;
         _logger = logger;
         AutoStart = autoStart ?? throw new ArgumentNullException(nameof(autoStart));
 
@@ -129,8 +133,14 @@ public sealed partial class SettingsGeneralPageViewModel : ObservableObject, ISe
             option.ValueChanged += OnOptionValueChanged;
         }
 
+        if (_crossBorderConsent is not null)
+        {
+            _crossBorderConsent.Changed += (_, _) => RefreshCrossBorderStatus();
+        }
+
         RefreshVisibility();
         RefreshUpdateState();
+        RefreshCrossBorderStatus();
     }
 
     public string Key => SettingsPageKeys.General;
@@ -158,6 +168,71 @@ public sealed partial class SettingsGeneralPageViewModel : ObservableObject, ISe
 
     [RelayCommand]
     private void OpenUpdatesPage() => OpenAboutUpdates?.Invoke();
+
+    /// <summary>打开跨境数据传输告知与同意弹窗的回调（参数 true 表示直接进入撤回二次警告页）。</summary>
+    public Action<bool>? OpenCrossBorderConsent { get; set; }
+
+    public bool HasCrossBorderConsent => _crossBorderConsent is not null;
+
+    [ObservableProperty]
+    private string _crossBorderStatusText = string.Empty;
+
+    [ObservableProperty]
+    private string _crossBorderVersionText = string.Empty;
+
+    [ObservableProperty]
+    private string _crossBorderActionText = string.Empty;
+
+    [RelayCommand]
+    private void ViewCrossBorderNotice() => OpenCrossBorderConsent?.Invoke(false);
+
+    [RelayCommand]
+    private void ToggleCrossBorderConsent()
+    {
+        if (_crossBorderConsent is null)
+        {
+            return;
+        }
+
+        if (_crossBorderConsent.IsRestricted)
+        {
+            _crossBorderConsent.Accept();
+            RefreshCrossBorderStatus();
+            return;
+        }
+
+        if (OpenCrossBorderConsent is not null)
+        {
+            OpenCrossBorderConsent(true);
+            return;
+        }
+
+        _crossBorderConsent.Decline();
+        RefreshCrossBorderStatus();
+    }
+
+    public void RefreshCrossBorderStatus()
+    {
+        if (_crossBorderConsent is null)
+        {
+            CrossBorderStatusText = string.Empty;
+            CrossBorderVersionText = string.Empty;
+            CrossBorderActionText = string.Empty;
+            return;
+        }
+
+        CrossBorderStatusText = _crossBorderConsent.IsRestricted
+            ? _localizer.Get("settings.page.general.privacy.statusRestricted")
+            : _localizer.Get("settings.page.general.privacy.statusAccepted");
+        CrossBorderVersionText = _localizer.Get(
+            "privacy.consent.version",
+            string.IsNullOrWhiteSpace(_crossBorderConsent.NoticeVersion)
+                ? _crossBorderConsent.CurrentNoticeVersion
+                : _crossBorderConsent.NoticeVersion);
+        CrossBorderActionText = _crossBorderConsent.IsRestricted
+            ? _localizer.Get("settings.page.general.privacy.enableFull")
+            : _localizer.Get("settings.page.general.privacy.withdraw");
+    }
 
     public AutoStartSectionViewModel AutoStart { get; }
 

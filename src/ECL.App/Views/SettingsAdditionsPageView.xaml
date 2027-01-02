@@ -5,22 +5,21 @@
              xmlns:behaviors="clr-namespace:Ecl.App.Behaviors">
     <!--
         设置中心「扩展管理」页（settings-additions.md）：
-        已安装扩展（真实安装记录）、官方目录中的可安装项、安装计划预览与确认，
-        以及按 ADR 0053/0054 如实说明的权限、沙箱与注册目录缺口。
+        已安装扩展（真实安装记录）、官方目录中的可安装项与安装计划预览确认。
         名称与用途只在目录提供条目时才有来源；没有目录时只显示扩展 ID。
     -->
     <UserControl.Resources>
         <Style x:Key="AdditionRowToolButton" TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
-            <Setter Property="Padding" Value="7,2" />
-            <Setter Property="MinHeight" Value="26" />
-            <Setter Property="FontSize" Value="9" />
-            <Setter Property="Margin" Value="0,0,4,0" />
+            <Setter Property="Padding" Value="8,3" />
+            <Setter Property="MinHeight" Value="28" />
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Margin" Value="0,0,4,4" />
         </Style>
 
         <Style x:Key="AdditionTableHeaderText" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceSubtleBrush}" />
             <Setter Property="FontFamily" Value="{DynamicResource UiMediumFontFamily}" />
-            <Setter Property="FontSize" Value="9" />
+            <Setter Property="FontSize" Value="11" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
@@ -42,12 +41,12 @@
              名称列固定三行（名称 / 扩展 ID / 一行说明），说明优先显示阻塞原因；
              完整文本都在 ToolTip 中，不换行撑高表格，也不再把表格挤成横向滚动。 -->
         <DataTemplate x:Key="InstalledAdditionRowTemplate">
-            <Grid Height="72" Margin="10,0">
+            <Grid MinHeight="72" Margin="10,4">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="84" />
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="116" />
-                    <ColumnDefinition Width="128" />
+                    <ColumnDefinition Width="164" />
                 </Grid.ColumnDefinitions>
 
                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="8,0">
@@ -139,8 +138,15 @@
                 </StackPanel>
 
 
-                <!-- 操作列固定两行两列（启用/更新、回滚/移除），窄窗口下也不会被截断。 -->
-                <WrapPanel Grid.Column="3" Orientation="Horizontal" Width="128" VerticalAlignment="Center">
+                <!-- 操作列支持「打开 / 启用 / 权限 / 更新 / 回滚 / 移除」，按钮字号清晰可读。 -->
+                <WrapPanel Grid.Column="3" Orientation="Horizontal" Width="164" VerticalAlignment="Center">
+                    <Button Content="打开"
+                            Command="{Binding DataContext.OpenAdditionCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                            CommandParameter="{Binding}"
+                            Style="{StaticResource AdditionRowToolButton}"
+                            Foreground="{DynamicResource MdPrimaryBrush}"
+                            Visibility="{Binding CanOpen, Converter={StaticResource BoolToVisibility}}"
+                            AutomationProperties.Name="打开扩展" />
                     <Button Content="{Binding ToggleText}"
                             Command="{Binding DataContext.ToggleEnabledCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
                             CommandParameter="{Binding}"
@@ -170,14 +176,22 @@
                     <Button Content="{loc:Loc Key=settings.page.additions.action.remove}"
                             Command="{Binding DataContext.RemoveCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
                             CommandParameter="{Binding}"
-                            Style="{StaticResource AdditionRowToolButton}"
-                            Foreground="{DynamicResource MdErrorBrush}"
-                            Margin="0,0,4,0"
+                            Style="{StaticResource ToolbarDangerButton}"
+                            Margin="0,0,4,4"
                             IsEnabled="{Binding CanRemove}"
                             ToolTip="{Binding RemoveBlockedReason}"
                             ToolTipService.ShowOnDisabled="True"
                             AutomationProperties.Name="{loc:Loc Key=settings.page.additions.action.remove}"
                             AutomationProperties.HelpText="{Binding RemoveBlockedReason}" />
+                    <Button Content="{loc:Loc Key=settings.page.additions.action.removeWithData}"
+                            Command="{Binding DataContext.RemoveWithDataCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                            CommandParameter="{Binding}"
+                            Style="{StaticResource ToolbarDangerButton}"
+                            Margin="0,0,4,0"
+                            IsEnabled="{Binding CanRemove}"
+                            ToolTip="{loc:Loc Key=settings.page.additions.action.removeWithData.tooltip}"
+                            ToolTipService.ShowOnDisabled="True"
+                            AutomationProperties.Name="{loc:Loc Key=settings.page.additions.action.removeWithData}" />
                 </WrapPanel>
             </Grid>
         </DataTemplate>
@@ -270,27 +284,44 @@
                   HorizontalScrollBarVisibility="Disabled"
                   behaviors:WheelScroll.IsEnabled="True">
         <StackPanel>
-            <!-- 工具区：刷新本地记录、检查官方 Additions 仓库目录、一键更新全部可更新扩展。 -->
-            <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
+            <!-- 工具区：刷新本地记录、检查官方 Additions 仓库目录、离线导入本地 .zip 扩展包、打开导入目录与批量更新。 -->
+            <WrapPanel Orientation="Horizontal" Margin="0,0,0,10">
                 <Button Content="{Binding RefreshText}"
                         Command="{Binding RefreshCommand}"
                         Style="{StaticResource TonalButton}"
+                        Margin="0,0,8,6"
                         AutomationProperties.Name="{Binding RefreshText}" />
                 <Button Content="{Binding CheckCatalogText}"
                         Command="{Binding CheckCatalogCommand}"
                         Style="{StaticResource PrimaryButton}"
-                        Margin="8,0,0,0"
+                        Margin="0,0,8,6"
                         AutomationProperties.Name="{Binding CheckCatalogText}" />
+                <Button Content="{Binding ImportLocalPackageText}"
+                        Command="{Binding ImportLocalPackageCommand}"
+                        Style="{StaticResource TonalButton}"
+                        Margin="0,0,8,6"
+                        AutomationProperties.Name="{Binding ImportLocalPackageText}" />
+                <Button Content="{Binding OpenImportsFolderText}"
+                        Command="{Binding OpenImportsFolderCommand}"
+                        Style="{StaticResource GhostButton}"
+                        Margin="0,0,8,6"
+                        AutomationProperties.Name="{Binding OpenImportsFolderText}" />
                 <Button Content="{loc:Loc Key=settings.page.additions.action.updateAll}"
                         Command="{Binding PlanUpdateAllCommand}"
                         Style="{StaticResource TonalButton}"
-                        Margin="8,0,0,0"
+                        Margin="0,0,8,6"
                         Visibility="{Binding HasUpdatableAdditions, Converter={StaticResource BoolToVisibility}}"
                         AutomationProperties.Name="{loc:Loc Key=settings.page.additions.action.updateAll}" />
-                <ProgressBar Width="120" Height="4" Margin="12,0,0,0" IsIndeterminate="True"
+                <ProgressBar Width="120" Height="4" Margin="4,0,0,6" IsIndeterminate="True"
                              VerticalAlignment="Center"
                              Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}" />
-            </StackPanel>
+                <Button Content="{loc:Loc Key=settings.page.additions.action.cancel}"
+                        Command="{Binding CancelOperationCommand}"
+                        Style="{StaticResource GhostButton}"
+                        Margin="6,0,0,6"
+                        Visibility="{Binding IsBusy, Converter={StaticResource BoolToVisibility}}"
+                        AutomationProperties.Name="{loc:Loc Key=settings.page.additions.action.cancel}" />
+            </WrapPanel>
 
             <TextBlock Text="{Binding StatusMessage}"
                        Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
@@ -399,7 +430,7 @@
                                         <ColumnDefinition Width="84" />
                                         <ColumnDefinition Width="*" />
                                         <ColumnDefinition Width="116" />
-                                        <ColumnDefinition Width="128" />
+                                        <ColumnDefinition Width="164" />
                                     </Grid.ColumnDefinitions>
                                     <TextBlock Text="{loc:Loc Key=settings.page.additions.installed.column.state}" Style="{StaticResource AdditionTableHeaderText}" Margin="8,0" />
                                     <TextBlock Grid.Column="1" Text="{loc:Loc Key=settings.page.additions.installed.column.name}" Style="{StaticResource AdditionTableHeaderText}" Margin="8,0" />
@@ -457,6 +488,24 @@
                                    TextWrapping="Wrap"
                                    Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                    Margin="0,4,0,0" />
+                        <StackPanel Margin="0,8,0,0"
+                                    Visibility="{Binding ShowCatalogPromptBanner, Converter={StaticResource BoolToVisibility}}">
+                            <TextBlock Text="{Binding CatalogPromptBannerText}"
+                                       FontSize="12"
+                                       TextWrapping="Wrap"
+                                       Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                            <WrapPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <Button Content="{Binding CheckCatalogText}"
+                                        Command="{Binding CheckCatalogCommand}"
+                                        Style="{StaticResource PrimaryButton}"
+                                        Margin="0,0,8,0"
+                                        AutomationProperties.Name="{Binding CheckCatalogText}" />
+                                <Button Content="{Binding ImportLocalPackageText}"
+                                        Command="{Binding ImportLocalPackageCommand}"
+                                        Style="{StaticResource TonalButton}"
+                                        AutomationProperties.Name="{Binding ImportLocalPackageText}" />
+                            </WrapPanel>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
 
@@ -620,14 +669,14 @@
                 </StackPanel>
             </Border>
 
-            <!-- 安装/更新的授权门槛：ADR 0053 的能力授权弹窗与运行时检查尚未实现。 -->
+            <!-- 安装/更新的授权提示说明。 -->
             <TextBlock Text="{Binding AuthorizationNote}"
                        Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                        FontSize="12"
                        TextWrapping="Wrap"
                        Margin="0,18,0,10" />
 
-            <!-- 权限、沙箱、注册目录与发布者验证的固定边界。 -->
+            <!-- 权限与安装边界说明结束。 -->
         </StackPanel>
     </ScrollViewer>
 </UserControl>

@@ -1,6 +1,7 @@
 <UserControl x:Class="Ecl.App.Dialogs.Views.AccountManagerDialogView"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="clr-namespace:Ecl.App.Controls"
              xmlns:loc="clr-namespace:Ecl.App.Localization">
     <!--
         主页账号选择/管理弹窗（home.md §5.1）。账号行沿用下载中心条目的大缩略图、两行主信息与卡片间距；
@@ -11,6 +12,47 @@
                    Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                    FontSize="12"
                    TextWrapping="Wrap" />
+
+        <!-- 当前选中账号含完整皮肤时展示紧凑 3D 全身预览（复用首页控件） -->
+        <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                BorderBrush="{DynamicResource MdOutlineVariantBrush}"
+                BorderThickness="1"
+                CornerRadius="{StaticResource MdShapeMedium}"
+                Padding="12,10"
+                Margin="0,10,0,0"
+                Visibility="{Binding Launcher.SelectedAccount.HasFullSkinImage, Converter={StaticResource BoolToVisibility}, FallbackValue=Collapsed}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="14" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <Border Width="84"
+                        Height="108"
+                        CornerRadius="{StaticResource MdShapeSmall}"
+                        Background="{DynamicResource MdSurfaceContainerLowestBrush}"
+                        BorderBrush="{DynamicResource MdOutlineVariantBrush}"
+                        BorderThickness="1">
+                    <controls:SkinPreview3DControl SkinSource="{Binding Launcher.SelectedAccount.FullSkinImage}"
+                                                   IsSlimModel="{Binding Launcher.SelectedAccount.IsSlimModel}"
+                                                   ToolTip="拖拽可 360° 旋转预览当前账号 3D 皮肤" />
+                </Border>
+                <StackPanel Grid.Column="2" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding Launcher.SelectedAccount.Name}"
+                               Style="{StaticResource MdTitleMediumText}"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="{Binding Launcher.SelectedAccount.MetaText}"
+                               Style="{StaticResource MdSupportingText}"
+                               Margin="0,4,0,0"
+                               TextTrimming="CharacterEllipsis" />
+                    <TextBlock Text="拖拽左侧角色可 360° 预览皮肤模型"
+                               Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
+                               FontSize="11"
+                               Margin="0,6,0,0"
+                               TextWrapping="Wrap" />
+                </StackPanel>
+            </Grid>
+        </Border>
 
         <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
                 BorderBrush="{DynamicResource MdOutlineVariantBrush}"
@@ -184,6 +226,16 @@
                    TextWrapping="Wrap"
                    Margin="0,10,0,0"
                    Visibility="{Binding Launcher.StatusMessage, Converter={StaticResource StringToVisibility}}" />
+
+        <Button Content="{Binding Launcher.StatusActionText}"
+                Command="{Binding Launcher.OpenStatusActionCommand}"
+                Style="{StaticResource GhostButton}"
+                HorizontalAlignment="Left"
+                Padding="10,4"
+                MinHeight="28"
+                FontSize="12"
+                Margin="0,6,0,0"
+                Visibility="{Binding Launcher.HasStatusAction, Converter={StaticResource BoolToVisibility}}" />
 
         <Button Content="{Binding CloseText}"
                 Command="{Binding CloseCommand}"

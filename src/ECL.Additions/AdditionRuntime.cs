@@ -339,7 +339,8 @@ public sealed class AdditionRuntime : IAsyncDisposable, IAdditionEventDelivery
         AdditionId id,
         string command,
         string? payload = null,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        TimeSpan? commandTimeout = null)
     {
         if (string.IsNullOrWhiteSpace(command) || command.Length > 128)
         {
@@ -364,11 +365,15 @@ public sealed class AdditionRuntime : IAsyncDisposable, IAdditionEventDelivery
                 instance.Error);
         }
 
+        var effectiveTimeout = commandTimeout is { } explicitTimeout && explicitTimeout > TimeSpan.Zero
+            ? explicitTimeout
+            : _options.CommandTimeout ?? TimeSpan.FromSeconds(AdditionRuntimeProtocol.CommandTimeoutSeconds);
+
         var response = await SendCommandAsync(
                 instance,
                 command,
                 payload,
-                _options.CommandTimeout ?? TimeSpan.FromSeconds(AdditionRuntimeProtocol.CommandTimeoutSeconds),
+                effectiveTimeout,
                 cancellationToken)
             .ConfigureAwait(false);
         if (!response.IsSuccess)
@@ -697,6 +702,11 @@ public sealed class AdditionRuntime : IAsyncDisposable, IAdditionEventDelivery
             instance.RemoveCommand(requestId);
             return Result<AdditionRuntimeCommandResponseMessage>.Ok(response);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            instance.RemoveCommand(requestId);
+            throw;
+        }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             instance.RemoveCommand(requestId);
@@ -708,10 +718,11 @@ public sealed class AdditionRuntime : IAsyncDisposable, IAdditionEventDelivery
                     runtimeError);
             }
 
-            await instance.MarkTimedOutAsync($"命令 {command} 超时，已终止隔离运行时。").ConfigureAwait(false);
+            await instance.MarkTimedOutAsync($"命令 {command} 超过 {timeout.TotalSeconds:0} 秒超时，已终止隔离运行时。").ConfigureAwait(false);
+            _logger.LogWarning("扩展 {Addition} 命令 {Command} 超过 {TimeoutSeconds} 秒超时，已终止隔离运行时。", instance.Id.Value, command, (int)timeout.TotalSeconds);
             return Result<AdditionRuntimeCommandResponseMessage>.Fail(
                 "additions.runtime_timeout",
-                $"扩展命令 {command} 超时，隔离运行时已终止。");
+                $"扩展命令 {command} 超过 {timeout.TotalSeconds:0} 秒超时，隔离运行时已终止。");
         }
         catch (IOException exception)
         {
@@ -867,18 +878,29 @@ public sealed class AdditionRuntime : IAsyncDisposable, IAdditionEventDelivery
 
         public void Start()
         {
-            _ = Task.Run(() => DrainAsync(_process.StandardOutput));
-            _ = Task.Run(() => DrainAsync(_process.StandardError, _stderrTail));
+            _ = Task.Run(() => DrainAsync(_process.StandardOutput, tail: null, logStderr: false));
+            _ = Task.Run(() => DrainAsync(_process.StandardError, _stderrTail, logStderr: true));
             _readerTask = Task.Run(ReadLoopAsync);
             _exitTask = Task.Run(MonitorExitAsync);
         }
 
-        private static async Task DrainAsync(StreamReader reader, List<string>? tail = null)
+        private async Task DrainAsync(StreamReader reader, List<string>? tail = null, bool logStderr = false)
         {
             try
             {
                 while (await reader.ReadLineAsync().ConfigureAwait(false) is { } line)
                 {
+                    if (string.IsNullOrWhiteSpace(line))
+                    {
+                        continue;
+                    }
+
+                    var clipped = line.Length > 300 ? line[..300] : line;
+                    if (logStderr)
+                    {
+                        _logger.LogWarning("扩展宿主 [{Addition}]：{Line}", Id.Value, clipped);
+                    }
+
                     if (tail is null)
                     {
                         continue;
@@ -891,7 +913,7 @@ public sealed class AdditionRuntime : IAsyncDisposable, IAdditionEventDelivery
                             tail.RemoveAt(0);
                         }
 
-                        tail.Add(line.Length > 300 ? line[..300] : line);
+                        tail.Add(clipped);
                     }
                 }
             }

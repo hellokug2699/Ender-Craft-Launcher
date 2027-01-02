@@ -65,7 +65,7 @@
                                        FontSize="12" />
                             <TextBlock Grid.Column="1"
                                        Text="{Binding AutoStart.CommandText}"
-                                       FontFamily="Consolas"
+                                       FontFamily="{DynamicResource UiMonoFontFamily}"
                                        Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                                        FontSize="12"
                                        TextWrapping="Wrap" />
@@ -145,6 +145,43 @@
 
                 <!-- 确认与结果：普通确认可关闭，强制确认与关键结果不受影响。 -->
                 <ContentControl Content="{Binding ConfirmationGroup}" Margin="0,0,0,14" />
+
+                <!-- 跨境数据传输与合规：可随时查看告知书原文、撤回同意或重新开启完整模式。 -->
+                <Border Style="{StaticResource Card}"
+                        Margin="0,0,0,14"
+                        Visibility="{Binding HasCrossBorderConsent, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock Text="{loc:Loc Key=settings.page.general.privacy.title}" Style="{StaticResource SectionText}" />
+                            <Border Background="{DynamicResource MdSurfaceContainerHighBrush}"
+                                    BorderBrush="{DynamicResource MdOutlineSubtleBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="{StaticResource MdShapeFull}"
+                                    Padding="8,2"
+                                    Margin="8,0,0,0"
+                                    VerticalAlignment="Center">
+                                <TextBlock Text="{Binding CrossBorderVersionText}"
+                                           FontSize="11"
+                                           Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
+                            </Border>
+                        </StackPanel>
+                        <TextBlock Text="{Binding CrossBorderStatusText}"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                   FontSize="12"
+                                   LineHeight="19"
+                                   TextWrapping="Wrap"
+                                   Margin="0,6,0,10" />
+                        <WrapPanel>
+                            <Button Content="{loc:Loc Key=settings.page.general.privacy.viewNotice}"
+                                    Command="{Binding ViewCrossBorderNoticeCommand}"
+                                    Style="{StaticResource GhostButton}"
+                                    Margin="0,0,8,0" />
+                            <Button Content="{Binding CrossBorderActionText}"
+                                    Command="{Binding ToggleCrossBorderConsentCommand}"
+                                    Style="{StaticResource TonalButton}" />
+                        </WrapPanel>
+                    </StackPanel>
+                </Border>
 
                 <!-- 代码签名信任卡：从原通用页迁移，仍是本页唯一的安全相关卡片。 -->
                 <ContentControl Content="{Binding CodeSigning}" />

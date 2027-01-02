@@ -4,7 +4,7 @@
   "name": "Schematic Preview",
   "type": "Feature",
   "category": "Building and Creation",
-  "summary": "投影/建筑方案文件的预览、空间查看与基础信息检查；具体格式覆盖范围由 Feature Spec 确认。",
+  "summary": "支持 .litematic、.schem、.schematic 与 .nbt 投影文件的分层切片与 3D 预览工具。",
   "registryStatus": "Available",
   "currentVersion": "0.1.0",
   "coreApiCompatibility": {
@@ -83,8 +83,8 @@
     {
       "version": "0.1.0",
       "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.schematic-preview-0.1.0/ecl.schematic-preview-0.1.0.zip",
-      "size": 45149,
-      "sha256": "c8a09d6ca8345046b891543579768358715d6f8a23c3c4c84cd2c3e450b1f661",
+      "size": 47136,
+      "sha256": "06479f2420fa7f0c5ad964edb65520b2b3d9dcd24f19402c3ed469795074c4bd",
       "publishedAtUtc": "2026-12-30T15:28:46Z",
       "signature": {
         "scheme": "catalog-detached-signature",

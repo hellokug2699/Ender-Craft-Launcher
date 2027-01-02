@@ -2,6 +2,11 @@
 
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
+using System.Net.Http;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using Ecl.Additions;
 using Ecl.App.Dialogs;
 using Ecl.App.Services;
@@ -10,6 +15,7 @@ using Ecl.App.ViewModels.Settings;
 using Ecl.Core;
 using Ecl.Core.Localization;
 using Ecl.Deployment;
+using Ecl.Download;
 using Xunit;
 
 namespace Ecl.App.Tests.Settings;
@@ -494,6 +500,287 @@ public sealed class AdditionsPageTests
         Assert.Equal("全部状态", host.Page.StatusFilters[0].DisplayName);
     }
 
+    [Fact]
+    public async Task PromptBannerShowsBeforeCatalogReadAndLocalImportEnforcesTierBAndTierCFlows()
+    {
+        var host = new PageHost();
+        host.Page.Activate();
+        Assert.True(host.Page.ShowCatalogPromptBanner);
+
+        // B 档（本地 .zip 命中已签名目录 SHA-256，无新增能力）：确认后直接安装。
+        var tierBEntry = Entry("ecl.tier-b-demo", version: "1.0.0", name: "Tier B Demo");
+        var tierBPrompt = new AdditionConsentPrompt(
+        [
+            new AdditionConsentPromptEntry(
+                tierBEntry,
+                "ecl-additions",
+                SignatureVerified: true,
+                IsUpdate: false,
+                RequiresAuthorization: false,
+                Capabilities: []),
+        ]);
+        const string tierBZip = "C:\\fake\\ecl.tier-b-demo-1.0.0.zip";
+        host.Dialogs.PickedOpenFiles = [tierBZip];
+        host.Dialogs.ConfirmResult = true;
+        host.Service.LocalInspections[tierBZip] = Result<LocalAdditionPackageInspection>.Ok(
+            new LocalAdditionPackageInspection(
+                tierBZip,
+                tierBEntry,
+                "ecl-additions",
+                SignatureVerified: true,
+                IsUpdate: false,
+                tierBPrompt,
+                AdditionInstallVerificationMode.LocalPackageCatalogVerified));
+
+        await host.Page.ImportLocalPackageCommand.ExecuteAsync(null);
+        Assert.Equal(1, host.Service.LocalInstallCalls);
+        Assert.Single(host.Page.Installed, row => row.IdText == "ecl.tier-b-demo");
+
+        // C 档（离线未验签，即使 0 能力）：强制弹出带 5 秒倒计时的风险警示弹窗。
+        var tierCEntry = Entry("ecl.tier-c-demo", version: "1.0.0", name: "Tier C Demo");
+        var tierCPrompt = new AdditionConsentPrompt(
+        [
+            new AdditionConsentPromptEntry(
+                tierCEntry,
+                "local-import",
+                SignatureVerified: false,
+                IsUpdate: false,
+                RequiresAuthorization: true,
+                Capabilities: []),
+        ]);
+        const string tierCZip = "C:\\fake\\ecl.tier-c-demo-1.0.0.zip";
+        host.Dialogs.PickedOpenFiles = [tierCZip];
+        host.Service.LocalInspections[tierCZip] = Result<LocalAdditionPackageInspection>.Ok(
+            new LocalAdditionPackageInspection(
+                tierCZip,
+                tierCEntry,
+                "local-import",
+                SignatureVerified: false,
+                IsUpdate: false,
+                tierCPrompt,
+                AdditionInstallVerificationMode.OfflineUnverified));
+        var tierCDecision = new AdditionConsentDecision([tierCEntry.Id], [], DateTimeOffset.UtcNow);
+        host.DialogEngine.Result = new DialogResult(DialogOutcome.Primary, tierCDecision);
+
+        await host.Page.ImportLocalPackageCommand.ExecuteAsync(null);
+
+        var consentVm = Assert.IsType<Ecl.App.Dialogs.ViewModels.AdditionConsentDialogViewModel>(host.DialogEngine.LastRequest!.Content);
+        Assert.True(consentVm.IsOfflineUnverified);
+        Assert.Equal(5, consentVm.SecondsRemaining);
+        Assert.Contains("已知风险，继续安装（5s）", consentVm.ApproveText);
+        Assert.Equal(2, host.Service.LocalInstallCalls);
+        Assert.Single(host.Page.Installed, row => row.IdText == "ecl.tier-c-demo");
+    }
+
+    [Fact]
+    public async Task AdditionsServiceInstallsLocalZipOfflineAndFallsBackToBundledSignedCatalog()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"ecl-offline-additions-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var service = new AdditionsService(
+                new AppPaths(tempRoot),
+                new FailingDownloadService(),
+                new FailingHttpClientProvider());
+
+            // 1. 离线回退到随程序附带的签名官方扩展目录（包含 25 个官方扩展）
+            var catalogResult = await service.GetCatalogAsync(refresh: true);
+            Assert.True(catalogResult.IsSuccess, catalogResult.Error?.Message);
+            Assert.True(catalogResult.Value!.FromCache);
+            Assert.True(catalogResult.Value.Catalog.Additions.Count >= 25);
+
+            // 2. 纯离线解析并安装本地 .zip 扩展包（无需联网，完整校验 addition.json 与逐文件 SHA-256）
+            var payloadBytes = Encoding.UTF8.GetBytes("offline-addition-assembly-stub");
+            var payloadHash = Convert.ToHexString(SHA256.HashData(payloadBytes)).ToLowerInvariant();
+            var manifestJson = JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1,
+                id = "ecl.offline-local",
+                version = "1.0.0",
+                entryAssembly = "Ecl.OfflineLocal.dll",
+                files = new[]
+                {
+                    new { path = "Ecl.OfflineLocal.dll", size = payloadBytes.Length, sha256 = payloadHash },
+                },
+                capabilities = new[]
+                {
+                    new { id = AdditionCapabilityCatalog.SelfDataRead, version = "1.0.0", required = true },
+                },
+            });
+
+            var zipPath = Path.Combine(service.GetImportsDirectory(), "ecl.offline-local-1.0.0.zip");
+            using (var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+            {
+                using (var writer = new StreamWriter(archive.CreateEntry("addition.json").Open(), new UTF8Encoding(false)))
+                {
+                    writer.Write(manifestJson);
+                }
+
+                using var payloadStream = archive.CreateEntry("Ecl.OfflineLocal.dll").Open();
+                payloadStream.Write(payloadBytes, 0, payloadBytes.Length);
+            }
+
+            var inspected = await service.InspectLocalPackageAsync(zipPath);
+            Assert.True(inspected.IsSuccess, inspected.Error?.Message);
+            Assert.Equal("ecl.offline-local", inspected.Value!.Entry.Id.Value);
+            Assert.False(inspected.Value.SignatureVerified);
+            Assert.Equal(AdditionInstallVerificationMode.OfflineUnverified, inspected.Value.VerificationMode);
+            Assert.True(inspected.Value.ConsentPrompt.RequiresConsent);
+
+            var stateChangedFired = false;
+            service.StateChanged += (_, _) => stateChangedFired = true;
+            var decision = new AdditionConsentDecision(
+                [inspected.Value.Entry.Id],
+                [new AdditionCapabilityApproval(inspected.Value.Entry.Id, AdditionCapabilityCatalog.SelfDataRead, "1.0.0", Required: true)],
+                DateTimeOffset.UtcNow);
+            var installed = await service.InstallLocalPackageAsync(inspected.Value, decision);
+            Assert.True(installed.IsSuccess, installed.Error?.Message);
+            Assert.True(stateChangedFired);
+            Assert.True(File.Exists(Path.Combine(installed.Value!.Directory, "Ecl.OfflineLocal.dll")));
+            Assert.Contains(service.LoadState().Document.Additions, item => item.Id.Value == "ecl.offline-local" && item.Enabled);
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
+    [Fact]
+    public void InstallDataMigrationCopiesLegacyDataAndRewritesInstalledAdditionPaths()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"ecl-legacy-migrate-{Guid.NewGuid():N}");
+        var legacyRoot = Path.Combine(tempRoot, "legacy-localappdata");
+        var installRoot = Path.Combine(tempRoot, "install-root");
+        var versionDir = Path.Combine(installRoot, "versions", "0.9.4");
+        Directory.CreateDirectory(Path.Combine(legacyRoot, "config"));
+        Directory.CreateDirectory(Path.Combine(legacyRoot, "additions", "packages", "ecl.demo", "1.0.0"));
+        Directory.CreateDirectory(versionDir);
+
+        try
+        {
+            File.WriteAllText(Path.Combine(installRoot, "current.json"), "{}");
+            File.WriteAllText(Path.Combine(legacyRoot, "config", "global.json"), """{"launcher.language":"zh-CN"}""");
+            File.WriteAllText(
+                Path.Combine(legacyRoot, "additions", "packages", "ecl.demo", "1.0.0", "Ecl.Demo.dll"),
+                "demo-dll");
+
+            var legacyRecordDir = Path.Combine(legacyRoot, "additions", "packages", "ecl.demo", "1.0.0");
+            var legacyStore = new AdditionStateStore(Path.Combine(legacyRoot, "additions", "installed.json"));
+            var saveResult = legacyStore.Save(new InstalledAdditionsDocument
+            {
+                Additions =
+                [
+                    new InstalledAddition(
+                        AdditionId.Parse("ecl.demo"),
+                        AdditionType.Feature,
+                        ReleaseVersion.Parse("1.0.0"),
+                        legacyRecordDir,
+                        "Ecl.Demo.dll",
+                        Enabled: true,
+                        DataSchemaVersion: null,
+                        Files: [],
+                        DateTimeOffset.UtcNow),
+                ],
+            });
+            Assert.True(saveResult.IsSuccess);
+
+            var installedPaths = AppPaths.Create(baseDirectory: versionDir);
+            Assert.Equal(Path.Combine(installRoot, "data"), installedPaths.Root);
+            Assert.Equal(Path.Combine(installRoot, "additions"), installedPaths.AdditionsDirectory);
+
+            var migrated = InstallDataMigration.MigrateLegacyIfNeeded(installedPaths, legacyRoot);
+            Assert.True(migrated);
+            Assert.True(File.Exists(Path.Combine(installedPaths.Root, "config", "global.json")));
+            Assert.True(File.Exists(Path.Combine(installedPaths.AdditionsDirectory, "packages", "ecl.demo", "1.0.0", "Ecl.Demo.dll")));
+
+            var migratedState = new AdditionStateStore(Path.Combine(installedPaths.AdditionsDirectory, "installed.json")).Load();
+            Assert.False(migratedState.IsCorrupt);
+            var migratedRecord = Assert.Single(migratedState.Document.Additions);
+            Assert.Equal(
+                Path.GetFullPath(Path.Combine(installedPaths.AdditionsDirectory, "packages", "ecl.demo", "1.0.0")),
+                Path.GetFullPath(migratedRecord.Directory));
+
+            // 写入迁移标记后，第二次启动不再重复迁移。
+            Assert.False(InstallDataMigration.MigrateLegacyIfNeeded(installedPaths, legacyRoot));
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
+    [Fact]
+    public async Task InspectLocalPackageRejectsTamperedKnownOfficialVersionInsteadOfDowngradingToTierC()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"ecl-tampered-zip-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            var service = new AdditionsService(
+                new AppPaths(tempRoot),
+                new FailingDownloadService(),
+                new FailingHttpClientProvider());
+
+            // 从随程序附带的已签名官方目录中取一条已收录扩展，构造同 ID 同版本但内容被篡改的 .zip。
+            var catalog = await service.GetCatalogAsync(refresh: true);
+            Assert.True(catalog.IsSuccess);
+            var targetEntry = catalog.Value!.Catalog.Additions.First(item => item.Type == AdditionType.Data);
+
+            var tamperedBytes = Encoding.UTF8.GetBytes("tampered-data-payload");
+            var tamperedHash = Convert.ToHexString(SHA256.HashData(tamperedBytes)).ToLowerInvariant();
+            var manifestJson = JsonSerializer.Serialize(new
+            {
+                schemaVersion = 1,
+                id = targetEntry.Id.Value,
+                version = targetEntry.Version.ToString(),
+                dataSchemaVersion = targetEntry.DataSchemaVersion ?? 1,
+                files = new[]
+                {
+                    new { path = "data.json", size = tamperedBytes.Length, sha256 = tamperedHash },
+                },
+            });
+
+            var zipPath = Path.Combine(service.GetImportsDirectory(), $"{targetEntry.Id.Value}-{targetEntry.Version}.zip");
+            using (var archive = ZipFile.Open(zipPath, ZipArchiveMode.Create))
+            {
+                using (var writer = new StreamWriter(archive.CreateEntry("addition.json").Open(), new UTF8Encoding(false)))
+                {
+                    writer.Write(manifestJson);
+                }
+
+                using var payloadStream = archive.CreateEntry("data.json").Open();
+                payloadStream.Write(tamperedBytes, 0, tamperedBytes.Length);
+            }
+
+            var inspected = await service.InspectLocalPackageAsync(zipPath);
+            Assert.False(inspected.IsSuccess);
+            Assert.Equal("additions.local_package_hash_mismatch", inspected.Error?.Code);
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
     private static InstalledAddition Installed(
         string id,
         string version = "1.0.0",
@@ -639,14 +926,44 @@ public sealed class AdditionsPageTests
         {
         }
 
+        public IReadOnlyList<string> PickedOpenFiles { get; set; } = [];
+
         public string? PickOpenFile(string title, string filter) => null;
 
-        public IReadOnlyList<string> PickOpenFiles(string title, string filter) => [];
+        public IReadOnlyList<string> PickOpenFiles(string title, string filter) => PickedOpenFiles;
 
         public string? PickSaveFile(string title, string filter, string? defaultFileName = null) => null;
 
         public string? PickFolder(string title) => null;
 
         public bool OpenUrl(string url) => false;
+    }
+
+    private sealed class FailingDownloadService : IDownloadService
+    {
+        public Task<DownloadBatchResult> DownloadAsync(
+            IReadOnlyList<DownloadRequest> requests,
+            IProgress<DownloadProgress>? progress = null,
+            CancellationToken cancellationToken = default) =>
+            throw new HttpRequestException("Offline test: download disabled.");
+
+        public Task<string> DownloadTextAsync(
+            IReadOnlyList<Uri> urls,
+            string? expectedHash = null,
+            long? expectedSize = null,
+            HashingAlgorithm algorithm = HashingAlgorithm.Sha1,
+            CancellationToken cancellationToken = default) =>
+            throw new HttpRequestException("Offline test: download disabled.");
+    }
+
+    private sealed class FailingHttpClientProvider : IHttpClientProvider
+    {
+        public HttpClient CreateClient() => new(new OfflineHandler());
+
+        private sealed class OfflineHandler : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+                throw new HttpRequestException("Offline test: network unreachable.");
+        }
     }
 }

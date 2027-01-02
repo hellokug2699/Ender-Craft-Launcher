@@ -200,7 +200,9 @@ public sealed class JavaSelectionService(
             }
         }
 
-        return JavaRequirementAggregation.Resolve(instance, version, extraSources);
+        var extraJvmArgs = settings.Get<string?>("instance.java.extraArguments", instance.Id)
+                           ?? settings.Get<string?>("java.extraArguments");
+        return JavaRequirementAggregation.Resolve(instance, version, extraSources, extraJvmArgs);
     }
 
     private static JavaRuntime? ResolveConfiguredRuntime(IJavaLocator locator, string configuredPath)

@@ -103,7 +103,7 @@ public sealed class CurseForgeClientTests
         {
             ResponseFactory = () => HtmlResponse(
                 """
-                <!DOCTYPE html><html><head><title>Error 1027 | api.wikifactory.top</title></head>
+                <!DOCTYPE html><html><head><title>Error 1027 | api.endercraftlauncher.top</title></head>
                 <body><h1>Error 1027</h1><p>You have exceeded your daily request quota for this website. Please try again later.</p>
                 <footer>Cloudflare Ray ID</footer></body></html>
                 """,

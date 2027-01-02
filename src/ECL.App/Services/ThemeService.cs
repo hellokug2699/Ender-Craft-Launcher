@@ -157,6 +157,10 @@ public sealed class WpfThemeResourceApplier : IThemeResourceApplier
         // 共享画刷/阴影通过 ThemePalette 的 binding 更新；调色板变化后所有既有
         // 画刷实例（含转换器返回值与自绘控件）同步刷新，且不会在样式密封时被冻结。
         ThemePalette.Current.Apply(source);
+        if (_resources is null)
+        {
+            WindowTitleBarTheme.ApplyToOpenWindows(variant == ThemeVariant.Dark);
+        }
 
         AppliedVariant = variant;
     }

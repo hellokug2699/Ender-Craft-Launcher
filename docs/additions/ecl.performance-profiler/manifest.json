@@ -4,7 +4,7 @@
   "name": "Performance Profiler",
   "type": "Feature",
   "category": "Performance",
-  "summary": "按需启动的高级 Minecraft 性能分析能力，通过可替换 Profiler backend 捕获采样、Tick、线程与调用树证据.",
+  "summary": "按需启动的 Minecraft 性能分析工具，支持 JFR 实时采样与热点调用树定位。",
   "registryStatus": "Available",
   "currentVersion": "0.1.0",
   "coreApiCompatibility": {
@@ -58,8 +58,8 @@
     {
       "version": "0.1.0",
       "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.performance-profiler-0.1.0/ecl.performance-profiler-0.1.0.zip",
-      "size": 40636,
-      "sha256": "328b5c8d871f6d98adf36ab9a8f7b9b420aea26bad75ec8e404546e33059c7d6",
+      "size": 40638,
+      "sha256": "57873434377ad50aff09f377cd2ed0900a492548917c1eae51d686ebbec56778",
       "publishedAtUtc": "2026-12-30T15:28:46Z",
       "signature": {
         "scheme": "catalog-detached-signature",

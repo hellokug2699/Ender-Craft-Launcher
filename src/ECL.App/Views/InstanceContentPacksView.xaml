@@ -15,7 +15,7 @@
         <Style x:Key="PackRowToolButton" TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
             <Setter Property="Padding" Value="8,3" />
             <Setter Property="MinHeight" Value="28" />
-            <Setter Property="FontSize" Value="10" />
+            <Setter Property="FontSize" Value="11" />
             <Setter Property="Margin" Value="0,0,4,0" />
         </Style>
 
@@ -28,7 +28,7 @@
         <Style x:Key="PackTableHeaderText" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceSubtleBrush}" />
             <Setter Property="FontFamily" Value="{DynamicResource UiMediumFontFamily}" />
-            <Setter Property="FontSize" Value="9" />
+            <Setter Property="FontSize" Value="11" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
 
@@ -84,8 +84,7 @@
                     <Button Content="{loc:Loc Key=common.delete}"
                             Command="{Binding DataContext.DeletePackCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
                             CommandParameter="{Binding}"
-                            Style="{StaticResource PackRowToolButton}"
-                            Foreground="{DynamicResource MdErrorBrush}"
+                            Style="{StaticResource ToolbarDangerButton}"
                             Margin="0"
                             AutomationProperties.Name="{loc:Loc Key=packs.deleteTitle}" />
                 </StackPanel>
@@ -176,7 +175,12 @@
                                 Command="{Binding DownloadPacksCommand}"
                                 IsEnabled="{Binding CanOpenBrowser}"
                                 Style="{StaticResource PrimaryButton}"
+                                Margin="0,0,8,0"
                                 ToolTip="{loc:Loc Key=packs.downloadHint}" />
+                        <Button Content="打开光影工作室"
+                                Command="{Binding OpenShaderStudioPageCommand}"
+                                Style="{StaticResource TonalButton}"
+                                Visibility="{Binding CanOpenShaderStudio, Converter={StaticResource BoolToVisibility}}" />
                     </WrapPanel>
 
                     <TextBlock Text="{Binding DragHint}"
@@ -205,9 +209,10 @@
                                 <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding HasPendingChanges}" Value="True">
+                                            <Setter Property="Template" Value="{StaticResource SuccessButtonTemplate}" />
                                             <Setter Property="Background" Value="{DynamicResource MdSuccessBrush}" />
                                             <Setter Property="BorderBrush" Value="{DynamicResource MdSuccessBrush}" />
-                                            <Setter Property="Foreground" Value="{DynamicResource MdOnPrimaryBrush}" />
+                                            <Setter Property="Foreground" Value="{DynamicResource MdOnStatusBrush}" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>

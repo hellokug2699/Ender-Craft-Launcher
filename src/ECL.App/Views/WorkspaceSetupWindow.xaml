@@ -3,12 +3,16 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:loc="clr-namespace:Ecl.App.Localization"
         Title="{Binding Title}"
+        Icon="/ECL.ico"
         Width="800"
         Height="660"
         ResizeMode="NoResize"
         WindowStartupLocation="CenterScreen"
-        Background="{DynamicResource MdSurfaceBrush}"
-        FontFamily="{DynamicResource UiFontFamily}">
+        Background="{DynamicResource MdBackgroundBrush}"
+        Foreground="{DynamicResource MdOnSurfaceBrush}"
+        FontFamily="{DynamicResource UiFontFamily}"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True">
     <!--
         首次启动向导（ADR 0018；ADR 0052 §11 允许在 Shell 创建前保留独立窗口）。
         布局与交互沿用已批准结构；业务状态在 WorkspaceSetupViewModel 中，窗口只做输入与系统目录选择。
@@ -55,23 +59,29 @@
                     <StackPanel>
                         <TextBlock Text="{Binding SuggestionsLabel}"
                                    Style="{StaticResource LabelText}" />
-                        <ListBox ItemsSource="{Binding Suggestions}"
-                                 SelectedItem="{Binding SelectedSuggestion, Mode=TwoWay}"
-                                 Margin="0,8,0,0"
-                                 Background="{DynamicResource MdSurfaceContainerLowBrush}"
-                                 BorderBrush="{DynamicResource MdOutlineSubtleBrush}"
-                                 Foreground="{DynamicResource MdOnSurfaceBrush}">
-                            <ListBox.ItemTemplate>
-                                <DataTemplate>
-                                    <StackPanel Margin="2,4">
-                                        <TextBlock Text="{Binding Path}" FontSize="12" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock Text="{Binding Reason}"
-                                                   FontSize="12"
-                                                   Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
-                                    </StackPanel>
-                                </DataTemplate>
-                            </ListBox.ItemTemplate>
-                        </ListBox>
+                        <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                                BorderBrush="{DynamicResource MdOutlineSubtleBrush}"
+                                BorderThickness="1"
+                                CornerRadius="{StaticResource MdShapeSmall}"
+                                Margin="0,8,0,0"
+                                Padding="4">
+                            <ListBox ItemsSource="{Binding Suggestions}"
+                                     SelectedItem="{Binding SelectedSuggestion, Mode=TwoWay}"
+                                     Background="Transparent"
+                                     BorderThickness="0"
+                                     Foreground="{DynamicResource MdOnSurfaceBrush}">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Margin="2,4">
+                                            <TextBlock Text="{Binding Path}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Text="{Binding Reason}"
+                                                       FontSize="12"
+                                                       Foreground="{DynamicResource MdOnSurfaceSubtleBrush}" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </Border>
                     </StackPanel>
                 </Border>
 

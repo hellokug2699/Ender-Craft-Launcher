@@ -86,6 +86,19 @@ public sealed class JavaManagementPageTests
         Assert.Contains("可卸载", managed.UninstallHint);
     }
 
+    [Theory]
+    [InlineData("1.8.0_422", "1.12.2 传统 Forge 必选")]
+    [InlineData("11.0.24", "Java 11 兼容区间")]
+    [InlineData("17.0.12", "1.17 – 1.20.4")]
+    [InlineData("21.0.5", "Cleanroom 1.12.2")]
+    [InlineData("25.0.1", "CompactObjectHeaders")]
+    public void MinecraftCompatibilityHint_ReflectsClosedBoundsAcrossJavaMajors(string versionRaw, string expectedSubstring)
+    {
+        var runtime = JavaTestRuntimes.Create(Path.Combine(Path.GetTempPath(), $"hint-{versionRaw}"), version: versionRaw);
+        var row = new JavaManagementRowViewModel(runtime, JavaRuntimeOrigin.Discovered, Localizer());
+        Assert.Contains(expectedSubstring, row.MinecraftCompatibilityHint, StringComparison.Ordinal);
+    }
+
     [Fact]
     public async Task ExplicitPriorityComesFirstAndLegacySearchPathOrderStaysCompatible()
     {

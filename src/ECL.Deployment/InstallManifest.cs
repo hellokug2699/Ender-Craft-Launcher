@@ -31,6 +31,9 @@ public sealed record InstallManifest
 
     public string Uninstaller { get; init; } = UninstallerFileName;
 
+    /// <summary>每次由安装器执行安装/覆盖重装时生成的唯一标识；OTA 升级不改动此值。</summary>
+    public string InstallInstanceId { get; init; } = string.Empty;
+
     public DateTimeOffset CreatedAtUtc { get; init; } = DateTimeOffset.UtcNow;
 }
 
@@ -87,8 +90,56 @@ public static class InstallManifestStore
             Files = files.OrderBy(file => file.Path, StringComparer.Ordinal).ToArray(),
             Directories = directories.OrderBy(path => path, StringComparer.Ordinal).ToArray(),
             Shortcuts = shortcuts?.Where(path => !string.IsNullOrWhiteSpace(path)).Distinct(StringComparer.OrdinalIgnoreCase).ToArray() ?? [],
+            InstallInstanceId = Guid.NewGuid().ToString("N"),
             CreatedAtUtc = DateTimeOffset.UtcNow,
         };
+    }
+
+    /// <summary>
+    /// 从当前运行目录或其安装根目录读取 <c>install-manifest.json</c> 中的 <see cref="InstallManifest.InstallInstanceId"/>。
+    /// 缺失或损坏时返回 <c>null</c>（例如便携开发运行态）。
+    /// </summary>
+    public static string? TryReadInstallInstanceId(string baseDirectory)
+    {
+        if (string.IsNullOrWhiteSpace(baseDirectory))
+        {
+            return null;
+        }
+
+        var candidates = new List<string> { Path.GetFullPath(baseDirectory) };
+        var installRoot = UpdateLayout.ResolveInstallRoot(baseDirectory);
+        if (!string.IsNullOrWhiteSpace(installRoot))
+        {
+            var fullRoot = Path.GetFullPath(installRoot);
+            if (!string.Equals(fullRoot, candidates[0], StringComparison.OrdinalIgnoreCase))
+            {
+                candidates.Add(fullRoot);
+            }
+        }
+
+        foreach (var root in candidates)
+        {
+            var path = GetPath(root);
+            if (!File.Exists(path))
+            {
+                continue;
+            }
+
+            try
+            {
+                var manifest = JsonSerializer.Deserialize<InstallManifest>(File.ReadAllText(path), JsonOptions);
+                if (!string.IsNullOrWhiteSpace(manifest?.InstallInstanceId))
+                {
+                    return manifest.InstallInstanceId.Trim();
+                }
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or JsonException)
+            {
+                // 读取失败不阻断启动；按无安装实例 ID 处理。
+            }
+        }
+
+        return null;
     }
 
     public static async Task<Result<InstallManifest>> WriteAsync(

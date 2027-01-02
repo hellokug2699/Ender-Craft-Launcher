@@ -118,7 +118,7 @@ function Get-PublishedFeedFile([string]$Url, [string]$Destination) {
     # -OutFile 模式下 Invoke-WebRequest 的 StatusCode 恒为 0（即使响应是 200/404），
     # 因此不能按状态码判断；只有 404 视为“尚未发布”，其余错误一律 fail-closed。
     try {
-        Invoke-WebRequest -Uri $Url -OutFile $Destination -Headers @{ "User-Agent" = "EnderCraftLauncher/0.9.4" } -MaximumRedirection 0 -ErrorAction Stop | Out-Null
+        Invoke-WebRequest -Uri $Url -OutFile $Destination -Headers @{ "User-Agent" = "EnderCraftLauncher/$Version" } -MaximumRedirection 0 -ErrorAction Stop | Out-Null
         return $true
     }
     catch {
@@ -136,7 +136,7 @@ function Get-PublishedFeedFile([string]$Url, [string]$Destination) {
 
 function Test-ProductionDeploymentExists {
     $endpoint = "https://api.cloudflare.com/client/v4/accounts/$env:CLOUDFLARE_ACCOUNT_ID/pages/projects/ender-craft-launcher-feed/deployments?env=production&per_page=1&page=1"
-    $response = Invoke-RestMethod -Method Get -Uri $endpoint -Headers @{ "Authorization" = "Bearer $env:CLOUDFLARE_API_TOKEN"; "User-Agent" = "EnderCraftLauncher/0.9.4" } -ErrorAction Stop
+    $response = Invoke-RestMethod -Method Get -Uri $endpoint -Headers @{ "Authorization" = "Bearer $env:CLOUDFLARE_API_TOKEN"; "User-Agent" = "EnderCraftLauncher/$Version" } -ErrorAction Stop
 
     if (-not $response.success) {
         throw "Cloudflare Pages deployment inventory query failed: $($response.errors | ConvertTo-Json -Compress)"
@@ -240,7 +240,7 @@ function Confirm-PackageUrl([string]$Url, [long]$ExpectedSize, [string]$Expected
     $normalizedHash = $ExpectedHash.Trim().ToLowerInvariant()
     $download = Join-Path $workRoot "verify-$([Guid]::NewGuid().ToString('N')).zip"
     try {
-        Invoke-WebRequest -Uri $uri.AbsoluteUri -OutFile $download -Headers @{ "User-Agent" = "EnderCraftLauncher/0.9.4" } -MaximumRedirection 5
+        Invoke-WebRequest -Uri $uri.AbsoluteUri -OutFile $download -Headers @{ "User-Agent" = "EnderCraftLauncher/$Version" } -MaximumRedirection 5
         $file = Get-Item $download
         $hash = (Get-FileHash $download -Algorithm SHA256).Hash.ToLowerInvariant()
         if ($file.Length -ne $ExpectedSize -or $hash -ne $normalizedHash) {
@@ -608,7 +608,7 @@ foreach ($candidate in @("main", "dev", "nightly")) {
     $localManifest = Join-Path (Join-Path $FeedRoot $candidate) "update-manifest.json"
     if (-not (Test-Path $localManifest)) {
         if ($candidate -ne "main") { throw "Required channel $candidate was not included in the deployed Feed." }
-        $response = Invoke-WebRequest -Uri "https://updates.endercraftlauncher.top/main/update-manifest.json" -Headers @{ "User-Agent" = "EnderCraftLauncher/0.9.4" } -MaximumRedirection 0 -SkipHttpErrorCheck
+        $response = Invoke-WebRequest -Uri "https://updates.endercraftlauncher.top/main/update-manifest.json" -Headers @{ "User-Agent" = "EnderCraftLauncher/$Version" } -MaximumRedirection 0 -SkipHttpErrorCheck
         if ([int]$response.StatusCode -ne 404) {
             throw "Unpublished main channel must remain absent (HTTP 404 expected, got $([int]$response.StatusCode))."
         }
@@ -619,7 +619,7 @@ foreach ($candidate in @("main", "dev", "nightly")) {
     foreach ($extension in @("json", "sig")) {
         $file = if ($extension -eq "json") { "update-manifest.json" } else { "update-manifest.sig" }
         $url = "https://updates.endercraftlauncher.top/$candidate/$file"
-        $response = Invoke-WebRequest -Uri $url -Headers @{ "User-Agent" = "EnderCraftLauncher/0.9.4" } -MaximumRedirection 0
+        $response = Invoke-WebRequest -Uri $url -Headers @{ "User-Agent" = "EnderCraftLauncher/$Version" } -MaximumRedirection 0
         if ($response.StatusCode -ne 200) { throw "Feed smoke test failed: $url" }
         if ([string]$response.Headers["Cache-Control"] -notmatch "no-store") {
             throw "Feed metadata is cacheable; expected Cache-Control: no-store on $url."
@@ -634,8 +634,8 @@ foreach ($candidate in @("main", "dev", "nightly")) {
     $lastVerifyError = $null
     for ($verifyAttempt = 1; $verifyAttempt -le 5; $verifyAttempt++) {
         try {
-            Invoke-WebRequest -Uri "https://updates.endercraftlauncher.top/$candidate/update-manifest.json" -OutFile $verifyManifest -Headers @{ "User-Agent" = "EnderCraftLauncher/0.9.4" } -MaximumRedirection 0
-            Invoke-WebRequest -Uri "https://updates.endercraftlauncher.top/$candidate/update-manifest.sig" -OutFile $verifySignature -Headers @{ "User-Agent" = "EnderCraftLauncher/0.9.4" } -MaximumRedirection 0
+            Invoke-WebRequest -Uri "https://updates.endercraftlauncher.top/$candidate/update-manifest.json" -OutFile $verifyManifest -Headers @{ "User-Agent" = "EnderCraftLauncher/$Version" } -MaximumRedirection 0
+            Invoke-WebRequest -Uri "https://updates.endercraftlauncher.top/$candidate/update-manifest.sig" -OutFile $verifySignature -Headers @{ "User-Agent" = "EnderCraftLauncher/$Version" } -MaximumRedirection 0
             Test-ManifestSignature $verifyManifest $verifySignature
             $deployed = Get-Content $verifyManifest -Raw | ConvertFrom-Json
             if ($deployed.channel -ne $candidate) { throw "Deployed channel mismatch: $candidate." }

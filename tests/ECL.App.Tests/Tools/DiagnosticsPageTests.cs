@@ -114,7 +114,7 @@ public sealed class DiagnosticsPageTests
     [Fact]
     public void TheToolsViewKeepsTheDiagnosticsCardAndAddsFindingsAndHistoryLists()
     {
-        var xaml = ReadSource("src/ECL.App/Views/ToolsView.xaml");
+        var xaml = ReadSource("src/ECL.App/Views/ToolsView.xaml") + "\n" + ReadSource("src/ECL.App/Themes/ToolPageTemplates.xaml");
 
         Assert.Contains("本地诊断中心", xaml, StringComparison.Ordinal);
         Assert.Contains("{Binding Findings}", xaml, StringComparison.Ordinal);

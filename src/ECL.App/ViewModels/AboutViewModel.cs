@@ -49,10 +49,12 @@ public sealed partial class AboutViewModel : ObservableObject
     private readonly ILocalizer _localizer;
     private readonly ILogger<AboutViewModel> _logger;
     private readonly IAppUpdateService? _appUpdate;
+    private readonly IDialogService? _dialogs;
 
     private bool _syncingSettings;
     private UpdateCheckReport? _availableReport;
     private AppUpdateResult? _pendingRestartResult;
+    private CancellationTokenSource? _installCts;
 
     public AboutViewModel(
         IUpdateCheckScheduler scheduler,
@@ -61,7 +63,8 @@ public sealed partial class AboutViewModel : ObservableObject
         IExternalLinkService links,
         ILocalizer localizer,
         ILogger<AboutViewModel>? logger = null,
-        IAppUpdateService? appUpdate = null)
+        IAppUpdateService? appUpdate = null,
+        IDialogService? dialogs = null)
     {
         ArgumentNullException.ThrowIfNull(scheduler);
         ArgumentNullException.ThrowIfNull(settings);
@@ -76,6 +79,7 @@ public sealed partial class AboutViewModel : ObservableObject
         _localizer = localizer;
         _logger = logger ?? NullLogger<AboutViewModel>.Instance;
         _appUpdate = appUpdate;
+        _dialogs = dialogs;
 
         ProjectName = _localizer.Get("about.projectName");
         Tagline = _localizer.Get("about.subtitle");
@@ -194,6 +198,18 @@ public sealed partial class AboutViewModel : ObservableObject
     private bool _isRestartPending;
 
     [ObservableProperty]
+    private double _updateProgressPercentage;
+
+    [ObservableProperty]
+    private bool _isUpdateProgressIndeterminate = true;
+
+    [ObservableProperty]
+    private bool _canRollbackUpdate;
+
+    [ObservableProperty]
+    private string _rollbackVersion = string.Empty;
+
+    [ObservableProperty]
     private bool _autoCheckUpdates = true;
 
     [ObservableProperty]
@@ -221,6 +237,10 @@ public sealed partial class AboutViewModel : ObservableObject
     public string InstallUpdateText => IsInstallingUpdate
         ? _localizer.Get("about.update.installing")
         : _localizer.Get("about.update.install");
+
+    public string RollbackButtonText => string.IsNullOrWhiteSpace(RollbackVersion)
+        ? _localizer.Get("about.update.rollback")
+        : _localizer.Get("about.update.rollbackTo", RollbackVersion);
 
     public bool IsUpdateBusy => IsCheckingUpdates || IsInstallingUpdate;
 
@@ -261,6 +281,7 @@ public sealed partial class AboutViewModel : ObservableObject
 
         RefreshChannelDisplay();
         RefreshLastCheckedText();
+        RefreshRollbackAvailability();
         RefreshProjectCenterState();
     }
 
@@ -323,21 +344,43 @@ public sealed partial class AboutViewModel : ObservableObject
         }
 
         IsInstallingUpdate = true;
+        UpdateProgressPercentage = 0;
+        IsUpdateProgressIndeterminate = true;
         StatusMessage = string.Empty;
         UpdateHeadlineText = _localizer.Get("about.update.installing");
         UpdateStatusText = _localizer.Get("about.update.downloading", report.AvailableVersion ?? string.Empty);
         UpdateBadgeText = "↓";
 
+        using var cts = new CancellationTokenSource();
+        _installCts = cts;
+
         var progress = new Progress<AppUpdateProgress>(step =>
         {
             UpdateStatusText = step.Message;
+            if (step.Percentage is { } pct)
+            {
+                UpdateProgressPercentage = pct;
+                IsUpdateProgressIndeterminate = false;
+            }
+            else
+            {
+                IsUpdateProgressIndeterminate = true;
+            }
         });
 
         try
         {
-            var result = await _appUpdate.DownloadAndApplyAsync(report, progress).ConfigureAwait(true);
+            var result = await _appUpdate.DownloadAndApplyAsync(report, progress, cts.Token).ConfigureAwait(true);
             if (!result.Success)
             {
+                if (result.ErrorCode == "update.cancelled")
+                {
+                    UpdateHeadlineText = _localizer.Get("about.update.headline.idle");
+                    UpdateStatusText = _localizer.Get("about.update.cancelled");
+                    UpdateBadgeText = "ECL";
+                    return;
+                }
+
                 UpdateHeadlineText = _localizer.Get("about.update.headline.failed");
                 UpdateStatusText = _localizer.Get("about.update.installFailed", result.Message ?? result.ErrorCode ?? string.Empty);
                 UpdateBadgeText = "!";
@@ -347,11 +390,20 @@ public sealed partial class AboutViewModel : ObservableObject
             _pendingRestartResult = result;
             IsRestartPending = result.RestartRequired;
             IsUpdateAvailable = false;
+            UpdateProgressPercentage = 100;
+            IsUpdateProgressIndeterminate = false;
             UpdateHeadlineText = _localizer.Get("about.update.readyTitle");
             UpdateStatusText = result.Message ?? _localizer.Get("about.update.readyRestart", result.InstalledVersion ?? string.Empty);
             UpdateDetailText = string.Empty;
             UpdateBadgeText = "✓";
+            RefreshRollbackAvailability();
             OnPropertyChanged(nameof(HasUpdateDetail));
+        }
+        catch (OperationCanceledException)
+        {
+            UpdateHeadlineText = _localizer.Get("about.update.headline.idle");
+            UpdateStatusText = _localizer.Get("about.update.cancelled");
+            UpdateBadgeText = "ECL";
         }
         catch (Exception exception)
         {
@@ -362,9 +414,82 @@ public sealed partial class AboutViewModel : ObservableObject
         }
         finally
         {
+            if (ReferenceEquals(_installCts, cts))
+            {
+                _installCts = null;
+            }
+
             IsInstallingUpdate = false;
             OnPropertyChanged(nameof(InstallUpdateText));
         }
+    }
+
+    [RelayCommand]
+    private void CancelUpdate() => _installCts?.Cancel();
+
+    [RelayCommand]
+    private async Task RollbackUpdateAsync()
+    {
+        if (IsUpdateBusy || _appUpdate is null || !_appUpdate.CanRollback(out var previousVersion) ||
+            string.IsNullOrWhiteSpace(previousVersion))
+        {
+            RefreshRollbackAvailability();
+            return;
+        }
+
+        if (_dialogs is not null &&
+            !_dialogs.Confirm(
+                _localizer.Get("about.update.rollbackConfirmTitle"),
+                _localizer.Get("about.update.rollbackConfirmMessage", previousVersion),
+                acknowledgementToken: null))
+        {
+            return;
+        }
+
+        IsInstallingUpdate = true;
+        IsUpdateProgressIndeterminate = true;
+        StatusMessage = string.Empty;
+        try
+        {
+            var result = await _appUpdate.RollbackAsync().ConfigureAwait(true);
+            if (!result.Success)
+            {
+                UpdateHeadlineText = _localizer.Get("about.update.headline.failed");
+                UpdateStatusText = _localizer.Get("about.update.rollbackFailed", result.Message ?? result.ErrorCode ?? string.Empty);
+                UpdateBadgeText = "!";
+                return;
+            }
+
+            _pendingRestartResult = result;
+            IsRestartPending = result.RestartRequired;
+            IsUpdateAvailable = false;
+            UpdateHeadlineText = _localizer.Get("about.update.readyTitle");
+            UpdateStatusText = result.Message ?? _localizer.Get("about.update.readyRestart", result.InstalledVersion ?? string.Empty);
+            UpdateBadgeText = "✓";
+            RefreshRollbackAvailability();
+        }
+        finally
+        {
+            IsInstallingUpdate = false;
+            OnPropertyChanged(nameof(InstallUpdateText));
+        }
+    }
+
+    private void RefreshRollbackAvailability()
+    {
+        if (_appUpdate is not null && !IsRestartPending && _appUpdate.CanRollback(out var prev) &&
+            !string.IsNullOrWhiteSpace(prev))
+        {
+            RollbackVersion = prev;
+            CanRollbackUpdate = true;
+        }
+        else
+        {
+            RollbackVersion = string.Empty;
+            CanRollbackUpdate = false;
+        }
+
+        OnPropertyChanged(nameof(RollbackButtonText));
     }
 
     [RelayCommand]

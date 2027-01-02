@@ -81,6 +81,15 @@ public static class LauncherKeys
     /// <summary>3D 预览与光影预览首选图形后端（auto / vulkan / opengl / wpf）；按显卡探测能力决定可用项。</summary>
     public const string GraphicsBackend = "launcher.graphicsBackend";
 
+    /// <summary>跨境数据传输告知与同意状态（unset / accepted / declined）。</summary>
+    public const string CrossBorderConsentStatus = "privacy.crossBorderConsent.status";
+
+    /// <summary>用户确认过的跨境数据传输告知书版本号。</summary>
+    public const string CrossBorderConsentNoticeVersion = "privacy.crossBorderConsent.noticeVersion";
+
+    /// <summary>用户做出跨境决定时绑定的安装实例 ID（OTA 保留、覆盖重装更新）。</summary>
+    public const string CrossBorderConsentInstallId = "privacy.crossBorderConsent.installInstanceId";
+
     /// <summary>关闭按钮行为的规范值。</summary>
     public static class CloseButtonActions
     {
@@ -117,6 +126,14 @@ public static class LauncherKeys
         public const string System = "system";
         public const string Light = "light";
         public const string Dark = "dark";
+    }
+
+    /// <summary>跨境数据传输同意状态的规范值。</summary>
+    public static class CrossBorderConsentStatuses
+    {
+        public const string Unset = "unset";
+        public const string Accepted = "accepted";
+        public const string Declined = "declined";
     }
 
     /// <summary>图形渲染后端偏好的规范值；解析失败按 Auto 处理。</summary>

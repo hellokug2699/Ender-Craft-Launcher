@@ -29,7 +29,7 @@
 
         <Style x:Key="TestStatusText" TargetType="TextBlock" BasedOn="{StaticResource {x:Type TextBlock}}">
             <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceVariantBrush}" />
-            <Setter Property="FontSize" Value="10" />
+            <Setter Property="FontSize" Value="11" />
             <Setter Property="TextWrapping" Value="Wrap" />
             <Setter Property="Margin" Value="0,8,0,0" />
             <Style.Triggers>
@@ -216,7 +216,7 @@
                                 <Button Content="{Binding CredentialClearText}"
                                         Command="{Binding ClearCredentialCommand}"
                                         IsEnabled="{Binding CanClearCredential}"
-                                        Style="{StaticResource GhostButton}"
+                                        Style="{StaticResource DangerButton}"
                                         Margin="8,0,0,0" />
                             </StackPanel>
                         </StackPanel>

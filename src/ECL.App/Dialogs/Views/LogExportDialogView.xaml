@@ -54,7 +54,7 @@
         </Border>
 
         <TextBlock Text="{Binding OutputPath}"
-                   FontFamily="Consolas, Cascadia Mono, monospace"
+                   FontFamily="{DynamicResource UiMonoFontFamily}"
                    FontSize="12"
                    Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
                    TextWrapping="Wrap"

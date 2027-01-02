@@ -3,8 +3,13 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:loc="clr-namespace:Ecl.App.Localization"
              xmlns:views="clr-namespace:Ecl.App.Views"
+             xmlns:behaviors="clr-namespace:Ecl.App.Behaviors"
              x:Name="RootView">
-    <StackPanel>
+    <ScrollViewer VerticalScrollBarVisibility="Auto"
+                  HorizontalScrollBarVisibility="Disabled"
+                  KeyboardNavigation.TabNavigation="Cycle"
+                  behaviors:WheelScroll.IsEnabled="True">
+        <StackPanel>
         <!-- 状态与边界卡片 -->
         <Border Style="{StaticResource Card}" Margin="0,0,0,10">
             <StackPanel>
@@ -75,6 +80,7 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
                     <StackPanel>
                         <TextBlock Text="{loc:Loc Key=tools.stage2.instanceLabel}"
@@ -94,6 +100,13 @@
                             VerticalAlignment="Bottom"
                             Margin="8,0,0,0" />
                     <Button Grid.Column="2"
+                            Content="导入 L3 快照"
+                            Command="{Binding ImportRuntimeSnapshotCommand}"
+                            ToolTip="读取实例目录 .ecl/recipe-snapshot.json 以切换到 L3 运行时完整模式"
+                            Style="{StaticResource TonalButton}"
+                            VerticalAlignment="Bottom"
+                            Margin="8,0,0,0" />
+                    <Button Grid.Column="3"
                             Content="{loc:Loc Key=tools.stage3.recipe.bridgeSpec}"
                             Command="{Binding ShowBridgeSpecCommand}"
                             Style="{StaticResource GhostButton}"
@@ -103,10 +116,22 @@
 
                 <StackPanel Margin="0,8,0,0" Visibility="{Binding IsIndexing, Converter={StaticResource BoolToVisibility}}">
                     <ProgressBar Minimum="0" Maximum="100" Value="{Binding IndexProgressPercent}" Height="5" />
-                    <TextBlock Text="{Binding IndexProgressText}"
-                               FontSize="11"
-                               Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
-                               Margin="0,4,0,0" />
+                    <Grid Margin="0,4,0,0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Text="{Binding IndexProgressText}"
+                                   FontSize="11"
+                                   Foreground="{DynamicResource MdOnSurfaceVariantBrush}"
+                                   VerticalAlignment="Center"
+                                   TextWrapping="Wrap" />
+                        <Button Grid.Column="1"
+                                Content="取消扫描"
+                                Command="{Binding CancelIndexCommand}"
+                                Style="{StaticResource GhostButton}"
+                                Margin="8,0,0,0" />
+                    </Grid>
                 </StackPanel>
 
                 <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
@@ -121,6 +146,22 @@
                                TextWrapping="Wrap"
                                Foreground="{DynamicResource MdOnSurfaceBrush}" />
                 </Border>
+
+                <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
+                        BorderBrush="{DynamicResource MdOutlineSubtleBrush}"
+                        BorderThickness="1"
+                        CornerRadius="{StaticResource MdShapeSmall}"
+                        Padding="10,8"
+                        Margin="0,8,0,0"
+                        Visibility="{Binding HasFormattedOutput, Converter={StaticResource BoolToVisibility}}">
+                    <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto">
+                        <TextBlock Text="{Binding FormattedOutput}"
+                                   FontSize="11"
+                                   FontFamily="{DynamicResource UiMonoFontFamily}"
+                                   TextWrapping="Wrap"
+                                   Foreground="{DynamicResource MdOnSurfaceBrush}" />
+                    </ScrollViewer>
+                </Border>
             </StackPanel>
         </Border>
 
@@ -129,28 +170,88 @@
             <Button Content="配方与机器 (JEI)"
                     Command="{Binding SelectTabCommand}"
                     CommandParameter="0"
-                    Style="{StaticResource TonalButton}"
-                    Margin="0,0,8,4" />
+                    Margin="0,0,8,4">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding SelectedTabIndex}" Value="0">
+                                <Setter Property="Template" Value="{StaticResource TonalButtonTemplate}" />
+                                <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource MdPrimaryBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource MdOnPrimaryContainerBrush}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
             <Button Content="村民交易与战利品"
                     Command="{Binding SelectTabCommand}"
                     CommandParameter="1"
-                    Style="{StaticResource TonalButton}"
-                    Margin="0,0,8,4" />
+                    Margin="0,0,8,4">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding SelectedTabIndex}" Value="1">
+                                <Setter Property="Template" Value="{StaticResource TonalButtonTemplate}" />
+                                <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource MdPrimaryBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource MdOnPrimaryContainerBrush}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
             <Button Content="合成树与原料 (EMI)"
                     Command="{Binding SelectTabCommand}"
                     CommandParameter="2"
-                    Style="{StaticResource TonalButton}"
-                    Margin="0,0,8,4" />
+                    Margin="0,0,8,4">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding SelectedTabIndex}" Value="2">
+                                <Setter Property="Template" Value="{StaticResource TonalButtonTemplate}" />
+                                <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource MdPrimaryBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource MdOnPrimaryContainerBrush}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
             <Button Content="矿物层数与维度 (DIM)"
                     Command="{Binding SelectTabCommand}"
                     CommandParameter="3"
-                    Style="{StaticResource TonalButton}"
-                    Margin="0,0,8,4" />
+                    Margin="0,0,8,4">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding SelectedTabIndex}" Value="3">
+                                <Setter Property="Template" Value="{StaticResource TonalButtonTemplate}" />
+                                <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource MdPrimaryBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource MdOnPrimaryContainerBrush}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
             <Button Content="多方块机器 3D (MM)"
                     Command="{Binding SelectTabCommand}"
                     CommandParameter="4"
-                    Style="{StaticResource TonalButton}"
-                    Margin="0,0,8,4" />
+                    Margin="0,0,8,4">
+                <Button.Style>
+                    <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding SelectedTabIndex}" Value="4">
+                                <Setter Property="Template" Value="{StaticResource TonalButtonTemplate}" />
+                                <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
+                                <Setter Property="BorderBrush" Value="{DynamicResource MdPrimaryBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource MdOnPrimaryContainerBrush}" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Button.Style>
+            </Button>
         </WrapPanel>
 
         <!-- Tab 0: JEI 图形化配方与机器视图 -->
@@ -192,10 +293,28 @@
                             <Button Command="{Binding DataContext.SelectCategoryCommand, ElementName=RootView}"
                                     CommandParameter="{Binding CategoryId}"
                                     ToolTip="{Binding ToolTipText}"
-                                    Style="{StaticResource GhostButton}"
                                     FontSize="11"
                                     Padding="10,4"
+                                    MinHeight="28"
                                     Margin="0,0,6,6">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
+                                        <Style.Triggers>
+                                            <DataTrigger Value="True">
+                                                <DataTrigger.Binding>
+                                                    <MultiBinding Converter="{StaticResource EqualityToBoolean}">
+                                                        <Binding Path="CategoryId" />
+                                                        <Binding Path="DataContext.SelectedCategoryId" ElementName="RootView" />
+                                                    </MultiBinding>
+                                                </DataTrigger.Binding>
+                                                <Setter Property="Template" Value="{StaticResource TonalButtonTemplate}" />
+                                                <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource MdPrimaryBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource MdOnPrimaryContainerBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
                                 <StackPanel Orientation="Horizontal">
                                     <Image Source="{Binding IconImage}"
                                            Width="16"
@@ -242,7 +361,8 @@
                                                     CommandParameter="{Binding MachineId}"
                                                     Style="{StaticResource TonalButton}"
                                                     FontSize="11"
-                                                    Padding="8,2"
+                                                    MinHeight="26"
+                                                    Padding="10,3"
                                                     Margin="0,0,8,0"
                                                     Visibility="{Binding HasMachineBlueprint, Converter={StaticResource BoolToVisibility}}" />
                                             <TextBlock Text="{Binding MetaBadge}" FontSize="11" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" Margin="0,0,8,0" VerticalAlignment="Center" />
@@ -260,7 +380,7 @@
                                             Visibility="{Binding IsInWorld, Converter={StaticResource BoolToVisibility}}">
                                         <TextBlock Text="{Binding InWorldSummary}"
                                                    FontSize="11"
-                                                   FontWeight="SemiBold"
+                                                   FontFamily="{DynamicResource UiMediumFontFamily}"
                                                    Foreground="{DynamicResource MdOnPrimaryContainerBrush}"
                                                    TextWrapping="Wrap" />
                                     </Border>
@@ -272,7 +392,7 @@
                                             <ColumnDefinition Width="*" />
                                         </Grid.ColumnDefinitions>
 
-                                        <!-- 有序合成 3x3 真实格网 -->
+                                        <!-- 有序合成 3x3 真实格网（像素贴图 + 精简名） -->
                                         <ItemsControl ItemsSource="{Binding GridSlots}"
                                                       Visibility="{Binding IsGrid3x3, Converter={StaticResource BoolToVisibility}}">
                                             <ItemsControl.ItemsPanel>
@@ -285,12 +405,21 @@
                                                     <Button Command="{Binding DataContext.InspectSlotRecipeCommand, ElementName=RootView}"
                                                             CommandParameter="{Binding ItemOrTag}"
                                                             ToolTip="{Binding ToolTipText}"
-                                                            Width="66"
-                                                            Height="44"
+                                                            Width="70"
+                                                            Height="52"
                                                             Margin="2"
                                                             Padding="3"
-                                                            Style="{StaticResource GhostButton}">
-                                                        <TextBlock Text="{Binding ShortLabel}" FontSize="11" TextWrapping="Wrap" TextAlignment="Center" />
+                                                            Style="{StaticResource ToolbarButton}">
+                                                        <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                            <Image Source="{Binding IconImage}"
+                                                                   Width="20"
+                                                                   Height="20"
+                                                                   RenderOptions.BitmapScalingMode="NearestNeighbor"
+                                                                   HorizontalAlignment="Center"
+                                                                   Margin="0,0,0,2"
+                                                                   Visibility="{Binding HasIcon, Converter={StaticResource BoolToVisibility}}" />
+                                                            <TextBlock Text="{Binding ShortLabel}" FontSize="11" TextTrimming="CharacterEllipsis" TextAlignment="Center" />
+                                                        </StackPanel>
                                                     </Button>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
@@ -310,7 +439,7 @@
                                             </ItemsControl.Style>
                                             <ItemsControl.ItemsPanel>
                                                 <ItemsPanelTemplate>
-                                                    <WrapPanel MaxWidth="260" />
+                                                    <WrapPanel MaxWidth="280" />
                                                 </ItemsPanelTemplate>
                                             </ItemsControl.ItemsPanel>
                                             <ItemsControl.ItemTemplate>
@@ -321,16 +450,22 @@
                                                             Margin="0,0,6,6"
                                                             Padding="8,5"
                                                             Style="{StaticResource GhostButton}">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <TextBlock Text="{Binding ShortLabel}" FontSize="11" />
-                                                            <TextBlock Text="{Binding CountBadge}" FontSize="11" Foreground="{DynamicResource MdPrimaryBrush}" Margin="4,0,0,0" />
+                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <Image Source="{Binding IconImage}"
+                                                                   Width="18"
+                                                                   Height="18"
+                                                                   RenderOptions.BitmapScalingMode="NearestNeighbor"
+                                                                   Margin="0,0,6,0"
+                                                                   Visibility="{Binding HasIcon, Converter={StaticResource BoolToVisibility}}" />
+                                                            <TextBlock Text="{Binding CleanDisplayName}" FontSize="11" VerticalAlignment="Center" />
+                                                            <TextBlock Text="{Binding CountBadge}" FontSize="11" Foreground="{DynamicResource MdPrimaryBrush}" Margin="4,0,0,0" VerticalAlignment="Center" />
                                                         </StackPanel>
                                                     </Button>
                                                 </DataTemplate>
                                             </ItemsControl.ItemTemplate>
                                         </ItemsControl>
 
-                                        <TextBlock Grid.Column="1" Text="→" FontSize="18" FontWeight="SemiBold" Foreground="{DynamicResource MdPrimaryBrush}" VerticalAlignment="Center" Margin="14,0" />
+                                        <TextBlock Grid.Column="1" Text="→" FontSize="18" FontFamily="{DynamicResource UiMediumFontFamily}" Foreground="{DynamicResource MdPrimaryBrush}" VerticalAlignment="Center" Margin="14,0" />
 
                                         <!-- 产出槽位 -->
                                         <ItemsControl Grid.Column="2" ItemsSource="{Binding Outputs}" VerticalAlignment="Center">
@@ -347,9 +482,15 @@
                                                             Margin="0,0,6,4"
                                                             Padding="10,6"
                                                             Style="{StaticResource TonalButton}">
-                                                        <StackPanel Orientation="Horizontal">
-                                                            <TextBlock Text="{Binding DisplayName}" FontSize="11" FontWeight="SemiBold" />
-                                                            <TextBlock Text="{Binding CountBadge}" FontSize="11" Margin="4,0,0,0" />
+                                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                            <Image Source="{Binding IconImage}"
+                                                                   Width="20"
+                                                                   Height="20"
+                                                                   RenderOptions.BitmapScalingMode="NearestNeighbor"
+                                                                   Margin="0,0,6,0"
+                                                                   Visibility="{Binding HasIcon, Converter={StaticResource BoolToVisibility}}" />
+                                                            <TextBlock Text="{Binding CleanDisplayName}" FontSize="11" FontFamily="{DynamicResource UiMediumFontFamily}" VerticalAlignment="Center" />
+                                                            <TextBlock Text="{Binding CountBadge}" FontSize="11" Margin="4,0,0,0" VerticalAlignment="Center" />
                                                         </StackPanel>
                                                     </Button>
                                                 </DataTemplate>
@@ -431,7 +572,7 @@
                                         <TextBlock Text="{Binding ProfessionName}" Style="{StaticResource EmphasisText}" FontSize="12" />
                                         <TextBlock Text="{Binding LevelName}" FontSize="11" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" />
                                     </StackPanel>
-                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                    <WrapPanel Grid.Column="1" VerticalAlignment="Center">
                                         <TextBlock Text="{Binding BuyPrimaryName}" FontSize="12" />
                                         <TextBlock Text="{Binding BuyPrimaryCount, StringFormat=' ×{0}'}" FontSize="12" Foreground="{DynamicResource MdPrimaryBrush}" />
                                         <StackPanel Orientation="Horizontal" Visibility="{Binding HasSecondaryBuy, Converter={StaticResource BoolToVisibility}}">
@@ -439,10 +580,10 @@
                                             <TextBlock Text="{Binding BuySecondaryName}" FontSize="12" />
                                             <TextBlock Text="{Binding BuySecondaryCount, StringFormat=' ×{0}'}" FontSize="12" Foreground="{DynamicResource MdPrimaryBrush}" />
                                         </StackPanel>
-                                        <TextBlock Text="  →  " FontSize="13" FontWeight="SemiBold" Foreground="{DynamicResource MdPrimaryBrush}" />
-                                        <TextBlock Text="{Binding SellItemName}" FontSize="12" FontWeight="SemiBold" />
-                                        <TextBlock Text="{Binding SellCount, StringFormat=' ×{0}'}" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource MdPrimaryBrush}" />
-                                    </StackPanel>
+                                        <TextBlock Text="  →  " FontSize="13" FontFamily="{DynamicResource UiMediumFontFamily}" Foreground="{DynamicResource MdPrimaryBrush}" />
+                                        <TextBlock Text="{Binding SellItemName}" FontSize="12" FontFamily="{DynamicResource UiMediumFontFamily}" />
+                                        <TextBlock Text="{Binding SellCount, StringFormat=' ×{0}'}" FontSize="12" FontFamily="{DynamicResource UiMediumFontFamily}" Foreground="{DynamicResource MdPrimaryBrush}" />
+                                    </WrapPanel>
                                     <TextBlock Grid.Column="2" Text="{Binding SourceBadge}" FontSize="11" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" VerticalAlignment="Center" />
                                 </Grid>
                             </Border>
@@ -526,8 +667,8 @@
                     <ItemsControl.ItemTemplate>
                         <DataTemplate>
                             <TextBlock FontSize="12" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" Margin="0,0,0,4">
-                                <Run Text="{Binding StepIndex, Mode=OneWay, StringFormat='#{0} '}" FontWeight="SemiBold" />
-                                <Run Text="{Binding OutputDisplayName, Mode=OneWay}" FontWeight="SemiBold" />
+                                <Run Text="{Binding StepIndex, Mode=OneWay, StringFormat='#{0} '}" FontFamily="{DynamicResource UiMediumFontFamily}" />
+                                <Run Text="{Binding OutputDisplayName, Mode=OneWay}" FontFamily="{DynamicResource UiMediumFontFamily}" />
                                 <Run Text="{Binding ProducedCount, Mode=OneWay, StringFormat=' ×{0}'}" />
                                 <Run Text="{Binding CraftsNeeded, Mode=OneWay, StringFormat='（合成 {0} 次 · '}" />
                                 <Run Text="{Binding RecipeType, Mode=OneWay}" />
@@ -560,7 +701,24 @@
                     </Grid.ColumnDefinitions>
                     <TextBox Text="{Binding OreSearchQuery, UpdateSourceTrigger=PropertyChanged}" ToolTip="搜索矿物名、ID 或 DIM 编号（如 钻石 / 铂 / DIM -1）" />
                     <Button Grid.Column="1" Content="查询矿物分布" Command="{Binding LoadOreAndDimensionGuideCommand}" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" />
-                    <Button Grid.Column="2" Content="全部维度" Command="{Binding FilterDimensionCommand}" CommandParameter="all" Style="{StaticResource GhostButton}" Margin="6,0,0,0" />
+                    <Button Grid.Column="2"
+                            Content="全部维度"
+                            Command="{Binding FilterDimensionCommand}"
+                            CommandParameter="all"
+                            Margin="6,0,0,0">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding SelectedDimensionFilter}" Value="all">
+                                        <Setter Property="Template" Value="{StaticResource TonalButtonTemplate}" />
+                                        <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
+                                        <Setter Property="BorderBrush" Value="{DynamicResource MdPrimaryBrush}" />
+                                        <Setter Property="Foreground" Value="{DynamicResource MdOnPrimaryContainerBrush}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
+                    </Button>
                 </Grid>
 
                 <!-- 维度 DIM 卡片 -->
@@ -575,13 +733,30 @@
                         <DataTemplate>
                             <Button Command="{Binding DataContext.FilterDimensionCommand, ElementName=RootView}"
                                     CommandParameter="{Binding DimensionId}"
-                                    Style="{StaticResource GhostButton}"
                                     Padding="10,7"
                                     Margin="0,0,8,8">
+                                <Button.Style>
+                                    <Style TargetType="Button" BasedOn="{StaticResource GhostButton}">
+                                        <Style.Triggers>
+                                            <DataTrigger Value="True">
+                                                <DataTrigger.Binding>
+                                                    <MultiBinding Converter="{StaticResource EqualityToBoolean}">
+                                                        <Binding Path="DimensionId" />
+                                                        <Binding Path="DataContext.SelectedDimensionFilter" ElementName="RootView" />
+                                                    </MultiBinding>
+                                                </DataTrigger.Binding>
+                                                <Setter Property="Template" Value="{StaticResource TonalButtonTemplate}" />
+                                                <Setter Property="Background" Value="{DynamicResource MdPrimaryContainerBrush}" />
+                                                <Setter Property="BorderBrush" Value="{DynamicResource MdPrimaryBrush}" />
+                                                <Setter Property="Foreground" Value="{DynamicResource MdOnPrimaryContainerBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Button.Style>
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal">
-                                        <TextBlock Text="{Binding DimLabel}" FontWeight="SemiBold" Foreground="{DynamicResource MdPrimaryBrush}" FontSize="11" />
-                                        <TextBlock Text="{Binding DisplayName}" FontWeight="SemiBold" FontSize="11" Margin="6,0,0,0" />
+                                        <TextBlock Text="{Binding DimLabel}" FontFamily="{DynamicResource UiMediumFontFamily}" Foreground="{DynamicResource MdPrimaryBrush}" FontSize="11" />
+                                        <TextBlock Text="{Binding DisplayName}" FontFamily="{DynamicResource UiMediumFontFamily}" FontSize="11" Margin="6,0,0,0" />
                                     </StackPanel>
                                     <TextBlock FontSize="11" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" Margin="0,2,0,0">
                                         <Run Text="{Binding YRangeText, Mode=OneWay}" />
@@ -615,7 +790,7 @@
                                     <StackPanel>
                                         <StackPanel Orientation="Horizontal">
                                             <TextBlock Text="{Binding DisplayName}" Style="{StaticResource EmphasisText}" FontSize="12" />
-                                            <TextBlock Text="{Binding HeightSummary}" FontSize="11" Foreground="{DynamicResource MdPrimaryBrush}" FontWeight="SemiBold" Margin="10,0,0,0" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding HeightSummary}" FontSize="11" Foreground="{DynamicResource MdPrimaryBrush}" FontFamily="{DynamicResource UiMediumFontFamily}" Margin="10,0,0,0" VerticalAlignment="Center" />
                                         </StackPanel>
                                         <TextBlock Text="{Binding MetaSummary}" FontSize="11" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" Margin="0,2,0,0" />
                                         <TextBlock Text="{Binding Note}" FontSize="11" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" TextWrapping="Wrap" Margin="0,2,0,0" />
@@ -626,8 +801,9 @@
                                             Height="12"
                                             VerticalAlignment="Center"
                                             Margin="12,0,0,0"
-                                            Background="{DynamicResource MdSurfaceContainerHighBrush}"
+                                            Background="{DynamicResource MdProgressTrackBrush}"
                                             CornerRadius="{StaticResource MdShapeFull}"
+                                            ToolTip="Y 轴高度区间：-64 ～ 320"
                                             ClipToBounds="True">
                                         <StackPanel Orientation="Horizontal">
                                             <Border Width="{Binding BarLeftWidth}" />
@@ -663,18 +839,25 @@
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
                         <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="Auto" />
                     </Grid.ColumnDefinitions>
-                    <TextBox Text="{Binding MachineSearchQuery, UpdateSourceTrigger=PropertyChanged}" ToolTip="搜索 ModularMachinery 机器名或 ID（支持 GreedyCraft 2 与 Nova Engineering）" />
-                    <Button Grid.Column="1" Content="刷新机器列表" Command="{Binding LoadMachineBlueprintsCommand}" Style="{StaticResource PrimaryButton}" Margin="8,0,0,0" />
+                    <TextBox Text="{Binding MachineSearchQuery, UpdateSourceTrigger=PropertyChanged}" ToolTip="搜索 ModularMachinery 机器名或 ID（支持大型魔改整合包与模块化机械结构扫描）" />
+                    <Button Grid.Column="1" Content="刷新机器列表" Command="{Binding LoadMachineBlueprintsCommand}" Style="{StaticResource TonalButton}" Margin="8,0,0,0" />
                     <Button Grid.Column="2" Content="导出 .nbt 联动投影" Command="{Binding ExportMachineNbtCommand}" Style="{StaticResource TonalButton}" Margin="6,0,0,0" />
+                    <Button Grid.Column="3"
+                            Content="在投影预览中打开"
+                            Command="{Binding OpenExportedInSchematicPreviewCommand}"
+                            Style="{StaticResource PrimaryButton}"
+                            Margin="6,0,0,0"
+                            Visibility="{Binding HasLastExportedSchematic, Converter={StaticResource BoolToVisibility}}" />
                 </Grid>
 
                 <!-- 3D 交互预览（复用支持 Vulkan / OpenGL / WPF 3D 切换的 NativeUiHostView） -->
                 <Border Background="{DynamicResource MdSurfaceContainerLowBrush}"
                         BorderBrush="{DynamicResource MdOutlineSubtleBrush}"
                         BorderThickness="1"
-                        CornerRadius="{StaticResource MdShapeMedium}"
-                        Padding="10"
+                        CornerRadius="{StaticResource MdShapeLarge}"
+                        Padding="12"
                         Margin="0,0,0,10"
                         Visibility="{Binding HasNativeUiPreview, Converter={StaticResource BoolToVisibility}}">
                     <StackPanel>
@@ -690,7 +873,7 @@
                                             <ColumnDefinition Width="Auto" />
                                         </Grid.ColumnDefinitions>
                                         <TextBlock Text="{Binding DisplayName}" FontSize="11" />
-                                        <TextBlock Grid.Column="1" Text="{Binding CountText}" FontSize="11" Foreground="{DynamicResource MdPrimaryBrush}" FontWeight="SemiBold" />
+                                        <TextBlock Grid.Column="1" Text="{Binding CountText}" FontSize="11" Foreground="{DynamicResource MdPrimaryBrush}" FontFamily="{DynamicResource UiMediumFontFamily}" />
                                     </Grid>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
@@ -748,4 +931,5 @@
                    TextWrapping="Wrap"
                    Margin="4,0,4,8" />
     </StackPanel>
+    </ScrollViewer>
 </UserControl>

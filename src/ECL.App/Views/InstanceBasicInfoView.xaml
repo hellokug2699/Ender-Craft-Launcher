@@ -91,6 +91,12 @@
                                     Style="{StaticResource GhostButton}"
                                     Margin="0,0,8,8"
                                     IsEnabled="{Binding Operations.CanOperate}" />
+                            <Button Content="原地升级整合包"
+                                    Command="{Binding Operations.UpdateModpackInPlaceCommand}"
+                                    Style="{StaticResource GhostButton}"
+                                    Margin="0,0,8,8"
+                                    ToolTip="导入新版 .mrpack / CurseForge .zip，仅更新整合包托管项，保留自加模组与存档"
+                                    IsEnabled="{Binding Operations.CanOperate}" />
                             <Button Content="{loc:Loc Key=instance.detail.back}"
                                     Command="{Binding Instances.BackToInstancesCommand}"
                                     Style="{StaticResource ToolbarButton}"
@@ -277,6 +283,7 @@
                             <ColumnDefinition Width="Auto" />
                             <ColumnDefinition Width="*" />
                             <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="Auto" />
                         </Grid.ColumnDefinitions>
                         <CheckBox Content="{loc:Loc Key=instance.detail.memoryUseGlobal}"
                                   IsChecked="{Binding Runtime.UseGlobalMemory, Mode=TwoWay}"
@@ -288,7 +295,14 @@
                                  Visibility="{Binding Runtime.IsMemoryEditable, Converter={StaticResource BoolToVisibility}}"
                                  AutomationProperties.Name="{loc:Loc Key=instance.detail.memory}"
                                  ToolTip="{loc:Loc Key=instance.detail.memoryHint}" />
-                        <TextBlock Grid.Column="2"
+                        <Button Grid.Column="2"
+                                Content="智能推荐"
+                                Command="{Binding Runtime.ApplySmartMemoryRecommendationCommand}"
+                                Style="{StaticResource GhostButton}"
+                                Padding="10,4"
+                                Margin="8,0,0,0"
+                                ToolTip="根据当前实例模组数量与系统可用物理内存自动计算推荐堆大小" />
+                        <TextBlock Grid.Column="3"
                                    Text="{Binding Runtime.GlobalMemoryText}"
                                    Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                    FontSize="12"
@@ -349,8 +363,33 @@
                             </TextBlock.Style>
                         </TextBlock>
                     </Grid>
+                    <Expander Header="高级启动钩子与环境变量（Pre-Launch / Post-Exit / Env）"
+                              Margin="0,12,0,0"
+                              IsExpanded="False">
+                        <StackPanel Margin="0,8,0,0">
+                            <TextBlock Text="启动前命令（Pre-Launch Hook）" Style="{StaticResource LabelText}" />
+                            <TextBox Text="{Binding Runtime.PreLaunchCommand, UpdateSourceTrigger=PropertyChanged}"
+                                     Style="{StaticResource MonoInputTextBox}"
+                                     Margin="0,4,0,0"
+                                     ToolTip="启动游戏进程前在实例目录执行的命令（留空不执行）" />
+                            <TextBlock Text="退出后命令（Post-Exit Hook）" Style="{StaticResource LabelText}" Margin="0,10,0,0" />
+                            <TextBox Text="{Binding Runtime.PostExitCommand, UpdateSourceTrigger=PropertyChanged}"
+                                     Style="{StaticResource MonoInputTextBox}"
+                                     Margin="0,4,0,0"
+                                     ToolTip="游戏进程退出后在实例目录执行的命令（留空不执行）" />
+                            <TextBlock Text="自定义环境变量（每行一条 KEY=VALUE）" Style="{StaticResource LabelText}" Margin="0,10,0,0" />
+                            <TextBox Text="{Binding Runtime.EnvironmentVariablesText, UpdateSourceTrigger=PropertyChanged}"
+                                     Style="{StaticResource MonoInputTextBox}"
+                                     MinHeight="64"
+                                     AcceptsReturn="True"
+                                     TextWrapping="Wrap"
+                                     VerticalScrollBarVisibility="Auto"
+                                     Margin="0,4,0,0"
+                                     ToolTip="例如：MESA_GL_VERSION_OVERRIDE=4.6" />
+                        </StackPanel>
+                    </Expander>
                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                        <Button Content="{loc:Loc Key=instance.detail.save}" Command="{Binding Runtime.SaveCommand}" Style="{StaticResource PrimaryButton}" />
+                        <Button Content="{loc:Loc Key=instance.detail.save}" Command="{Binding Runtime.SaveCommand}" Style="{StaticResource TonalButton}" />
                         <TextBlock Text="{Binding Runtime.StatusMessage}" Foreground="{DynamicResource MdOnSurfaceVariantBrush}" FontSize="12" Margin="12,0,0,0" VerticalAlignment="Center" TextWrapping="Wrap" />
                     </StackPanel>
                 </StackPanel>

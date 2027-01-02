@@ -17,26 +17,14 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <!-- 条目底边的细进度条：白色处理中、绿色成功、红色失败/跳过。 -->
-        <Style x:Key="StorageItemProgressStyle" TargetType="ProgressBar">
+        <!-- 条目底边的细进度条：使用全局圆角扁平模板；白色/深色处理中、绿色成功、红色失败/跳过。 -->
+        <Style x:Key="StorageItemProgressStyle" TargetType="ProgressBar" BasedOn="{StaticResource {x:Type ProgressBar}}">
             <Setter Property="Height" Value="3" />
             <Setter Property="Minimum" Value="0" />
             <Setter Property="Maximum" Value="100" />
-            <Setter Property="Background" Value="{DynamicResource MdOutlineVariantBrush}" />
+            <Setter Property="Background" Value="{DynamicResource MdProgressTrackBrush}" />
             <Setter Property="Foreground" Value="{DynamicResource MdOnSurfaceBrush}" />
             <Setter Property="BorderThickness" Value="0" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="ProgressBar">
-                        <Grid Height="3" Background="{TemplateBinding Background}">
-                            <Rectangle x:Name="PART_Track" />
-                            <Rectangle x:Name="PART_Indicator"
-                                       Fill="{TemplateBinding Foreground}"
-                                       HorizontalAlignment="Left" />
-                        </Grid>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
             <Style.Triggers>
                 <DataTrigger Binding="{Binding ProgressKind}" Value="success">
                     <Setter Property="Foreground" Value="{DynamicResource MdSuccessBrush}" />

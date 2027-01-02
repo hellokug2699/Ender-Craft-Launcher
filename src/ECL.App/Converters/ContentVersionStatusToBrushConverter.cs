@@ -16,8 +16,8 @@ public sealed class ContentVersionStatusToBrushConverter : IValueConverter
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) => value switch
     {
         ContentVersionStatus.Completed => Resolve("MdSuccessBrush", Color.FromRgb(0x4B, 0xDA, 0x9F)),
-        ContentVersionStatus.Downloading => Resolve("MdOnSurfaceBrush", Color.FromRgb(0xF3, 0xF2, 0xF7)),
-        ContentVersionStatus.Queued => Resolve("MdOnSurfaceSubtleBrush", Color.FromRgb(0x71, 0x6C, 0x82)),
+        ContentVersionStatus.Downloading => Resolve("MdOnSurfaceBrush", Color.FromRgb(0x93, 0x8E, 0xA7)),
+        ContentVersionStatus.Queued => Resolve("MdOnSurfaceSubtleBrush", Color.FromRgb(0x93, 0x8E, 0xA7)),
         ContentVersionStatus.Failed => Resolve("MdErrorBrush", Color.FromRgb(0xF4, 0x79, 0x7F)),
         _ => Brushes.Transparent,
     };

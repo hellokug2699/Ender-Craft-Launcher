@@ -46,6 +46,24 @@ public sealed class UpdateLayout
 
     public string BootstrapExecutable { get; }
 
+    /// <summary>
+    /// 识别标准部署目录布局：当运行在 <c>&lt;root&gt;/versions/&lt;ver&gt;/</c> 下时返回 <c>&lt;root&gt;</c>，
+    /// 否则返回规范化后的基目录。
+    /// </summary>
+    public static string ResolveInstallRoot(string baseDirectory)
+    {
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(baseDirectory));
+        var parent = Directory.GetParent(full);
+        if (parent is not null &&
+            string.Equals(parent.Name, "versions", StringComparison.OrdinalIgnoreCase) &&
+            parent.Parent is not null)
+        {
+            return parent.Parent.FullName;
+        }
+
+        return full;
+    }
+
     public string GetVersionDirectory(ReleaseVersion version)
     {
         var directory = Path.GetFullPath(Path.Combine(VersionsDirectory, version.ToString()));

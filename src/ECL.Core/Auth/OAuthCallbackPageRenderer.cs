@@ -11,7 +11,6 @@ namespace Ecl.Core.Auth;
 public enum OAuthCallbackProvider
 {
     Microsoft,
-    GitHub,
 }
 
 /// <summary>浏览器 OAuth 回调页的状态语义。</summary>
@@ -37,7 +36,7 @@ public sealed record OAuthCallbackPageModel(
     DateTimeOffset? TimestampUtc = null);
 
 /// <summary>
-/// ECL 统一浏览器 OAuth 回调页渲染器（供 Microsoft 正版登录与 GitHub 账户授权共用）：
+/// ECL Microsoft 正版登录浏览器本机回环回调页渲染器：
 /// 100% 离线自包含单文件 HTML/CSS/SVG，与 ECL 桌面端共享同一套 Dark/Light 语义色板，
 /// 支持跟随系统深浅色（<c>prefers-color-scheme</c>）、页面内实时切换与主题/连接诊断抽屉。
 /// </summary>
@@ -72,15 +71,9 @@ public static class OAuthCallbackPageRenderer
     {
         ArgumentNullException.ThrowIfNull(model);
 
-        var providerTitle = model.Provider == OAuthCallbackProvider.GitHub
-            ? "GitHub 账户授权"
-            : "Microsoft 正版登录";
-        var providerSub = model.Provider == OAuthCallbackProvider.GitHub
-            ? "GitHub · ECL 项目协作授权"
-            : "Microsoft · Minecraft 正版授权";
-        var providerIconSvg = model.Provider == OAuthCallbackProvider.GitHub
-            ? GitHubIconSvg
-            : MicrosoftIconSvg;
+        var providerTitle = "Microsoft 正版登录";
+        var providerSub = "Microsoft · Minecraft 正版授权";
+        var providerIconSvg = MicrosoftIconSvg;
 
         var (statusClass, statusBadge, headline, detail, statusIconSvg) = ResolvePresentation(model);
         var hostDisplay = string.IsNullOrWhiteSpace(model.LoopbackHost) ? "localhost" : model.LoopbackHost.Trim();
@@ -683,7 +676,7 @@ public static class OAuthCallbackPageRenderer
     private static (string CssClass, string Badge, string Headline, string Detail, string IconSvg) ResolvePresentation(
         OAuthCallbackPageModel model)
     {
-        var providerName = model.Provider == OAuthCallbackProvider.GitHub ? "GitHub" : "Microsoft";
+        const string providerName = "Microsoft";
         return model.Status switch
         {
             OAuthCallbackStatus.Success => (
@@ -776,12 +769,6 @@ public static class OAuthCallbackPageRenderer
   <rect x="11" y="1" width="9" height="9" rx="1.5" fill="#7FBA00"/>
   <rect x="1" y="11" width="9" height="9" rx="1.5" fill="#00A4EF"/>
   <rect x="11" y="11" width="9" height="9" rx="1.5" fill="#FFB900"/>
-</svg>
-""";
-
-    private const string GitHubIconSvg = """
-<svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-  <path fill-rule="evenodd" clip-rule="evenodd" d="M12 2C6.477 2 2 6.589 2 12.248c0 4.527 2.865 8.368 6.839 9.723.5.094.682-.222.682-.493 0-.243-.009-.887-.014-1.741-2.782.619-3.369-1.374-3.369-1.374-.455-1.184-1.11-1.499-1.11-1.499-.908-.636.069-.623.069-.623 1.004.072 1.532 1.056 1.532 1.056.892 1.566 2.341 1.114 2.91.852.091-.662.349-1.114.635-1.37-2.221-.259-4.555-1.138-4.555-5.066 0-1.119.39-2.034 1.03-2.751-.103-.259-.446-1.304.098-2.717 0 0 .84-.276 2.75 1.051A9.38 9.38 0 0 1 12 6.844c.85.004 1.705.118 2.504.346 1.909-1.327 2.748-1.051 2.748-1.051.546 1.413.203 2.458.1 2.717.641.717 1.028 1.632 1.028 2.751 0 3.938-2.338 4.804-4.566 5.058.359.317.678.941.678 1.897 0 1.369-.012 2.473-.012 2.81 0 .273.18.591.688.491C19.138 20.612 22 16.773 22 12.248 22 6.589 17.523 2 12 2Z"/>
 </svg>
 """;
 

@@ -17,8 +17,8 @@ public sealed class ContentPackStatusGlyph : FrameworkElement
     private static readonly Color SuccessFallback = Color.FromRgb(0x4B, 0xDA, 0x9F);
     private static readonly Color WarningFallback = Color.FromRgb(0xE9, 0xB9, 0x49);
     private static readonly Color DangerFallback = Color.FromRgb(0xF4, 0x79, 0x7F);
-    private static readonly Color MutedFallback = Color.FromRgb(0x71, 0x6C, 0x82);
-    private static readonly Color CutoutFallback = Color.FromRgb(0x0F, 0x0E, 0x14);
+    private static readonly Color MutedFallback = Color.FromRgb(0x93, 0x8E, 0xA7);
+    private static readonly Color CutoutFallback = Color.FromRgb(0x15, 0x0B, 0x26);
 
     public static readonly DependencyProperty KindProperty = DependencyProperty.Register(
         nameof(Kind),
@@ -124,9 +124,9 @@ public sealed class ContentPackStatusGlyph : FrameworkElement
         context.DrawEllipse(null, StrokePen(brush, 1.3), center, size / 2 - 0.8, size / 2 - 0.8);
 
         var typeface = new Typeface(
-            new FontFamily("Segoe UI"),
+            TryFindResource("UiFontFamily") as FontFamily ?? new FontFamily("Segoe UI"),
             FontStyles.Normal,
-            FontWeights.SemiBold,
+            FontWeights.Bold,
             FontStretches.Normal);
         var text = new FormattedText(
             mark,
@@ -152,9 +152,9 @@ public sealed class ContentPackStatusGlyph : FrameworkElement
         triangle.Freeze();
         context.DrawGeometry(brush, null, triangle);
 
-        var cutout = Brush("MdBackgroundBrush", CutoutFallback);
+        var cutout = Brush("MdOnStatusBrush", CutoutFallback);
         var typeface = new Typeface(
-            new FontFamily("Segoe UI"),
+            TryFindResource("UiFontFamily") as FontFamily ?? new FontFamily("Segoe UI"),
             FontStyles.Normal,
             FontWeights.Bold,
             FontStretches.Normal);

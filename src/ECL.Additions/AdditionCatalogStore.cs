@@ -129,6 +129,25 @@ public sealed class AdditionCatalogService(
         if (fetched.IsSuccess)
         {
             var verified = Verify(fetched.Value!);
+            if (!verified.IsSuccess)
+            {
+                // CDN 缓存可能在两次独立 GET 间切换，重拉一次避免新旧混搭导致误报验签失败。
+                var retryFetched = await source.FetchAsync(cancellationToken).ConfigureAwait(false);
+                if (retryFetched.IsSuccess)
+                {
+                    var retryVerified = Verify(retryFetched.Value!);
+                    if (retryVerified.IsSuccess)
+                    {
+                        fetched = retryFetched;
+                        verified = retryVerified;
+                    }
+                    else
+                    {
+                        verified = retryVerified;
+                    }
+                }
+            }
+
             if (verified.IsSuccess)
             {
                 var now = (timeProvider ?? TimeProvider.System).GetUtcNow();

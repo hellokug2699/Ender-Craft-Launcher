@@ -76,7 +76,7 @@
         <Style x:Key="ReaderToolButton" TargetType="Button" BasedOn="{StaticResource ToolbarButton}">
             <Setter Property="Padding" Value="8,3" />
             <Setter Property="MinHeight" Value="26" />
-            <Setter Property="FontSize" Value="10" />
+            <Setter Property="FontSize" Value="11" />
             <Setter Property="Margin" Value="0,0,4,0" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
@@ -85,7 +85,7 @@
             <Setter Property="Padding" Value="8,3" />
             <Setter Property="MinHeight" Value="26" />
             <Setter Property="MinWidth" Value="0" />
-            <Setter Property="FontSize" Value="10" />
+            <Setter Property="FontSize" Value="11" />
             <Setter Property="Margin" Value="0,0,4,0" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
@@ -160,6 +160,60 @@
         </Grid>
 
         <StackPanel Grid.Row="1">
+            <!-- 崩溃自动诊断卡片：仅当所选会话非零退出码时自动分析根因并给出修复建议 -->
+            <Border Margin="24,0,24,8"
+                    Padding="14,10"
+                    CornerRadius="{StaticResource MdShapeMedium}"
+                    Background="{DynamicResource MdErrorContainerBrush}"
+                    BorderBrush="{DynamicResource MdErrorBrush}"
+                    BorderThickness="3,1,1,1"
+                    Visibility="{Binding HasAutoCrashDiagnosis, Converter={StaticResource BoolToVisibility}}">
+                <StackPanel>
+                    <TextBlock Text="{Binding AutoCrashDiagnosis.Headline}"
+                               Foreground="{DynamicResource MdOnErrorContainerBrush}"
+                               FontSize="13"
+                               FontFamily="{DynamicResource UiMediumFontFamily}"
+                               TextWrapping="Wrap" />
+                    <TextBlock Text="{Binding AutoCrashDiagnosis.Explanation}"
+                               Foreground="{DynamicResource MdOnErrorContainerBrush}"
+                               FontSize="11"
+                               TextWrapping="Wrap"
+                               Margin="0,3,0,0" />
+                    <TextBlock Text="{Binding AutoCrashDiagnosis.EvidenceLine}"
+                               Foreground="{DynamicResource MdOnErrorContainerBrush}"
+                               FontFamily="{DynamicResource UiMonoFontFamily}"
+                               FontSize="11"
+                               TextTrimming="CharacterEllipsis"
+                               Margin="0,4,0,0"
+                               Visibility="{Binding AutoCrashDiagnosis.EvidenceLine, Converter={StaticResource StringToVisibility}}" />
+                    <ItemsControl ItemsSource="{Binding AutoCrashDiagnosis.Suggestions}" Margin="0,6,0,0">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <WrapPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Content="{Binding ButtonLabel}"
+                                        Command="{Binding DataContext.ExecuteCrashFixCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding}"
+                                        Style="{StaticResource GhostButton}"
+                                        Padding="10,4"
+                                        Margin="0,0,6,4"
+                                        FontSize="11"
+                                        ToolTip="{Binding Detail}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <TextBlock Text="{Binding CrashFixFeedback}"
+                               Foreground="{DynamicResource MdOnErrorContainerBrush}"
+                               FontSize="11"
+                               Margin="0,4,0,0"
+                               TextWrapping="Wrap"
+                               Visibility="{Binding CrashFixFeedback, Converter={StaticResource StringToVisibility}}" />
+                </StackPanel>
+            </Border>
+
             <!-- 目标会话不可用（logs.md §7.1）：保留说明，不静默改看其它会话。 -->
             <Border Margin="24,0,24,8"
                     Padding="12,8"
@@ -613,20 +667,20 @@
                                                 <ColumnDefinition Width="*" />
                                             </Grid.ColumnDefinitions>
                                             <TextBlock Text="{Binding DisplayNumber}"
-                                                       FontFamily="Consolas, Cascadia Mono, monospace"
+                                                       FontFamily="{DynamicResource UiMonoFontFamily}"
                                                        FontSize="12"
                                                        Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                        HorizontalAlignment="Right"
                                                        Margin="0,1,8,1" />
                                             <TextBlock Grid.Column="1"
                                                        Text="{Binding TimestampText}"
-                                                       FontFamily="Consolas, Cascadia Mono, monospace"
+                                                       FontFamily="{DynamicResource UiMonoFontFamily}"
                                                        FontSize="12"
                                                        Foreground="{DynamicResource MdOnSurfaceSubtleBrush}"
                                                        Margin="0,1,6,1" />
                                             <TextBlock Grid.Column="2"
                                                        Text="{Binding LevelText}"
-                                                       FontFamily="Consolas, Cascadia Mono, monospace"
+                                                       FontFamily="{DynamicResource UiMonoFontFamily}"
                                                        FontSize="12"
                                                        Foreground="{Binding Level, Converter={StaticResource LogLevelBrush}}"
                                                        Margin="0,1,4,1" />

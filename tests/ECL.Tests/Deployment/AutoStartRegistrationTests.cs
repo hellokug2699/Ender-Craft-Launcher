@@ -165,19 +165,21 @@ public sealed class AutoStartRegistrationTests
     }
 
     [Fact]
-    public void InstallLocatorPrefersBootstrapperInInstallRootAndRejectsDotnetHost()
+    public void InstallLocatorPrefersDirectEclExecutableAndRejectsDotnetHost()
     {
         // 用临时目录拼接路径，让同一组断言在 Windows 与 Linux 前置验证中都成立；
         // 是否 dotnet 宿主只取决于文件名，与目录分隔符无关。
         var installRoot = Path.Combine(Path.GetTempPath(), "ecl-install");
         var baseDirectory = Path.Combine(installRoot, "versions", "0.9.1");
+        var directExe = Path.Combine(baseDirectory, "ECL.exe");
         var bootstrapper = Path.Combine(installRoot, "ECL.Bootstrapper.exe");
         var locator = new InstallExecutableLocator(
             baseDirectory: baseDirectory,
-            processPath: Path.Combine(installRoot, "versions", "0.9.1", "ECL.exe"),
-            fileExists: path => string.Equals(path, bootstrapper, StringComparison.OrdinalIgnoreCase));
+            processPath: directExe,
+            fileExists: path => string.Equals(path, bootstrapper, StringComparison.OrdinalIgnoreCase)
+                                || string.Equals(path, directExe, StringComparison.OrdinalIgnoreCase));
 
-        Assert.Equal(bootstrapper, locator.ResolveStartupExecutable());
+        Assert.Equal(Path.GetFullPath(directExe), locator.ResolveStartupExecutable());
         Assert.False(locator.IsDotnetHosted);
 
         var hosted = new InstallExecutableLocator(

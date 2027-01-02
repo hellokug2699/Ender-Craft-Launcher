@@ -4,7 +4,7 @@
   "name": "Resource Pack Studio",
   "type": "Feature",
   "category": "Resource Inspection and Preview",
-  "summary": "可选的 Minecraft 资源包浏览、材质/模型/动画预览、状态变体展示与资源结构分析工具。",
+  "summary": "Minecraft 资源包浏览、材质与动画预览及模型依赖诊断工具。",
   "registryStatus": "Available",
   "currentVersion": "0.1.0",
   "coreApiCompatibility": {
@@ -71,8 +71,8 @@
     {
       "version": "0.1.0",
       "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.resource-pack-studio-0.1.0/ecl.resource-pack-studio-0.1.0.zip",
-      "size": 31230,
-      "sha256": "c4faa26eb2843fb0a84fa3db88ed018d3f9859401890b882161cb1ff56912ca8",
+      "size": 31051,
+      "sha256": "5ed8c7bef81fdf2e6d78a1926d145abbbd6c2bd087ab287cd26df35900f903b0",
       "publishedAtUtc": "2026-12-30T15:28:46Z",
       "signature": {
         "scheme": "catalog-detached-signature",

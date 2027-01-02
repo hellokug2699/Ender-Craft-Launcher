@@ -4,7 +4,7 @@
   "name": "ECL AI Agent Runtime",
   "type": "Feature",
   "category": "AI & Assistance",
-  "summary": "为 ECL AI 提供 Target/Plan/Task 编排、受控执行、Changes 管理、验证恢复和 Core 权限集成。",
+  "summary": "为 ECL AI 提供任务计划编排、先读后写校验、变更集审批与检查点恢复能力。",
   "registryStatus": "Available",
   "currentVersion": "0.1.0",
   "coreApiCompatibility": {
@@ -67,6 +67,18 @@
         "version": "1.0.0",
         "required": false,
         "purpose": "发布任务调度与变更集状态变更事件。"
+      },
+      {
+        "id": "ecl.instance.files.list",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "列举目标实例目录以校验只读计划范围。"
+      },
+      {
+        "id": "ecl.instance.files.write",
+        "version": "1.0.0",
+        "required": false,
+        "purpose": "在用户审批变更集后通过实例事务写入目标配置文件。"
       }
     ]
   },
@@ -83,8 +95,8 @@
     {
       "version": "0.1.0",
       "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.ai-agent-runtime-0.1.0/ecl.ai-agent-runtime-0.1.0.zip",
-      "size": 26955,
-      "sha256": "a4eb544be18f7777eb3ef8554b2436c70c0c6a1d7baf9156f625354b30729c5d",
+      "size": 28795,
+      "sha256": "22ebb044b43da5151147a640daccc4fb4d450c9393340e42e890822f0b3dedfb",
       "publishedAtUtc": "2026-12-30T15:28:46Z",
       "signature": {
         "scheme": "catalog-detached-signature",

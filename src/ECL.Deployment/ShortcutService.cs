@@ -26,7 +26,8 @@ public static class ShortcutService
         string targetExecutable,
         string? workingDirectory = null,
         string? description = null,
-        string? iconPath = null)
+        string? iconPath = null,
+        string? arguments = null)
     {
         if (!OperatingSystem.IsWindows())
         {
@@ -82,6 +83,11 @@ public static class ShortcutService
 
                 var shortcutType = shortcut.GetType();
                 shortcutType.InvokeMember("TargetPath", BindingFlags.SetProperty, null, shortcut, [fullTarget]);
+                if (!string.IsNullOrWhiteSpace(arguments))
+                {
+                    shortcutType.InvokeMember("Arguments", BindingFlags.SetProperty, null, shortcut, [arguments]);
+                }
+
                 shortcutType.InvokeMember("WorkingDirectory", BindingFlags.SetProperty, null, shortcut, [fullWorkingDir]);
                 shortcutType.InvokeMember("Description", BindingFlags.SetProperty, null, shortcut, [description ?? DefaultDescription]);
                 shortcutType.InvokeMember("IconLocation", BindingFlags.SetProperty, null, shortcut, [$"{fullIcon},0"]);
@@ -106,6 +112,40 @@ public static class ShortcutService
         {
             return Result<string>.Fail("shortcut.create_failed", $"创建快捷方式失败：{exception.Message}");
         }
+    }
+
+    /// <summary>
+    /// 在桌面创建直启指定实例的快捷方式（通过 <c>--launch-instance &lt;id&gt;</c> 启动 ECL 并立即拉起该实例）。
+    /// </summary>
+    public static Result<string> CreateInstanceDesktopShortcut(
+        string instanceName,
+        string instanceId,
+        string targetExecutable,
+        string? iconPath = null)
+    {
+        if (string.IsNullOrWhiteSpace(instanceName) || string.IsNullOrWhiteSpace(instanceId))
+        {
+            return Result<string>.Fail("shortcut.invalid_args", "实例名称与 ID 不能为空。");
+        }
+
+        var invalidChars = Path.GetInvalidFileNameChars();
+        var sanitized = new string(instanceName.Trim()
+            .Select(ch => invalidChars.Contains(ch) ? '_' : ch)
+            .ToArray());
+        if (string.IsNullOrWhiteSpace(sanitized))
+        {
+            sanitized = instanceId;
+        }
+
+        var shortcutPath = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
+            $"{sanitized} (ECL).lnk");
+        return CreateShortcut(
+            shortcutPath,
+            targetExecutable,
+            description: $"启动 Minecraft 实例：{instanceName}",
+            iconPath: iconPath,
+            arguments: $"--launch-instance \"{instanceId}\"");
     }
 
     /// <summary>

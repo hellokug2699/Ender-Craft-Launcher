@@ -124,7 +124,8 @@ public sealed class AdditionInstaller(
     IAdditionPackageProvider provider,
     AdditionStateStore stateStore,
     string additionsRoot,
-    ILogger<AdditionInstaller>? logger = null)
+    ILogger<AdditionInstaller>? logger = null,
+    Func<AdditionId, CancellationToken, Task>? beforeMutate = null)
 {
     private readonly ILogger _logger = logger ?? NullLogger<AdditionInstaller>.Instance;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -208,6 +209,7 @@ public sealed class AdditionInstaller(
 
             var versionParent = Path.GetDirectoryName(destination)!;
             Directory.CreateDirectory(versionParent);
+            await NotifyBeforeMutateAsync(entry.Id, cancellationToken).ConfigureAwait(false);
             if (Directory.Exists(destination))
             {
                 Directory.Delete(destination, recursive: true);
@@ -291,7 +293,8 @@ public sealed class AdditionInstaller(
     public async Task<Result> UninstallAsync(
         AdditionId id,
         bool force = false,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        bool removeData = false)
     {
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -320,6 +323,8 @@ public sealed class AdditionInstaller(
                     $"以下扩展依赖 {id.Value}：{string.Join("、", dependents)}；请先卸载或显式强制卸载。");
             }
 
+            await NotifyBeforeMutateAsync(id, cancellationToken).ConfigureAwait(false);
+
             var packageDirectory = GetAdditionPackageDirectory(id);
             var quarantine = Path.Combine(AdditionsRoot, ".trash", $"{id.Value}-{Guid.NewGuid():N}");
             var moved = false;
@@ -345,7 +350,24 @@ public sealed class AdditionInstaller(
                 }
 
                 TryDeleteDirectory(quarantine);
-                _logger.LogInformation("扩展 {Addition} 已卸载；用户数据目录保留。", id.Value);
+                if (removeData)
+                {
+                    var dataDirectory = DataDirectory(id);
+                    if (UpdatePathSafety.IsContainedIn(AdditionsRoot, dataDirectory) && Directory.Exists(dataDirectory))
+                    {
+                        TryDeleteDirectory(dataDirectory);
+                        _logger.LogInformation("扩展 {Addition} 已卸载并清理用户数据目录。", id.Value);
+                    }
+                    else
+                    {
+                        _logger.LogInformation("扩展 {Addition} 已卸载。", id.Value);
+                    }
+                }
+                else
+                {
+                    _logger.LogInformation("扩展 {Addition} 已卸载；用户数据目录保留。", id.Value);
+                }
+
                 return Result.Ok();
             }
             catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
@@ -392,6 +414,11 @@ public sealed class AdditionInstaller(
                 return Result.Ok();
             }
 
+            if (!enabled)
+            {
+                await NotifyBeforeMutateAsync(id, cancellationToken).ConfigureAwait(false);
+            }
+
             document.Additions[index] = record with { Enabled = enabled };
             var saved = stateStore.Save(document);
             return saved;
@@ -428,18 +455,46 @@ public sealed class AdditionInstaller(
             }
 
             var manifestPath = Path.Combine(previousDirectory, AdditionPackageManifestParser.FileName);
-            var manifest = AdditionPackageManifestParser.Parse(await File.ReadAllTextAsync(manifestPath, cancellationToken).ConfigureAwait(false));
-            if (!manifest.IsSuccess)
+            if (!File.Exists(manifestPath))
             {
-                return Result<InstalledAddition>.Fail(manifest.Error!);
+                return Result<InstalledAddition>.Fail(
+                    "additions.package_manifest_missing",
+                    $"扩展 {id.Value} 上一版本缺少 addition.json，无法安全回滚。");
             }
+
+            var manifestResult = AdditionPackageManifestParser.Parse(
+                await File.ReadAllTextAsync(manifestPath, cancellationToken).ConfigureAwait(false));
+            if (!manifestResult.IsSuccess)
+            {
+                return Result<InstalledAddition>.Fail(manifestResult.Error!);
+            }
+
+            var manifest = manifestResult.Value!;
+            if (manifest.Id != id || manifest.Version.CompareTo(record.PreviousVersion) != 0)
+            {
+                return Result<InstalledAddition>.Fail(
+                    "additions.package_identity_mismatch",
+                    $"扩展 {id.Value} 上一版本清单身份或版本与记录不符，拒绝回滚。");
+            }
+
+            var fileCheck = await VerifyDirectoryFilesAsync(previousDirectory, manifest, cancellationToken)
+                .ConfigureAwait(false);
+            if (!fileCheck.IsSuccess)
+            {
+                return Result<InstalledAddition>.Fail(fileCheck.Error!);
+            }
+
+            await NotifyBeforeMutateAsync(id, cancellationToken).ConfigureAwait(false);
 
             var rolled = record with
             {
                 Version = record.PreviousVersion,
                 Directory = previousDirectory,
-                EntryAssembly = manifest.Value!.EntryAssembly?.Replace('\\', '/'),
-                Files = manifest.Value.Files.Select(file => new InstalledAdditionFile(file.Path, file.Size, file.Sha256)).ToArray(),
+                EntryAssembly = manifest.EntryAssembly?.Replace('\\', '/'),
+                DataSchemaVersion = manifest.DataSchemaVersion,
+                Files = manifest.Files.Select(file => new InstalledAdditionFile(file.Path, file.Size, file.Sha256)).ToArray(),
+                Capabilities = manifest.Capabilities.ToArray(),
+                PermissionsDigest = AdditionCapabilityCatalog.ComputePermissionsDigest(manifest.Capabilities),
                 PreviousVersion = record.Version,
                 InstalledAt = DateTimeOffset.UtcNow,
             };
@@ -554,6 +609,14 @@ public sealed class AdditionInstaller(
                 "扩展包能力声明与目录条目不一致，拒绝安装。");
         }
 
+        return await VerifyDirectoryFilesAsync(staging, manifest, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static async Task<Result<AdditionPackageManifest>> VerifyDirectoryFilesAsync(
+        string directory,
+        AdditionPackageManifest manifest,
+        CancellationToken cancellationToken)
+    {
         var expected = new Dictionary<string, AdditionPackageFile>(StringComparer.OrdinalIgnoreCase);
         foreach (var file in manifest.Files)
         {
@@ -564,8 +627,8 @@ public sealed class AdditionInstaller(
                     $"扩展包路径越界：{file.Path}");
             }
 
-            var full = Path.GetFullPath(Path.Combine(staging, relative));
-            if (!UpdatePathSafety.IsContainedIn(staging, full) || !File.Exists(full))
+            var full = Path.GetFullPath(Path.Combine(directory, relative));
+            if (!UpdatePathSafety.IsContainedIn(directory, full) || !File.Exists(full))
             {
                 return Result<AdditionPackageManifest>.Fail(
                     "additions.package_file_missing",
@@ -591,9 +654,9 @@ public sealed class AdditionInstaller(
             expected[file.Path.Replace('\\', '/')] = file;
         }
 
-        foreach (var actual in Directory.EnumerateFiles(staging, "*", SearchOption.AllDirectories))
+        foreach (var actual in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories))
         {
-            var relative = Path.GetRelativePath(staging, actual).Replace('\\', '/');
+            var relative = Path.GetRelativePath(directory, actual).Replace('\\', '/');
             if (string.Equals(relative, AdditionPackageManifestParser.FileName, StringComparison.OrdinalIgnoreCase))
             {
                 continue;
@@ -608,6 +671,27 @@ public sealed class AdditionInstaller(
         }
 
         return Result<AdditionPackageManifest>.Ok(manifest);
+    }
+
+    private async Task NotifyBeforeMutateAsync(AdditionId id, CancellationToken cancellationToken)
+    {
+        if (beforeMutate is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await beforeMutate(id, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            _logger.LogDebug(exception, "变更扩展 {Addition} 前停用运行时失败，继续执行磁盘操作。", id.Value);
+        }
     }
 
     private static bool CapabilitiesEqual(

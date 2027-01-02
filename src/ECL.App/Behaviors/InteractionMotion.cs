@@ -69,9 +69,141 @@ public static class InteractionMotion
         }
     }
 
+    public static readonly DependencyProperty RotateOnDropDownProperty = DependencyProperty.RegisterAttached(
+        "RotateOnDropDown",
+        typeof(bool),
+        typeof(InteractionMotion),
+        new PropertyMetadata(false, OnRotateOnDropDownChanged));
+
+    public static void SetRotateOnDropDown(DependencyObject element, bool value) =>
+        element.SetValue(RotateOnDropDownProperty, value);
+
+    public static bool GetRotateOnDropDown(DependencyObject element) =>
+        (bool)element.GetValue(RotateOnDropDownProperty);
+
+    private static readonly DependencyProperty DropDownStateProperty = DependencyProperty.RegisterAttached(
+        "DropDownState",
+        typeof(DropDownArrowState),
+        typeof(InteractionMotion),
+        new PropertyMetadata(null));
+
+    private static void OnRotateOnDropDownChanged(DependencyObject element, DependencyPropertyChangedEventArgs args)
+    {
+        if (element is not FrameworkElement arrow)
+        {
+            return;
+        }
+
+        if (args.NewValue is true)
+        {
+            if (arrow.GetValue(DropDownStateProperty) is DropDownArrowState)
+            {
+                return;
+            }
+
+            if (arrow.RenderTransform is not RotateTransform rotate || rotate.IsFrozen)
+            {
+                rotate = new RotateTransform(0);
+                arrow.RenderTransform = rotate;
+                arrow.RenderTransformOrigin = new Point(0.5, 0.5);
+            }
+
+            var state = new DropDownArrowState(arrow, rotate);
+            arrow.SetValue(DropDownStateProperty, state);
+            state.Attach();
+        }
+        else if (arrow.GetValue(DropDownStateProperty) is DropDownArrowState state)
+        {
+            state.Detach();
+            arrow.ClearValue(DropDownStateProperty);
+        }
+    }
+
+    private sealed class DropDownArrowState(FrameworkElement arrow, RotateTransform rotate)
+    {
+        private ComboBox? _comboBox;
+        private RotateTransform _rotate = rotate;
+
+        public void Attach()
+        {
+            arrow.Loaded += OnLoaded;
+            arrow.Unloaded += OnUnloaded;
+            TryHookComboBox();
+        }
+
+        public void Detach()
+        {
+            arrow.Loaded -= OnLoaded;
+            arrow.Unloaded -= OnUnloaded;
+            UnhookComboBox();
+        }
+
+        private void OnLoaded(object sender, RoutedEventArgs e) => TryHookComboBox();
+
+        private void OnUnloaded(object sender, RoutedEventArgs e) => UnhookComboBox();
+
+        private void TryHookComboBox()
+        {
+            if (_comboBox is not null)
+            {
+                return;
+            }
+
+            if (arrow.TemplatedParent is ComboBox comboBox)
+            {
+                _comboBox = comboBox;
+                _comboBox.DropDownOpened += OnDropDownOpened;
+                _comboBox.DropDownClosed += OnDropDownClosed;
+                Animate(_comboBox.IsDropDownOpen ? 180 : 0, TimeSpan.Zero);
+            }
+        }
+
+        private void UnhookComboBox()
+        {
+            if (_comboBox is null)
+            {
+                return;
+            }
+
+            _comboBox.DropDownOpened -= OnDropDownOpened;
+            _comboBox.DropDownClosed -= OnDropDownClosed;
+            _comboBox = null;
+        }
+
+        private void OnDropDownOpened(object? sender, EventArgs e) => Animate(180, MotionSettings.Fast);
+
+        private void OnDropDownClosed(object? sender, EventArgs e) => Animate(0, MotionSettings.Fast);
+
+        private void Animate(double angle, TimeSpan duration)
+        {
+            if (_rotate.IsFrozen)
+            {
+                _rotate = new RotateTransform(angle);
+                arrow.RenderTransform = _rotate;
+                arrow.RenderTransformOrigin = new Point(0.5, 0.5);
+                return;
+            }
+
+            if (duration <= TimeSpan.Zero)
+            {
+                _rotate.BeginAnimation(RotateTransform.AngleProperty, null);
+                _rotate.Angle = angle;
+                return;
+            }
+
+            var animation = new DoubleAnimation(angle, new Duration(duration))
+            {
+                EasingFunction = new CubicEase { EasingMode = EasingMode.EaseOut },
+                FillBehavior = FillBehavior.HoldEnd,
+            };
+            _rotate.BeginAnimation(RotateTransform.AngleProperty, animation, HandoffBehavior.SnapshotAndReplace);
+        }
+    }
+
     private sealed class MotionState(Control control, ScaleTransform scale)
     {
         private bool _pressed;
+        private ScaleTransform _scale = scale;
 
         public void Attach()
         {
@@ -91,8 +223,17 @@ public static class InteractionMotion
             control.PreviewKeyDown -= OnKeyDown;
             control.PreviewKeyUp -= OnKeyUp;
             control.LostKeyboardFocus -= OnLostFocus;
-            scale.ScaleX = 1;
-            scale.ScaleY = 1;
+            if (_scale.IsFrozen)
+            {
+                _scale = new ScaleTransform(1, 1);
+                control.RenderTransform = _scale;
+                control.RenderTransformOrigin = new Point(0.5, 0.5);
+            }
+            else
+            {
+                _scale.ScaleX = 1;
+                _scale.ScaleY = 1;
+            }
         }
 
         private void OnMouseDown(object sender, MouseButtonEventArgs args)
@@ -139,7 +280,7 @@ public static class InteractionMotion
             }
 
             _pressed = true;
-            Animate(0.985, MotionSettings.Instant);
+            Animate(0.97, MotionSettings.Instant);
         }
 
         private void Release()
@@ -155,12 +296,20 @@ public static class InteractionMotion
 
         private void Animate(double target, TimeSpan duration)
         {
+            if (_scale.IsFrozen)
+            {
+                _scale = new ScaleTransform(target, target);
+                control.RenderTransform = _scale;
+                control.RenderTransformOrigin = new Point(0.5, 0.5);
+                return;
+            }
+
             if (duration <= TimeSpan.Zero)
             {
-                scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
-                scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
-                scale.ScaleX = target;
-                scale.ScaleY = target;
+                _scale.BeginAnimation(ScaleTransform.ScaleXProperty, null);
+                _scale.BeginAnimation(ScaleTransform.ScaleYProperty, null);
+                _scale.ScaleX = target;
+                _scale.ScaleY = target;
                 return;
             }
 
@@ -170,8 +319,8 @@ public static class InteractionMotion
                 EasingFunction = easing,
                 FillBehavior = FillBehavior.HoldEnd,
             };
-            scale.BeginAnimation(ScaleTransform.ScaleXProperty, animation, HandoffBehavior.SnapshotAndReplace);
-            scale.BeginAnimation(ScaleTransform.ScaleYProperty, animation, HandoffBehavior.SnapshotAndReplace);
+            _scale.BeginAnimation(ScaleTransform.ScaleXProperty, animation, HandoffBehavior.SnapshotAndReplace);
+            _scale.BeginAnimation(ScaleTransform.ScaleYProperty, animation, HandoffBehavior.SnapshotAndReplace);
         }
     }
 }

@@ -66,7 +66,7 @@ public sealed class AdditionPlanner
                 install.Add(item);
                 planned.Add(item);
             }
-            else if (current.Version.CompareTo(entry.Version) != 0)
+            else if (entry.Version.CompareTo(current.Version) > 0)
             {
                 if (!current.Enabled)
                 {
@@ -76,6 +76,13 @@ public sealed class AdditionPlanner
                 var item = new PlannedAddition(entry, reason);
                 update.Add(item);
                 planned.Add(item);
+            }
+            else if (entry.Version.CompareTo(current.Version) < 0 &&
+                     targets.Contains(entry.Id))
+            {
+                return Fail(
+                    "additions.downgrade_refused",
+                    $"扩展 {entry.Id.Value} 目录版本（{entry.Version}）低于已安装版本（{current.Version}），自动更新不允许降级；如需回退请使用显式回滚。");
             }
         }
 

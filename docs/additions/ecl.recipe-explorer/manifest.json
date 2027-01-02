@@ -4,7 +4,7 @@
   "name": "ECL Recipe Explorer",
   "type": "Feature",
   "category": "Gameplay & Modpack Tools",
-  "summary": "JEI/EMI 风格 L3 混合配方图鉴，离线扫描实例原版/模组 JAR 与数据包配方，自动合并运行时配方快照，提供合成查询、用途反查与递归合成树原料计算。",
+  "summary": "JEI/EMI 风格配方图鉴，支持离线扫描与运行时快照合并、用途反查、合成树与机械结构预览。",
   "registryStatus": "Available",
   "currentVersion": "0.1.0",
   "coreApiCompatibility": {
@@ -87,8 +87,7 @@
       "quilt"
     ],
     "platforms": [
-      "windows",
-      "linux"
+      "windows"
     ]
   },
   "dataSchema": null,
@@ -96,8 +95,8 @@
     {
       "version": "0.1.0",
       "url": "https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases/download/additions-ecl.recipe-explorer-0.1.0/ecl.recipe-explorer-0.1.0.zip",
-      "size": 117190,
-      "sha256": "3dc2215d3d06c22b4973cb6daf0a02e0d2332e22cd2fbfa246a963c0ef9ed5ce",
+      "size": 123687,
+      "sha256": "9e2b929c1a615eb6caa49533d15dbbb847d1d6cff58f70b5e198ebd20749fc1d",
       "publishedAtUtc": "2026-12-30T15:28:46Z",
       "signature": {
         "scheme": "catalog-detached-signature",

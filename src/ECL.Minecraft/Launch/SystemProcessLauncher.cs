@@ -19,7 +19,16 @@ internal sealed class SystemProcessLauncher(
         string workingDirectory,
         bool showConsole,
         string instanceId,
-        string? sessionId = null)
+        string? sessionId = null) =>
+        Start(command, workingDirectory, showConsole, instanceId, sessionId, options: null);
+
+    public int Start(
+        LaunchCommand command,
+        string workingDirectory,
+        bool showConsole,
+        string instanceId,
+        string? sessionId,
+        GameProcessLaunchOptions? options)
     {
         var startInfo = new ProcessStartInfo
         {
@@ -30,6 +39,17 @@ internal sealed class SystemProcessLauncher(
             RedirectStandardOutput = !showConsole,
             RedirectStandardError = !showConsole,
         };
+
+        if (options?.EnvironmentVariables is { Count: > 0 } envVars)
+        {
+            foreach (var (key, value) in envVars)
+            {
+                if (!string.IsNullOrWhiteSpace(key))
+                {
+                    startInfo.Environment[key] = value ?? string.Empty;
+                }
+            }
+        }
 
         foreach (var argument in command.Arguments)
         {
@@ -105,8 +125,9 @@ internal sealed class SystemProcessLauncher(
             }
         }
 
+        var launchedAtUtc = DateTimeOffset.UtcNow;
         _processes[process.Id] = process;
-        _ = MonitorAsync(process, instanceId, session, stdout, stderr, stdoutPump, stderrPump);
+        _ = MonitorAsync(process, instanceId, workingDirectory, launchedAtUtc, session, stdout, stderr, stdoutPump, stderrPump, options);
         logger.LogInformation("已启动实例 {InstanceId} 的游戏进程，PID {Pid}。", instanceId, process.Id);
         return process.Id;
     }
@@ -114,11 +135,14 @@ internal sealed class SystemProcessLauncher(
     private async Task MonitorAsync(
         Process process,
         string instanceId,
+        string workingDirectory,
+        DateTimeOffset launchedAtUtc,
         GameLogSession? session,
         SessionLogWriter? stdout,
         SessionLogWriter? stderr,
         Task? stdoutPump,
-        Task? stderrPump)
+        Task? stderrPump,
+        GameProcessLaunchOptions? options)
     {
         try
         {
@@ -201,6 +225,29 @@ internal sealed class SystemProcessLauncher(
                 instanceId,
                 process.Id,
                 process.ExitCode);
+
+            var duration = DateTimeOffset.UtcNow - launchedAtUtc;
+            if (duration < TimeSpan.Zero)
+            {
+                duration = TimeSpan.Zero;
+            }
+
+            if (options?.OnExited is { } onExited)
+            {
+                try
+                {
+                    onExited(new GameProcessExitInfo(instanceId, process.Id, process.ExitCode, duration, session?.SessionId));
+                }
+                catch (Exception callbackEx)
+                {
+                    logger.LogDebug(callbackEx, "游戏进程退出回调执行失败。");
+                }
+            }
+
+            if (!string.IsNullOrWhiteSpace(options?.PostExitCommand))
+            {
+                TryRunHookCommand(options.PostExitCommand, workingDirectory, logger);
+            }
         }
         catch (Exception exception)
         {
@@ -258,6 +305,34 @@ internal sealed class SystemProcessLauncher(
             }
 
             writer.Write(buffer.AsSpan(0, read));
+        }
+    }
+
+    private static void TryRunHookCommand(string command, string workingDirectory, ILogger logger)
+    {
+        try
+        {
+            var startInfo = OperatingSystem.IsWindows()
+                ? new ProcessStartInfo("cmd.exe")
+                {
+                    WorkingDirectory = workingDirectory,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    ArgumentList = { "/d", "/c", command },
+                }
+                : new ProcessStartInfo("/bin/sh")
+                {
+                    WorkingDirectory = workingDirectory,
+                    UseShellExecute = false,
+                    CreateNoWindow = true,
+                    ArgumentList = { "-c", command },
+                };
+            using var hook = Process.Start(startInfo);
+            hook?.WaitForExit(15_000);
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "执行实例 Hook 命令失败：{Command}", command);
         }
     }
 

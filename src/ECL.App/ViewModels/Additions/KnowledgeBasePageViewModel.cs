@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.IO;
 using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Ecl.Additions;
 using Ecl.App.Services;
 using Ecl.Core;
@@ -33,6 +34,12 @@ public sealed partial class KnowledgeBasePageViewModel : ObservableObject
         _availabilityText = localizer.Get("tools.additions.status.loading");
         _status = string.Empty;
     }
+
+    /// <summary>打开设置中心「扩展管理」并定位到本扩展（由 Shell 注入）。</summary>
+    public Action? OpenAdditionsManagement { get; set; }
+
+    [RelayCommand]
+    private void ManageAdditions() => OpenAdditionsManagement?.Invoke();
 
     public ObservableCollection<KnowledgeRuleRow> Rules { get; } = [];
 
