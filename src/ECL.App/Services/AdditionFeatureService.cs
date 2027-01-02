@@ -82,7 +82,7 @@ public sealed class AdditionFeatureService : IAdditionFeatureService, IAsyncDisp
         ArgumentNullException.ThrowIfNull(documents);
         ArgumentNullException.ThrowIfNull(appearance);
 
-        var root = Path.Combine(paths.Root, "additions");
+        var root = paths.AdditionsDirectory;
         _state = new AdditionStateStore(Path.Combine(root, "installed.json"));
         _capabilities = new AdditionCapabilityManager(new AdditionGrantStore(Path.Combine(root, "grants.json")));
         _data = new AdditionDataStore(_state);

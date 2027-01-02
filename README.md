@@ -45,31 +45,38 @@ ECL 主程序保持精简，不强行预装可选扩展。所有扩展支持**�
 
 ### 方式二：从 GitHub 手动下载 `.zip` 离线安装（无需联网）
 1. 在 [Ender-Craft-Launcher-Additions Releases](https://github.com/hellokug2699/Ender-Craft-Launcher-Additions/releases) 下载对应扩展包（例如 `ecl.music-player-1.0.0.zip`；可同时下载多个 `.zip`）。
-2. （可选）将下载的 `.zip` 放入本地导入目录 `%LOCALAPPDATA%\EnderCraftLauncher\additions\imports\`（也可直接保留在任意目录，如浏览器下载文件夹）。
+2. （可选）将下载的 `.zip` 放入本地导入目录 `<ECL安装目录>\additions\imports\`（也可直接保留在任意目录，如浏览器下载文件夹）。
 3. 打开 **设置 → 扩展管理**，点击 **「导入本地扩展 (.zip)」**（支持多选）：
    - **全程不访问网络**：自动读取包内 `addition.json` 并与本地已签名目录核对包体积与 SHA-256；若属于本地目录尚未收录的新版本手动包，也会如实标注并继续校验包内每个文件的 SHA-256。
-   - 确认权限授权弹窗后自动解压到 `packages/<id>/<version>/` 并写入 `installed.json` 与 `grants.json`，无需重启 ECL 即可生效。
+   - 确认权限授权弹窗后自动解压到 `additions\packages\<id>\<version>\` 并写入 `installed.json` 与 `grants.json`，无需重启 ECL 即可生效。
 
-### 扩展数据目录结构
+### 安装目录与扩展数据布局
 
-默认位于 `%LOCALAPPDATA%\EnderCraftLauncher\additions\`（设置环境变量 `ECL_DATA_DIR` 或使用便携目录时位于 `<数据根目录>\additions\`）：
+由于 `ECL.Installer` 拒绝安装到需要管理员提权的只读目录，正式安装版的数据与扩展全部默认收拢在 **ECL 安装根目录**下（装在 D 盘就全在 D 盘，不占用 C 盘空间；升级与覆盖重装仅更新 `versions\`，保留 `additions\` 与 `data\`；卸载时随安装目录一并彻底清理，且不触碰用户的 Minecraft 实例与存档）：
 
 ```text
-%LOCALAPPDATA%\EnderCraftLauncher\additions\
-├── installed.json              # 已安装扩展登记表（版本、启用状态、入口程序集、文件哈希清单）
-├── grants.json                 # 扩展能力逐项授权记录（与发布者 keyId 及权限摘要绑定）
-├── packages\
-│   └── <addition-id>\
-│       └── <version>\          # 扩展程序集、addition.json 与资源（升级保留上一版本以支持回滚）
-├── data\
-│   └── <addition-id>\          # 扩展自身持久化数据（卸载扩展时保留，卸载 ECL 主程序时统一清理）
-├── catalog\
-│   ├── catalog.json            # 本地缓存的已签名官方扩展目录
-│   ├── catalog.json.sig        # 目录 RSA-PSS 签名信封
-│   └── catalog-meta.json       # 目录缓存元信息
-├── imports\                    # 用户手动归档离线 .zip 扩展包的推荐目录（点击「打开导入目录」直达）
-└── tmp\                        # 在线下载与安装暂存目录（安装完成后自动清理）
+<ECL安装目录>\
+├── current.json                # 当前生效版本指针
+├── install-manifest.json       # 安装清单
+├── ECL.Uninstaller.exe         # 图形化卸载器
+├── versions\
+│   └── <version>\ECL.exe       # 程序本体（默认保留当前 + 上一版）
+├── recovery\                   # 恢复缓存
+├── additions\                  # 扩展总目录（与 versions\ 平级，升级不丢失）
+│   ├── installed.json          # 已安装扩展登记表（版本、启用状态、入口程序集、文件哈希清单）
+│   ├── grants.json             # 扩展能力逐项授权记录（与发布者 keyId 及权限摘要绑定）
+│   ├── packages\<id>\<ver>\    # 扩展程序集、addition.json 与资源（升级保留上一版本以支持回滚）
+│   ├── data\<id>\              # 扩展自身持久化数据（卸载扩展时保留，卸载 ECL 主程序时统一清理）
+│   ├── catalog\                # 本地缓存的已签名官方目录（catalog.json / .sig / catalog-meta.json）
+│   ├── imports\                # 用户手动归档离线 .zip 扩展包的推荐目录（点击「打开导入目录」直达）
+│   └── tmp\                    # 在线下载与安装暂存目录（安装完成后自动清理）
+└── data\                       # ECL 运行数据（config\、accounts\、Runtimes\、cache\、downloads\、logs\、injector\）
 ```
+
+> **开发运行 / 便携模式 / 环境变量覆盖**：
+> - 从源码构建目录（如 `src/ECL.App/bin/Release/`）直接调试运行时，为避免 `dotnet clean` 清除数据，默认回退到 `%LOCALAPPDATA%\EnderCraftLauncher\`（扩展位于 `%LOCALAPPDATA%\EnderCraftLauncher\additions\`）。
+> - 老版本升级到正式安装版后，首次启动会自动将 `%LOCALAPPDATA%\EnderCraftLauncher\` 中的配置、账户与已安装扩展平滑迁入 `<ECL安装目录>\data\` 与 `<ECL安装目录>\additions\`。
+> - 支持通过 `ECL_DATA_DIR`（数据目录）、`ECL_ADDITIONS_DIR`（扩展目录）、`ECL_GAME_DIR`（游戏工作区）或便携标记 `portable.flag` 自定义路径。
 
 ## 仓库结构
 

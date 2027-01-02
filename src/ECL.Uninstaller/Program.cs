@@ -85,7 +85,7 @@ internal static class Program
 
         var options = new UninstallOptions
         {
-            AppDataRoot = keepConfig ? null : (explicitDataDir ?? AppPaths.Create().Root),
+            AppDataRoot = keepConfig ? null : (explicitDataDir ?? AppPaths.GetLegacyLocalAppDataRoot()),
             RemoveEclAppData = !keepConfig,
             RemoveShortcuts = true,
             RemoveAutoStart = true,

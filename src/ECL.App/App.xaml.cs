@@ -78,6 +78,7 @@ public partial class App : Application
         try
         {
             var paths = AppPaths.Create();
+            InstallDataMigration.MigrateLegacyIfNeeded(paths);
 
             // ADR 0073：Splash 在 DI 容器建立前显示，必须先按持久化模式与系统偏好
             // 选择颜色字典并同步 Windows 原生标题栏深浅色，避免启动窗口闪烁或标题栏割裂。

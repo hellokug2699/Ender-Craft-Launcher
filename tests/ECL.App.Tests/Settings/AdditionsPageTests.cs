@@ -610,6 +610,76 @@ public sealed class AdditionsPageTests
         }
     }
 
+    [Fact]
+    public void InstallDataMigrationCopiesLegacyDataAndRewritesInstalledAdditionPaths()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), $"ecl-legacy-migrate-{Guid.NewGuid():N}");
+        var legacyRoot = Path.Combine(tempRoot, "legacy-localappdata");
+        var installRoot = Path.Combine(tempRoot, "install-root");
+        var versionDir = Path.Combine(installRoot, "versions", "0.9.4");
+        Directory.CreateDirectory(Path.Combine(legacyRoot, "config"));
+        Directory.CreateDirectory(Path.Combine(legacyRoot, "additions", "packages", "ecl.demo", "1.0.0"));
+        Directory.CreateDirectory(versionDir);
+
+        try
+        {
+            File.WriteAllText(Path.Combine(installRoot, "current.json"), "{}");
+            File.WriteAllText(Path.Combine(legacyRoot, "config", "global.json"), """{"launcher.language":"zh-CN"}""");
+            File.WriteAllText(
+                Path.Combine(legacyRoot, "additions", "packages", "ecl.demo", "1.0.0", "Ecl.Demo.dll"),
+                "demo-dll");
+
+            var legacyRecordDir = Path.Combine(legacyRoot, "additions", "packages", "ecl.demo", "1.0.0");
+            var legacyStore = new AdditionStateStore(Path.Combine(legacyRoot, "additions", "installed.json"));
+            var saveResult = legacyStore.Save(new InstalledAdditionsDocument
+            {
+                Additions =
+                [
+                    new InstalledAddition(
+                        AdditionId.Parse("ecl.demo"),
+                        AdditionType.Feature,
+                        ReleaseVersion.Parse("1.0.0"),
+                        legacyRecordDir,
+                        "Ecl.Demo.dll",
+                        Enabled: true,
+                        DataSchemaVersion: null,
+                        Files: [],
+                        DateTimeOffset.UtcNow),
+                ],
+            });
+            Assert.True(saveResult.IsSuccess);
+
+            var installedPaths = AppPaths.Create(baseDirectory: versionDir);
+            Assert.Equal(Path.Combine(installRoot, "data"), installedPaths.Root);
+            Assert.Equal(Path.Combine(installRoot, "additions"), installedPaths.AdditionsDirectory);
+
+            var migrated = InstallDataMigration.MigrateLegacyIfNeeded(installedPaths, legacyRoot);
+            Assert.True(migrated);
+            Assert.True(File.Exists(Path.Combine(installedPaths.Root, "config", "global.json")));
+            Assert.True(File.Exists(Path.Combine(installedPaths.AdditionsDirectory, "packages", "ecl.demo", "1.0.0", "Ecl.Demo.dll")));
+
+            var migratedState = new AdditionStateStore(Path.Combine(installedPaths.AdditionsDirectory, "installed.json")).Load();
+            Assert.False(migratedState.IsCorrupt);
+            var migratedRecord = Assert.Single(migratedState.Document.Additions);
+            Assert.Equal(
+                Path.GetFullPath(Path.Combine(installedPaths.AdditionsDirectory, "packages", "ecl.demo", "1.0.0")),
+                Path.GetFullPath(migratedRecord.Directory));
+
+            // 写入迁移标记后，第二次启动不再重复迁移。
+            Assert.False(InstallDataMigration.MigrateLegacyIfNeeded(installedPaths, legacyRoot));
+        }
+        finally
+        {
+            try
+            {
+                Directory.Delete(tempRoot, recursive: true);
+            }
+            catch (IOException)
+            {
+            }
+        }
+    }
+
     private static InstalledAddition Installed(
         string id,
         string version = "1.0.0",

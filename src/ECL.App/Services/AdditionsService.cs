@@ -154,7 +154,7 @@ public sealed class AdditionsService : IAdditionsService
         _logger = logger ?? NullLogger<AdditionsService>.Instance;
         _instances = instances;
 
-        var root = Path.Combine(paths.Root, "additions");
+        var root = paths.AdditionsDirectory;
         _state = new AdditionStateStore(Path.Combine(root, "installed.json"));
         _capabilities = new AdditionCapabilityManager(
             new AdditionGrantStore(Path.Combine(root, "grants.json")));
@@ -212,7 +212,7 @@ public sealed class AdditionsService : IAdditionsService
 
         using var http = _http.CreateClient();
         http.Timeout = CatalogTimeout;
-        var catalogStore = new AdditionCatalogStore(Path.Combine(_paths.Root, "additions", "catalog"));
+        var catalogStore = new AdditionCatalogStore(Path.Combine(_paths.AdditionsDirectory, "catalog"));
         var service = new AdditionCatalogService(
             new HttpAdditionCatalogSource(http, configured.Value!.Catalog, configured.Value.Signature),
             catalogStore,
@@ -259,7 +259,7 @@ public sealed class AdditionsService : IAdditionsService
 
     public string GetImportsDirectory()
     {
-        var imports = Path.Combine(_paths.Root, "additions", "imports");
+        var imports = Path.Combine(_paths.AdditionsDirectory, "imports");
         Directory.CreateDirectory(imports);
         return imports;
     }
@@ -421,7 +421,7 @@ public sealed class AdditionsService : IAdditionsService
             }
         }
 
-        var root = Path.Combine(_paths.Root, "additions");
+        var root = _paths.AdditionsDirectory;
         var localInstaller = new AdditionInstaller(
             new SingleFileAdditionPackageProvider(inspection.PackagePath),
             _state,
@@ -747,7 +747,7 @@ public sealed class AdditionsService : IAdditionsService
             return null;
         }
 
-        var store = new AdditionCatalogStore(Path.Combine(_paths.Root, "additions", "catalog"));
+        var store = new AdditionCatalogStore(Path.Combine(_paths.AdditionsDirectory, "catalog"));
         VerifiedBundledCatalog? cachedVerified = null;
         var cached = await store.LoadAsync(cancellationToken).ConfigureAwait(false);
         if (cached is not null)

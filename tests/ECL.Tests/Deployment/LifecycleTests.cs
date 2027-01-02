@@ -258,6 +258,51 @@ public sealed class LifecycleTests
     }
 
     [Fact]
+    public async Task UninstallerRemovesInstallRootAdditionsAndDataDirectories()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        using var directory = new TempDirectory();
+        var root = Path.Combine(directory.Path, "install-self-contained");
+        CreateInstalledTree(root);
+
+        // 模拟正式安装版目录结构：<InstallRoot>\additions 与 <InstallRoot>\data
+        Directory.CreateDirectory(Path.Combine(root, "additions", "packages", "ecl.music-player", "0.1.0"));
+        Directory.CreateDirectory(Path.Combine(root, "additions", "data", "ecl.music-player"));
+        Directory.CreateDirectory(Path.Combine(root, "data", "config"));
+        Directory.CreateDirectory(Path.Combine(root, "data", "cache"));
+        await File.WriteAllTextAsync(Path.Combine(root, "additions", "installed.json"), "{}");
+        await File.WriteAllTextAsync(Path.Combine(root, "additions", "packages", "ecl.music-player", "0.1.0", "addition.json"), "{}");
+        await File.WriteAllTextAsync(Path.Combine(root, "additions", "data", "ecl.music-player", "playlists.json"), "{}");
+        await File.WriteAllTextAsync(Path.Combine(root, "data", "config", "global.json"), "{}");
+        await File.WriteAllTextAsync(Path.Combine(root, "data", "cache", "meta.bin"), "cache");
+
+        var manifest = InstallManifestStore.Create(root, "1.0.0");
+        Assert.True((await InstallManifestStore.WriteAsync(root, manifest)).IsSuccess);
+        var registration = new UninstallRegistration(
+            @"Software\Microsoft\Windows\CurrentVersion\Uninstall\EnderCraftLauncher.Tests." + Guid.NewGuid().ToString("N"));
+        Assert.True(registration.Register(root, "1.0.0").IsSuccess);
+
+        var result = UninstallService.Run(
+            root,
+            registration,
+            new UninstallOptions
+            {
+                RemoveEclAppData = true,
+                RemoveShortcuts = false,
+                RemoveAutoStart = false,
+            });
+
+        Assert.True(result.Success, string.Join("；", result.Errors));
+        Assert.False(Directory.Exists(Path.Combine(root, "additions")));
+        Assert.False(Directory.Exists(Path.Combine(root, "data")));
+        Assert.True(result.RemovedAppDataEntries > 0);
+    }
+
+    [Fact]
     public async Task InstallerServiceDeploysInProcessWithLiveLogsAndDirectTargetExecutable()
     {
         if (!OperatingSystem.IsWindows())
