@@ -442,6 +442,8 @@ public sealed class AdditionPagesSixToNineTests
             """{"repository":"hellokug2699/Ender-Craft-Launcher","issue":{"number":7,"title":"New title","state":"closed"}}""");
         var auth = new FakeGitHubAuthService();
         var page = new GitHubProjectCenterPageViewModel(service, localizer, auth);
+        string? notifiedStatus = null;
+        page.NotifyAuthConnected = text => notifiedStatus = text;
 
         await page.ActivateAsync();
         Assert.True(page.IsReady);
@@ -465,6 +467,8 @@ public sealed class AdditionPagesSixToNineTests
         Assert.True(page.IsGitHubConnected);
         Assert.False(page.IsAwaitingAuthorization);
         Assert.Contains("@alice", page.AuthStatusText, StringComparison.Ordinal);
+        Assert.NotNull(notifiedStatus);
+        Assert.Contains("@alice", notifiedStatus, StringComparison.Ordinal);
         Assert.True(page.CanLoadDiscussions);
         Assert.True(page.CanCreateIssue);
 

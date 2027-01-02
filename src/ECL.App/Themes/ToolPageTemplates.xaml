@@ -1577,7 +1577,17 @@
                     </Border>
                     <Border Style="{StaticResource Card}" Margin="0,10,0,0">
                         <StackPanel>
-                            <TextBlock Text="{loc:Loc Key=additions.github.auth.title}" Style="{StaticResource SectionText}" />
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="{loc:Loc Key=additions.github.auth.title}" Style="{StaticResource SectionText}"
+                                           VerticalAlignment="Center" />
+                                <Border CornerRadius="10" Padding="8,2" Margin="8,0,0,0" VerticalAlignment="Center"
+                                        Background="{DynamicResource MdSuccessBrush}"
+                                        Visibility="{Binding IsGitHubConnected, Converter={StaticResource BoolToVisibility}}">
+                                    <TextBlock Text="{loc:Loc Key=additions.github.auth.connectedBadge}"
+                                               FontSize="11" FontWeight="Bold"
+                                               Foreground="{DynamicResource MdOnStatusBrush}" />
+                                </Border>
+                            </StackPanel>
                             <TextBlock Text="{Binding AuthStatusText}" FontSize="12" Margin="0,6,0,0" TextWrapping="Wrap"
                                        Foreground="{DynamicResource MdOnSurfaceBrush}" />
                             <TextBlock Text="{Binding AuthNote}" FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap"

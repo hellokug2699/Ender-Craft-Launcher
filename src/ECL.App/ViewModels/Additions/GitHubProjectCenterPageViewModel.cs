@@ -52,6 +52,9 @@ public sealed partial class GitHubProjectCenterPageViewModel : ObservableObject
     /// <summary>打开设置中心「扩展管理」并定位到本扩展（由 Shell 注入）。</summary>
     public Action? OpenAdditionsManagement { get; set; }
 
+    /// <summary>GitHub 设备流授权成功完成后的通知回调（由 Shell 注入，用于提示并激活主窗口）。</summary>
+    public Action<string>? NotifyAuthConnected { get; set; }
+
     [RelayCommand]
     private void ManageAdditions() => OpenAdditionsManagement?.Invoke();
 
@@ -336,6 +339,7 @@ public sealed partial class GitHubProjectCenterPageViewModel : ObservableObject
                     DeviceUserCode = string.Empty;
                     VerificationUri = string.Empty;
                     await RefreshAuthCoreAsync(loadAccount: true).ConfigureAwait(true);
+                    NotifyAuthConnected?.Invoke(AuthStatusText);
                     break;
 
                 case GitHubAuthorizationPollStatus.Expired:

@@ -275,6 +275,14 @@ public sealed partial class ShellViewModel : ObservableObject, IDisposable
             else if (tool.Content is GitHubProjectCenterPageViewModel ghPage)
             {
                 ghPage.OpenAdditionsManagement = () => OpenAdditionInManagement(GitHubProjectCenterPageViewModel.GitHubAdditionId.Value);
+                ghPage.NotifyAuthConnected = statusText =>
+                {
+                    PublishToast(
+                        _localizer.Get("additions.github.auth.title"),
+                        statusText,
+                        AppNotificationSeverity.Success);
+                    BringMainWindowToFront?.Invoke();
+                };
             }
         }
         // 关于页的「项目协作」未安装扩展时同样进入扩展管理，不跳转 GitHub 网页替代。
